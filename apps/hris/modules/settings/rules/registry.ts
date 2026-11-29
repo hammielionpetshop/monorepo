@@ -206,6 +206,16 @@ export const SETTINGS = {
     affectsMoney: false, mustAnnounce: false, exemptible: false,
     viewAction: 'settings.view', editAction: 'settings.manage', review: 'OWNER_DIRECT',
   },
+  'tasks.final_review_flag_workdays': {
+    label: 'Batas laporan akhir menunggu diperiksa',
+    module: 'tasks',
+    explain: 'Laporan akhir tugas sekali jalan yang menunggu diperiksa lebih dari sekian hari kerja (Senin–Sabtu) ditandai merah dan masuk Perlu perhatian pemeriksa.',
+    type: { kind: 'integer', min: 1, max: 30 },
+    unit: 'hari kerja',
+    targets: ['ALL'],
+    affectsMoney: false, mustAnnounce: false, exemptible: false,
+    viewAction: 'settings.view', editAction: 'settings.manage', review: 'OWNER_DIRECT',
+  },
   'announcements.emergency_max_days': {
     label: 'Masa tayang paling lama pengumuman darurat',
     module: 'announcements',

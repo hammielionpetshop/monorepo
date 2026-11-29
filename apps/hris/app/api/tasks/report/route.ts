@@ -6,6 +6,7 @@ import { PHOTOS_MAX, submitReport, type ReportInput } from '@/modules/tasks';
 export const dynamic = 'force-dynamic';
 
 const STEPS = ['BEFORE', 'ONE', 'NONE', 'AFTER'] as const;
+const STAGES = ['PROGRESS', 'FINAL'] as const;
 
 function num(value: FormDataEntryValue | null): number | null {
   if (typeof value !== 'string' || value.trim() === '') return null;
@@ -24,6 +25,9 @@ export async function POST(req: Request) {
   const step = String(form.get('step') ?? '') as ReportInput['step'];
   const taskId = num(form.get('taskId'));
   if (!STEPS.includes(step) || taskId == null) return NextResponse.json({ error: 'Data tidak valid.' }, { status: 400 });
+  const rawStage = form.get('stage');
+  const stage = typeof rawStage === 'string' && rawStage ? rawStage as (typeof STAGES)[number] : null;
+  if (stage && !STAGES.includes(stage)) return NextResponse.json({ error: 'Data tidak valid.' }, { status: 400 });
   const photos: ReportInput['photos'] = [];
   for (let n = 0; n <= PHOTOS_MAX; n++) {
     const file = form.get(`photo${n}`);
@@ -39,7 +43,7 @@ export async function POST(req: Request) {
   const note = form.get('note');
   const actor = await actorForSession(session.accountId, session.localUserId);
   const result = await submitReport(actor, {
-    taskId, step, reportId: num(form.get('reportId')), note: typeof note === 'string' ? note : null, photos, location,
+    taskId, step, reportId: num(form.get('reportId')), note: typeof note === 'string' ? note : null, photos, location, stage,
   });
   return result.ok ? NextResponse.json({ ok: true, ...result.data }) : NextResponse.json({ error: result.error }, { status: result.status });
 }
