@@ -162,7 +162,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: '/settings/report-guides', label: 'Pedoman Lapor', icon: 'list', action: 'report_guide.manage' },
       { href: '/settings/task-titles', label: 'Judul Tugas', icon: 'list', action: ['task.title.manage', 'task.manage'] },
       { href: '/settings/racks', label: 'Daftar Rak', icon: 'list', action: ['rack.manage', 'rack.view'] },
-      { href: '/settings/performance', label: 'Kriteria Rapor', icon: 'sliders', action: ['performance.criteria.manage', 'performance.report.view'] },
+      { href: '/settings/performance', label: 'Kriteria Rapor', icon: 'sliders', action: ['performance.criteria.manage', 'performance.report.view', 'measured_bonus.view'] },
       { href: '/settings/salary-components', label: 'Jenis Komponen Gaji', icon: 'list', action: ['salary.view', 'salary_components.manage'] },
       { href: '/settings/standard-pay', label: 'Gaji Standar', icon: 'sliders', action: ['salary.view', 'salary_standard.manage'] },
       { href: '/settings/deductions-overtime', label: 'Potongan & Lembur', icon: 'sliders', action: ['settings.view', 'settings.manage'] },

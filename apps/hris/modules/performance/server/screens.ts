@@ -5,6 +5,7 @@ import { can, getOrgLookup, hasAction, type Actor } from '@/modules/access';
 import { todayWib } from '@/modules/employees';
 import { earliestFromPeriod, periodLabel, periodOf, shiftPeriod, type IsoDate } from '../rules/measures';
 import { computeReports, loadGroups, loadMeasures, omzetFor, type MeasureInfo, type PersonReport } from './compute';
+import { bonusEstimatesFor, type BonusEstimate } from './measured-bonus';
 import { reporterGuardRows, type FlaggedRow } from '@/modules/tasks';
 import { CORRECTION_CAUSES, CORRECTION_CAUSE_LABELS, type CorrectionCause } from '../rules/finalize';
 import {
@@ -32,7 +33,7 @@ function pickPeriod(input: string | null, choices: PeriodChoice[], fallback: Iso
 
 // ---- Kinerja Saya (KIN-L01) ----
 
-export type MyPerformanceScreen = { periods: PeriodChoice[]; period: PeriodChoice; report: PersonReport | null };
+export type MyPerformanceScreen = { periods: PeriodChoice[]; period: PeriodChoice; report: PersonReport | null; bonuses: BonusEstimate[] | null };
 
 export async function myPerformanceScreen(actor: Actor | null, periodInput: string | null): Promise<MyPerformanceScreen | null> {
   if (!actor || !can(actor, 'performance.self.view', { personId: actor.personId })) return null;
@@ -42,7 +43,7 @@ export async function myPerformanceScreen(actor: Actor | null, periodInput: stri
   // Sesudah ditetapkan, Kinerja Saya membaca salinan, bukan hitungan hidup (spec F4-3 §6).
   const final = (await loadFinalized(start, [actor.personId])).get(actor.personId);
   const report = final ?? (await computeReports(start, { employeeIds: [actor.personId] }))[0];
-  return { periods, period: periods.find((p) => p.start === start)!, report: report ?? null };
+  return { periods, period: periods.find((p) => p.start === start)!, report: report ?? null, bonuses: await bonusEstimatesFor(actor, report ?? null, start) };
 }
 
 // ---- Rapor (KIN-L02) & Rapor Seseorang (KIN-L03) ----
@@ -82,6 +83,8 @@ export type PersonReportScreen = {
   versions: VersionRow[]; latestVersion: number | null;
   /** Tombol Tetapkan rapor ini / Catatan Koreksi (bukan rapornya sendiri). */
   canFinalize: boolean; window: FinalizeWindow;
+  /** Perkiraan Bonus Terukur (spec F4-4 §5); null = tidak berhak melihat nominal. */
+  bonuses: BonusEstimate[] | null;
 };
 
 export async function personReportScreen(actor: Actor | null, employeeId: number, periodInput: string | null, versionInput: number | null = null): Promise<PersonReportScreen | null> {
@@ -100,6 +103,7 @@ export async function personReportScreen(actor: Actor | null, employeeId: number
     period: periods.find((p) => p.start === start)!, periods, report, criteriaLabel, versions, latestVersion,
     canFinalize: employeeId !== actor.personId && can(actor, 'performance.finalize', { branchId: report.branchId }),
     window: await finalizeWindow(start),
+    bonuses: await bonusEstimatesFor(actor, report, start),
   };
 }
 

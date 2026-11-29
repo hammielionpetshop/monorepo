@@ -12,6 +12,7 @@ import { useToast } from '@/components/ui/toast';
 import { postJson } from '@/lib/post-json';
 import { percentText } from '../rules/measures';
 import type { MyPerformanceScreen, PersonReportScreen, ReportListScreen } from '../server/screens';
+import { BonusEstimates } from './bonus-estimates';
 import { PeriodPicker, ReportDetail, StageBadge, when } from './report-detail';
 
 /** KIN-L01 Kinerja Saya (HP). */
@@ -20,7 +21,7 @@ export function MyPerformanceView({ screen }: { screen: MyPerformanceScreen }) {
     <div className="space-y-4">
       <PeriodPicker periods={screen.periods} value={screen.period.start} />
       {screen.report
-        ? <ReportDetail report={screen.report} office={false} />
+        ? <><ReportDetail report={screen.report} office={false} /><BonusEstimates bonuses={screen.bonuses} office={false} /></>
         : <EmptyState title="Belum ada rapor untuk periode ini">Jabatan Anda di periode ini belum punya kriteria rapor.</EmptyState>}
     </div>
   );
@@ -187,6 +188,7 @@ export function PersonReportView({ screen }: { screen: PersonReportScreen }) {
         <Link className={buttonClass({ variant: 'secondary', size: 'sm' })} href={`/performance/${report.employeeId}/correct?period=${screen.period.start}`}>Catatan Koreksi</Link>
       )}
       <ReportDetail report={report} office />
+      <BonusEstimates bonuses={screen.bonuses} office />
     </div>
   );
 }
