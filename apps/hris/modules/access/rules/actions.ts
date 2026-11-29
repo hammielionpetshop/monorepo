@@ -240,6 +240,9 @@ export const ACTIONS = {
   'rack.view': { label: 'Lihat Daftar Rak dan Kerapian Display (lingkup = tim)', group: TASKS },
   'task.flag.review': { label: 'Laporan Bertanda: Biarkan sah atau Usulkan Tidak sah (lingkup = tim; bukan laporannya sendiri)', group: TASKS },
   'task.invalid.set': { label: 'Tetapkan, tolak usulan, atau cabut Tidak sah laporan tugas/rak (bukan laporannya sendiri)', group: TASKS },
+  'performance.self.view': { label: 'Kinerja Saya: lihat rapor sendiri', group: TASKS, selfOnly: true },
+  'performance.report.view': { label: 'Lihat Rapor dan Daftar Ukuran (lingkup = tim)', group: TASKS },
+  'performance.criteria.manage': { label: 'Ubah Kriteria Rapor dan Target Omzet Cabang', group: TASKS },
 } as const satisfies Record<string, ActionDefinition>;
 
 export type ActionName = keyof typeof ACTIONS;

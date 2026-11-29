@@ -15,6 +15,8 @@ import { DUE_REASON_MAX } from '../rules/once';
 import type { TaskListRow, TasksScreen } from '../server/office';
 import { dateLabel, when } from './report-list';
 
+const MONTH_NAMES = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+
 const STATUS: Record<TaskListRow['status'], { label: string; tone: 'ok' | 'warn' | 'info' }> = {
   ACTIVE: { label: 'Berjalan', tone: 'ok' }, UPCOMING: { label: 'Belum mulai', tone: 'warn' }, STOPPED: { label: 'Berhenti', tone: 'info' },
 };
@@ -116,7 +118,8 @@ export function TasksOfficeView({ screen, today }: { screen: TasksScreen; today:
     const result = await postJson('/api/tasks', { kind: 'task.in_report', id: row.id, value: !row.inReport });
     setBusyId(null);
     if (!result.ok) return toast(result.error ?? 'Gagal menyimpan.', 'danger');
-    toast(row.inReport ? 'Tugas dicabut dari rapor.' : 'Tugas ditandai masuk rapor.', 'ok');
+    const from = typeof result.data?.fromPeriod === 'string' ? ` Berlaku mulai periode 26 ${MONTH_NAMES[Number(result.data.fromPeriod.slice(5, 7)) - 1]} ${result.data.fromPeriod.slice(0, 4)}.` : '';
+    toast(`${row.inReport ? 'Tugas dicabut dari rapor.' : 'Tugas ditandai masuk rapor.'}${from}`, 'ok');
     router.refresh();
   }
   const rows = screen.rows.filter((row) => filter === 'all' || row.status !== 'STOPPED');

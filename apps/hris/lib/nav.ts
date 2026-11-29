@@ -55,6 +55,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: '/leave', label: 'Sisa Cuti Saya', icon: 'calendar', action: 'attendance.self.check' },
       { href: '/absence/doctor-notes', label: 'Susulkan Surat Dokter', icon: 'check', action: 'attendance.self.check' },
       { href: '/my-attendance', label: 'Kehadiran Saya', icon: 'history', action: 'attendance.my_recap.view' },
+      { href: '/my-performance', label: 'Kinerja Saya', icon: 'table', action: 'performance.self.view' },
       { href: '/earnings', label: 'Pendapatan Saya', icon: 'table', action: 'profile.view' },
       { href: '/advances', label: 'Kasbon Saya', icon: 'inbox', action: 'profile.view' },
       { href: '/handovers', label: 'Serah Terima Saya', icon: 'inbox', action: 'attendance.self.check' },
@@ -68,6 +69,7 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { href: '/approvals', label: 'Persetujuan', icon: 'check', action: APPROVAL_ACTIONS, count: 'approvals' },
       { href: '/tasks', label: 'Tugas', icon: 'list', action: ['task.manage', 'task.progress.view', 'rack.view', 'task.flag.review', 'task.invalid.set'] },
+      { href: '/performance', label: 'Rapor', icon: 'table', action: 'performance.report.view' },
       { href: '/announcements', label: 'Pengumuman', icon: 'bell', action: ['announcement.view', 'announcement.emergency.send', 'announcement.rule.draft', 'announcement.rule.publish'] },
       { href: '/payroll', label: 'Gaji Karyawan', icon: 'table', action: ['salary.view', 'salary.change'] },
       { href: '/payroll/periods', label: 'Periode Slip', icon: 'list', action: ['payslip.view', 'payslip.view_periods'] },
@@ -160,6 +162,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: '/settings/report-guides', label: 'Pedoman Lapor', icon: 'list', action: 'report_guide.manage' },
       { href: '/settings/task-titles', label: 'Judul Tugas', icon: 'list', action: ['task.title.manage', 'task.manage'] },
       { href: '/settings/racks', label: 'Daftar Rak', icon: 'list', action: ['rack.manage', 'rack.view'] },
+      { href: '/settings/performance', label: 'Kriteria Rapor', icon: 'sliders', action: ['performance.criteria.manage', 'performance.report.view'] },
       { href: '/settings/salary-components', label: 'Jenis Komponen Gaji', icon: 'list', action: ['salary.view', 'salary_components.manage'] },
       { href: '/settings/standard-pay', label: 'Gaji Standar', icon: 'sliders', action: ['salary.view', 'salary_standard.manage'] },
       { href: '/settings/deductions-overtime', label: 'Potongan & Lembur', icon: 'sliders', action: ['settings.view', 'settings.manage'] },

@@ -12,3 +12,4 @@ export * from './attention';
 export * from './announcements';
 export * from './guides';
 export * from './tasks';
+export * from './performance';
