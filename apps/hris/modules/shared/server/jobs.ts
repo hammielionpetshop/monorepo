@@ -56,6 +56,8 @@ export const jobs = new Map<string, () => Promise<Record<string, unknown>>>([
   // Tiap jam: pengingat slip mingguan belum ditutup (spec L7 §6).
   ['payslip-weekly-reminder', async () => (await import('@/modules/payroll')).runWeeklyReminder()],
   // 07.00 WIB: pengingat Laporan Bongkaran belum dibayar, lebih bayar lewat batas ditandai (spec L8 §6).
+  // 00.06 WIB: rangkaian foto tugas tanpa foto sesudah sampai 23.59 menjadi Gugur, pelapor diberi tahu (spec F4-1 §4).
+  ['task-chain-fall', async () => (await import('@/modules/tasks')).runTaskChainFall()],
   ['unloading-daily', async () => (await import('@/modules/payroll')).runUnloadingDaily()],
 ]);
 

@@ -30,6 +30,7 @@ const LOGISTICS = 'Logistik';
 const DRIVER_PAY = 'Gaji Driver';
 const UNLOADING = 'Bongkaran';
 const ANNOUNCEMENT = 'Pengumuman';
+const TASKS = 'Kinerja';
 
 export const ACTIONS = {
   'profile.view': { label: 'Lihat profil', group: OWN },
@@ -228,6 +229,12 @@ export const ACTIONS = {
   'announcement.rule.publish': { label: 'Terbitkan, jadwalkan, ralat, dan tarik perubahan aturan (yang menyangkut uang dikirim untuk disetujui)', group: ANNOUNCEMENT },
   'announcement.rule.approve': { label: 'Putuskan pengumuman perubahan aturan yang menyangkut uang', group: ANNOUNCEMENT, ownerOnly: true },
   'guide.manage': { label: 'Ubah Panduan Karyawan (tambah, ubah, urutkan, sembunyikan, kembalikan versi)', group: ANNOUNCEMENT },
+
+  'task.self.report': { label: 'Tugas Saya: lihat dan lapor tugas sendiri', group: TASKS, selfOnly: true },
+  'task.title.manage': { label: 'Ubah Master Judul tugas', group: TASKS },
+  'task.manage': { label: 'Buat, hentikan, dan buat versi baru tugas (lingkup = tim)', group: TASKS },
+  'task.in_report.mark': { label: 'Tandai atau cabut "masuk rapor" pada tugas', group: TASKS },
+  'task.progress.view': { label: 'Lihat daftar tugas dan Kemajuan Tim (lingkup = tim)', group: TASKS },
 } as const satisfies Record<string, ActionDefinition>;
 
 export type ActionName = keyof typeof ACTIONS;

@@ -6,6 +6,7 @@ import { listPromotionQueue, todayWib } from '@/modules/employees';
 import { missingSalaryCount, myPayAttention, objectionAttention, overpayAttention, rupiah, slipCloseAttention, tripWageAttention, unloadingAttention, unpaidSlipAttention, weeklyPayCard } from '@/modules/payroll';
 import { unreadAnnouncements } from '@/modules/announcements';
 import { waitingSummary } from '@/modules/requests';
+import { waitingAfterAttention } from '@/modules/tasks';
 import { holdersOf, isQueueKind, queueKindOf, remindsApprover, routeForTop, type AttentionCard } from '../rules/queue';
 import { liveHolderLookup } from './holders';
 
@@ -19,7 +20,7 @@ function days(n: number) {
  * Belum disaring per web (HRIS / Logistik); penyaringan milik pemanggil.
  */
 export async function attentionCards(actor: Actor | null): Promise<{ mine: AttentionCard[]; system: AttentionCard[] }> {
-  const [waiting, promotion, reviews, dayOff, absence, clarify, overtime, missingSalary, myPay, objection, advance, logistics, tripWages, weeklyPay, unloading, overpayLate, followup, pendingStorePoints, openStoreReports, goodsWaiting, pendingNotes, unrecorded, kasirChanged, selfAttention, selfCash, moneyCheck, shortHandover, deposits, unread, ages, slipClose, unpaidSlips, endReports] = await Promise.all([
+  const [waiting, promotion, reviews, dayOff, absence, clarify, overtime, missingSalary, myPay, objection, advance, logistics, tripWages, weeklyPay, unloading, overpayLate, followup, pendingStorePoints, openStoreReports, goodsWaiting, pendingNotes, unrecorded, kasirChanged, selfAttention, selfCash, moneyCheck, shortHandover, deposits, unread, ages, slipClose, unpaidSlips, endReports, taskAfter] = await Promise.all([
     waitingSummary(actor),
     hasAction(actor, 'training_promotion.decide') ? listPromotionQueue(actor) : null,
     pendingReviewCount(actor),
@@ -53,6 +54,7 @@ export async function attentionCards(actor: Actor | null): Promise<{ mine: Atten
     slipCloseAttention(actor),
     unpaidSlipAttention(actor),
     pendingEndReports(actor),
+    waitingAfterAttention(actor),
   ]);
 
   const mine: AttentionCard[] = [];
@@ -126,6 +128,10 @@ export async function attentionCards(actor: Actor | null): Promise<{ mine: Atten
       key: `end-report-${report.tripId}`, title: `Laporan Pulang trip ${report.number} belum diisi`, detail: `${report.vehicle} · isi paling lambat 23.59 hari berikutnya`,
       href: '/my-trips', badge: 'fitur/pengingat-slip-laporan-pulang', queue: { kind: 'end-report', oldestAt: report.tripDate },
     });
+  }
+  // Rangkaian foto tugas menunggu foto sesudah (spec F4-1 §5); gugur 23.59. Jendela 21.00 menyusul di F4-1b.
+  if (taskAfter) {
+    mine.push({ key: 'task-after', title: `${taskAfter} laporan tugas menunggu foto sesudah`, detail: 'Kirim sebelum pukul 23.59, kalau tidak rangkaiannya gugur', href: '/tasks/mine', tone: 'danger', badge: '/tasks/mine' });
   }
   const system: AttentionCard[] = waiting.overdueAll ? [{
     key: 'overdue', title: `${waiting.overdueAll} pengajuan menunggu lebih dari ${waiting.overdueDays} hari`,

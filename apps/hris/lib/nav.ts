@@ -35,6 +35,7 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { href: '/', label: 'Beranda', icon: 'home', mobile: true },
       { href: '/clock-in', label: 'Absen', icon: 'check', action: 'attendance.self.check', mobile: true },
+      { href: '/tasks/mine', label: 'Tugas', icon: 'list', action: 'task.self.report', mobile: true },
       // Driver dan kenek (absen lewat trip) atau orang yang sedang ditugaskan di trip; disaring kerangka aplikasi (spec L6 §4).
       { href: '/my-trips', label: 'Trip Saya', icon: 'truck', mobile: true },
       { href: '/notifications', label: 'Pemberitahuan', icon: 'bell', mobile: true, count: 'notifications' },
@@ -66,6 +67,7 @@ export const NAV_GROUPS: NavGroup[] = [
     label: 'Kantor',
     items: [
       { href: '/approvals', label: 'Persetujuan', icon: 'check', action: APPROVAL_ACTIONS, count: 'approvals' },
+      { href: '/tasks', label: 'Tugas', icon: 'list', action: ['task.manage', 'task.progress.view'] },
       { href: '/announcements', label: 'Pengumuman', icon: 'bell', action: ['announcement.view', 'announcement.emergency.send', 'announcement.rule.draft', 'announcement.rule.publish'] },
       { href: '/payroll', label: 'Gaji Karyawan', icon: 'table', action: ['salary.view', 'salary.change'] },
       { href: '/payroll/periods', label: 'Periode Slip', icon: 'list', action: ['payslip.view', 'payslip.view_periods'] },
@@ -156,6 +158,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: '/settings/go-live-readiness', label: 'Siap Pindah', icon: 'list', action: 'migration.readiness_view' },
       { href: '/settings/request-types', label: 'Jenis Pengajuan', icon: 'list', action: 'request_types.view' },
       { href: '/settings/report-guides', label: 'Pedoman Lapor', icon: 'list', action: 'report_guide.manage' },
+      { href: '/settings/task-titles', label: 'Judul Tugas', icon: 'list', action: ['task.title.manage', 'task.manage'] },
       { href: '/settings/salary-components', label: 'Jenis Komponen Gaji', icon: 'list', action: ['salary.view', 'salary_components.manage'] },
       { href: '/settings/standard-pay', label: 'Gaji Standar', icon: 'sliders', action: ['salary.view', 'salary_standard.manage'] },
       { href: '/settings/deductions-overtime', label: 'Potongan & Lembur', icon: 'sliders', action: ['settings.view', 'settings.manage'] },
