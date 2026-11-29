@@ -57,9 +57,9 @@ dirapikan 2026-11-14 tersimpan di riwayat Git (`git show 265d0f0f:docs/work/WIP.
   **F3-5a Pedoman Lapor** (`feat/hris-f3-5a-report-guide`, migrasi hris `0063`: tabel `report_guides` + 24 baris isi awal dari
   `guideLine` lama yang dihapus dari kode, halaman Panduan › Pedoman Lapor + Pengaturan › Ubah Pedoman Lapor, aksi
   `report_guide.manage` Pemilik/GM, baris pedoman di kepala isian pengajuan dibaca dari tabel) terintegrasi ke dev_hris dan
-  staging 2026-11-29 — **tayang staging, menunggu uji owner** (spec §7 F3-5a). Tes aturan + integrasi DB 6 lulus (nonaktif tak
+  staging 2026-11-29 — **lolos uji owner di staging 2026-11-29** (deployment `9de2a94c`; owner: "ok", skenario tidak dirinci); ikut rilis HRIS. Tes aturan + integrasi DB 6 lulus (nonaktif tak
   tampil di isian, dobel aktif satu jenis 409, hak, riwayat, urutan); typecheck root lulus; klaim + kunci `hris` dilepas.
-  Sesudah lolos: **F3-5b** Panduan Karyawan (migrasi hris `0064`, klaim + kunci dulu), lalu F3-5c, lalu Fase 4.
+  **F3-5b** Panduan Karyawan (`feat/hris-f3-5b-guide-pages`, migrasi hris `0064`) — klaim + kunci `hris` dipasang 2026-11-29, sedang dikoding. Lalu F3-5c, lalu Fase 4.
   Catatan: `dev_hris` belum menarik rilis BO 1.107.135–136 dari `main` (merge memberi konflik journal migrasi
   petshop + `apps/backoffice/lib/new-features.ts`); selesaikan terpisah sebelum rilis HRIS.
 - ⚠️ Jangan commit dengan `git -c core.autocrlf=false` di Windows: 2026-11-15 itu menyimpan 1591 file sebagai CRLF
