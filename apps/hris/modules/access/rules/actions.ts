@@ -246,6 +246,11 @@ export const ACTIONS = {
   'performance.finalize': { label: 'Tetapkan rapor dan tulis Catatan Koreksi (bukan rapor sendiri)', group: TASKS },
   'measured_bonus.view': { label: 'Lihat aturan Bonus Terukur dan perkiraannya', group: TASKS },
   'measured_bonus.manage': { label: 'Buat, ubah, dan hentikan aturan Bonus Terukur', group: TASKS, ownerOnly: true },
+  'promo.report': { label: 'Laporan Promo: lapor penjualan produk promo sendiri', group: TASKS, selfOnly: true },
+  'promo.manage': { label: 'Penjualan Promo: buat produk promo, cabang, target, jabatan pelapor, nonaktifkan', group: TASKS },
+  'promo.rate.set': { label: 'Isi tarif bonus per pcs produk promo', group: TASKS, ownerOnly: true },
+  'promo.view': { label: 'Lihat Penjualan Promo dan capaian cabang (lingkup = tim)', group: TASKS },
+  'promo.review': { label: 'Periksa laporan promo: Setujui, Koreksi jumlah, Tolak (bukan laporannya sendiri)', group: TASKS },
 } as const satisfies Record<string, ActionDefinition>;
 
 export type ActionName = keyof typeof ACTIONS;

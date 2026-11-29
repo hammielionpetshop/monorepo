@@ -264,6 +264,9 @@ export const NEW_FEATURES: Record<string, string> = {
   '/settings/performance': '2026-11-29', // F4-3a Kriteria Rapor, Target Omzet, Daftar Ukuran
   'fitur/tetapkan-rapor': '2026-11-29', // F4-3b Tetapkan rapor, Tetapkan semua yang siap, Catatan Koreksi
   'fitur/bonus-terukur': '2026-11-29', // F4-4a Pengaturan › Bonus Terukur + kartu perkiraan di Kinerja Saya / Rapor Seseorang
+  '/promo-reports': '2026-11-29', // F4-5a Kerja Harian › Laporan Promo (lapor dari nota kasir)
+  '/performance/promo': '2026-11-29', // F4-5a Kantor › Penjualan Promo (produk, target, tarif, capaian)
+  'fitur/promo-periksa': '2026-11-29', // F4-5a Persetujuan Bonus › tab Promo
   'fitur/bonus-terukur-resmi': '2026-11-29', // F4-4b Persetujuan Bonus › tab Bonus Terukur + Rapor › Hasil Penilaian
   'fitur/bensin-nominal': '2026-11-06', // Finance isi nominal + foto struk bensin, Catat bensin tanpa permintaan, Ubah / Batal
 };

@@ -86,3 +86,14 @@ CREATE TABLE IF NOT EXISTS petshop.internal_returns (
 CREATE TABLE IF NOT EXISTS petshop.internal_return_items (
   id serial PRIMARY KEY, internal_return_id integer NOT NULL, transfer_item_id integer NOT NULL, qty integer NOT NULL, line_value integer NOT NULL
 );
+-- F4-5a (migrasi hris 0073): baris nota + retur bersatuan dan promo diskon POS untuk view hris.pos_receipt_lines /
+-- hris.pos_active_discount_promos.
+ALTER TABLE petshop.transaction_items ADD COLUMN IF NOT EXISTS product_id integer;
+ALTER TABLE petshop.transaction_items ADD COLUMN IF NOT EXISTS uom_id integer NOT NULL DEFAULT 1;
+ALTER TABLE petshop.transaction_items ADD COLUMN IF NOT EXISTS qty integer NOT NULL DEFAULT 1;
+ALTER TABLE petshop.transaction_items ADD COLUMN IF NOT EXISTS is_removed boolean NOT NULL DEFAULT false;
+ALTER TABLE petshop.return_items ADD COLUMN IF NOT EXISTS product_id integer;
+ALTER TABLE petshop.return_items ADD COLUMN IF NOT EXISTS uom_id integer NOT NULL DEFAULT 1;
+CREATE TABLE IF NOT EXISTS petshop.promos (id serial PRIMARY KEY, starts_at timestamptz NOT NULL, ends_at timestamptz NOT NULL, is_active boolean NOT NULL DEFAULT true);
+CREATE TABLE IF NOT EXISTS petshop.promo_conditions (id serial PRIMARY KEY, promo_id integer NOT NULL, product_id integer NOT NULL);
+CREATE TABLE IF NOT EXISTS petshop.promo_rewards (id serial PRIMARY KEY, promo_id integer NOT NULL, product_id integer NOT NULL);
