@@ -1,6 +1,6 @@
 # F4-1 Tugas: Master Judul, tugas rutin & sekali jalan, Lapor Tugas berfoto — rancangan
 
-Status: **konsep, menunggu persetujuan owner** (keputusan §9).
+Status: **disetujui owner 2026-11-29** ("ok setuju lanjutkan", 7 keputusan §9 sesuai saran). F4-1a mulai dikoding.
 
 Sumber: PRD Fase 4 `01-tugas-dan-rak.md` §2, §5, §6, §7 (✅ masa simpan foto, ✅ cabang uji coba); v3
 KIN-27 s.d. 38, KIN-44, 48, 49, 50, KIN-72 s.d. 78; spec Kinerja v3 §3.4 (KIN-L20 s.d. L26, TG1 s.d. TG3).
@@ -185,7 +185,7 @@ dan aman diulang; batalkan lalu lapor ulang.
 - **F4-1b**: tugas sekali jalan untuk satu orang, tenggat besok → lapor progres → laporan akhir → Minta revisi
   → laporan akhir lagi → Setuju; mundurkan tenggat (berjejak); pengingat H-1 muncul sebagai jendela.
 
-## 9. Keputusan owner (menunggu)
+## 9. Keputusan owner (disetujui 2026-11-29, semua sesuai saran)
 
 1. **Pecah dua langkah**: F4-1a tugas rutin (yang owner butuhkan dulu) → F4-1b sekali jalan + pengingat.
    Saran 💡: ya.
