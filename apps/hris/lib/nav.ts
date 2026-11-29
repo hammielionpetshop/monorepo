@@ -173,8 +173,8 @@ export const NAV_GROUPS: NavGroup[] = [
     id: 'guide',
     label: 'Panduan',
     items: [
+      { href: '/guides', label: 'Panduan Karyawan', icon: 'list' },
       { href: '/rule-board', label: 'Papan Perubahan Aturan', icon: 'bell' },
-      { href: '/guides/deduction-rules', label: 'Aturan Potongan', icon: 'list' },
       { href: '/guides/report', label: 'Pedoman Lapor', icon: 'list' },
     ],
   },
