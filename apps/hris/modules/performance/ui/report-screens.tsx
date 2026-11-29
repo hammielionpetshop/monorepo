@@ -13,6 +13,7 @@ import { postJson } from '@/lib/post-json';
 import { percentText } from '../rules/measures';
 import type { MyPerformanceScreen, PersonReportScreen, ReportListScreen } from '../server/screens';
 import { BonusEstimates } from './bonus-estimates';
+import { PromoCard } from './promo-card';
 import { PeriodPicker, ReportDetail, StageBadge, when } from './report-detail';
 
 /** KIN-L01 Kinerja Saya (HP). */
@@ -23,6 +24,7 @@ export function MyPerformanceView({ screen }: { screen: MyPerformanceScreen }) {
       {screen.report
         ? <><ReportDetail report={screen.report} office={false} /><BonusEstimates bonuses={screen.bonuses} office={false} /></>
         : <EmptyState title="Belum ada rapor untuk periode ini">Jabatan Anda di periode ini belum punya kriteria rapor.</EmptyState>}
+      {screen.promo && <PromoCard card={screen.promo} />}
     </div>
   );
 }

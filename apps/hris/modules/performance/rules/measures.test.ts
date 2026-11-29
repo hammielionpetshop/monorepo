@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   attendanceMeasures, cashierMeasure, combine, earliestFromPeriod, groupFor, isPartialPeriod, longestPlace, periodLabel, salesMeasure,
-  slotMeasure, weightsProblem, type AttendanceDay, type MeasureResult,
+  promoMeasure, slotMeasure, weightsProblem, type AttendanceDay, type MeasureResult,
 } from './measures';
 
 const day = (workDate: string, status: AttendanceDay['status'], absence: string | null = null, lateMinutes: number | null = null): AttendanceDay => ({
@@ -141,5 +141,16 @@ describe('Kelompok kriteria & tempat (KIN-05, 55, 58)', () => {
   it('label periode', () => {
     expect(periodLabel('2026-11-26')).toBe('26 Nov – 25 Des 2026');
     expect(periodLabel('2026-12-26')).toBe('26 Des 2026 – 25 Jan 2027');
+  });
+});
+
+describe('Penjualan promo (F4-5b)', () => {
+  it('rata-rata per produk, tiap produk dibatasi 100', () => {
+    const r = promoMeasure([{ name: 'A', approvedPcs: 140, targetPcs: 200 }, { name: 'B', approvedPcs: 300, targetPcs: 100 }]);
+    expect(r.percent).toBe(85);
+    expect(r.sentence).toBe('A 140 dari 200 pcs; B 300 dari 100 pcs');
+  });
+  it('cabang tanpa produk promo = belum ada data', () => {
+    expect(promoMeasure([]).percent).toBeNull();
   });
 });

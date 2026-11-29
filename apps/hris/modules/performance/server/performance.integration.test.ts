@@ -99,8 +99,8 @@ describe.skipIf(!ADMIN_URL)('F4-3a: rapor perkiraan', () => {
     const hr = await actorOf(ids.hr);
     const short = await svc.saveCriteria(hr, { positionId: kasirPosition, branchId, fromPeriod: current, items: [{ measureCode: 'SALES_TARGET', weight: 90 }], reason: null });
     expect(short).toMatchObject({ ok: false, error: 'Jumlah bobot harus 100: kurang 10.' });
-    const waiting = await svc.saveCriteria(hr, { positionId: kasirPosition, branchId, fromPeriod: current, items, reason: null });
-    expect(waiting.ok ? null : waiting.error).toContain('belum menyala');
+    // F4-5b: ukuran Penjualan promo sudah menyala (sebelumnya "belum menyala").
+    expect((await svc.loadMeasures()).find((m) => m.code === 'PROMO')?.state).toBe('ACTIVE');
     const first = await svc.saveCriteria(hr, {
       positionId: kasirPosition, branchId, fromPeriod: current, items: [{ measureCode: 'SALES_TARGET', weight: 70 }, { measureCode: 'ROUTINE_TASKS', weight: 30 }], reason: null,
     });

@@ -267,6 +267,7 @@ export const NEW_FEATURES: Record<string, string> = {
   '/promo-reports': '2026-11-29', // F4-5a Kerja Harian › Laporan Promo (lapor dari nota kasir)
   '/performance/promo': '2026-11-29', // F4-5a Kantor › Penjualan Promo (produk, target, tarif, capaian)
   'fitur/promo-periksa': '2026-11-29', // F4-5a Persetujuan Bonus › tab Promo
+  'fitur/pastikan-capaian-promo': '2026-11-29', // F4-5b Tetapkan Rapor › Capaian Promo + kartu Penjualan Promo di Kinerja Saya
   'fitur/bonus-terukur-resmi': '2026-11-29', // F4-4b Persetujuan Bonus › tab Bonus Terukur + Rapor › Hasil Penilaian
   'fitur/bensin-nominal': '2026-11-06', // Finance isi nominal + foto struk bensin, Catat bensin tanpa permintaan, Ubah / Batal
 };

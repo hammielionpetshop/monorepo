@@ -1,5 +1,5 @@
 import { and, eq, inArray } from 'drizzle-orm';
-import { promoProducts, promoProductVersions, promoRateVersions, promoSalesReports, promoReportDecisions, promoVersionTargets } from '@petshop/hris-db/schema/promo';
+import { promoAchievements, promoProducts, promoProductVersions, promoRateVersions, promoSalesReports, promoReportDecisions, promoVersionTargets } from '@petshop/hris-db/schema/promo';
 import { db } from '@/lib/db';
 import { can, getOrgLookup, hasAction, recordAudit, type Actor, type ServiceResult } from '@/modules/access';
 import { canWriteRules, createDraft } from '@/modules/announcements';
@@ -24,6 +24,8 @@ export type BranchProgress = {
   branchId: number; branch: string; targetPcs: number; approvedPcs: number; pendingPcs: number; percent: number; met: boolean;
   /** Tarif yang akan berlaku bila periode berakhir sekarang (sementara sampai dipastikan, F4-5b). */
   rateNow: number | null;
+  /** Sudah dipastikan di Tetapkan Rapor (F4-5b): angka di atas salinan yang tidak berubah. */
+  confirmed: boolean;
 };
 
 export type ProductView = {
@@ -74,6 +76,8 @@ export async function officeScreen(actor: Actor | null, input: { period: string 
   const [org, products] = await Promise.all([getOrgLookup(), loadProducts()]);
   const positionName = new Map(org.positions.map((p) => [p.id, p.name]));
   const branchName = new Map(org.branches.map((b) => [b.id, b.name]));
+  const fixedRows = await db.select().from(promoAchievements).where(eq(promoAchievements.periodStart, period));
+  const fixed = new Map(fixedRows.map((r) => [`${r.promoProductId}|${r.branchId}`, r]));
   const [pos, pcs, onPromo] = await Promise.all([
     posProducts(products.map((p) => p.posProductId)), periodPcs(products.map((p) => p.id), period),
     discountPromoProducts(products.map((p) => p.posProductId), period, periodOf(period).end),
@@ -89,10 +93,14 @@ export async function officeScreen(actor: Actor | null, input: { period: string 
     if (state === 'NOT_STARTED' && !canSeeAll) continue;
     const progress = targets.map((t): BranchProgress => {
       const got = pcs.get(`${p.id}|${t.branchId}`) ?? { approved: 0, pending: 0 };
-      const met = got.approved >= t.targetPcs;
+      const done = fixed.get(`${p.id}|${t.branchId}`);
+      const target = done?.targetPcs ?? t.targetPcs;
+      const approved = done?.approvedPcs ?? got.approved;
+      const met = done ? done.met : approved >= target;
       return {
-        branchId: t.branchId, branch: branchName.get(t.branchId) ?? `#${t.branchId}`, targetPcs: t.targetPcs, approvedPcs: got.approved, pendingPcs: got.pending,
-        percent: Math.min(100, Math.round((got.approved / t.targetPcs) * 1000) / 10), met, rateNow: rate ? (met ? rate.rateMet : rate.rateUnmet) : null,
+        branchId: t.branchId, branch: branchName.get(t.branchId) ?? `#${t.branchId}`, targetPcs: target, approvedPcs: approved, pendingPcs: got.pending,
+        percent: Math.min(100, Math.round((approved / target) * 1000) / 10), met,
+        rateNow: done ? done.rateUsed : rate ? (met ? rate.rateMet : rate.rateUnmet) : null, confirmed: !!done,
       };
     });
     const info = pos.get(p.posProductId);

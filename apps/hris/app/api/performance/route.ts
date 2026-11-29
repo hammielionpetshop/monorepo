@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { checkMutation, currentHrisSession } from '@/lib/auth';
 import { actorForSession } from '@/lib/authz';
 import type { ServiceResult } from '@/modules/access';
-import { CORRECTION_CAUSES, finalizeReports, saveCorrection, saveCriteria, saveRule, saveTarget, stopCriteria, stopRule } from '@/modules/performance';
+import { CORRECTION_CAUSES, confirmPromo, finalizeReports, saveCorrection, saveCriteria, saveRule, saveTarget, stopCriteria, stopRule } from '@/modules/performance';
 
 export const dynamic = 'force-dynamic';
 
@@ -17,6 +17,7 @@ const bodySchema = z.discriminatedUnion('kind', [
   }),
   z.object({ kind: z.literal('criteria.stop'), id, fromPeriod: period, reason: z.string().max(1000) }),
   z.object({ kind: z.literal('target.save'), branchId: id, periodStart: period, amount: z.number().int(), reason: z.string().max(1000).nullable() }),
+  z.object({ kind: z.literal('promo.confirm'), periodStart: period, branchIds: z.array(id).min(1).max(200) }),
   z.object({ kind: z.literal('report.finalize'), periodStart: period, employeeIds: z.array(id).min(1).max(1000), mode: z.enum(['ONE', 'READY']) }),
   z.object({
     kind: z.literal('bonus_rule.save'), ruleId: id.nullable(), name: z.string().max(200), metricCode: z.string().max(40), comparator: z.string().max(10),
@@ -47,6 +48,7 @@ export async function POST(req: Request) {
     }));
     case 'criteria.stop': return respond(await stopCriteria(actor, body.id, body.fromPeriod, body.reason));
     case 'target.save': return respond(await saveTarget(actor, { branchId: body.branchId, periodStart: body.periodStart, amount: body.amount, reason: body.reason }));
+    case 'promo.confirm': return respond(await confirmPromo(actor, { periodStart: body.periodStart, branchIds: body.branchIds }));
     case 'report.finalize': return respond(await finalizeReports(actor, { periodStart: body.periodStart, employeeIds: body.employeeIds, mode: body.mode }));
     case 'bonus_rule.save': {
       const { kind: _kind, ...input } = body;

@@ -8,11 +8,11 @@ export type BonusStatus = 'HELD' | 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCEL
 export const BONUS_KIND_LABELS: Record<BonusKind, string> = { GROOMING: 'Grooming', DELIVERY: 'Ongkir' };
 
 /** Jenis baris Buku Bonus: dari kasir (Grooming, Ongkir) atau jenis ketik (L4d-2, nama dari `bonus_types`). */
-export type EntryKind = BonusKind | 'TYPED' | 'MEASURED';
+export type EntryKind = BonusKind | 'TYPED' | 'MEASURED' | 'PROMO';
 
 /** Nama jenis satu baris Buku Bonus. Bonus Terukur (F4-4b) ditulis "Terukur" supaya slip berbunyi "Bonus terukur". */
 export const entryKindLabel = (kind: string, typeName: string | null | undefined) =>
-  kind === 'TYPED' ? typeName ?? 'Bonus Bebas' : kind === 'MEASURED' ? 'Terukur' : BONUS_KIND_LABELS[kind as BonusKind] ?? kind;
+  kind === 'TYPED' ? typeName ?? 'Bonus Bebas' : kind === 'MEASURED' ? 'Terukur' : kind === 'PROMO' ? 'Promo' : BONUS_KIND_LABELS[kind as BonusKind] ?? kind;
 
 /**
  * Pemeriksaan Bonus Bebas (spec L4d §3.1, §5): untuk karyawan selain Pemilik, GM, dan pencatatnya sendiri;

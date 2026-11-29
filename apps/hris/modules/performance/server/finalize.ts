@@ -6,6 +6,7 @@ import { db } from '@/lib/db';
 import { can, getOrgLookup, hasAction, recordAudit, type Actor, type ServiceResult } from '@/modules/access';
 import { todayWib } from '@/modules/employees';
 import { notify } from '@/modules/notifications';
+import { achievementRows, confirmAchievements, unconfirmedPromoBranches, type AchievementRow, type ConfirmResult } from '@/modules/promo';
 import { settingOn } from '@/modules/settings';
 import {
   CORRECTION_CAUSE_LABELS, compareLines, correctionProblem, finalizeOpensAt, finalizeProblem, finalizeWindowOpen, flagReasons,
@@ -211,6 +212,12 @@ function problemFor(actor: Actor, report: PersonReport, finalizers: Set<number>)
   });
 }
 
+/** Rapor orang di cabang berpromo menunggu capaian cabangnya dipastikan (spec F4-5 §7, §9 no.4). */
+function promoProblem(report: PersonReport, waiting: Map<number, string>): string | null {
+  const branch = waiting.get(report.branchId);
+  return branch ? `Capaian promo cabang ${branch} belum dipastikan` : null;
+}
+
 export type FinalizeResult = { finalized: number; skipped: { name: string; reason: string }[] };
 
 /**
@@ -229,11 +236,12 @@ export async function finalizeReports(
     loadFinalized(input.periodStart, input.employeeIds),
     finalizerPositions(),
   ]);
+  const promoWaiting = await unconfirmedPromoBranches(input.periodStart, [...new Set(live.map((r) => r.branchId))]);
   const skipped: FinalizeResult['skipped'] = [];
   const picked: PersonReport[] = [];
   for (const report of live) {
     if (finals.has(report.employeeId)) { skipped.push({ name: report.name, reason: 'Sudah ditetapkan' }); continue; }
-    const problem = problemFor(actor, report, finalizers);
+    const problem = problemFor(actor, report, finalizers) ?? promoProblem(report, promoWaiting);
     if (problem) { skipped.push({ name: report.name, reason: problem }); continue; }
     const reasons = flagReasons(report.pending);
     if (input.mode === 'READY' && reasons.length) { skipped.push({ name: report.name, reason: `Bertanda: ${reasons.join('; ')}` }); continue; }
@@ -275,6 +283,8 @@ export type FinalizeScreen = {
   periodStart: IsoDate; periodLabel: string; window: FinalizeWindow;
   branches: { id: number; name: string }[]; branchId: number | null;
   ready: FinalizeCandidate[]; flagged: FinalizeCandidate[]; blocked: FinalizeCandidate[]; finalized: number;
+  /** Pastikan Capaian Promo per cabang (F4-5b), di atas daftar rapor. */
+  promo: AchievementRow[];
 };
 
 export async function finalizeScreen(actor: Actor | null, input: { periodStart: IsoDate; branchId: number | null }, now: Date = new Date()): Promise<FinalizeScreen | null> {
@@ -287,21 +297,37 @@ export async function finalizeScreen(actor: Actor | null, input: { periodStart: 
     computeReports(input.periodStart, { branchIds: branchId != null ? [branchId] : branches.map((b) => b.id) }, now),
     finalizerPositions(),
   ]);
-  const finals = await loadFinalized(input.periodStart, live.map((r) => r.employeeId));
+  const [finals, promo] = await Promise.all([
+    loadFinalized(input.periodStart, live.map((r) => r.employeeId)),
+    achievementRows(input.periodStart, branchId != null ? [branchId] : branches.map((b) => b.id)),
+  ]);
+  const promoWaiting = new Map(promo.filter((p) => !p.confirmed).map((p) => [p.branchId, p.branch]));
   const out: FinalizeScreen = {
     periodStart: input.periodStart, periodLabel: periodLabel(input.periodStart), window, branches, branchId,
-    ready: [], flagged: [], blocked: [], finalized: 0,
+    ready: [], flagged: [], blocked: [], finalized: 0, promo,
   };
   for (const report of live) {
     if (finals.has(report.employeeId)) { out.finalized += 1; continue; }
     const row = { employeeId: report.employeeId, name: report.name, position: report.position, branch: report.branch, overall: report.overall, reasons: [] as string[] };
-    const problem = problemFor(actor, report, finalizers);
+    const problem = problemFor(actor, report, finalizers) ?? promoProblem(report, promoWaiting);
     if (problem) { out.blocked.push({ ...row, reasons: [problem] }); continue; }
     const reasons = flagReasons(report.pending);
     if (reasons.length) out.flagged.push({ ...row, reasons });
     else out.ready.push(row);
   }
   return out;
+}
+
+// ---- Pastikan Capaian Promo (spec F4-5 §7) ----
+
+/** Jendelanya sama dengan Tetapkan (mulai tgl 29; mode uji staging periode berjalan). */
+export async function confirmPromo(
+  actor: Actor | null, input: { periodStart: IsoDate; branchIds: number[] }, now: Date = new Date(),
+): Promise<ServiceResult<ConfirmResult>> {
+  if (!actor || !hasAction(actor, 'performance.finalize')) return fail(403, 'Hanya HR, Pemilik, atau GM yang memastikan capaian promo.');
+  const window = await finalizeWindow(input.periodStart, now);
+  if (!window.open) return fail(409, `Tombol Pastikan aktif mulai ${window.opensText}.`);
+  return confirmAchievements(actor, input, now);
 }
 
 // ---- Catatan Koreksi (KIN-L05) ----
