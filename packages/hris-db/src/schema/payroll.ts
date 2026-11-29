@@ -3,6 +3,7 @@ import { bigint, boolean, check, date, index, integer, jsonb, numeric, serial, t
 import { branches } from './access';
 import { casualWorkers, employees } from './employees';
 import { files } from './files';
+import { measuredBonusResults, measuredBonusRules } from './performance';
 import { requests } from './requests';
 import { hrisSchema } from './shared';
 
@@ -570,6 +571,9 @@ export const bonusEntries = hrisSchema.table(
     decidedAt: timestamp('decided_at', { withTimezone: true }),
     /** Slip tertutup yang memuat baris ini (status IN_SLIP, L4e-1). */
     payslipId: integer('payslip_id').references(() => payslips.id),
+    /** Bonus Terukur (F4-4b): aturan dan hasil penilaian asal baris MEASURED. */
+    measuredRuleId: integer('measured_rule_id').references(() => measuredBonusRules.id),
+    measuredResultId: integer('measured_result_id').references(() => measuredBonusResults.id),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
@@ -580,7 +584,8 @@ export const bonusEntries = hrisSchema.table(
     // PAID_OUTSIDE Dibayar di luar slip (L4f-2, GAJ-89): lewat tagihan `off_slip_claims`, tanpa slip.
     // FORFEITED Hangus (L4e-2, GAJ-58): slip terakhir berhenti tanpa pemberitahuan; slipnya dicatat supaya Buka kembali bisa membalik.
     check('bonus_entries_in_slip', sql`(${t.status} in ('IN_SLIP', 'FORFEITED')) = (${t.payslipId} is not null)`),
-    check('bonus_entries_kind', sql`${t.kind} in ('GROOMING', 'DELIVERY', 'TYPED')`),
+    check('bonus_entries_kind', sql`${t.kind} in ('GROOMING', 'DELIVERY', 'TYPED', 'MEASURED')`),
+    check('bonus_entries_measured_rule', sql`(${t.kind} = 'MEASURED') = (${t.measuredRuleId} is not null)`),
     check('bonus_entries_typed_type', sql`(${t.kind} = 'TYPED') = (${t.typeId} is not null)`),
     check('bonus_entries_not_self_recorded', sql`${t.recordedByEmployeeId} is null or ${t.recordedByEmployeeId} <> ${t.employeeId}`),
     uniqueIndex('bonus_entries_request_unique').on(t.requestId).where(sql`${t.requestId} is not null`),

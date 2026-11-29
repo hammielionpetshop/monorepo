@@ -13,7 +13,7 @@ import {
   saveOfficePercent, unlinkPosUser,
 } from '@/modules/payroll';
 import { cancelOther, otherFromShortHandover, recordOtherDirect, rescheduleOther, saveDeductionType } from '@/modules/payroll';
-import { approveGrooming, decidePosChange, linkGroomer, rejectOrCancelBonus, saveBonusPercents, syncNow, unlinkGroomer, BONUS_PERCENT_KEYS } from '@/modules/payroll';
+import { approveGrooming, approveMeasuredBonus, decidePosChange, linkGroomer, rejectOrCancelBonus, saveBonusPercents, syncNow, unlinkGroomer, BONUS_PERCENT_KEYS } from '@/modules/payroll';
 import { changeFund, recordFreeDirect, saveBonusType } from '@/modules/payroll';
 import { closeSlips, reopenSlip, writeOffOther, writeOffReceivable } from '@/modules/payroll';
 import { cancelPayment, paySlips } from '@/modules/payroll';
@@ -65,6 +65,7 @@ const bodySchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('other_type_save'), id: id.optional(), name: z.string().max(100), active: z.boolean().optional() }),
   // L4d-1: Buku Bonus grooming dan ongkir (spec L4d).
   z.object({ kind: z.literal('bonus_approve'), ids: z.array(id).min(1).max(500) }),
+  z.object({ kind: z.literal('bonus_approve_measured'), ids: z.array(id).min(1).max(500) }),
   z.object({ kind: z.literal('bonus_reject'), id, reason }),
   z.object({ kind: z.literal('bonus_change_decide'), id, accept: z.boolean(), reason }),
   z.object({ kind: z.literal('bonus_sync') }),
@@ -178,6 +179,7 @@ export async function POST(req: Request) {
     case 'other_reschedule': return respond(await rescheduleOther(actor, body.id, body, announceToOwners));
     case 'other_type_save': return respond(await saveDeductionType(actor, body));
     case 'bonus_approve': return respond(await approveGrooming(actor, body.ids, announceToOwners));
+    case 'bonus_approve_measured': return respond(await approveMeasuredBonus(actor, body.ids, announceToOwners));
     case 'bonus_reject': return respond(await rejectOrCancelBonus(actor, body.id, body.reason, announceToOwners));
     case 'bonus_change_decide': return respond(await decidePosChange(actor, body.id, body.accept, body.reason, announceToOwners));
     case 'bonus_sync': return respond(await syncNow(actor));

@@ -16,14 +16,19 @@ import { BONUS_STATUS_LABELS, type BonusStatus } from '../rules/bonus';
 import { longDate, rupiah } from '../rules/salary';
 
 type Entry = {
-  id: number; kind: 'GROOMING' | 'DELIVERY' | 'TYPED'; kindLabel: string; fund: string; requestId: number | null; employeeId: number; name: string; occurredOn: string; periodStart: string; branchName: string;
+  id: number; kind: 'GROOMING' | 'DELIVERY' | 'TYPED' | 'MEASURED'; kindLabel: string; fund: string; requestId: number | null; employeeId: number; name: string; occurredOn: string; periodStart: string; branchName: string;
   baseAmount: number; percent: number | null; amount: number; status: BonusStatus; flag: string | null; trxNumber: string | null;
   serviceName: string | null; note: string | null; reason: string | null; decidedBy: string | null;
 };
 type GroomerGroup = { employeeId: number; name: string; pending: Entry[]; approvedTotal: number; approvedCount: number };
 type Change = { id: number; entry: Entry; afterText: string; createdAt: string };
 type Unpaired = { posGroomerId: number; name: string; grooming: number; delivery: number; estimate: number };
-type Tab = 'grooming' | 'delivery' | 'free' | 'changes' | 'held' | 'unpaired';
+type MeasuredEntry = {
+  id: number; employeeId: number; name: string; amount: number; baseAmount: number; status: BonusStatus; statusLabel: string; fund: string;
+  periodStart: string; note: string | null; reason: string | null; flag: string | null; sentence: string; days: { day: string; value: number; met: boolean }[]; unit: string | null;
+};
+type MeasuredGroup = { ruleId: number; name: string; entries: MeasuredEntry[] };
+type Tab = 'grooming' | 'delivery' | 'measured' | 'free' | 'changes' | 'held' | 'unpaired';
 
 const FLAG_TEXT: Record<string, string> = { GROOMER_CHANGED: '⚠ ganti groomer', CHANGED_FROM_POS: 'berubah dari kasir', CORRECTION: 'koreksi', SELF_PHOTO: '⚠ foto antar belum lengkap' };
 
@@ -35,10 +40,10 @@ export function FlagBadge({ flag }: { flag: string | null }) {
 /** GAJ-L20 Persetujuan Bonus (spec L4d §3.3, §4): Grooming per groomer per periode, Ongkir, Perubahan dari kasir, Ditahan, Belum dipasangkan. */
 export function BonusApprovalScreen(props: {
   period: { start: string; end: string; label: string }; periods: { start: string; label: string }[]; me: number | null;
-  grooming: GroomerGroup[]; delivery: Entry[]; free: Entry[]; changes: Change[]; held: Entry[]; unpaired: Unpaired[];
+  grooming: GroomerGroup[]; delivery: Entry[]; measured: MeasuredGroup[]; free: Entry[]; changes: Change[]; held: Entry[]; unpaired: Unpaired[];
   can: { approve: boolean; sync: boolean; link: boolean; recordFree: boolean; cancelFree: boolean }; locked: boolean; initialTab: Tab;
 }) {
-  const { period, periods, grooming, delivery, free, changes, held, unpaired, can, me } = props;
+  const { period, periods, grooming, delivery, measured, free, changes, held, unpaired, can, me } = props;
   const [tab, setTab] = useState<Tab>(props.initialTab);
   const [rejecting, setRejecting] = useState<{ entry: Entry; cancel: boolean } | null>(null);
   const [deciding, setDeciding] = useState<{ change: Change; accept: boolean } | null>(null);
@@ -58,7 +63,8 @@ export function BonusApprovalScreen(props: {
 
   const pendingCount = grooming.reduce((s, g) => s + g.pending.length, 0);
   const tabs: [Tab, string, number][] = [
-    ['grooming', 'Grooming', pendingCount], ['delivery', 'Ongkir', 0], ['free', 'Bonus Bebas', free.filter((e) => e.status === 'PENDING').length],
+    ['grooming', 'Grooming', pendingCount], ['delivery', 'Ongkir', 0],
+    ['measured', 'Bonus Terukur', measured.reduce((s, g) => s + g.entries.filter((e) => e.status === 'PENDING').length, 0)], ['free', 'Bonus Bebas', free.filter((e) => e.status === 'PENDING').length],
     ['changes', 'Perubahan dari kasir', changes.length],
     ['held', 'Ditahan', held.length], ['unpaired', 'Belum dipasangkan', unpaired.length],
   ];
@@ -134,6 +140,15 @@ export function BonusApprovalScreen(props: {
           <EntryTable rows={shownDelivery} showPerson actions={(e) => (can.approve && e.employeeId !== me && e.status === 'APPROVED' && !props.locked
             ? <Button size="sm" variant="ghost" onClick={() => setRejecting({ entry: e, cancel: true })}>Batalkan</Button> : null)} />
         </div>
+      )}
+
+      {tab === 'measured' && (
+        <MeasuredTab groups={measured} me={me} canApprove={can.approve} busy={busy} periodLabel={longDate(period.start)}
+          approve={(key, ids, done) => act(key, { kind: 'bonus_approve_measured', ids }, done)}
+          reject={(e) => setRejecting({
+            entry: { ...e, kind: 'MEASURED', kindLabel: 'Terukur', requestId: null, occurredOn: e.periodStart, branchName: '', percent: null, trxNumber: null, serviceName: null, decidedBy: null },
+            cancel: e.status === 'APPROVED',
+          })} />
       )}
 
       {tab === 'free' && (
@@ -233,11 +248,11 @@ export function EntryTable({ rows, actions, showPerson }: { rows: Entry[]; actio
         { key: 'date', header: 'Tanggal', primary: true, render: (e) => `${longDate(e.occurredOn)} · ${e.branchName}` },
         ...(showPerson ? [{ key: 'person', header: 'Orang', render: (e: Entry) => e.name }] : []),
         {
-          key: 'trx', header: 'Nota / jenis', render: (e) => (e.kind === 'TYPED'
-            ? <span>{e.kindLabel} <span className="text-ink-muted">· {e.fund === 'DISCIPLINE_FUND' ? 'Dana Disiplin' : 'Uang kantor'}</span></span>
+          key: 'trx', header: 'Nota / jenis', render: (e) => (e.kind === 'TYPED' || e.kind === 'MEASURED'
+            ? <span>{e.kind === 'MEASURED' ? `Bonus Terukur · ${e.serviceName ?? '-'}` : e.kindLabel} <span className="text-ink-muted">· {e.fund === 'DISCIPLINE_FUND' ? 'Dana Disiplin' : 'Uang kantor'}</span></span>
             : <span>{e.trxNumber ?? '-'} <span className="text-ink-muted">{e.serviceName}</span></span>),
         },
-        { key: 'base', header: 'Dasar', render: (e) => (e.kind === 'TYPED' ? <span className="text-xs text-ink-muted">diketik</span> : <span className="tabular-nums">{rupiah(e.baseAmount)}{e.percent != null ? ` × ${e.percent}%` : ''}</span>) },
+        { key: 'base', header: 'Dasar', render: (e) => (e.kind === 'TYPED' ? <span className="text-xs text-ink-muted">diketik</span> : e.kind === 'MEASURED' ? <span className="text-xs text-ink-muted">dinilai mesin</span> : <span className="tabular-nums">{rupiah(e.baseAmount)}{e.percent != null ? ` × ${e.percent}%` : ''}</span>) },
         { key: 'amount', header: 'Bonus', render: (e) => <b className="tabular-nums">{e.amount < 0 ? `−${rupiah(-e.amount)}` : rupiah(e.amount)}</b> },
         {
           key: 'status', header: 'Status', render: (e) => (
@@ -252,6 +267,87 @@ export function EntryTable({ rows, actions, showPerson }: { rows: Entry[]; actio
         ...(actions ? [{ key: 'act', header: '', render: actions }] : []),
       ]}
     />
+  );
+}
+
+const dayText = (iso: string) => new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${iso}T00:00:00Z`));
+const valueOf = (unit: string | null, v: number) => (unit === 'RP' ? rupiah(v) : unit === 'MINUTE' ? `${v} menit` : unit === 'DAY' ? `${v} hari` : unit === 'PERCENT' ? `${v}%` : String(v));
+
+/** Tab Bonus Terukur (spec F4-4 §6, KIN-64): per aturan, angka bukti + rincian hari, sahkan semua di aturan ini atau satu per satu. */
+function MeasuredTab({ groups, me, canApprove, busy, periodLabel, approve, reject }: {
+  groups: MeasuredGroup[]; me: number | null; canApprove: boolean; busy: string | null; periodLabel: string;
+  approve: (key: string, ids: number[], done: string) => void; reject: (e: MeasuredEntry) => void;
+}) {
+  return (
+    <div className="space-y-3">
+      <Alert tone="info">
+        Bonus Terukur lahir saat rapor ditetapkan, dari aturan yang ditulis Pemilik/GM dan dinilai mesin. Periksa angka buktinya, lalu sahkan per aturan.
+        Bonus bersumber Dana Disiplin hanya bisa disahkan bila saldo tersedia cukup untuk seluruh yang disahkan. <NewBadge feature="fitur/bonus-terukur-resmi" />
+      </Alert>
+      {!groups.length && <Card><p className="text-sm text-ink-muted">Belum ada Bonus Terukur di periode ini. Bonus Terukur muncul sesudah rapor ditetapkan.</p></Card>}
+      {groups.map((g) => {
+        const pending = g.entries.filter((e) => e.status === 'PENDING' && e.employeeId !== me);
+        const total = pending.reduce((s, e) => s + e.amount, 0);
+        return (
+          <Card key={g.ruleId} className="space-y-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <b>{g.name}</b>
+              {pending.length > 0 && <Badge tone="warn">{pending.length} menunggu</Badge>}
+            </div>
+            <DataList
+              rows={g.entries}
+              rowKey={(e) => String(e.id)}
+              empty="Tidak ada baris."
+              columns={[
+                { key: 'who', header: 'Orang', primary: true, render: (e) => e.name },
+                {
+                  key: 'proof', header: 'Bukti', render: (e) => (
+                    <div className="text-sm">
+                      <div>{e.sentence}</div>
+                      {e.days.length > 0 && (
+                        <details>
+                          <summary className="cursor-pointer text-xs text-brand">Rincian {e.days.length} hari</summary>
+                          <ul className="mt-1 grid grid-cols-2 gap-x-4 text-xs sm:grid-cols-3">
+                            {e.days.map((d) => <li key={d.day}>{dayText(d.day)}: {valueOf(e.unit, d.value)} {d.met ? '✓' : '✗'}</li>)}
+                          </ul>
+                        </details>
+                      )}
+                      {e.note && <div className="text-xs text-ink-muted">{e.note}</div>}
+                    </div>
+                  ),
+                },
+                { key: 'fund', header: 'Sumber dana', render: (e) => (e.fund === 'DISCIPLINE_FUND' ? 'Dana Disiplin' : 'Uang kantor') },
+                { key: 'amount', header: 'Bonus', render: (e) => <b className="tabular-nums">{e.amount < 0 ? `−${rupiah(-e.amount)}` : rupiah(e.amount)}</b> },
+                {
+                  key: 'status', header: 'Status', render: (e) => (
+                    <span className="flex flex-wrap items-center gap-1">
+                      <Badge tone={e.status === 'APPROVED' || e.status === 'IN_SLIP' ? 'ok' : e.status === 'PENDING' || e.status === 'HELD' ? 'warn' : 'danger'}>{e.statusLabel}</Badge>
+                      <FlagBadge flag={e.flag} />
+                      {e.reason && (e.status === 'REJECTED' || e.status === 'CANCELLED') && <span className="text-xs text-ink-muted">Alasan: {e.reason}</span>}
+                    </span>
+                  ),
+                },
+                {
+                  key: 'act', header: '', render: (e) => (canApprove && e.employeeId !== me && (e.status === 'PENDING' || e.status === 'HELD' || (e.status === 'APPROVED' && e.flag !== 'CORRECTION')) ? (
+                    <div className="flex gap-1">
+                      {e.status === 'PENDING' && (
+                        <Button size="sm" variant="secondary" loading={busy === `m${e.id}`} onClick={() => approve(`m${e.id}`, [e.id], `Bonus Terukur ${e.name} disahkan.`)}>Sahkan</Button>
+                      )}
+                      <Button size="sm" variant="ghost" onClick={() => reject(e)}>{e.status === 'APPROVED' ? 'Batalkan' : 'Tolak'}</Button>
+                    </div>
+                  ) : e.employeeId === me && e.status === 'PENDING' ? <span className="text-xs text-ink-muted">Disahkan orang lain</span> : null),
+                },
+              ]}
+            />
+            {canApprove && pending.length > 1 && (
+              <HoldButton loading={busy === `mg${g.ruleId}`} onClick={() => approve(`mg${g.ruleId}`, pending.map((e) => e.id), `Bonus Terukur "${g.name}" disahkan: ${rupiah(total)}.`)}>
+                Sahkan semua di aturan ini, periode {periodLabel}: {pending.length} orang, {rupiah(total)}
+              </HoldButton>
+            )}
+          </Card>
+        );
+      })}
+    </div>
   );
 }
 

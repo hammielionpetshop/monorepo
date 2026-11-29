@@ -17,6 +17,7 @@ import { isPeriodLocked, periodChoices } from './attendance-pay';
 import { accountNames, loadPayrollPeople } from './data';
 import { loadTimelines, type Timeline } from './deduction-data';
 import { typedBonusTypes } from './free-bonus';
+import { approveMeasured, measuredApprovalGroups } from './measured-bonus';
 
 type Fail = { ok: false; status: 400 | 403 | 404 | 409; error: string };
 const fail = (status: Fail['status'], error: string): Fail => ({ ok: false, status, error });
@@ -142,7 +143,7 @@ async function recordBonus(tx: Tx, s: PosService, d: NonNullable<Desired>, extra
 export async function syncBonuses() {
   const [services, links, resolve] = await Promise.all([readPosServices(), activeGroomerLinks(), makeResolver()]);
   const live = await db.select().from(bonusEntries)
-    .where(and(ne(bonusEntries.status, 'CANCELLED'), ne(bonusEntries.kind, 'TYPED'), sql`coalesce(${bonusEntries.flag}, '') <> 'CORRECTION'`));
+    .where(and(ne(bonusEntries.status, 'CANCELLED'), ne(bonusEntries.kind, 'TYPED'), ne(bonusEntries.kind, 'MEASURED'), sql`coalesce(${bonusEntries.flag}, '') <> 'CORRECTION'`));
   const byKey = new Map(live.map((r) => [r.originKey, r]));
   const changes = await db.select().from(bonusPosChanges);
   const counts = { created: 0, updated: 0, replaced: 0, cancelled: 0, flagged: 0, unpaired: 0 };
@@ -300,7 +301,9 @@ export async function rejectOrCancelBonus(actor: Actor | null, id: number, reaso
       kind: 'bonus.rejected', entityId: id,
       title: row.kind === 'TYPED'
         ? `${(await typeNames()).get(row.typeId ?? 0) ?? 'Bonus Bebas'} ${rupiah(row.amount)} ${cancelling ? 'dibatalkan' : 'ditolak'}.`
-        : `Bonus ${BONUS_KIND_LABELS[row.kind as BonusKind].toLowerCase()} ${rupiah(row.amount)} (${row.trxNumber ?? '-'}) ${cancelling ? 'dibatalkan' : 'ditolak'}.`,
+        : row.kind === 'MEASURED'
+          ? `Bonus Terukur "${row.serviceName ?? '-'}" ${rupiah(row.amount)} ${cancelling ? 'dibatalkan' : 'ditolak'}.`
+          : `Bonus ${BONUS_KIND_LABELS[row.kind as BonusKind].toLowerCase()} ${rupiah(row.amount)} (${row.trxNumber ?? '-'}) ${cancelling ? 'dibatalkan' : 'ditolak'}.`,
       body: `Alasan: ${reason.reason}`,
     });
     if (actor!.fullAccess) {
@@ -504,6 +507,7 @@ export async function bonusApprovalScreen(actor: Actor | null, input: { period: 
     return [{ id: c.id, entry: view(entry), afterText: String((c.after as { text?: string }).text ?? '-'), createdAt: c.createdAt.toISOString() }];
   });
   const unpaired = await unpairedSummary(services, linkMap, resolve);
+  const measured = await measuredApprovalGroups(period.start, hidden, names);
   const posNames = new Map(groomers.map((g) => [Number(g.id), String(g.name)]));
   // Tanda ⚠ foto antar sendiri belum lengkap (LOG-109, spec LT1 §15.2): hanya tampilan, nominal dan status bonus tidak diubah.
   const deliveryRows = rows.filter((x) => x.kind === 'DELIVERY' && x.flag !== 'CORRECTION' && visible(x) && (x.status === 'APPROVED' || x.status === 'HELD'));
@@ -516,6 +520,7 @@ export async function bonusApprovalScreen(actor: Actor | null, input: { period: 
     held: held.filter(visible).map(view),
     unpaired: [...unpaired.values()].map((u) => ({ ...u, name: posNames.get(u.posGroomerId) ?? `#${u.posGroomerId}` })),
     free,
+    measured,
     can: {
       approve: hasAction(actor, 'bonus.approve'), sync: hasAction(actor, 'bonus.sync'), link: hasAction(actor, 'pos_groomer_link.manage'),
       recordFree: hasAction(actor, 'bonus.record_free') || hasAction(actor, 'bonus.approve_free'),
@@ -558,11 +563,11 @@ const kindKey = (r: Pick<EntryRow, 'kind' | 'typeId'>) => (r.kind === 'TYPED' ? 
 
 /** Jumlah per jenis: Grooming dan Ongkir selalu tampil, jenis ketik bila ada barisnya. */
 function totalsByKind(rows: Pick<EntryRow, 'kind' | 'typeId' | 'amount'>[], types: Map<number, string>) {
-  const keys = ['GROOMING', 'DELIVERY', ...new Set(rows.filter((r) => r.kind === 'TYPED').map(kindKey))];
+  const keys = ['GROOMING', 'DELIVERY', ...new Set(rows.filter((r) => r.kind === 'TYPED').map(kindKey)), ...(rows.some((r) => r.kind === 'MEASURED') ? ['MEASURED'] : [])];
   return keys.map((kind) => {
     const own = rows.filter((r) => kindKey(r) === kind);
     const typeId = kind.startsWith('TYPED:') ? Number(kind.slice(6)) : null;
-    return { kind, label: typeId != null ? types.get(typeId) ?? 'Bonus Bebas' : BONUS_KIND_LABELS[kind as BonusKind], amount: own.reduce((s, r) => s + r.amount, 0) };
+    return { kind, label: typeId != null ? types.get(typeId) ?? 'Bonus Bebas' : kind === 'MEASURED' ? 'Bonus Terukur' : BONUS_KIND_LABELS[kind as BonusKind], amount: own.reduce((s, r) => s + r.amount, 0) };
   });
 }
 
@@ -657,6 +662,11 @@ export async function bonusAttentionCounts(actor: Actor | null, now: Date = new 
     changes: changes.length,
     pending: pending.filter((r) => !hidden.has(r.employeeId)).length,
   };
+}
+
+/** Sahkan Bonus Terukur satu aturan satu periode (spec F4-4 §6); orang tersembunyi (GAJ-46) tidak bisa disahkan HR. */
+export async function approveMeasuredBonus(actor: Actor | null, ids: number[], announce: ChangeAnnounce, now: Date = new Date()) {
+  return approveMeasured(actor, ids, announce, await hiddenPeople(actor, todayWib(now)), now);
 }
 
 export { BONUS_KIND_LABELS, BONUS_STATUS_LABELS };
