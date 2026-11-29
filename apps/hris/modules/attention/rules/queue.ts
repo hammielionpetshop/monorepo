@@ -96,6 +96,8 @@ export const QUEUE_KINDS = {
   'rack-no-pic': { group: 'TASK', reason: 'Rak tanpa penanggung jawab (spec F4-2 §5): kepala cabang dan HR', holders: ['rack.manage'] },
   'task-flagged': { group: 'TASK', reason: 'Laporan tugas/rak bertanda menunggu diputuskan (spec F4-2 §7): kepala cabang', holders: ['task.flag.review'] },
   'task-invalid-proposed': { group: 'TASK', reason: 'Usulan Tidak sah menunggu ditetapkan (spec F4-2 §7): HR/Pemilik/GM', top: true, holders: ['task.invalid.set'] },
+  // Kinerja › Rapor (spec F4-3 §6)
+  'performance-unfinalized': { group: 'TASK', reason: 'Rapor periode lalu belum ditetapkan mulai 07.00 tanggal 29: HR/Pemilik/GM', holders: ['performance.finalize'] },
 } as const satisfies Record<string, KindDefinition>;
 
 export type QueueKind = keyof typeof QUEUE_KINDS;
@@ -217,7 +219,7 @@ export const ONCE_GROUPS = {
   },
   rights: {
     title: 'Hak saya',
-    kinds: ['request.expired', 'advance.filled_for', 'task.report_invalid'],
+    kinds: ['request.expired', 'advance.filled_for', 'task.report_invalid', 'performance.finalized', 'performance.corrected'],
   },
 } as const satisfies Record<string, { title: string; kinds: readonly string[] }>;
 

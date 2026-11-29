@@ -30,7 +30,7 @@ const STATE_TONE: Record<ReportGuard['state'], 'ok' | 'warn' | 'danger' | 'info'
  * KIN-L28 Usulkan / Tetapkan Tidak Sah: alasan wajib (kecuali Biarkan sah), tombol sesuai hak, riwayat keputusan.
  * Tampil di bawah laporannya (juga di dalam jendela Kemajuan/Kerapian).
  */
-export function DecisionPanel({ guard, reportId, onDecided }: { guard: ReportGuard; reportId: number; onDecided?: () => void }) {
+export function DecisionPanel({ guard, reportId, onDecided, correction }: { guard: ReportGuard; reportId: number; onDecided?: () => void; correction?: boolean }) {
   const router = useRouter();
   const toast = useToast();
   const [reason, setReason] = useState('');
@@ -39,7 +39,7 @@ export function DecisionPanel({ guard, reportId, onDecided }: { guard: ReportGua
   async function decide(decision: Decision) {
     setBusy(decision);
     setError(null);
-    const result = await postJson('/api/tasks', { kind: 'report.decide', reportKind: guard.kind, reportId, decision, reason: reason.trim() || null });
+    const result = await postJson('/api/tasks', { kind: 'report.decide', reportKind: guard.kind, reportId, decision, reason: reason.trim() || null, correction: correction === true });
     setBusy(null);
     if (!result.ok) return setError(result.error ?? 'Gagal menyimpan keputusan.');
     toast(`${DECISION_BUTTON[decision]}: tersimpan.`, 'ok');
@@ -69,7 +69,7 @@ export function DecisionPanel({ guard, reportId, onDecided }: { guard: ReportGua
 }
 
 /** Tanda, keadaan Sah/Tidak sah, dan riwayat keputusan satu laporan. `office` = tampilan pemeriksa. */
-export function GuardInfo({ guard, reportId, office, onDecided }: { guard: ReportGuard; reportId: number; office: boolean; onDecided?: () => void }) {
+export function GuardInfo({ guard, reportId, office, onDecided, correction }: { guard: ReportGuard; reportId: number; office: boolean; onDecided?: () => void; correction?: boolean }) {
   const [open, setOpen] = useState(false);
   if (!office) {
     return guard.state === 'INVALID'
@@ -94,7 +94,7 @@ export function GuardInfo({ guard, reportId, office, onDecided }: { guard: Repor
         </details>
       )}
       {guard.actions.length > 0 && (
-        open ? <DecisionPanel guard={guard} reportId={reportId} onDecided={() => { setOpen(false); onDecided?.(); }} />
+        open ? <DecisionPanel guard={guard} reportId={reportId} correction={correction} onDecided={() => { setOpen(false); onDecided?.(); }} />
           : <Button size="sm" variant="ghost" onClick={() => setOpen(true)}>Putuskan sah / Tidak sah…</Button>
       )}
     </div>
@@ -102,10 +102,12 @@ export function GuardInfo({ guard, reportId, office, onDecided }: { guard: Repor
 }
 
 /** Daftar laporan tugas beserta fotonya (Tugas Saya › Riwayat, Kemajuan Tim). Foto diklik = diperbesar. */
-export function ReportList({ items, showTitle = false, office = false, onDecided }: {
+export function ReportList({ items, showTitle = false, office = false, onDecided, correction = false }: {
   items: (ReportItem & { title?: string })[]; showTitle?: boolean;
   /** Tampilan pemeriksa: tanda janggal + tombol Biarkan sah / Tidak sah (spec F4-2 §7). */
   office?: boolean; onDecided?: () => void;
+  /** Dari layar Catatan Koreksi: Tidak sah boleh diubah walau rapor sudah ditetapkan (spec F4-3 §7). */
+  correction?: boolean;
 }) {
   const [zoom, setZoom] = useState<string | null>(null);
   if (!items.length) return <p className="text-sm text-ink-muted">Belum ada laporan.</p>;
@@ -141,7 +143,7 @@ export function ReportList({ items, showTitle = false, office = false, onDecided
               </div>
             )}
             {item.location && <p className="mt-1 text-xs text-ink-muted">Lokasi: {item.location}</p>}
-            {item.guard && <GuardInfo guard={item.guard} reportId={item.id} office={office} onDecided={onDecided} />}
+            {item.guard && <GuardInfo guard={item.guard} reportId={item.id} office={office} onDecided={onDecided} correction={correction} />}
           </li>
         ))}
       </ul>

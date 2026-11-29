@@ -39,7 +39,7 @@ const bodySchema = z.discriminatedUnion('kind', [
     reason: z.string().max(1000),
   }),
   z.object({ kind: z.literal('rack.stop'), id, from: date, reason: z.string().max(1000) }),
-  z.object({ kind: z.literal('report.decide'), reportKind: z.enum(['TASK', 'RACK']), reportId: id, decision: z.enum(DECISIONS), reason: z.string().max(2000).nullable() }),
+  z.object({ kind: z.literal('report.decide'), reportKind: z.enum(['TASK', 'RACK']), reportId: id, decision: z.enum(DECISIONS), reason: z.string().max(2000).nullable(), correction: z.boolean().optional() }),
   z.object({ kind: z.literal('final.review'), reportId: id, decision: z.enum(['APPROVED', 'REVISION']), note: z.string().max(2000).nullable() }),
 ]);
 
@@ -83,6 +83,6 @@ export async function POST(req: Request) {
     }));
     case 'rack.stop': return respond(await stopRack(actor, body.id, body.from, body.reason));
     case 'final.review': return respond(await reviewFinal(actor, body.reportId, body.decision, body.note));
-    case 'report.decide': return respond(await decideReport(actor, { reportKind: body.reportKind, reportId: body.reportId, decision: body.decision, reason: body.reason }));
+    case 'report.decide': return respond(await decideReport(actor, { reportKind: body.reportKind, reportId: body.reportId, decision: body.decision, reason: body.reason, correction: body.correction === true }));
   }
 }

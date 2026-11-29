@@ -5,6 +5,7 @@ import { absenceAttention, clarificationAttention, dayOffAttention, overtimeAtte
 import { listPromotionQueue, todayWib } from '@/modules/employees';
 import { missingSalaryCount, myPayAttention, objectionAttention, overpayAttention, rupiah, slipCloseAttention, tripWageAttention, unloadingAttention, unpaidSlipAttention, weeklyPayCard } from '@/modules/payroll';
 import { unreadAnnouncements } from '@/modules/announcements';
+import { unfinalizedAttention } from '@/modules/performance';
 import { waitingSummary } from '@/modules/requests';
 import { AFTER_REMINDER_MINUTES, dueReminder, flagAttention, myDueSoon, rackNoPicAttention, reviewAttention, routineReminders, waitingAfterAttention, wibMinutes } from '@/modules/tasks';
 import { holdersOf, isQueueKind, queueKindOf, remindsApprover, routeForTop, type AttentionCard } from '../rules/queue';
@@ -20,7 +21,7 @@ function days(n: number) {
  * Belum disaring per web (HRIS / Logistik); penyaringan milik pemanggil.
  */
 export async function attentionCards(actor: Actor | null): Promise<{ mine: AttentionCard[]; system: AttentionCard[] }> {
-  const [waiting, promotion, reviews, dayOff, absence, clarify, overtime, missingSalary, myPay, objection, advance, logistics, tripWages, weeklyPay, unloading, overpayLate, followup, pendingStorePoints, openStoreReports, goodsWaiting, pendingNotes, unrecorded, kasirChanged, selfAttention, selfCash, moneyCheck, shortHandover, deposits, unread, ages, slipClose, unpaidSlips, endReports, taskAfter, taskReview, taskDue, taskRoutine, rackNoPic, flagged] = await Promise.all([
+  const [waiting, promotion, reviews, dayOff, absence, clarify, overtime, missingSalary, myPay, objection, advance, logistics, tripWages, weeklyPay, unloading, overpayLate, followup, pendingStorePoints, openStoreReports, goodsWaiting, pendingNotes, unrecorded, kasirChanged, selfAttention, selfCash, moneyCheck, shortHandover, deposits, unread, ages, slipClose, unpaidSlips, endReports, taskAfter, taskReview, taskDue, taskRoutine, rackNoPic, flagged, unfinalized] = await Promise.all([
     waitingSummary(actor),
     hasAction(actor, 'training_promotion.decide') ? listPromotionQueue(actor) : null,
     pendingReviewCount(actor),
@@ -60,7 +61,8 @@ export async function attentionCards(actor: Actor | null): Promise<{ mine: Atten
     routineReminders(actor),
     rackNoPicAttention(actor),
     flagAttention(actor),
-  ]);
+      unfinalizedAttention(actor),
+]);
 
   const mine: AttentionCard[] = [];
   // Pengumuman belum dibaca (spec F3-3 §3.6): kartu paling atas; jendela antrean kelompok RULE sekali sehari.
@@ -176,6 +178,13 @@ export async function attentionCards(actor: Actor | null): Promise<{ mine: Atten
     mine.push({
       key: 'task-invalid-proposed', title: `${flagged.proposed} usulan Tidak sah`, detail: 'Tetapkan atau tolak usulan kepala cabang',
       href: '/tasks/flags?status=proposed', tone: 'danger', badge: 'fitur/laporan-bertanda', queue: { kind: 'task-invalid-proposed', oldestAt: flagged.oldestProposed },
+    });
+  }
+  // Rapor periode lalu belum ditetapkan (spec F4-3 §6): mulai 07.00 tanggal 29, untuk pemegang Tetapkan.
+  if (unfinalized) {
+    mine.push({
+      key: 'performance-unfinalized', title: `${unfinalized.count} rapor periode ${unfinalized.label} belum ditetapkan`, detail: 'Buka Rapor › Tetapkan Rapor',
+      href: `/performance/finalize?period=${unfinalized.periodStart}`, badge: 'fitur/tetapkan-rapor', queue: { kind: 'performance-unfinalized', oldestAt: unfinalized.periodStart },
     });
   }
   const system: AttentionCard[] = waiting.overdueAll ? [{

@@ -90,7 +90,14 @@ export type ReportGuard = {
   actions: Decision[];
 };
 
-type GuardTarget = { id: number; reporterId: number; branchId: number; status: string };
+type GuardTarget = { id: number; reporterId: number; branchId: number; status: string; workDate?: IsoDate };
+
+/** Rapor pelapor untuk periode tanggal laporan ini sudah ditetapkan (fungsi SQL migrasi 0070). */
+export async function reportFinalizedFor(employeeId: number, workDate: IsoDate | undefined): Promise<boolean> {
+  if (!workDate) return false;
+  const [row] = await db.execute<{ done: boolean }>(sql`select hris.performance_finalized(${employeeId}, ${workDate}::date) as done`);
+  return Boolean(row?.done);
+}
 
 function rightsOf(actor: Actor | null, row: GuardTarget) {
   return {
@@ -137,7 +144,7 @@ export async function attachGuard<T extends ReportItem>(actor: Actor | null, kin
 
 async function loadTarget(kind: ReportKind, reportId: number): Promise<GuardTarget | null> {
   const table = kind === 'TASK' ? taskReports : rackReports;
-  const [row] = await db.select({ id: table.id, reporterId: table.reporterId, branchId: table.branchId, status: table.status }).from(table).where(eq(table.id, reportId));
+  const [row] = await db.select({ id: table.id, reporterId: table.reporterId, branchId: table.branchId, status: table.status, workDate: table.workDate }).from(table).where(eq(table.id, reportId));
   return row ?? null;
 }
 
@@ -147,7 +154,7 @@ const NOTICE: Partial<Record<Decision, { kind: string; title: string }>> = {
 
 /** Biarkan sah / Usulkan / Tetapkan / Tolak usulan / Cabut Tidak sah (KIN-L28). Hanya bertambah, berjejak. */
 export async function decideReport(
-  actor: Actor | null, input: { reportKind: ReportKind; reportId: number; decision: Decision; reason: string | null },
+  actor: Actor | null, input: { reportKind: ReportKind; reportId: number; decision: Decision; reason: string | null; correction?: boolean },
 ): Promise<ServiceResult<{ state: DecisionState }>> {
   if (!actor) return fail(403, 'Anda tidak berhak memutuskan laporan.');
   const target = await loadTarget(input.reportKind, input.reportId);
@@ -155,6 +162,11 @@ export async function decideReport(
   const rights = rightsOf(actor, target);
   if (!rights.canReview && !rights.canSet) return fail(403, 'Laporan ini bukan dari tim Anda.');
   if (target.status !== 'DONE') return fail(409, 'Hanya laporan yang selesai yang bisa diputuskan.');
+  // Tidak sah terkunci sesudah rapor pelapor periode itu ditetapkan (spec F4-3 §6); kecuali dari layar Catatan
+  // Koreksi oleh pemegang `task.invalid.set` (spec F4-3 §7).
+  if (await reportFinalizedFor(target.reporterId, target.workDate) && !(input.correction && rights.canSet)) {
+    return fail(409, 'Rapor periode ini sudah ditetapkan — perbaiki lewat Catatan Koreksi.');
+  }
   const reason = input.reason?.trim() || null;
   return db.transaction(async (tx) => {
     // Kunci laporan supaya dua pemutus tidak menimpa keadaan yang sama.
@@ -265,7 +277,22 @@ export async function flaggedScreen(actor: Actor | null, input: { branchId: numb
     picked = picked.filter((row) => keep.has(`${row.kind}|${row.id}`));
   }
   picked = picked.slice(0, SCREEN_LIMIT);
+  const rows = await buildFlaggedRows(actor, picked, org);
+  return { branches: visible, branchId, status, flag, flags: FLAG_KINDS.map((kind) => ({ kind, label: FLAG_LABELS[kind] })), rows, counts };
+}
 
+/**
+ * Laporan bertanda/berkeputusan satu pelapor di [from, to] untuk layar Catatan Koreksi (spec F4-3 §7 langkah 1):
+ * pemegang `task.invalid.set` boleh mengubah Tidak sah dari sana walau rapornya sudah ditetapkan.
+ */
+export async function reporterGuardRows(actor: Actor | null, employeeId: number, branchIds: number[], from: IsoDate, to: IsoDate): Promise<FlaggedRow[]> {
+  if (!hasAction(actor, 'task.invalid.set')) return [];
+  const org = await getOrgLookup();
+  const picked = (await guardRows(branchIds, from)).filter((row) => row.reporterId === employeeId && row.workDate <= to).slice(0, SCREEN_LIMIT);
+  return buildFlaggedRows(actor, picked, org);
+}
+
+async function buildFlaggedRows(actor: Actor | null, picked: GuardRow[], org: Awaited<ReturnType<typeof getOrgLookup>>): Promise<FlaggedRow[]> {
   const taskIds = picked.filter((r) => r.kind === 'TASK').map((r) => r.id);
   const rackIds = picked.filter((r) => r.kind === 'RACK').map((r) => r.id);
   const [taskRows, rackRows] = await Promise.all([
@@ -306,7 +333,7 @@ export async function flaggedScreen(actor: Actor | null, input: { branchId: numb
       })),
     });
   }
-  return { branches: visible, branchId, status, flag, flags: FLAG_KINDS.map((kind) => ({ kind, label: FLAG_LABELS[kind] })), rows, counts };
+  return rows;
 }
 
 /**

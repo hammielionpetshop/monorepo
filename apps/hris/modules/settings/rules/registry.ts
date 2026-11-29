@@ -216,6 +216,16 @@ export const SETTINGS = {
     affectsMoney: false, mustAnnounce: false, exemptible: false,
     viewAction: 'settings.view', editAction: 'settings.manage', review: 'OWNER_DIRECT',
   },
+  'tasks.photo_retention_after_report_days': {
+    label: 'Masa simpan foto tugas sesudah rapor ditetapkan',
+    module: 'tasks',
+    explain: 'Isi foto laporan tugas dan rak dibuang sekian hari sesudah rapor pelapornya untuk periode itu ditetapkan (tanpa rapor: sesudah tanggal buka tutup slip). Baris laporan, sidik foto, dan tandanya tetap.',
+    type: { kind: 'integer', min: 30, max: 365 },
+    unit: 'hari',
+    targets: ['ALL'],
+    affectsMoney: false, mustAnnounce: false, exemptible: false,
+    viewAction: 'settings.view', editAction: 'settings.manage', review: 'OWNER_DIRECT',
+  },
   'tasks.flag_lookback_days': {
     label: 'Jangka banding foto laporan',
     module: 'tasks',

@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { bigint, boolean, check, date, index, integer, serial, smallint, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core';
+import { bigint, boolean, check, date, index, integer, jsonb, numeric, serial, smallint, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core';
 import { branches, positions } from './access';
 import { hrisSchema } from './shared';
 import { tasks } from './tasks';
@@ -102,5 +102,96 @@ export const taskReportMarks = hrisSchema.table(
   (t) => [
     index('task_report_marks_task_idx').on(t.taskId, t.fromPeriod),
     check('task_report_marks_period_26', sql`extract(day from ${t.fromPeriod}) = 26`),
+  ],
+);
+
+// ---- Tetapkan & koreksi (spec F4-3 §6–§7, migrasi 0070). Semua hanya bertambah (trigger). ----
+
+/**
+ * Rapor yang ditetapkan (KIN-09): salinan hitungan saat Tetapkan. Versi 1 = FINAL; Catatan Koreksi menambah versi
+ * CORRECTED. Yang berlaku = versi terbesar orang + periode.
+ */
+export const performanceReports = hrisSchema.table(
+  'performance_reports',
+  {
+    id: serial('id').primaryKey(),
+    employeeId: integer('employee_id').notNull(),
+    periodStart: date('period_start', { mode: 'string' }).notNull(),
+    version: smallint('version').notNull(),
+    stage: text('stage').notNull(),
+    groupId: integer('group_id').notNull().references(() => criteriaGroups.id),
+    /** Kalimat kelompok kriteria yang dipakai dan sebabnya (tempat paling lama). */
+    groupReason: text('group_reason').notNull(),
+    positionId: integer('position_id').notNull().references(() => positions.id),
+    /** Cabang kelompok kriteria = cabang ukuran omzet. */
+    branchId: integer('branch_id').notNull().references(() => branches.id),
+    fullPeriod: boolean('full_period').notNull(),
+    /** Kosong = belum ada data (KIN-55). */
+    overall: numeric('overall', { precision: 7, scale: 3 }),
+    /** Hal yang belum diputuskan saat ditetapkan (rapor bertanda). */
+    flags: jsonb('flags').notNull(),
+    finalizedByAccountId: integer('finalized_by_account_id').notNull(),
+    finalizedAt: timestamp('finalized_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('performance_reports_version_uq').on(t.employeeId, t.periodStart, t.version),
+    index('performance_reports_period_idx').on(t.periodStart),
+    check('performance_reports_stage', sql`${t.stage} in ('FINAL', 'CORRECTED')`),
+    check('performance_reports_stage_version', sql`(${t.stage} = 'FINAL') = (${t.version} = 1)`),
+    check('performance_reports_period_26', sql`extract(day from ${t.periodStart}) = 26`),
+  ],
+);
+
+export const performanceReportLines = hrisSchema.table(
+  'performance_report_lines',
+  {
+    id: serial('id').primaryKey(),
+    reportId: integer('report_id').notNull().references(() => performanceReports.id),
+    measureCode: text('measure_code').notNull().references(() => performanceMeasures.code),
+    weight: smallint('weight').notNull(),
+    weightUsed: numeric('weight_used', { precision: 7, scale: 3 }),
+    percent: numeric('percent', { precision: 7, scale: 3 }),
+    raw: jsonb('raw').notNull(),
+    sentence: text('sentence').notNull(),
+    noData: boolean('no_data').notNull(),
+  },
+  (t) => [uniqueIndex('performance_report_lines_uq').on(t.reportId, t.measureCode)],
+);
+
+/** Salinan hitungan jatah tugas/rak saat ditetapkan (KIN-09). `kind` TASK / RACK. */
+export const performanceSlotCounts = hrisSchema.table(
+  'performance_slot_counts',
+  {
+    id: serial('id').primaryKey(),
+    reportId: integer('report_id').notNull().references(() => performanceReports.id),
+    kind: text('kind').notNull(),
+    sourceId: integer('source_id').notNull(),
+    name: text('name').notNull(),
+    quota: integer('quota').notNull(),
+    done: integer('done').notNull(),
+    fallen: integer('fallen').notNull(),
+  },
+  (t) => [
+    uniqueIndex('performance_slot_counts_uq').on(t.reportId, t.kind, t.sourceId),
+    check('performance_slot_counts_kind', sql`${t.kind} in ('TASK', 'RACK')`),
+  ],
+);
+
+/** Catatan Koreksi (KIN-10, 57): versi lama tetap, versi baru bertaut. */
+export const performanceCorrections = hrisSchema.table(
+  'performance_corrections',
+  {
+    id: serial('id').primaryKey(),
+    oldReportId: integer('old_report_id').notNull().references(() => performanceReports.id),
+    newReportId: integer('new_report_id').notNull().references(() => performanceReports.id),
+    cause: text('cause').notNull(),
+    reason: text('reason').notNull(),
+    byAccountId: integer('by_account_id').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('performance_corrections_new_uq').on(t.newReportId),
+    check('performance_corrections_cause', sql`${t.cause} in ('ATTENDANCE', 'CASHIER', 'INVALID_REVOKED', 'OTHER')`),
+    check('performance_corrections_reason', sql`char_length(${t.reason}) >= 15`),
   ],
 );
