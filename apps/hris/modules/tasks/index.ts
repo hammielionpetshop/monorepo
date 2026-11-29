@@ -16,7 +16,15 @@ export {
   changeDue, createOnceTask, myDueSoon, myOnceCards, reviewAttention, reviewFinal, reviewScreen, type MyOnceCard, type ReviewRow, type ReviewScreen,
 } from './server/once';
 export { AFTER_REMINDER_MINUTES, dueReminder, wibMinutes, type OnceStage } from './rules/once';
+export { RACK_SCHEDULES, scheduleLabel, type RackSchedule } from './rules/rack';
+export { rackQuota, type PersonRackSlots } from './server/rack-quota';
+export { cancelRackReport, myRackCards, submitRackReport, type MyRackCard, type RackReportInput } from './server/racks';
+export {
+  changeRack, createRack, rackDisplayScreen, rackNoPicAttention, rackPeriodReports, racksScreen, stopRack, type RackDisplayScreen, type RacksScreen,
+} from './server/rack-office';
 export { MyTasksView } from './ui/my-tasks-screen';
+export { RacksView } from './ui/racks-screen';
+export { RackDisplayView } from './ui/rack-display-screen';
 export { TasksOfficeView } from './ui/tasks-office-screen';
 export { TaskEditorView } from './ui/task-editor-screen';
 export { TitlesView } from './ui/titles-screen';

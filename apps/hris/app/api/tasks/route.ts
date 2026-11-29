@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { checkMutation, currentHrisSession } from '@/lib/auth';
 import { actorForSession } from '@/lib/authz';
 import type { ServiceResult } from '@/modules/access';
-import { cancelReport, changeDue, changePic, createOnceTask, createTask, newTaskVersion, reviewFinal, saveTitle, setInReport, setTitleActive, stopTask } from '@/modules/tasks';
+import { cancelRackReport, cancelReport, changeDue, changeRack, createRack, stopRack, changePic, createOnceTask, createTask, newTaskVersion, reviewFinal, saveTitle, setInReport, setTitleActive, stopTask } from '@/modules/tasks';
 
 export const dynamic = 'force-dynamic';
 
@@ -29,6 +29,16 @@ const bodySchema = z.discriminatedUnion('kind', [
     pics: z.array(z.object({ branchId: id, employeeId: id })).max(100),
   }),
   z.object({ kind: z.literal('task.due'), id, dueDate: date, reason: z.string().max(1000) }),
+  z.object({ kind: z.literal('rack.cancel'), reportId: id }),
+  z.object({
+    kind: z.literal('rack.create'), branchId: id, name: z.string().max(500), schedule: z.string(), perWeek: z.number().int().nullable(),
+    picEmployeeId: id.nullable(), effectiveFrom: date,
+  }),
+  z.object({
+    kind: z.literal('rack.change'), id, schedule: z.string(), perWeek: z.number().int().nullable(), picEmployeeId: id.nullable(), effectiveFrom: date,
+    reason: z.string().max(1000),
+  }),
+  z.object({ kind: z.literal('rack.stop'), id, from: date, reason: z.string().max(1000) }),
   z.object({ kind: z.literal('final.review'), reportId: id, decision: z.enum(['APPROVED', 'REVISION']), note: z.string().max(2000).nullable() }),
 ]);
 
@@ -63,6 +73,14 @@ export async function POST(req: Request) {
       targets: body.targets, people: body.people, pics: body.pics,
     }));
     case 'task.due': return respond(await changeDue(actor, body.id, body.dueDate, body.reason));
+    case 'rack.cancel': return respond(await cancelRackReport(actor, body.reportId));
+    case 'rack.create': return respond(await createRack(actor, body.branchId, {
+      name: body.name, schedule: body.schedule, perWeek: body.perWeek, picEmployeeId: body.picEmployeeId, effectiveFrom: body.effectiveFrom,
+    }));
+    case 'rack.change': return respond(await changeRack(actor, body.id, {
+      name: '', schedule: body.schedule, perWeek: body.perWeek, picEmployeeId: body.picEmployeeId, effectiveFrom: body.effectiveFrom, reason: body.reason,
+    }));
+    case 'rack.stop': return respond(await stopRack(actor, body.id, body.from, body.reason));
     case 'final.review': return respond(await reviewFinal(actor, body.reportId, body.decision, body.note));
   }
 }

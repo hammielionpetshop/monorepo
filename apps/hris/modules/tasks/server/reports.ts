@@ -15,6 +15,7 @@ import { accountsOfEmployees, currentVersion, employeeNames, fail, loadTasks, ow
 import { myOnceCards, notifyFinalSubmitted, startOnceReport, type MyOnceCard } from './once';
 import { reportItems, type ReportItem } from './office';
 import { coverageRows, taskQuota } from './quota';
+import { canOpenRackPhoto, fallRackReports, myRackCards, myRackHistory, rackReminders, rackWaitingAfterCount, type MyRackCard } from './racks';
 import { cleanNote, savePhotos, teamRule, type PhotoUpload } from './report-shared';
 
 // Tugas Saya + Lapor Tugas (spec F4-1 §4, §5, KIN-34 s.d. 37, KIN-75, 77). Jam dari server; hanya hari ini.
@@ -32,7 +33,7 @@ export type MyTaskCard = {
   period: QuotaSummary;
 };
 
-export type MyTasksScreen = { today: IsoDate; cards: MyTaskCard[]; once: MyOnceCard[]; history: (ReportItem & { title: string })[]; periodLabel: string };
+export type MyTasksScreen = { today: IsoDate; cards: MyTaskCard[]; racks: MyRackCard[]; once: MyOnceCard[]; history: (ReportItem & { title: string })[]; periodLabel: string };
 
 type TodayContext = { task: LoadedTask & { kind: TaskKind }; branchId: number };
 
@@ -106,8 +107,11 @@ export async function myTasksScreen(actor: Actor | null, now: Date = new Date())
     const v = task.versions.find((x) => x.version === historyRows[n].taskVersion) ?? task.versions[0];
     return { ...item, title: v.name };
   });
+  const rackHistory = await myRackHistory(me, period.start, period.end);
+  history.push(...rackHistory);
+  history.sort((a, b) => (a.workDate === b.workDate ? 0 : a.workDate < b.workDate ? 1 : -1));
   const fmt = (d: IsoDate) => new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${d}T00:00:00Z`));
-  return { today, cards, once: await myOnceCards(actor, now), history, periodLabel: `${fmt(period.start)} – ${fmt(period.end)}` };
+  return { today, cards, racks: await myRackCards(actor, now), once: await myOnceCards(actor, now), history, periodLabel: `${fmt(period.start)} – ${fmt(period.end)}` };
 }
 
 // ---- Lapor (KIN-L21) ----
@@ -243,7 +247,7 @@ export async function runTaskChainFall(now: Date = new Date()): Promise<Record<s
         link: '/tasks/mine', entity: 'task_report', entityId: row.id,
       }, null);
     }
-    return { fallen: fallen.length };
+    return { fallen: fallen.length, racksFallen: await fallRackReports(tx, now) };
   });
 }
 
@@ -266,6 +270,8 @@ export async function runTaskChainFallGuarded(): Promise<Record<string, unknown>
 
 /** Foto laporan: pelapor, atau pemegang Kemajuan Tim untuk cabang laporan itu (HR/Pemilik/GM semua). */
 export async function canOpenTaskPhoto(actor: Actor | null, fileId: string): Promise<boolean> {
+  const rack = await canOpenRackPhoto(actor, fileId);
+  if (rack != null) return rack;
   if (!actor) return false;
   const [row] = await db.select({ reporterId: taskReports.reporterId, branchId: taskReports.branchId }).from(taskReportPhotos)
     .innerJoin(taskReports, eq(taskReports.id, taskReportPhotos.reportId)).where(eq(taskReportPhotos.fileId, fileId));
@@ -278,7 +284,7 @@ export async function waitingAfterAttention(actor: Actor | null, now: Date = new
   if (!actor || !hasAction(actor, 'task.self.report')) return 0;
   const [row] = await db.select({ n: sql<number>`count(*)::int` }).from(taskReports)
     .where(and(eq(taskReports.reporterId, actor.personId), eq(taskReports.status, 'WAITING_AFTER'), eq(taskReports.workDate, todayWib(now))));
-  return row?.n ?? 0;
+  return (row?.n ?? 0) + await rackWaitingAfterCount(actor.personId, todayWib(now));
 }
 
 
@@ -293,9 +299,10 @@ export async function routineReminders(actor: Actor | null, now: Date = new Date
   const me = actor.personId;
   const today = todayWib(now);
   const contexts = await myTodayTasks(me, today);
-  if (!contexts.length) return [];
+  const racks = await rackReminders(actor, now);
+  if (!contexts.length) return racks;
   const status = (await taskDayStatuses([me], today, today, now)).get(`${me}|${today}`) ?? null;
-  if (dayCounts(status as DayStatus | null) === 'NO') return [];
+  if (dayCounts(status as DayStatus | null) === 'NO') return racks;
   const nowMinutes = wibMinutes(now);
   const shift = contexts.some((c) => c.task.kind === 'DAILY') ? (await plannedShiftHours([me], today)).get(me) ?? null : null;
   const out: { title: string; daily: boolean }[] = [];
@@ -310,5 +317,5 @@ export async function routineReminders(actor: Actor | null, now: Date = new Date
     if (task.mode === 'TEAM' && !(await teamRule(task, branchId, me, today, now)).ok) continue;
     out.push({ title: currentVersion(task, today).name, daily });
   }
-  return out;
+  return [...out, ...racks];
 }
