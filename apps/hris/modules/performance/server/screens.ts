@@ -5,6 +5,12 @@ import { can, getOrgLookup, hasAction, type Actor } from '@/modules/access';
 import { todayWib } from '@/modules/employees';
 import { earliestFromPeriod, periodLabel, periodOf, shiftPeriod, type IsoDate } from '../rules/measures';
 import { computeReports, loadGroups, loadMeasures, omzetFor, type MeasureInfo, type PersonReport } from './compute';
+import { reporterGuardRows, type FlaggedRow } from '@/modules/tasks';
+import { CORRECTION_CAUSES, CORRECTION_CAUSE_LABELS, type CorrectionCause } from '../rules/finalize';
+import {
+  correctionPreview, finalizeScreen, finalizeWindow, groupReasonOf, loadFinalized, loadVersion, versionsOf, withFinalized,
+  type CorrectionPreview, type FinalizeScreen, type FinalizeWindow, type VersionRow,
+} from './finalize';
 
 // Layar Rapor (spec F4-3 §5, KIN-L01 s.d. L03, L06, L08, L09). Semua angka Perkiraan.
 
@@ -33,7 +39,9 @@ export async function myPerformanceScreen(actor: Actor | null, periodInput: stri
   const today = todayWib();
   const periods = periodChoices(today);
   const start = pickPeriod(periodInput, periods, periods[0].start);
-  const [report] = await computeReports(start, { employeeIds: [actor.personId] });
+  // Sesudah ditetapkan, Kinerja Saya membaca salinan, bukan hitungan hidup (spec F4-3 §6).
+  const final = (await loadFinalized(start, [actor.personId])).get(actor.personId);
+  const report = final ?? (await computeReports(start, { employeeIds: [actor.personId] }))[0];
   return { periods, period: periods.find((p) => p.start === start)!, report: report ?? null };
 }
 
@@ -42,6 +50,8 @@ export async function myPerformanceScreen(actor: Actor | null, periodInput: stri
 export type ReportListScreen = {
   periods: PeriodChoice[]; period: PeriodChoice; branches: { id: number; name: string }[]; branchId: number | null;
   measures: { code: string; name: string }[]; rows: PersonReport[];
+  /** Tombol "Tetapkan semua yang siap" (spec F4-3 §6). */
+  finalize: { can: boolean; window: FinalizeWindow } ;
 };
 
 function viewBranches(actor: Actor, org: Awaited<ReturnType<typeof getOrgLookup>>) {
@@ -56,23 +66,41 @@ export async function reportListScreen(actor: Actor | null, input: { period: str
   const org = await getOrgLookup();
   const branches = viewBranches(actor, org);
   const branchId = input.branchId != null && branches.some((b) => b.id === input.branchId) ? input.branchId : (branches.length === 1 ? branches[0].id : null);
-  const rows = await computeReports(start, { branchIds: branchId != null ? [branchId] : branches.map((b) => b.id) });
+  const live = await computeReports(start, { branchIds: branchId != null ? [branchId] : branches.map((b) => b.id) });
+  const allowed = new Set(branchId != null ? [branchId] : branches.map((b) => b.id));
+  const rows = (await withFinalized(start, live)).filter((r) => allowed.has(r.branchId));
   const codes = [...new Set(rows.flatMap((r) => r.lines.map((l) => l.code)))];
   const measures = (await loadMeasures()).filter((m) => codes.includes(m.code)).map(({ code, name }) => ({ code, name }));
-  return { periods, period: periods.find((p) => p.start === start)!, branches, branchId, measures, rows };
+  return {
+    periods, period: periods.find((p) => p.start === start)!, branches, branchId, measures, rows,
+    finalize: { can: hasAction(actor, 'performance.finalize'), window: await finalizeWindow(start) },
+  };
 }
 
-export type PersonReportScreen = { period: PeriodChoice; periods: PeriodChoice[]; report: PersonReport; criteriaLabel: string };
+export type PersonReportScreen = {
+  period: PeriodChoice; periods: PeriodChoice[]; report: PersonReport; criteriaLabel: string;
+  versions: VersionRow[]; latestVersion: number | null;
+  /** Tombol Tetapkan rapor ini / Catatan Koreksi (bukan rapornya sendiri). */
+  canFinalize: boolean; window: FinalizeWindow;
+};
 
-export async function personReportScreen(actor: Actor | null, employeeId: number, periodInput: string | null): Promise<PersonReportScreen | null> {
+export async function personReportScreen(actor: Actor | null, employeeId: number, periodInput: string | null, versionInput: number | null = null): Promise<PersonReportScreen | null> {
   if (!actor || !hasAction(actor, 'performance.report.view')) return null;
   const today = todayWib();
   const periods = periodChoices(today);
   const start = pickPeriod(periodInput, periods, periods[0].start);
-  const [report] = await computeReports(start, { employeeIds: [employeeId] });
+  const versions = await versionsOf(employeeId, start);
+  const latestVersion = versions.at(-1)?.version ?? null;
+  const report = versionInput != null && versions.some((v) => v.version === versionInput)
+    ? await loadVersion(employeeId, start, versionInput)
+    : (await loadFinalized(start, [employeeId])).get(employeeId) ?? (await computeReports(start, { employeeIds: [employeeId] }))[0];
   if (!report || !can(actor, 'performance.report.view', { branchId: report.branchId })) return null;
-  const criteriaLabel = `Kriteria ${report.position} ${report.group.allBranches ? 'semua cabang' : report.branch}, berlaku mulai periode ${periodLabel(report.group.fromPeriod)}`;
-  return { period: periods.find((p) => p.start === start)!, periods, report, criteriaLabel };
+  const criteriaLabel = report.final?.groupReason ?? groupReasonOf(report);
+  return {
+    period: periods.find((p) => p.start === start)!, periods, report, criteriaLabel, versions, latestVersion,
+    canFinalize: employeeId !== actor.personId && can(actor, 'performance.finalize', { branchId: report.branchId }),
+    window: await finalizeWindow(start),
+  };
 }
 
 // ---- Daftar Ukuran (KIN-L09) ----
@@ -177,4 +205,38 @@ export async function targetsScreen(actor: Actor | null, periodInput: string | n
     };
   });
   return { canEdit, periods, period: periods.find((p) => p.start === start)!, currentPeriod: current, rows };
+}
+
+// ---- Tetapkan Rapor (KIN-L04) & Catatan Koreksi (KIN-L05) ----
+
+export type FinalizePageScreen = { periods: PeriodChoice[]; screen: FinalizeScreen };
+
+export async function finalizePageScreen(actor: Actor | null, input: { period: string | null; branchId: number | null }): Promise<FinalizePageScreen | null> {
+  const periods = periodChoices(todayWib());
+  const start = pickPeriod(input.period, periods, periods[1]?.start ?? periods[0].start);
+  const screen = await finalizeScreen(actor, { periodStart: start, branchId: input.branchId });
+  return screen ? { periods, screen } : null;
+}
+
+export type CorrectionScreen = {
+  period: PeriodChoice; preview: CorrectionPreview;
+  causes: { code: CorrectionCause; label: string }[];
+  /** Laporan bertanda/berkeputusan orang itu di periode itu: Tidak sah boleh diubah dari sini (spec F4-3 §7). */
+  reports: FlaggedRow[]; canSetInvalid: boolean;
+};
+
+export async function correctionScreen(actor: Actor | null, employeeId: number, periodInput: string | null): Promise<CorrectionScreen | null> {
+  const periods = periodChoices(todayWib(), 6);
+  const start = periods.find((p) => p.start === periodInput)?.start;
+  if (!start) return null;
+  const preview = await correctionPreview(actor, employeeId, start);
+  if (!preview.ok) return null;
+  const { end } = periodOf(start);
+  const org = await getOrgLookup();
+  const reports = await reporterGuardRows(actor, employeeId, org.branches.map((b) => b.id), start, end);
+  return {
+    period: periods.find((p) => p.start === start)!, preview: preview.data,
+    causes: CORRECTION_CAUSES.map((code) => ({ code, label: CORRECTION_CAUSE_LABELS[code] })),
+    reports, canSetInvalid: hasAction(actor, 'task.invalid.set'),
+  };
 }

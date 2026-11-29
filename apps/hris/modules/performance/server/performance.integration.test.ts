@@ -5,7 +5,7 @@ import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Actor } from '@/modules/access';
 
-// F4-3a Rapor Perkiraan (spec F4-3 §8) pada DB sintetis. Jalan bila ROLES_TEST_ADMIN_URL diisi.
+// F4-3a Rapor Perkiraan + F4-3b Tetapkan & koreksi (spec F4-3 §8) pada DB sintetis. Jalan bila ROLES_TEST_ADMIN_URL diisi.
 const ADMIN_URL = process.env.ROLES_TEST_ADMIN_URL;
 const databaseName = `hris_f4_3a_svc_${process.pid}_${Date.now()}`;
 const root = new URL('../../../../../packages/', import.meta.url);
@@ -149,5 +149,67 @@ describe.skipIf(!ADMIN_URL)('F4-3a: rapor perkiraan', () => {
     expect(result).toMatchObject({ ok: true, data: { fromPeriod: nextPeriod(current) } });
     expect((await tasks.reportTaskIds(current)).has(Number(task.id))).toBe(false);
     expect((await tasks.reportTaskIds(nextPeriod(current))).has(Number(task.id))).toBe(true);
+  });
+
+  it('F4-3b Tetapkan: kepala toko ditolak; "semua yang siap" melewati yang bertanda; satu per satu boleh; salinan terkunci', async () => {
+    const current = periodStart(today());
+    expect((await svc.finalizeReports(await actorOf(ids.head), { periodStart: current, employeeIds: [ids.kasir], mode: 'ONE' })).ok).toBe(false);
+    const hr = await actorOf(ids.hr);
+    const [live] = await svc.computeReports(current, { employeeIds: [ids.kasir] });
+    const flagged = live.pending.reports + live.pending.attendance + live.pending.undetermined > 0;
+    const ready = await svc.finalizeReports(hr, { periodStart: current, employeeIds: [ids.kasir], mode: 'READY' });
+    expect(ready.ok).toBe(true);
+    if (flagged && ready.ok) {
+      expect(ready.data.finalized).toBe(0);
+      expect(ready.data.skipped[0].reason).toContain('Bertanda');
+      const one = await svc.finalizeReports(hr, { periodStart: current, employeeIds: [ids.kasir], mode: 'ONE' });
+      expect(one).toMatchObject({ ok: true, data: { finalized: 1 } });
+    }
+    const again = await svc.finalizeReports(hr, { periodStart: current, employeeIds: [ids.kasir], mode: 'ONE' });
+    expect(again).toMatchObject({ ok: true, data: { finalized: 0, skipped: [{ reason: 'Sudah ditetapkan' }] } });
+    // Data sumber berubah sesudah ditetapkan: hitungan hidup naik, salinan tetap.
+    const [pos] = await sql`select kasir_branch_id from hris.branches where id = ${branchId}`;
+    await sql`insert into petshop.transactions (trx_number, payable_amount, branch_id, status, created_at)
+      values ('T3', 300000, ${pos.kasir_branch_id}, 'COMPLETED', now() at time zone 'UTC')`;
+    const [after] = await svc.computeReports(current, { employeeIds: [ids.kasir] });
+    expect(after.lines.find((l) => l.code === 'SALES_TARGET')?.percent).toBe(100);
+    const final = (await svc.loadFinalized(current, [ids.kasir])).get(ids.kasir)!;
+    expect(final.final).toMatchObject({ version: 1, stage: 'FINAL' });
+    expect(final.lines.find((l) => l.code === 'SALES_TARGET')?.percent).toBe(50);
+    const mine = await svc.myPerformanceScreen(await actorOf(ids.kasir), current);
+    expect(mine?.report?.final?.stage).toBe('FINAL');
+    const notes = await sql`select count(*)::int as n from hris.notifications where kind = 'performance.finalized'`;
+    expect(notes[0].n).toBe(1);
+    await expect(sql`update hris.performance_reports set overall = 1`).rejects.toThrow();
+    await expect(sql`delete from hris.performance_report_lines`).rejects.toThrow();
+  });
+
+  it('F4-3b Tidak sah terkunci sesudah ditetapkan; dari Catatan Koreksi boleh', async () => {
+    const [task] = await sql`select id from hris.tasks order by id limit 1`;
+    const [report] = await sql`insert into hris.task_reports (task_id, task_version, branch_id, work_date, reporter_id, status, before_at, done_at)
+      values (${task.id}, 1, ${branchId}, ${today()}, ${ids.kasir}, 'DONE', now(), now()) returning id`;
+    const hr = await actorOf(ids.hr);
+    const locked = await tasks.decideReport(hr, { reportKind: 'TASK', reportId: Number(report.id), decision: 'INVALID', reason: 'Foto bukan rak ini' });
+    expect(locked).toMatchObject({ ok: false, error: 'Rapor periode ini sudah ditetapkan — perbaiki lewat Catatan Koreksi.' });
+    const fromCorrection = await tasks.decideReport(hr, { reportKind: 'TASK', reportId: Number(report.id), decision: 'INVALID', reason: 'Foto bukan rak ini', correction: true });
+    expect(fromCorrection.ok).toBe(true);
+    // Mesin buang foto (spec F4-3 §7): SQL jalan dan aman diulang (laporan uji tanpa foto).
+    expect(await tasks.runTaskPhotoPurge(new Date(Date.now() + 120 * 86_400_000))).toMatchObject({ purged: 0, keepDays: 60 });
+  });
+
+  it('F4-3b Catatan Koreksi: alasan pendek ditolak; versi baru CORRECTED, versi lama tetap', async () => {
+    const current = periodStart(today());
+    const hr = await actorOf(ids.hr);
+    expect((await svc.saveCorrection(hr, { employeeId: ids.kasir, periodStart: current, cause: 'OTHER', reason: 'pendek' })).ok).toBe(false);
+    expect((await svc.saveCorrection(await actorOf(ids.head), { employeeId: ids.kasir, periodStart: current, cause: 'OTHER', reason: 'Omzet terlambat tercatat di kasir' })).ok).toBe(false);
+    const saved = await svc.saveCorrection(hr, { employeeId: ids.kasir, periodStart: current, cause: 'OTHER', reason: 'Omzet terlambat tercatat di kasir' });
+    expect(saved).toMatchObject({ ok: true, data: { version: 2 } });
+    const latest = (await svc.loadFinalized(current, [ids.kasir])).get(ids.kasir)!;
+    expect(latest.final).toMatchObject({ version: 2, stage: 'CORRECTED' });
+    expect(latest.lines.find((l) => l.code === 'SALES_TARGET')?.percent).toBe(100);
+    const old = await svc.personReportScreen(hr, ids.kasir, current, 1);
+    expect(old?.report.final?.version).toBe(1);
+    expect(old?.versions).toHaveLength(2);
+    await expect(sql`delete from hris.performance_corrections`).rejects.toThrow();
   });
 });

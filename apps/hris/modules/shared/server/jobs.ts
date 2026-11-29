@@ -60,6 +60,8 @@ export const jobs = new Map<string, () => Promise<Record<string, unknown>>>([
   // 00.06 WIB: rangkaian foto tugas tanpa foto sesudah sampai 23.59 menjadi Gugur, pelapor diberi tahu (spec F4-1 §4).
   // Gagal jalan diberitahukan ke Pemilik/GM (spec F4-1 §7).
   ['task-chain-fall', async () => (await import('@/modules/tasks')).runTaskChainFallGuarded()],
+  // 03.00 WIB: buang isi foto laporan tugas/rak 60 hari sesudah rapor pelapornya ditetapkan (spec F4-3 §7).
+  ['task-photo-purge', async () => (await import('@/modules/tasks')).runTaskPhotoPurgeGuarded()],
 ]);
 
 export async function runJob(name: string) {

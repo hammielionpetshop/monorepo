@@ -243,6 +243,7 @@ export const ACTIONS = {
   'performance.self.view': { label: 'Kinerja Saya: lihat rapor sendiri', group: TASKS, selfOnly: true },
   'performance.report.view': { label: 'Lihat Rapor dan Daftar Ukuran (lingkup = tim)', group: TASKS },
   'performance.criteria.manage': { label: 'Ubah Kriteria Rapor dan Target Omzet Cabang', group: TASKS },
+  'performance.finalize': { label: 'Tetapkan rapor dan tulis Catatan Koreksi (bukan rapor sendiri)', group: TASKS },
 } as const satisfies Record<string, ActionDefinition>;
 
 export type ActionName = keyof typeof ACTIONS;
