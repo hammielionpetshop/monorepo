@@ -121,7 +121,7 @@ export function slotMeasure(rows: readonly SlotSummary[], kind: 'TASK' | 'RACK')
 
 // ---- Ketelitian kasir (KIN-54; keputusan §9 no.3) ----
 
-export type CashierShift = { shiftId: number; category: 'MINUS' | 'PLUS' | 'ANOMALY' | 'TOLERATED' | null; amount: number; waived: boolean };
+export type CashierShift = { shiftId: number; closedOn?: IsoDate; category: 'MINUS' | 'PLUS' | 'ANOMALY' | 'TOLERATED' | null; amount: number; waived: boolean };
 
 /** `category` null = shift tanpa baris minus kas (cocok). */
 export function cashierMeasure(shifts: readonly CashierShift[], linked: boolean): MeasureResult {

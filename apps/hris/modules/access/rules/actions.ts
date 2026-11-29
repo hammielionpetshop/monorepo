@@ -244,6 +244,8 @@ export const ACTIONS = {
   'performance.report.view': { label: 'Lihat Rapor dan Daftar Ukuran (lingkup = tim)', group: TASKS },
   'performance.criteria.manage': { label: 'Ubah Kriteria Rapor dan Target Omzet Cabang', group: TASKS },
   'performance.finalize': { label: 'Tetapkan rapor dan tulis Catatan Koreksi (bukan rapor sendiri)', group: TASKS },
+  'measured_bonus.view': { label: 'Lihat aturan Bonus Terukur dan perkiraannya', group: TASKS },
+  'measured_bonus.manage': { label: 'Buat, ubah, dan hentikan aturan Bonus Terukur', group: TASKS, ownerOnly: true },
 } as const satisfies Record<string, ActionDefinition>;
 
 export type ActionName = keyof typeof ACTIONS;

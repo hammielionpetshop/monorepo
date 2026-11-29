@@ -71,15 +71,15 @@ export async function omzetFor(branchIds: number[], from: IsoDate, to: IsoDate):
  * Shift kasir yang ikut ditutup orang itu (bagian kasnya > 0) lewat tautan akun kasir, beserta bagian minus/lebih kas
  * yang sudah disalin modul Gaji (L4c) — pembagian sama dengan potongan slip.
  */
-async function cashierShifts(employeeIds: number[], from: IsoDate, to: IsoDate): Promise<{ shifts: Map<number, CashierShift[]>; linked: Set<number> }> {
+export async function cashierShifts(employeeIds: number[], from: IsoDate, to: IsoDate): Promise<{ shifts: Map<number, CashierShift[]>; linked: Set<number> }> {
   const shifts = new Map<number, CashierShift[]>();
   const linked = new Set<number>();
   if (!employeeIds.length) return { shifts, linked };
   const ids = sql.join(employeeIds.map((id) => sql`${id}`), sql`, `);
   const [links, rows] = await Promise.all([
     db.execute<{ employee_id: number }>(sql`select distinct employee_id from hris.pos_cashier_links where employee_id in (${ids})`),
-    db.execute<{ employee_id: number; shift_id: number; category: string | null; amount: number | null; waived: boolean }>(sql`
-      select distinct on (l.employee_id, v.shift_id) l.employee_id, v.shift_id, cs.category, cs.amount, (cs.waived_at is not null) as waived
+    db.execute<{ employee_id: number; shift_id: number; closed_on: string; category: string | null; amount: number | null; waived: boolean }>(sql`
+      select distinct on (l.employee_id, v.shift_id) l.employee_id, v.shift_id, v.closed_on::text as closed_on, cs.category, cs.amount, (cs.waived_at is not null) as waived
       from hris.pos_shift_variances v
       join hris.pos_shift_cash_shares s on s.shift_id = v.shift_id and s.cash > 0
       join hris.pos_cashier_links l on l.pos_user_id = s.pos_user_id
@@ -91,7 +91,7 @@ async function cashierShifts(employeeIds: number[], from: IsoDate, to: IsoDate):
   for (const r of links) linked.add(Number(r.employee_id));
   for (const r of rows) {
     const list = shifts.get(Number(r.employee_id)) ?? [];
-    list.push({ shiftId: Number(r.shift_id), category: (r.category as CashierShift['category']) ?? null, amount: Number(r.amount ?? 0), waived: Boolean(r.waived) });
+    list.push({ shiftId: Number(r.shift_id), closedOn: String(r.closed_on).slice(0, 10), category: (r.category as CashierShift['category']) ?? null, amount: Number(r.amount ?? 0), waived: Boolean(r.waived) });
     shifts.set(Number(r.employee_id), list);
   }
   return { shifts, linked };
@@ -125,7 +125,7 @@ export type FinalInfo = {
 export type ComputeFilter = { employeeIds?: number[]; branchIds?: number[] };
 
 /** Hari aktif per orang dalam periode (sampai `asOf`) dengan jabatan dan cabang hari itu. */
-async function placementDays(from: IsoDate, to: IsoDate, employeeIds?: number[]): Promise<Map<number, { name: string; days: PlacementDay[] }>> {
+export async function placementDays(from: IsoDate, to: IsoDate, employeeIds?: number[]): Promise<Map<number, { name: string; days: PlacementDay[] }>> {
   const out = new Map<number, { name: string; days: PlacementDay[] }>();
   if (employeeIds && !employeeIds.length) return out;
   const rows = await db.execute<{ d: string; employee_id: number; employee_name: string; branch_id: number; position_id: number }>(sql`

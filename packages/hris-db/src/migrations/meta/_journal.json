@@ -498,6 +498,13 @@
       "when": 1795954430200,
       "tag": "0070_f4_3b_report_finalize",
       "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1795956566886,
+      "tag": "0071_f4_4a_measured_bonus_rules",
+      "breakpoints": true
     }
   ]
 }
