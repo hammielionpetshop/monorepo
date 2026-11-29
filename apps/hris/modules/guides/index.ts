@@ -9,3 +9,17 @@ export {
 } from './server/report-guides';
 export { ReportGuidesEditScreen } from './ui/report-guides-edit-screen';
 export { ReportGuidesScreen } from './ui/report-guides-screen';
+// Panduan Karyawan (F3-5b).
+export {
+  BUILTIN_PAGES, GUIDE_CAPTION_MAX, GUIDE_IMAGE_LONGEST_SIDE, GUIDE_IMAGE_QUALITY, GUIDE_NOTE_MAX, GUIDE_TEXT_MAX, GUIDE_TITLE_MAX,
+  arrangeGuideList, checkGuideBlocks, guideSearchText, matchesGuidePageSearch, type GuideBlock, type GuidePageInput,
+} from './rules/guide-pages';
+export {
+  canManageGuides, canOpenGuideImage, guideEditor, guideListScreen, guidePageView, guidesManageScreen, moveGuidePage,
+  restoreGuideVersion, saveGuidePage, setGuidePageHidden, uploadGuideImage,
+  type GuideEditor, type GuideListItem, type GuideListScreen, type GuideManageRow, type GuideVersionItem, type GuideView,
+} from './server/guide-pages';
+export { GuideEditScreen } from './ui/guide-edit-screen';
+export { GuideListScreen as GuideListView } from './ui/guide-list-screen';
+export { GuidesManageScreen } from './ui/guides-manage-screen';
+export { GuidePageScreen } from './ui/guide-page-screen';

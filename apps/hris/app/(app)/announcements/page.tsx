@@ -1,10 +1,10 @@
 import Link from 'next/link';
 import { buttonClass } from '@/components/ui/button';
 import { NewBadge } from '@/components/ui/new-badge';
-import { PageHeader } from '@/components/ui/surface';
+import { Card, PageHeader } from '@/components/ui/surface';
 import { requirePageAnyAction } from '@/lib/authz';
 import { cn } from '@/lib/cn';
-import { NoAccess } from '@/modules/access';
+import { NoAccess, hasAction } from '@/modules/access';
 import { AnnouncementsScreen, RuleOfficeScreen, canOpenOffice, listEmergencies, listRuleOffice, type RuleOfficeTab } from '@/modules/announcements';
 
 export const dynamic = 'force-dynamic';
@@ -36,6 +36,17 @@ export default async function AnnouncementsPage({ searchParams }: { searchParams
           </>
         )}
       />
+      {hasAction(actor, 'guide.manage') && (
+        <Card className="mb-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="font-medium">Panduan Karyawan <NewBadge feature="fitur/ubah-panduan" /></p>
+              <p className="text-sm text-ink-muted">Cara memakai HRIS untuk karyawan: tambah, ubah, urutkan, sembunyikan halaman.</p>
+            </div>
+            <Link href="/guides/manage" className={buttonClass({ variant: 'secondary' })}>Ubah Panduan Karyawan</Link>
+          </div>
+        </Card>
+      )}
       <nav className="mb-4 inline-flex gap-1 rounded-lg border border-line bg-surface p-1" aria-label="Jenis pengumuman">
         <Link href="/announcements" className={switchClass(!emergencyView)}>Perubahan aturan <NewBadge feature="fitur/papan-perubahan-aturan" /></Link>
         {emergencies.ok && <Link href="/announcements?view=emergency" className={switchClass(emergencyView)}>Darurat</Link>}

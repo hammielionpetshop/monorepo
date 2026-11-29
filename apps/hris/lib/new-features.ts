@@ -9,6 +9,9 @@
  *   rilis produksi di branch rilis.
  */
 export const NEW_FEATURES: Record<string, string> = {
+  // F3-5b Panduan Karyawan (tayang staging 2026-11-29)
+  '/guides': '2026-11-29',
+  'fitur/ubah-panduan': '2026-11-29', // kartu Panduan Karyawan di Kantor › Pengumuman
   // F3-5a Pedoman Lapor (tayang staging 2026-11-28)
   '/guides/report': '2026-11-28',
   '/settings/report-guides': '2026-11-28',
@@ -101,7 +104,7 @@ export const NEW_FEATURES: Record<string, string> = {
   'fitur/beranda-belum-ada-gaji': '2026-11-02', // kartu Belum ada gaji di Beranda
   '/payroll/waivers': '2026-11-03', // L4b Tiadakan Potongan
   '/settings/deductions-overtime': '2026-11-03', // L4b Potongan & Lembur
-  '/guides/deduction-rules': '2026-11-03', // L4b Aturan Potongan
+  'fitur/aturan-potongan': '2026-11-03', // L4b Aturan Potongan (sejak F3-5b di dalam daftar Panduan Karyawan)
   'fitur/hitungan-kehadiran': '2026-11-03', // tab Hitungan di Gaji Seseorang
   // L4c-1 Kehilangan Barang dan Minus Kas (tayang staging 2026-11-03)
   '/deductions/lost-items': '2026-11-03',

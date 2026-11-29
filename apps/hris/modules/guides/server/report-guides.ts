@@ -73,7 +73,8 @@ function historyText(action: string, before: unknown, after: unknown): string {
   return old && now && old !== now ? `${label}: "${old}" → "${now}"` : label;
 }
 
-async function accountNameMap(): Promise<Map<number, string>> {
+/** Nama orang per akun HRIS (riwayat Pedoman Lapor dan Panduan). */
+export async function accountNameMap(): Promise<Map<number, string>> {
   const people = await listPeopleForModules();
   const accounts = await activeHrisAccounts(people.map((p) => p.id));
   const names = new Map<number, string>();
