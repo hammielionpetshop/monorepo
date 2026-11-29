@@ -1,6 +1,6 @@
 # F4-2 Rak & penjagaan: Daftar Rak, Lapor Rak, Kerapian Display, tanda janggal, Tidak Sah — rancangan
 
-Status: **konsep, menunggu persetujuan owner** (keputusan §9).
+Status: **disetujui owner 2026-11-29** ("ok", 6 keputusan §9 sesuai saran). F4-2a mulai dikoding.
 
 Sumber: PRD Fase 4 `01-tugas-dan-rak.md` §3, §4, §5, §6, §7, §8 (❓ rak gudang); v3 KIN-39 s.d. 43,
 KIN-79 s.d. 84; spec Kinerja v3 §3.5 (KIN-L27 s.d. L31). Dibangun di atas F4-1 (spec
@@ -180,7 +180,7 @@ berlaku mulai tanggal.
   sama dua hari berturut-turut → tanda mirip; kepala cabang Usulkan Tidak sah → HR Tetapkan → angka Kerapian
   turun, karyawan melihat alasannya; Cabut → angka kembali.
 
-## 9. Keputusan owner (menunggu)
+## 9. Keputusan owner (disetujui 2026-11-29, semua sesuai saran)
 
 1. **Pecah dua langkah**: F4-2a Rak (data mulai terkumpul) → F4-2b Penjagaan. Saran 💡: ya.
 2. **Rak gudang** (❓ PRD §8): Daftar Rak per cabang, Gudang dihitung cabang, jadi gudang boleh punya rak.
