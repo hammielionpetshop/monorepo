@@ -11,6 +11,7 @@ import { Badge, Card, EmptyState } from '@/components/ui/surface';
 import { useToast } from '@/components/ui/toast';
 import { postJson } from '@/lib/post-json';
 import { STOP_REASON_MAX } from '../rules/tasks';
+import { DUE_REASON_MAX } from '../rules/once';
 import type { TaskListRow, TasksScreen } from '../server/office';
 import { dateLabel, when } from './report-list';
 
@@ -18,12 +19,48 @@ const STATUS: Record<TaskListRow['status'], { label: string; tone: 'ok' | 'warn'
   ACTIVE: { label: 'Berjalan', tone: 'ok' }, UPCOMING: { label: 'Belum mulai', tone: 'warn' }, STOPPED: { label: 'Berhenti', tone: 'info' },
 };
 
-export function TasksTabs({ active }: { active: 'list' | 'progress' }) {
+export function TasksTabs({ active }: { active: 'list' | 'progress' | 'review' }) {
   return (
-    <div className="mb-4 flex gap-2">
+    <div className="mb-4 flex flex-wrap gap-2">
       <Link href="/tasks" className={buttonClass({ variant: active === 'list' ? 'primary' : 'secondary' })}>Daftar tugas</Link>
       <Link href="/tasks/progress" className={buttonClass({ variant: active === 'progress' ? 'primary' : 'secondary' })}>Kemajuan Tim</Link>
+      <Link href="/tasks/review" className={buttonClass({ variant: active === 'review' ? 'primary' : 'secondary' })}>
+        Periksa Laporan Akhir <NewBadge feature="/tasks/review" />
+      </Link>
     </div>
+  );
+}
+
+function DueDialog({ row, today, onClose }: { row: TaskListRow; today: string; onClose: () => void }) {
+  const router = useRouter();
+  const toast = useToast();
+  const [due, setDue] = useState(row.dueDate ?? today);
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function save() {
+    setBusy(true);
+    const result = await postJson('/api/tasks', { kind: 'task.due', id: row.id, dueDate: due, reason });
+    setBusy(false);
+    if (!result.ok) return toast(result.error ?? 'Gagal menyimpan.', 'danger');
+    toast('Tenggat diubah dan tercatat di Riwayat.', 'ok');
+    onClose();
+    router.refresh();
+  }
+  return (
+    <Dialog open onClose={onClose} title={`Ubah tenggat: ${row.title}`} footer={
+      <div className="flex justify-end gap-2">
+        <Button variant="secondary" onClick={onClose}>Batal</Button>
+        <Button loading={busy} disabled={reason.trim().length < 3 || due === row.dueDate} onClick={save}>Simpan tenggat</Button>
+      </div>
+    }>
+      <p className="text-sm text-ink-muted">Tenggat sekarang {row.dueDate ? dateLabel(row.dueDate) : '-'}. Laporan akhir yang sudah telat tetap bertanda Terlambat.</p>
+      <Field id="due-date" label="Tenggat baru">
+        <Input id="due-date" type="date" min={today} value={due} onChange={(e) => setDue(e.target.value)} />
+      </Field>
+      <Field id="due-reason" label="Alasan (wajib)">
+        <Textarea id="due-reason" value={reason} maxLength={DUE_REASON_MAX} onChange={(e) => setReason(e.target.value)} />
+      </Field>
+    </Dialog>
   );
 }
 
@@ -65,6 +102,7 @@ export function TasksOfficeView({ screen, today }: { screen: TasksScreen; today:
   const router = useRouter();
   const toast = useToast();
   const [stopping, setStopping] = useState<TaskListRow | null>(null);
+  const [moving, setMoving] = useState<TaskListRow | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [filter, setFilter] = useState<'open' | 'all'>('open');
   async function mark(row: TaskListRow) {
@@ -85,7 +123,7 @@ export function TasksOfficeView({ screen, today }: { screen: TasksScreen; today:
         <Button variant="ghost" onClick={() => setFilter(filter === 'open' ? 'all' : 'open')}>{filter === 'open' ? 'Tampilkan yang berhenti' : 'Sembunyikan yang berhenti'}</Button>
       </div>
       {rows.length === 0 ? (
-        <Card><EmptyState title="Belum ada tugas.">Buat tugas rutin untuk jabatan di cabang, mis. &quot;Bersihkan Area Kasir&quot; untuk Kasir.</EmptyState></Card>
+        <Card><EmptyState title="Belum ada tugas.">Buat tugas rutin untuk jabatan di cabang (mis. &quot;Bersihkan Area Kasir&quot; untuk Kasir), atau tugas sekali jalan bertenggat.</EmptyState></Card>
       ) : (
         <ul className="space-y-2">
           {rows.map((row) => (
@@ -99,6 +137,7 @@ export function TasksOfficeView({ screen, today }: { screen: TasksScreen; today:
                     </p>
                     <p className="text-sm">{row.kind} · {row.mode} · {row.photoNeed} · versi {row.version}</p>
                     <p className="text-sm">Sasaran: {row.targets.join('; ')}</p>
+                    {row.once && row.dueDate && <p className="text-sm font-medium">Tenggat {dateLabel(row.dueDate)}</p>}
                     {row.pics.length > 0 && <p className="text-sm">PIC: {row.pics.map((p) => `${p.name} (${p.branch})`).join('; ')}</p>}
                     <p className="text-xs text-ink-muted">
                       Mulai {dateLabel(row.startsOn)}{row.stoppedFrom ? ` · berhenti mulai ${dateLabel(row.stoppedFrom)} (${row.stopReason})` : ''} · dibuat {row.createdBy}
@@ -108,6 +147,7 @@ export function TasksOfficeView({ screen, today }: { screen: TasksScreen; today:
                     {row.canManage && row.status !== 'STOPPED' && (
                       <Link href={`/tasks/new?task=${row.id}`} className={buttonClass({ variant: 'secondary', size: 'sm' })}>Versi baru / PIC</Link>
                     )}
+                    {row.canChangeDue && <Button size="sm" variant="secondary" onClick={() => setMoving(row)}>Ubah tenggat</Button>}
                     {row.canStop && <Button size="sm" variant="secondary" onClick={() => setStopping(row)}>Hentikan mulai tanggal</Button>}
                     {row.canMarkReport && (
                       <Button size="sm" variant="secondary" loading={busyId === row.id} onClick={() => mark(row)}>{row.inReport ? 'Cabut dari rapor' : 'Tandai masuk rapor'}</Button>
@@ -128,6 +168,7 @@ export function TasksOfficeView({ screen, today }: { screen: TasksScreen; today:
         </ul>
       )}
       {stopping && <StopDialog row={stopping} today={today} onClose={() => setStopping(null)} />}
+      {moving && <DueDialog row={moving} today={today} onClose={() => setMoving(null)} />}
     </div>
   );
 }

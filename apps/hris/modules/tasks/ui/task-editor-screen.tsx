@@ -9,9 +9,14 @@ import { Alert, Card } from '@/components/ui/surface';
 import { useToast } from '@/components/ui/toast';
 import { postJson } from '@/lib/post-json';
 import { PHOTO_NEEDS, PHOTO_NEED_LABELS, TASK_KINDS, TASK_KIND_LABELS, TASK_MODES, TASK_MODE_LABELS, type PhotoNeed, type TaskKind, type TaskMode } from '../rules/tasks';
+import { ONCE_KIND_LABEL } from '../rules/once';
 import type { TaskEditor } from '../server/office';
 
-const QUOTA_HINT: Record<TaskKind, string> = {
+type EditorKind = TaskKind | 'ONCE';
+const KIND_OPTIONS: { value: EditorKind; label: string }[] = [...TASK_KINDS.map((k) => ({ value: k, label: TASK_KIND_LABELS[k] })), { value: 'ONCE', label: ONCE_KIND_LABEL }];
+
+const QUOTA_HINT: Record<EditorKind, string> = {
+  ONCE: 'tidak berjatah dan belum masuk rapor; sasaran lapor progres lalu laporan akhir, diperiksa pembuat tugas, HR, Pemilik, atau GM',
   DAILY: 'satu jatah tiap hari kerja (libur, cuti, izin, sakit, hari tutup tidak dihitung; alpha tetap dihitung)',
   WEEKLY: 'satu jatah tiap minggu Senin–Minggu yang punya sedikitnya satu hari kerja',
   PERIOD: 'satu jatah tiap periode 26–25 yang punya sedikitnya satu hari kerja',
@@ -105,7 +110,11 @@ export function TaskEditorView({ editor }: { editor: TaskEditor }) {
   const toast = useToast();
   const [titleId, setTitleId] = useState<number | null>(editor.titles[0]?.id ?? null);
   const [photoNeed, setPhotoNeed] = useState<PhotoNeed>(editor.titles[0]?.photoNeed ?? 'BEFORE_AFTER');
-  const [kind, setKind] = useState<TaskKind>('DAILY');
+  const [kind, setKind] = useState<EditorKind>('DAILY');
+  const [byPeople, setByPeople] = useState(false);
+  const [people, setPeople] = useState<number[]>([]);
+  const [personId, setPersonId] = useState<number | null>(null);
+  const [dueDate, setDueDate] = useState(editor.today);
   const [mode, setMode] = useState<TaskMode>('INDIVIDUAL');
   const [targets, setTargets] = useState<{ branchId: number; positionId: number }[]>([]);
   const [branchId, setBranchId] = useState<number | null>(editor.branches[0]?.id ?? null);
@@ -118,7 +127,12 @@ export function TaskEditorView({ editor }: { editor: TaskEditor }) {
   const branchName = useMemo(() => new Map(editor.branches.map((b) => [b.id, b.name])), [editor.branches]);
   const positionName = useMemo(() => new Map(editor.positions.map((p) => [p.id, p.name])), [editor.positions]);
   const targetBranches = [...new Set(targets.map((t) => t.branchId))];
-  const affected = editor.people.filter((p) => targets.some((t) => t.branchId === p.branchId && t.positionId === p.positionId));
+  const once = kind === 'ONCE';
+  const usePeople = once && byPeople && mode === 'INDIVIDUAL';
+  const affected = usePeople
+    ? editor.people.filter((p) => people.includes(p.employeeId))
+    : editor.people.filter((p) => targets.some((t) => t.branchId === p.branchId && t.positionId === p.positionId));
+  const personName = useMemo(() => new Map(editor.people.map((p) => [p.employeeId, p.name])), [editor.people]);
 
   if (editor.task) return <ExistingTaskForm editor={editor} />;
   if (!editor.titles.length) {
@@ -134,10 +148,13 @@ export function TaskEditorView({ editor }: { editor: TaskEditor }) {
     if (titleId == null) return;
     setBusy(true);
     setError(null);
-    const result = await postJson('/api/tasks', {
-      kind: 'task.create', titleId, taskKind: kind, mode, photoNeed, startsOn, inReport, targets,
-      pics: mode === 'TEAM' ? targetBranches.filter((b) => pics.get(b)).map((b) => ({ branchId: b, employeeId: pics.get(b)! })) : [],
-    });
+    const picList = mode === 'TEAM' ? targetBranches.filter((b) => pics.get(b)).map((b) => ({ branchId: b, employeeId: pics.get(b)! })) : [];
+    const result = once
+      ? await postJson('/api/tasks', {
+        kind: 'task.create_once', titleId, mode, photoNeed, startsOn, dueDate,
+        targets: usePeople ? [] : targets, people: usePeople ? people : [], pics: picList,
+      })
+      : await postJson('/api/tasks', { kind: 'task.create', titleId, taskKind: kind, mode, photoNeed, startsOn, inReport, targets, pics: picList });
     setBusy(false);
     if (!result.ok) return setError(result.error ?? 'Gagal menyimpan.');
     toast('Tugas dibuat.', 'ok');
@@ -164,8 +181,8 @@ export function TaskEditorView({ editor }: { editor: TaskEditor }) {
       </Step>
       <Step n={2} title="Jenis dan mode">
         <Field id="t-kind" label="Jenis">
-          <Select id="t-kind" value={kind} onChange={(e) => setKind(e.target.value as TaskKind)}>
-            {TASK_KINDS.map((k) => <option key={k} value={k}>{TASK_KIND_LABELS[k]}</option>)}
+          <Select id="t-kind" value={kind} onChange={(e) => setKind(e.target.value as EditorKind)}>
+            {KIND_OPTIONS.map((k) => <option key={k.value} value={k.value}>{k.label}</option>)}
           </Select>
         </Field>
         <Field id="t-mode" label="Mode" hint={mode === 'TEAM' ? 'Satu laporan per cabang; bila PIC tidak masuk, anggota yang sudah absen masuk boleh melapor.' : undefined}>
@@ -174,7 +191,38 @@ export function TaskEditorView({ editor }: { editor: TaskEditor }) {
           </Select>
         </Field>
       </Step>
-      <Step n={3} title="Sasaran: jabatan per cabang">
+      <Step n={3} title={usePeople ? 'Sasaran: orang tertentu' : 'Sasaran: jabatan per cabang'}>
+        {once && mode === 'INDIVIDUAL' && (
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant={!byPeople ? 'primary' : 'secondary'} onClick={() => setByPeople(false)}>Jabatan per cabang</Button>
+            <Button size="sm" variant={byPeople ? 'primary' : 'secondary'} onClick={() => setByPeople(true)}>Orang tertentu</Button>
+          </div>
+        )}
+        {usePeople ? (
+          <>
+            <div className="flex flex-wrap items-end gap-2">
+              <Field id="t-person" label="Orang">
+                <Select id="t-person" value={personId ?? ''} onChange={(e) => setPersonId(Number(e.target.value))}>
+                  <option value="">Pilih orang</option>
+                  {editor.people.filter((p) => !people.includes(p.employeeId)).map((p) => (
+                    <option key={p.employeeId} value={p.employeeId}>{p.name} · {branchName.get(p.branchId)}</option>
+                  ))}
+                </Select>
+              </Field>
+              <Button variant="secondary" disabled={personId == null} onClick={() => { if (personId != null && !people.includes(personId)) setPeople([...people, personId]); setPersonId(null); }}>Tambah orang</Button>
+            </div>
+            {people.length > 0 && (
+              <ul className="space-y-1 text-sm">
+                {people.map((id) => (
+                  <li key={id} className="flex items-center gap-2">
+                    {personName.get(id)}
+                    <Button size="sm" variant="ghost" onClick={() => setPeople(people.filter((x) => x !== id))}>Hapus</Button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
+        ) : (<>
         <div className="flex flex-wrap items-end gap-2">
           <Field id="t-branch" label="Cabang">
             <Select id="t-branch" value={branchId ?? ''} onChange={(e) => setBranchId(Number(e.target.value))}>
@@ -199,7 +247,8 @@ export function TaskEditorView({ editor }: { editor: TaskEditor }) {
             ))}
           </ul>
         )}
-        <p className="text-sm text-ink-muted">Terkena hari ini: {affected.length} orang{affected.length ? ` (${affected.map((p) => p.name).join(', ')})` : ''}. Orang yang pindah ke jabatan/cabang ini terkena mulai tanggal pindah.</p>
+        </>)}
+        <p className="text-sm text-ink-muted">Terkena hari ini: {affected.length} orang{affected.length ? ` (${affected.map((p) => p.name).join(', ')})` : ''}.{usePeople ? '' : ' Orang yang pindah ke jabatan/cabang ini terkena mulai tanggal pindah.'}</p>
         {mode === 'TEAM' && targetBranches.map((b) => (
           <Field key={b} id={`t-pic-${b}`} label={`PIC ${branchName.get(b)}`}>
             <Select id={`t-pic-${b}`} value={pics.get(b) ?? ''} onChange={(e) => setPics(new Map(pics).set(b, Number(e.target.value)))}>
@@ -209,11 +258,18 @@ export function TaskEditorView({ editor }: { editor: TaskEditor }) {
           </Field>
         ))}
       </Step>
-      <Step n={4} title="Mulai">
+      <Step n={4} title={once ? 'Mulai dan tenggat' : 'Mulai'}>
         <Field id="t-start" label="Mulai tanggal">
           <Input id="t-start" type="date" min={editor.today} value={startsOn} onChange={(e) => setStartsOn(e.target.value)} />
         </Field>
-        {editor.canMarkReport ? (
+        {once && (
+          <Field id="t-due" label="Tenggat" hint="Lewat tenggat tetap bisa dilapor, bertanda Terlambat. Tenggat bisa diubah nanti dengan alasan.">
+            <Input id="t-due" type="date" min={startsOn} value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
+          </Field>
+        )}
+        {once ? (
+          <p className="text-sm text-ink-muted">Tugas sekali jalan belum masuk rapor.</p>
+        ) : editor.canMarkReport ? (
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={inReport} onChange={(e) => setInReport(e.target.checked)} /> Masuk rapor (dipakai ukuran &quot;tugas rutin dikerjakan&quot;)
           </label>
@@ -223,12 +279,14 @@ export function TaskEditorView({ editor }: { editor: TaskEditor }) {
       </Step>
       <Step n={5} title="Periksa">
         <p className="text-sm">
-          {title?.name ?? '-'} · {TASK_KIND_LABELS[kind]} · {TASK_MODE_LABELS[mode]} · {PHOTO_NEED_LABELS[photoNeed]}, mulai {startsOn},
-          untuk {targets.map((t) => `${positionName.get(t.positionId)} di ${branchName.get(t.branchId)}`).join('; ') || '(belum ada sasaran)'}.
+          {title?.name ?? '-'} · {KIND_OPTIONS.find((k) => k.value === kind)?.label} · {TASK_MODE_LABELS[mode]} · {PHOTO_NEED_LABELS[photoNeed]}, mulai {startsOn}
+          {once ? `, tenggat ${dueDate}` : ''}, untuk {(usePeople
+            ? people.map((id) => personName.get(id))
+            : targets.map((t) => `${positionName.get(t.positionId)} di ${branchName.get(t.branchId)}`)).join('; ') || '(belum ada sasaran)'}.
         </p>
         <p className="text-sm text-ink-muted">Perkiraan jatah tiap orang: {QUOTA_HINT[kind]}.</p>
         {error && <Alert tone="danger">{error}</Alert>}
-        <Button loading={busy} disabled={!targets.length} onClick={save}>Simpan tugas</Button>
+        <Button loading={busy} disabled={usePeople ? !people.length : !targets.length} onClick={save}>Simpan tugas</Button>
       </Step>
     </div>
   );

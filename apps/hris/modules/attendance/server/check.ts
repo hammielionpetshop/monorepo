@@ -129,6 +129,18 @@ async function ownShift(person: RosterPerson, on: IsoDate, executor: Executor = 
   return { shiftId: cell.shiftId, shiftName: cell.shiftName, source: cell.source as string, hours: hoursOf(shift && versionOn(shift.versions, on)) };
 }
 
+/** Jam shift terjadwal beberapa orang pada satu tanggal (pengingat Tugas, spec F4-1 §7). Orang tanpa shift tidak punya kunci. */
+export async function plannedShiftHours(employeeIds: number[], on: IsoDate): Promise<Map<number, { start: string; end: string }>> {
+  const out = new Map<number, { start: string; end: string }>();
+  const wanted = new Set(employeeIds);
+  if (!wanted.size) return out;
+  for (const person of (await rosterOn(on)).filter((row) => wanted.has(row.employeeId) && row.mode === 'QR')) {
+    const own = await ownShift(person, on);
+    if (own.hours) out.set(person.employeeId, { start: own.hours.startTime, end: own.hours.endTime });
+  }
+  return out;
+}
+
 /** Shift aktif cabang tujuan yang punya jam pada tanggal itu. */
 async function branchShiftOptions(branchId: number, on: IsoDate, executor: Executor = db) {
   return (await loadShifts([branchId], executor)).filter((shift) => shift.active).map((shift) => ({

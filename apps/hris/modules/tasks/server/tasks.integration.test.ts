@@ -5,7 +5,7 @@ import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Actor } from '@/modules/access';
 
-// F4-1a Tugas rutin (spec F4-1 §8) pada DB sintetis. Jalan bila ROLES_TEST_ADMIN_URL diisi.
+// F4-1a Tugas rutin + F4-1b sekali jalan (spec F4-1 §8) pada DB sintetis. Jalan bila ROLES_TEST_ADMIN_URL diisi.
 const ADMIN_URL = process.env.ROLES_TEST_ADMIN_URL;
 const databaseName = `hris_f4_1a_svc_${process.pid}_${Date.now()}`;
 const root = new URL('../../../../../packages/', import.meta.url);
@@ -169,5 +169,78 @@ describe.skipIf(!ADMIN_URL)('F4-1a: tugas rutin', () => {
     expect(await svc.coverageRows(today(), today(), { taskIds: [taskId] })).toHaveLength(0);
     const list = await svc.tasksScreen(head);
     expect(list!.rows[0]).toMatchObject({ status: 'STOPPED', inReport: true });
+  });
+
+  // ---- F4-1b tugas sekali jalan ----
+  let onceId: number;
+  const due = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date(Date.now() + 2 * 86_400_000));
+  const once = (people: number[]) => ({ titleId, mode: 'INDIVIDUAL', photoNeed: 'ONE', startsOn: today(), dueDate: due(), targets: [], people, pics: [] });
+
+  it('sekali jalan: kepala toko hanya untuk orang di cabangnya; tidak berjatah', async () => {
+    const head = await actorOf(ids.head);
+    expect(await svc.createOnceTask(head, once([ids.other]))).toMatchObject({ ok: false, status: 403 });
+    const made = await svc.createOnceTask(head, once([ids.kasir]));
+    expect(made.ok).toBe(true);
+    onceId = (made as { data: { id: number } }).data.id;
+    expect(await svc.coverageRows(today(), today(), { taskIds: [onceId] })).toHaveLength(0);
+    const cards = await svc.myOnceCards(await actorOf(ids.kasir));
+    expect(cards).toHaveLength(1);
+    expect(cards[0]).toMatchObject({ state: 'OPEN', canReport: true, canFinal: true });
+    expect(await svc.myOnceCards(await actorOf(ids.other))).toHaveLength(0);
+  });
+
+  it('progres → laporan akhir → revisi → laporan akhir baru → setuju; pemeriksa bukan pelapor', async () => {
+    const kasir = await actorOf(ids.kasir);
+    const head = await actorOf(ids.head);
+    const now = new Date();
+    const send = (stage: 'PROGRESS' | 'FINAL') => svc.submitReport(kasir, { taskId: onceId, step: 'ONE', stage, reportId: null, note: stage, location: null, photos: [photo(new Date())] });
+    expect((await send('PROGRESS')).ok).toBe(true);
+    const first = await send('FINAL');
+    expect(first.ok).toBe(true);
+    const firstId = (first as { data: { reportId: number } }).data.reportId;
+    expect(await send('FINAL')).toMatchObject({ ok: false, status: 409 });
+    expect(await svc.reviewFinal(kasir, firstId, 'APPROVED', null)).toMatchObject({ ok: false, status: 403 });
+    expect(await svc.reviewFinal(await actorOf(ids.other), firstId, 'APPROVED', null)).toMatchObject({ ok: false, status: 403 });
+    expect(await svc.reviewFinal(head, firstId, 'REVISION', ' ')).toMatchObject({ ok: false, status: 400 });
+    expect((await svc.reviewScreen(head, now))!.waiting.map((r) => r.reportId)).toEqual([firstId]);
+    expect((await svc.reviewFinal(head, firstId, 'REVISION', 'Foto kurang jelas')).ok).toBe(true);
+    expect((await svc.reviewFinal(await actorOf(ids.hr), firstId, 'APPROVED', null)).ok).toBe(false);
+    // Laporan akhir yang sudah diperiksa tidak bisa dibatalkan (layanan dan penjaga DB).
+    expect(await svc.cancelReport(kasir, firstId)).toMatchObject({ ok: false, status: 409 });
+    await expect(sql`update hris.task_reports set status = 'CANCELLED', cancelled_at = now() where id = ${firstId}`).rejects.toThrow(/sudah diperiksa/);
+    await expect(sql`update hris.task_final_reviews set note = 'ubah'`).rejects.toThrow();
+    let card = (await svc.myOnceCards(kasir))[0];
+    expect(card).toMatchObject({ state: 'REVISION', revisionNote: 'Foto kurang jelas', canFinal: true, progressCount: 1 });
+    const second = await send('FINAL');
+    expect(second.ok).toBe(true);
+    expect((await svc.reviewFinal(await actorOf(ids.owner), (second as { data: { reportId: number } }).data.reportId, 'APPROVED', null)).ok).toBe(true);
+    card = (await svc.myOnceCards(kasir))[0];
+    expect(card).toMatchObject({ state: 'APPROVED', late: false, canReport: false });
+    expect(await send('PROGRESS')).toMatchObject({ ok: false, status: 409 });
+    const notes = await sql`select kind from hris.notifications where kind like 'task.final%' order by id`;
+    expect(notes.map((n) => n.kind)).toEqual(['task.final_submitted', 'task.final_revision', 'task.final_submitted', 'task.final_approved']);
+  });
+
+  it('pemegang hak memeriksa tidak bisa memeriksa laporannya sendiri', async () => {
+    const hr = await actorOf(ids.hr);
+    const made = await svc.createOnceTask(hr, once([ids.hr]));
+    const id = (made as { data: { id: number } }).data.id;
+    const sent = await svc.submitReport(hr, { taskId: id, step: 'ONE', stage: 'FINAL', reportId: null, note: null, location: null, photos: [photo(new Date())] });
+    const reportId = (sent as { data: { reportId: number } }).data.reportId;
+    expect(await svc.reviewFinal(hr, reportId, 'APPROVED', null)).toMatchObject({ ok: false, status: 403, error: expect.stringMatching(/sendiri/) });
+    expect((await svc.reviewScreen(hr))!.waiting.some((r) => r.reportId === reportId)).toBe(false);
+  });
+
+  it('ubah tenggat: alasan wajib, berjejak, jejak tidak bisa diubah', async () => {
+    const head = await actorOf(ids.head);
+    const later = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date(Date.now() + 5 * 86_400_000));
+    expect(await svc.changeDue(head, onceId, later, '')).toMatchObject({ ok: false, status: 400 });
+    expect(await svc.changeDue(await actorOf(ids.kasir), onceId, later, 'Stok belum datang')).toMatchObject({ ok: false, status: 403 });
+    expect((await svc.changeDue(head, onceId, later, 'Stok belum datang')).ok).toBe(true);
+    const [row] = await sql`select old_due::text, new_due::text, reason from hris.task_due_changes where task_id = ${onceId}`;
+    expect(row).toMatchObject({ old_due: due(), new_due: later, reason: 'Stok belum datang' });
+    await expect(sql`delete from hris.task_due_changes`).rejects.toThrow();
+    const list = await svc.tasksScreen(head);
+    expect(list!.rows.find((r) => r.id === onceId)).toMatchObject({ once: true, dueDate: later });
   });
 });

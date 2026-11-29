@@ -9,7 +9,7 @@ import { slotsFor, type DayFact, type DayStatus, type IsoDate, type ReportFact, 
 export type CoverageRow = { taskId: number; workDate: IsoDate; employeeId: number; employeeName: string; branchId: number; positionId: number };
 
 /**
- * Siapa terkena tugas apa, per hari (KIN-32, 73): penempatan hari itu (`placements_on`) cocok dengan sasaran
+ * Siapa terkena tugas rutin apa, per hari (KIN-32, 73; tugas sekali jalan tidak berjatah, KIN-38): penempatan hari itu (`placements_on`) cocok dengan sasaran
  * jabatan per cabang, dan tugasnya berjalan hari itu. Orang pindah otomatis terkena tugas barunya mulai tanggal pindah.
  */
 export async function coverageRows(
@@ -23,7 +23,7 @@ export async function coverageRows(
     from generate_series(${from}::date, ${to}::date, interval '1 day') d
     cross join lateral hris.placements_on(d::date) p
     join hris.task_targets tt on tt.branch_id = p.branch_id and tt.position_id = p.position_id
-    join hris.tasks t on t.id = tt.task_id and t.starts_on <= d::date and (t.stopped_from is null or d::date < t.stopped_from)
+    join hris.tasks t on t.id = tt.task_id and t.kind <> 'ONCE' and t.starts_on <= d::date and (t.stopped_from is null or d::date < t.stopped_from)
     where p.active
       ${filter.taskIds ? sql`and tt.task_id in (${list(filter.taskIds)})` : sql``}
       ${filter.employeeIds ? sql`and p.employee_id in (${list(filter.employeeIds)})` : sql``}

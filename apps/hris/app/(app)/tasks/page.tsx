@@ -13,7 +13,7 @@ export default async function TasksPage() {
   if (!screen) return <NoAccess />;
   return (
     <>
-      <PageHeader title="Tugas" description="Tugas rutin per jabatan per cabang. Tugas tidak dihapus; dihentikan mulai tanggal." />
+      <PageHeader title="Tugas" description="Tugas rutin per jabatan per cabang dan tugas sekali jalan bertenggat. Tugas tidak dihapus; dihentikan mulai tanggal." />
       <TasksOfficeView screen={screen} today={todayWib()} />
     </>
   );

@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { checkMutation, currentHrisSession } from '@/lib/auth';
 import { actorForSession } from '@/lib/authz';
 import type { ServiceResult } from '@/modules/access';
-import { cancelReport, changePic, createTask, newTaskVersion, saveTitle, setInReport, setTitleActive, stopTask } from '@/modules/tasks';
+import { cancelReport, changeDue, changePic, createOnceTask, createTask, newTaskVersion, reviewFinal, saveTitle, setInReport, setTitleActive, stopTask } from '@/modules/tasks';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,6 +22,14 @@ const bodySchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('task.version'), id, titleId: id, photoNeed: z.string(), effectiveFrom: date }),
   z.object({ kind: z.literal('task.in_report'), id, value: z.boolean() }),
   z.object({ kind: z.literal('task.pic'), id, branchId: id, employeeId: id, from: date }),
+  z.object({
+    kind: z.literal('task.create_once'), titleId: id, mode: z.string(), photoNeed: z.string(), startsOn: date, dueDate: date,
+    targets: z.array(z.object({ branchId: id, positionId: id })).max(200),
+    people: z.array(id).max(200),
+    pics: z.array(z.object({ branchId: id, employeeId: id })).max(100),
+  }),
+  z.object({ kind: z.literal('task.due'), id, dueDate: date, reason: z.string().max(1000) }),
+  z.object({ kind: z.literal('final.review'), reportId: id, decision: z.enum(['APPROVED', 'REVISION']), note: z.string().max(2000).nullable() }),
 ]);
 
 function respond<T>(result: ServiceResult<T>) {
@@ -50,5 +58,11 @@ export async function POST(req: Request) {
     case 'task.version': return respond(await newTaskVersion(actor, body.id, { titleId: body.titleId, photoNeed: body.photoNeed, effectiveFrom: body.effectiveFrom }));
     case 'task.in_report': return respond(await setInReport(actor, body.id, body.value));
     case 'task.pic': return respond(await changePic(actor, body.id, body.branchId, body.employeeId, body.from));
+    case 'task.create_once': return respond(await createOnceTask(actor, {
+      titleId: body.titleId, mode: body.mode, photoNeed: body.photoNeed, startsOn: body.startsOn, dueDate: body.dueDate,
+      targets: body.targets, people: body.people, pics: body.pics,
+    }));
+    case 'task.due': return respond(await changeDue(actor, body.id, body.dueDate, body.reason));
+    case 'final.review': return respond(await reviewFinal(actor, body.reportId, body.decision, body.note));
   }
 }

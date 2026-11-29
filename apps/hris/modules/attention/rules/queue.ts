@@ -88,6 +88,11 @@ export const QUEUE_KINDS = {
   'vehicle-attention': { group: 'TASK', reason: 'B21 — mobil perlu perhatian dari Laporan Pulang', holders: ['logistics.vehicle_followup.manage'] },
   'returned-goods': { group: 'TASK', reason: 'B56 — barang kembali belum diterima', holders: ['logistics.returned_goods.receive'] },
   'end-report': { group: 'TASK', reason: 'B19, B20 — Laporan Pulang trip belum diisi driver', many: 'Laporan Pulang belum diisi', listHref: '/my-trips' },
+  // Kinerja › Tugas (spec F4-1 §6, §7)
+  'task-routine-due': { group: 'TASK', reason: 'Tugas rutin belum dilapor: 2 jam sebelum pulang (harian), hari terakhir jatah (mingguan/periode)', many: 'tugas belum dilapor', listHref: '/tasks/mine' },
+  'task-after': { group: 'TASK', reason: 'Foto sesudah belum dikirim mulai 21.00, gugur 23.59 (TG3)' },
+  'task-once-due': { group: 'TASK', reason: 'Tenggat tugas sekali jalan besok / hari ini, belum laporan akhir (07.00)', many: 'tugas sekali jalan bertenggat dekat', listHref: '/tasks/mine?tab=once' },
+  'task-final-review': { group: 'TASK', reason: 'Laporan akhir menunggu diperiksa lebih dari batas hari kerja' },
 } as const satisfies Record<string, KindDefinition>;
 
 export type QueueKind = keyof typeof QUEUE_KINDS;

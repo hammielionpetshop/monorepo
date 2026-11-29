@@ -1,18 +1,21 @@
-import { and, asc, desc, eq, inArray, lt, sql } from 'drizzle-orm';
-import { taskReportPhotos, taskReports } from '@petshop/hris-db/schema/tasks';
+import { and, asc, desc, eq, gte, inArray, isNull, lt, lte, sql } from 'drizzle-orm';
+import { taskFinalReviews, taskReportPhotos, taskReports } from '@petshop/hris-db/schema/tasks';
 import { db } from '@/lib/db';
 import { can, hasAction, type Actor, type ServiceResult } from '@/modules/access';
+import { plannedShiftHours, taskDayStatuses } from '@/modules/attendance';
 import { todayWib } from '@/modules/employees';
-import { saveUpload } from '@/modules/files';
 import { notify } from '@/modules/notifications';
 import { settingOn } from '@/modules/settings';
 import {
-  NOTE_MAX, PHOTO_NEED_LABELS, TASK_KIND_LABELS, afterAllowedAt, canReportTeam, periodOf, photoAgeProblem, photoCountProblem, picOn,
-  readRangeFor, slotKeyOf, summarize, taskActiveOn, versionOn, type IsoDate, type PhotoNeed, type QuotaSummary, type TaskKind,
+  NOTE_MAX, PHOTO_NEED_LABELS, TASK_KIND_LABELS, addDays, afterAllowedAt, dayCounts, mondayOf, periodOf, photoAgeProblem, photoCountProblem,
+  readRangeFor, slotKeyOf, summarize, taskActiveOn, versionOn, type DayStatus, type IsoDate, type PhotoNeed, type QuotaSummary, type TaskKind,
 } from '../rules/tasks';
-import { accountsOfEmployees, currentVersion, employeeNames, fail, loadTasks, type LoadedTask } from './common';
+import { dailyReminderDue, slotEndingSoon, wibMinutes, type OnceStage } from '../rules/once';
+import { accountsOfEmployees, currentVersion, employeeNames, fail, loadTasks, ownerAccountIds, type LoadedTask } from './common';
+import { myOnceCards, notifyFinalSubmitted, startOnceReport, type MyOnceCard } from './once';
 import { reportItems, type ReportItem } from './office';
-import { coverageRows, presentToday, taskQuota } from './quota';
+import { coverageRows, taskQuota } from './quota';
+import { cleanNote, savePhotos, teamRule, type PhotoUpload } from './report-shared';
 
 // Tugas Saya + Lapor Tugas (spec F4-1 §4, §5, KIN-34 s.d. 37, KIN-75, 77). Jam dari server; hanya hari ini.
 
@@ -29,9 +32,9 @@ export type MyTaskCard = {
   period: QuotaSummary;
 };
 
-export type MyTasksScreen = { today: IsoDate; cards: MyTaskCard[]; history: (ReportItem & { title: string })[]; periodLabel: string };
+export type MyTasksScreen = { today: IsoDate; cards: MyTaskCard[]; once: MyOnceCard[]; history: (ReportItem & { title: string })[]; periodLabel: string };
 
-type TodayContext = { task: LoadedTask; branchId: number };
+type TodayContext = { task: LoadedTask & { kind: TaskKind }; branchId: number };
 
 /** Tugas yang mengenai orang ini hari ini (penempatan hari ini, KIN-73). */
 async function myTodayTasks(employeeId: number, today: IsoDate): Promise<TodayContext[]> {
@@ -39,20 +42,8 @@ async function myTodayTasks(employeeId: number, today: IsoDate): Promise<TodayCo
   const loaded = await loadTasks([...new Set(coverage.map((row) => row.taskId))]);
   return coverage.flatMap((row) => {
     const task = loaded.find((t) => t.id === row.taskId);
-    return task && taskActiveOn(task, today) ? [{ task, branchId: row.branchId }] : [];
+    return task && task.kind !== 'ONCE' && taskActiveOn(task, today) ? [{ task: task as TodayContext['task'], branchId: row.branchId }] : [];
   });
-}
-
-async function teamRule(task: LoadedTask, branchId: number, employeeId: number, today: IsoDate, now: Date): Promise<{ pic: number | null; ok: boolean; reason: string | null }> {
-  const pic = picOn(task.pics.filter((p) => p.branchId === branchId), today);
-  if (!pic) return { pic: null, ok: false, reason: 'Tugas tim ini belum punya PIC di cabang Anda. Hubungi kepala cabang.' };
-  if (pic.employeeId === employeeId) return { pic: pic.employeeId, ok: true, reason: null };
-  const [picPresent, selfPresent] = await Promise.all([presentToday(pic.employeeId, today, now), presentToday(employeeId, today, now)]);
-  const ok = canReportTeam({ isPic: false, picPresent, selfPresent });
-  return {
-    pic: pic.employeeId, ok,
-    reason: ok ? null : picPresent ? 'Tugas tim ini dilapor oleh PIC.' : 'PIC tidak masuk. Absen masuk dulu, lalu Anda boleh melapor untuk tim.',
-  };
 }
 
 export async function myTasksScreen(actor: Actor | null, now: Date = new Date()): Promise<MyTasksScreen | null> {
@@ -106,7 +97,7 @@ export async function myTasksScreen(actor: Actor | null, now: Date = new Date())
   cards.sort((a, b) => Number(a.slotDone) - Number(b.slotDone) || a.title.localeCompare(b.title, 'id'));
 
   const historyRows = await db.select().from(taskReports)
-    .where(and(eq(taskReports.reporterId, me), sql`${taskReports.workDate} between ${period.start} and ${period.end}`))
+    .where(and(eq(taskReports.reporterId, me), isNull(taskReports.stage), sql`${taskReports.workDate} between ${period.start} and ${period.end}`))
     .orderBy(desc(taskReports.workDate), desc(taskReports.id)).limit(100);
   const titleTasks = await loadTasks([...new Set(historyRows.map((r) => r.taskId))]);
   const items = await reportItems(historyRows);
@@ -116,31 +107,17 @@ export async function myTasksScreen(actor: Actor | null, now: Date = new Date())
     return { ...item, title: v.name };
   });
   const fmt = (d: IsoDate) => new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${d}T00:00:00Z`));
-  return { today, cards, history, periodLabel: `${fmt(period.start)} – ${fmt(period.end)}` };
+  return { today, cards, once: await myOnceCards(actor, now), history, periodLabel: `${fmt(period.start)} – ${fmt(period.end)}` };
 }
 
 // ---- Lapor (KIN-L21) ----
 
-export type PhotoUpload = { file: File; takenAt: Date };
 export type ReportInput = {
   taskId: number; step: 'BEFORE' | 'ONE' | 'NONE' | 'AFTER'; reportId: number | null; note: string | null;
   photos: PhotoUpload[]; location: { latitude: number; longitude: number; accuracy: number | null } | null;
+  /** Tugas sekali jalan: PROGRESS / FINAL (spec F4-1 §6). Kosong untuk tugas rutin. */
+  stage?: OnceStage | null;
 };
-
-async function savePhotos(actor: Actor, photos: PhotoUpload[]): Promise<ServiceResult<{ ids: string[] }>> {
-  const ids: string[] = [];
-  for (const photo of photos) {
-    const saved = await saveUpload(actor, photo.file);
-    if (!saved.ok) return saved;
-    ids.push(saved.data.id);
-  }
-  return { ok: true, data: { ids } };
-}
-
-function cleanNote(note: string | null): string | null | false {
-  const clean = note?.trim() || null;
-  return clean && clean.length > NOTE_MAX ? false : clean;
-}
 
 export async function submitReport(actor: Actor | null, input: ReportInput, now: Date = new Date()): Promise<ServiceResult<{ reportId: number; done: boolean }>> {
   if (!actor || !can(actor, 'task.self.report', { personId: actor.personId })) return fail(403, 'Anda tidak berhak melapor tugas.');
@@ -171,10 +148,12 @@ export async function submitReport(actor: Actor | null, input: ReportInput, now:
       }).where(and(eq(taskReports.id, report.id), eq(taskReports.status, 'WAITING_AFTER'))).returning({ id: taskReports.id });
       if (!row) return fail(409, 'Laporan ini sudah berubah. Muat ulang halaman.');
       await tx.insert(taskReportPhotos).values(saved.data.ids.map((fileId, seq) => ({ reportId: report.id, stage: 'AFTER', seq, fileId, takenAt: input.photos[seq].takenAt, receivedAt: now })));
+      if (report.stage === 'FINAL') await notifyFinalSubmitted(tx, report.id);
       return { ok: true, data: { reportId: report.id, done: true } };
     });
   }
 
+  if (input.stage) return startOnceReport(actor, { ...input, stage: input.stage, note }, now);
   const context = (await myTodayTasks(me, today)).find((c) => c.task.id === input.taskId);
   if (!context) return fail(403, 'Tugas ini tidak ditujukan kepada Anda hari ini.');
   const { task, branchId } = context;
@@ -234,6 +213,8 @@ export async function cancelReport(actor: Actor | null, reportId: number, now: D
   if (!report || report.reporterId !== actor.personId) return fail(404, 'Laporan tidak ditemukan.');
   if (report.workDate !== today) return fail(409, 'Laporan hanya bisa dibatalkan pada hari yang sama, sampai pukul 23.59.');
   if (report.status !== 'WAITING_AFTER' && report.status !== 'DONE') return fail(409, 'Laporan ini sudah dibatalkan atau gugur.');
+  const [reviewed] = await db.select({ id: taskFinalReviews.id }).from(taskFinalReviews).where(eq(taskFinalReviews.reportId, reportId));
+  if (reviewed) return fail(409, 'Laporan akhir yang sudah diperiksa tidak bisa dibatalkan.');
   const [row] = await db.update(taskReports).set({ status: 'CANCELLED', cancelledAt: now })
     .where(and(eq(taskReports.id, reportId), inArray(taskReports.status, ['WAITING_AFTER', 'DONE']))).returning({ id: taskReports.id });
   if (!row) return fail(409, 'Laporan ini sudah berubah. Muat ulang halaman.');
@@ -266,6 +247,21 @@ export async function runTaskChainFall(now: Date = new Date()): Promise<Record<s
   });
 }
 
+/** Kegagalan mesin Kinerja diberitahukan ke Pemilik/GM (spec F4-1 §7), lalu tetap dilempar supaya tercatat GAGAL. */
+export async function runTaskChainFallGuarded(): Promise<Record<string, unknown>> {
+  try {
+    return await runTaskChainFall();
+  } catch (error) {
+    const owners = await ownerAccountIds().catch(() => []);
+    await db.transaction((tx) => notify(tx, owners, {
+      kind: 'task.job_failed', title: 'Mesin gugur tugas gagal jalan',
+      body: `Rangkaian foto tugas kemarin belum digugurkan: ${error instanceof Error ? error.message : String(error)}`.slice(0, 900),
+      link: '/tasks',
+    }, null)).catch(() => undefined);
+    throw error;
+  }
+}
+
 // ---- Foto ----
 
 /** Foto laporan: pelapor, atau pemegang Kemajuan Tim untuk cabang laporan itu (HR/Pemilik/GM semua). */
@@ -285,3 +281,34 @@ export async function waitingAfterAttention(actor: Actor | null, now: Date = new
   return row?.n ?? 0;
 }
 
+
+// ---- Pengingat tugas rutin (spec F4-1 §7): kartu antrean yang dihitung saat Beranda dibuka ----
+
+/**
+ * Tugas rutin yang belum dilapor dan sudah waktunya diingatkan: harian mulai 2 jam sebelum jam pulang shift hari
+ * itu; mingguan/per periode di hari terakhir jatahnya (dan sehari sebelumnya). Tim: hanya yang boleh melapor.
+ */
+export async function routineReminders(actor: Actor | null, now: Date = new Date()): Promise<{ title: string; daily: boolean }[]> {
+  if (!actor || !hasAction(actor, 'task.self.report')) return [];
+  const me = actor.personId;
+  const today = todayWib(now);
+  const contexts = await myTodayTasks(me, today);
+  if (!contexts.length) return [];
+  const status = (await taskDayStatuses([me], today, today, now)).get(`${me}|${today}`) ?? null;
+  if (dayCounts(status as DayStatus | null) === 'NO') return [];
+  const nowMinutes = wibMinutes(now);
+  const shift = contexts.some((c) => c.task.kind === 'DAILY') ? (await plannedShiftHours([me], today)).get(me) ?? null : null;
+  const out: { title: string; daily: boolean }[] = [];
+  for (const { task, branchId } of contexts) {
+    const daily = task.kind === 'DAILY';
+    if (daily && !dailyReminderDue(nowMinutes, shift)) continue;
+    if (!daily && !slotEndingSoon(today, task.kind === 'WEEKLY' ? addDays(mondayOf(today), 6) : periodOf(today).end)) continue;
+    const rows = await db.select({ status: taskReports.status, team: taskReports.team, branchId: taskReports.branchId, reporterId: taskReports.reporterId })
+      .from(taskReports).where(and(eq(taskReports.taskId, task.id), gte(taskReports.workDate, slotKeyOf(task.kind, today)), lte(taskReports.workDate, today)));
+    const mine = rows.filter((r) => (task.mode === 'TEAM' ? r.team && r.branchId === branchId : !r.team && r.reporterId === me));
+    if (mine.some((r) => r.status === 'DONE' || r.status === 'WAITING_AFTER')) continue;
+    if (task.mode === 'TEAM' && !(await teamRule(task, branchId, me, today, now)).ok) continue;
+    out.push({ title: currentVersion(task, today).name, daily });
+  }
+  return out;
+}
