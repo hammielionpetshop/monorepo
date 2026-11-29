@@ -255,6 +255,9 @@ export const NEW_FEATURES: Record<string, string> = {
   '/settings/task-titles': '2026-11-29', // F4-1a Master Judul tugas
   'fitur/tugas-sekali-jalan': '2026-11-29', // F4-1b Tugas Saya › Sekali jalan + pengingat tugas di Beranda (tayang staging)
   '/tasks/review': '2026-11-29', // F4-1b Periksa Laporan Akhir
+  '/settings/racks': '2026-11-29', // F4-2a Daftar Rak
+  '/tasks/racks': '2026-11-29', // F4-2a Kerapian Display
+  'fitur/rak-saya': '2026-11-29', // F4-2a Rak saya + Lapor Rak di Tugas Saya
   'fitur/bensin-nominal': '2026-11-06', // Finance isi nominal + foto struk bensin, Catat bensin tanpa permintaan, Ubah / Batal
 };
 

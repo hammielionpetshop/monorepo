@@ -93,6 +93,7 @@ export const QUEUE_KINDS = {
   'task-after': { group: 'TASK', reason: 'Foto sesudah belum dikirim mulai 21.00, gugur 23.59 (TG3)' },
   'task-once-due': { group: 'TASK', reason: 'Tenggat tugas sekali jalan besok / hari ini, belum laporan akhir (07.00)', many: 'tugas sekali jalan bertenggat dekat', listHref: '/tasks/mine?tab=once' },
   'task-final-review': { group: 'TASK', reason: 'Laporan akhir menunggu diperiksa lebih dari batas hari kerja' },
+  'rack-no-pic': { group: 'TASK', reason: 'Rak tanpa penanggung jawab (spec F4-2 §5): kepala cabang dan HR', holders: ['rack.manage'] },
 } as const satisfies Record<string, KindDefinition>;
 
 export type QueueKind = keyof typeof QUEUE_KINDS;

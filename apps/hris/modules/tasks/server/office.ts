@@ -320,7 +320,7 @@ export type ProgressScreen = {
   branches: { id: number; name: string }[]; branchId: number | null; rows: ProgressRow[];
 };
 
-function periodLabel(start: IsoDate): string {
+export function periodLabel(start: IsoDate): string {
   const { end } = periodOf(start);
   const fmt = (d: IsoDate) => new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${d}T00:00:00Z`));
   return `${fmt(start)} – ${fmt(end)} ${end.slice(0, 4)}`;
