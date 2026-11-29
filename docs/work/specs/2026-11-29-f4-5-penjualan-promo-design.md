@@ -1,6 +1,6 @@
 # F4-5 Penjualan Promo: Produk & Target, Tarif, Lapor dari Nota POS, Pemeriksaan, Capaian, Bonus per Pcs — rancangan
 
-Status: **konsep, menunggu persetujuan owner** (10 keputusan §9).
+Status: **disetujui owner 2026-11-29** ("ok", 10 keputusan §9 sesuai saran). F4-5a mulai dikoding.
 
 Sumber: PRD Fase 4 `04-penjualan-promo.md` (seluruhnya), `00-ringkasan-fase-4.md` §6, §9; v3 KIN-19 s.d. 26,
 KIN-65 s.d. 71, GAJ-26, 28, 46, 50; spec Kinerja v3 §3.3 (KIN-L13 s.d. L19).
@@ -193,7 +193,7 @@ itu memuatnya.
   susulan sesudahnya → baris langsung lahir dengan keterangan periode asal, capaian tetap; Kinerja Saya pramuniaga →
   kartu Penjualan Promo.
 
-## 9. Keputusan owner (usulan, menunggu persetujuan)
+## 9. Keputusan owner (disetujui 2026-11-29, semua sesuai saran)
 
 1. **Pecah dua langkah**: F4-5a produk + tarif + lapor + periksa → F4-5b pastikan capaian + Buku Bonus + rapor.
    Saran 💡: ya.
