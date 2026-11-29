@@ -221,6 +221,10 @@ export function CorrectionView({ screen, reports }: { screen: CorrectionScreen; 
           <div className="text-lg font-medium">Simpan sebagai versi {(preview.before.final?.version ?? 1) + 1}?</div>
           <p className="mt-1 text-sm">{screen.causes.find((c) => c.code === cause)?.label}: {reason.trim()}</p>
           <p className="mt-1 text-sm text-ink-muted">Orangnya diberi tahu. Versi lama tetap tersimpan.</p>
+          <p className="mt-1 text-sm text-ink-muted">
+            Bonus Terukur periode ini dinilai ulang: yang belum disahkan diganti, yang sudah masuk slip dikoreksi di slip berikutnya.
+            Bonus berturut-turut periode sesudahnya memakai hitungan lama — koreksi juga rapor periode itu bila perlu.
+          </p>
           {error && <div className="mt-2"><Alert tone="danger">{error}</Alert></div>}
           <div className="mt-3 flex gap-2">
             <HoldButton onClick={save} disabled={busy}>Simpan koreksi</HoldButton>

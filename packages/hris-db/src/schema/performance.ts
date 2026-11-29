@@ -253,3 +253,59 @@ export const measuredBonusRuleVersions = hrisSchema.table(
     check('measured_bonus_rule_versions_threshold', sql`${t.threshold} >= 0`),
   ],
 );
+
+/**
+ * Hasil resmi Bonus Terukur (spec F4-4 §6): dinilai saat rapor Ditetapkan / dikoreksi, hanya bertambah. Hasil yang
+ * digantikan koreksi diberi `superseded_by` (satu-satunya kolom yang boleh diisi sesudahnya).
+ */
+export const measuredBonusResults = hrisSchema.table(
+  'measured_bonus_results',
+  {
+    id: serial('id').primaryKey(),
+    ruleId: integer('rule_id').notNull().references(() => measuredBonusRules.id),
+    /** Versi tanggal 25 (per periode / berturut-turut) atau versi terakhir yang dipakai (per hari). */
+    versionId: integer('version_id').notNull().references(() => measuredBonusRuleVersions.id),
+    employeeId: integer('employee_id').notNull(),
+    periodStart: date('period_start', { mode: 'string' }).notNull(),
+    reportId: integer('report_id').notNull().references(() => performanceReports.id),
+    span: text('span').notNull(),
+    /** MET / NOT_MET / NO_DATA / NOT_ELIGIBLE (sama dengan perkiraan). */
+    status: text('status').notNull(),
+    met: boolean('met').notNull(),
+    daysMet: smallint('days_met'),
+    streakCount: smallint('streak_count'),
+    /** Bonus lahir (per hari: ≥ 1 hari terpenuhi; berturut-turut: hitungan mencapai N). */
+    awarded: boolean('awarded').notNull(),
+    amount: integer('amount').notNull(),
+    fund: text('fund').notNull(),
+    evidence: jsonb('evidence').notNull(),
+    supersededBy: integer('superseded_by'),
+    createdByAccountId: integer('created_by_account_id').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('measured_bonus_results_uq').on(t.ruleId, t.employeeId, t.periodStart, t.reportId),
+    index('measured_bonus_results_person_idx').on(t.employeeId, t.ruleId, t.periodStart),
+    index('measured_bonus_results_period_idx').on(t.periodStart),
+    check('measured_bonus_results_span', sql`${t.span} in ('DAY', 'PERIOD', 'STREAK')`),
+    check('measured_bonus_results_status', sql`${t.status} in ('MET', 'NOT_MET', 'NO_DATA', 'NOT_ELIGIBLE')`),
+    check('measured_bonus_results_amount', sql`${t.amount} >= 0 and (${t.awarded} or ${t.amount} = 0)`),
+    check('measured_bonus_results_fund', sql`${t.fund} in ('OFFICE', 'DISCIPLINE_FUND')`),
+    check('measured_bonus_results_period_26', sql`extract(day from ${t.periodStart}) = 26`),
+  ],
+);
+
+/** Rincian hari hasil per hari (KIN-60): angka, lolos/tidak, versi hari itu. */
+export const measuredBonusResultDays = hrisSchema.table(
+  'measured_bonus_result_days',
+  {
+    id: serial('id').primaryKey(),
+    resultId: integer('result_id').notNull().references(() => measuredBonusResults.id),
+    day: date('day', { mode: 'string' }).notNull(),
+    value: numeric('value', { precision: 14, scale: 1, mode: 'number' }).notNull(),
+    met: boolean('met').notNull(),
+    amount: integer('amount').notNull(),
+    versionId: integer('version_id').notNull().references(() => measuredBonusRuleVersions.id),
+  },
+  (t) => [uniqueIndex('measured_bonus_result_days_uq').on(t.resultId, t.day)],
+);

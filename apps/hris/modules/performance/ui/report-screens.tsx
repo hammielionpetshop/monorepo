@@ -81,6 +81,12 @@ export function ReportListView({ screen }: { screen: ReportListScreen }) {
             )
             : <span className="text-sm text-ink-muted">Tetapkan aktif mulai {screen.finalize.window.opensText}</span>
         )}
+        {screen.bonusResults && (
+          <span className="inline-flex items-center gap-1">
+            <Link className={buttonClass({ variant: 'secondary', size: 'sm' })} href={`/performance/bonus-results?period=${screen.period.start}`}>Hasil Penilaian Bonus Terukur</Link>
+            <NewBadge feature="fitur/bonus-terukur-resmi" />
+          </span>
+        )}
       </div>
       {screen.finalize.window.testMode && screen.finalize.can && <Alert tone="info" title="Mode uji staging">Periode berjalan juga bisa ditetapkan untuk dicoba; di produksi Tetapkan baru aktif mulai tanggal 29 sesudah periode berakhir.</Alert>}
       <p className="text-sm text-ink-muted"><Badge tone="warn">Perkiraan</Badge> berubah mengikuti data sampai rapor ditetapkan; <Badge tone="ok">Ditetapkan</Badge> tetap.</p>

@@ -13,6 +13,7 @@ import {
 } from '../rules/finalize';
 import { periodLabel, periodOf, shiftPeriod, type IsoDate } from '../rules/measures';
 import { computeReports, loadMeasures, reportPeople, type FinalInfo, type PersonReport } from './compute';
+import { prepareMeasured, writeMeasuredResults, type FinalizedItem } from './measured-bonus';
 
 // Tetapkan rapor & Catatan Koreksi (spec F4-3 §6–§7, KIN-09, 10, 49, 56, 57, 81). Rapor yang ditetapkan disimpan
 // sebagai salinan (hanya bertambah); Kinerja Saya dan Rapor membaca salinan itu, bukan hitungan hidup.
@@ -39,10 +40,12 @@ export async function finalizeWindow(periodStart: IsoDate, now: Date = new Date(
   };
 }
 
-/** Titik sambung Bonus Terukur (F4-4) dan Pemasti promo (F4-5): dipanggil di transaksi Tetapkan. Kosong dulu. */
-export async function onReportFinalized(tx: Tx, reportIds: number[]): Promise<void> {
-  void tx;
-  void reportIds;
+/**
+ * Titik sambung Bonus Terukur (F4-4b) dan Pemasti promo (F4-5): dipanggil di transaksi Tetapkan / Catatan Koreksi.
+ * Penilaian dihitung sebelum transaksi (`prepareMeasured`); di sini hanya ditulis.
+ */
+export async function onReportFinalized(tx: Tx, items: FinalizedItem[], actorAccountId: number, now: Date = new Date()): Promise<void> {
+  await writeMeasuredResults(tx, items, actorAccountId, now);
 }
 
 // ---- Membaca salinan ----
@@ -237,14 +240,14 @@ export async function finalizeReports(
     picked.push(report);
   }
   if (!picked.length) return { ok: true, data: { finalized: 0, skipped } };
-  const accounts = await accountsOf(picked.map((r) => r.employeeId));
+  const [accounts, measured] = await Promise.all([accountsOf(picked.map((r) => r.employeeId)), prepareMeasured(picked, input.periodStart, now)]);
   const label = periodLabel(input.periodStart);
   const done = await db.transaction(async (tx) => {
-    const ids: number[] = [];
+    const items: FinalizedItem[] = [];
     for (const report of picked) {
       const id = await writeSnapshot(tx, report, input.periodStart, 1, actor.accountId);
       if (id == null) { skipped.push({ name: report.name, reason: 'Sudah ditetapkan' }); continue; }
-      ids.push(id);
+      items.push({ reportId: id, report, periodStart: input.periodStart, measured: measured.get(report.employeeId) ?? [], correctionReason: null });
       await recordAudit(tx, {
         actorAccountId: actor.accountId, entity: 'performance_report', entityId: id, action: 'performance.finalize',
         after: { employeeId: report.employeeId, periodStart: input.periodStart, overall: report.overall, flags: report.pending },
@@ -258,8 +261,8 @@ export async function finalizeReports(
         }, actor.accountId);
       }
     }
-    await onReportFinalized(tx, ids);
-    return ids.length;
+    await onReportFinalized(tx, items, actor.accountId, now);
+    return items.length;
   });
   return { ok: true, data: { finalized: done, skipped } };
 }
@@ -342,6 +345,7 @@ export async function saveCorrection(
   const version = (base.before.final?.version ?? 1) + 1;
   const reason = input.reason.trim();
   const account = (await accountsOf([input.employeeId])).get(input.employeeId);
+  const measured = (await prepareMeasured([after], input.periodStart, now)).get(input.employeeId) ?? [];
   const result = await db.transaction(async (tx) => {
     const id = await writeSnapshot(tx, after, input.periodStart, version, actor!.accountId);
     if (id == null) return null;
@@ -358,7 +362,7 @@ export async function saveCorrection(
         body: `Versi ${version}. Alasan: ${reason}`, link: `/my-performance?period=${input.periodStart}`, entity: 'performance_report', entityId: id,
       }, actor!.accountId);
     }
-    await onReportFinalized(tx, [id]);
+    await onReportFinalized(tx, [{ reportId: id, report: after, periodStart: input.periodStart, measured, correctionReason: reason }], actor!.accountId, now);
     return id;
   });
   if (result == null) return fail(409, 'Rapor ini baru saja dikoreksi orang lain; buka ulang halamannya.');

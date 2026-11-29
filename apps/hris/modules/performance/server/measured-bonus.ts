@@ -1,22 +1,24 @@
-import { and, asc, eq, isNull } from 'drizzle-orm';
-import { measuredBonusRules, measuredBonusRuleVersions } from '@petshop/hris-db/schema/performance';
+import { and, asc, eq, inArray, isNull, lt, sql } from 'drizzle-orm';
+import {
+  measuredBonusResultDays, measuredBonusResults, measuredBonusRules, measuredBonusRuleVersions, performanceReports,
+} from '@petshop/hris-db/schema/performance';
 import { db } from '@/lib/db';
-import { can, getOrgLookup, hasAction, recordAudit, type Actor, type ServiceResult } from '@/modules/access';
+import { can, getOrgLookup, hasAction, recordAudit, type Actor, type ServiceResult, type Tx } from '@/modules/access';
 import { canWriteRules, createDraft } from '@/modules/announcements';
 import { payFacts } from '@/modules/attendance';
 import { todayWib } from '@/modules/employees';
-import { readFundState } from '@/modules/payroll';
+import { measuredBookStatus, readFundState, recordMeasuredBonus } from '@/modules/payroll';
 import { settingOn } from '@/modules/settings';
 import {
   addDays, earliestFrom, evaluateDays, evaluatePeriod, evaluateStreak, FUND_CODE_LABELS, isUnfavorable, METRICS, metricOf, priorStreak,
   ruleProblem, ruleSentence, SPAN_LABELS, versionOn,
-  type BonusFundCode, type Comparator, type MetricUnit, type DayFact, type Estimate, type PeriodFact, type RuleInput, type RuleVersion, type Span,
+  type BonusFundCode, type Comparator, type MetricUnit, type DayFact, type Estimate, type PeriodFact, type RuleInput, type RuleVersion, type Span, type StreakHistory,
 } from '../rules/measured-bonus';
 import { attendanceMeasures, groupFor, periodOf, shiftPeriod, type CashierShift, type IsoDate } from '../rules/measures';
 import { cashierShifts, loadGroups, placementDays, type PersonReport } from './compute';
 
-// Bonus Terukur F4-4a (spec F4-4 §3–§5): aturan berversi dan perkiraan. Penilaian resmi saat rapor ditetapkan,
-// Buku Bonus, dan Persetujuan Bonus menyusul di F4-4b; sampai itu hitungan berturut-turut belum punya riwayat.
+// Bonus Terukur (spec F4-4): aturan berversi dan perkiraan (F4-4a); penilaian resmi saat rapor ditetapkan / dikoreksi,
+// yang menulis hasil + Buku Bonus lewat pintu tulis Gaji (F4-4b).
 
 type Fail = { ok: false; status: 400 | 403 | 404 | 409; error: string };
 const fail = (status: Fail['status'], error: string): Fail => ({ ok: false, status, error });
@@ -204,7 +206,23 @@ export async function stopRule(actor: Actor | null, id: number, fromDate: IsoDat
 
 // ---- Perkiraan (KIN-16, 60, 61) ----
 
-export type BonusEstimate = { ruleId: number; name: string; ruleText: string; span: Span; unit: MetricUnit; fundLabel: string; estimate: Estimate };
+export type BonusEstimate = {
+  ruleId: number; name: string; ruleText: string; span: Span; unit: MetricUnit; fundLabel: string; estimate: Estimate;
+  /** Versi yang dipakai (tanggal 25, atau versi terakhir untuk per hari) dan sumber dananya — dipakai saat ditulis resmi. */
+  versionId: number; fund: BonusFundCode;
+  /** Hasil resmi sesudah rapor ditetapkan (F4-4b): status barisnya di Buku Bonus. */
+  official: { resultId: number; bookLabel: string | null } | null;
+};
+
+/** Hasil resmi berturut-turut sebelum periode itu, per aturan (hasil yang belum digantikan koreksi, KIN-61). */
+async function streakHistories(employeeId: number, before: IsoDate, executor: typeof db | Tx = db): Promise<Map<number, StreakHistory[]>> {
+  const rows = await executor.select({ ruleId: measuredBonusResults.ruleId, periodStart: measuredBonusResults.periodStart, met: measuredBonusResults.met, awarded: measuredBonusResults.awarded })
+    .from(measuredBonusResults)
+    .where(and(eq(measuredBonusResults.employeeId, employeeId), eq(measuredBonusResults.span, 'STREAK'), isNull(measuredBonusResults.supersededBy), lt(measuredBonusResults.periodStart, before)));
+  const out = new Map<number, StreakHistory[]>();
+  for (const r of rows) out.set(r.ruleId, [...(out.get(r.ruleId) ?? []), { periodStart: r.periodStart, met: r.met, awarded: r.awarded }]);
+  return out;
+}
 
 /** Angka harian selisih kasir: Σ |bagian| shift tidak tak wajar; Ditiadakan = 0; hari hanya tak wajar = tanpa data. */
 function cashByDay(shifts: readonly CashierShift[]): Map<IsoDate, number> {
@@ -221,19 +239,20 @@ function cashByDay(shifts: readonly CashierShift[]): Map<IsoDate, number> {
  * Perkiraan Bonus Terukur untuk orang yang punya rapor (spec F4-4 §4 no.5, §9 no.2), dihitung saat layar dibuka.
  * Aturan yang tidak berlaku bagi orang itu di periode itu tidak dikembalikan.
  */
-export async function estimateBonuses(report: PersonReport, periodStart: IsoDate, now: Date = new Date()): Promise<BonusEstimate[]> {
-  const rules = (await loadRules()).filter((r) => r.versions.length);
+export async function estimateBonuses(report: PersonReport, periodStart: IsoDate, now: Date = new Date(), preloaded?: LoadedRule[]): Promise<BonusEstimate[]> {
+  const rules = (preloaded ?? await loadRules()).filter((r) => r.versions.length);
   if (!rules.length) return [];
   const period = periodOf(periodStart);
   const today = todayWib(now);
   const asOf = period.end < today ? period.end : today;
   const metrics = new Set(rules.flatMap((r) => r.versions.map((v) => v.metricCode)));
   const needCash = metrics.has('CASH_DAY') || metrics.has('CASH_PERIOD');
-  const [placements, facts, cashier, tolerance] = await Promise.all([
+  const [placements, facts, cashier, tolerance, history] = await Promise.all([
     placementDays(period.start, asOf, [report.employeeId]),
     payFacts(report.employeeId, period.start, now),
     needCash ? cashierShifts([report.employeeId], period.start, asOf) : Promise.resolve(null),
     settingOn<number>('attendance.late_tolerance_minutes', asOf),
+    rules.some((r) => r.versions.some((v) => v.span === 'STREAK')) ? streakHistories(report.employeeId, period.start) : Promise.resolve(new Map<number, StreakHistory[]>()),
   ]);
   const days = placements.get(report.employeeId)?.days ?? [];
   const tol = Number(tolerance ?? 5);
@@ -284,19 +303,191 @@ export async function estimateBonuses(report: PersonReport, periodStart: IsoDate
     } else {
       const { value, note } = periodValue(shown.metricCode);
       const fact: PeriodFact = { full: !report.partial, positionId: report.positionId, branchId: report.branchId, value, noDataNote: note };
-      // Riwayat resmi berturut-turut lahir di F4-4b (penilaian saat Tetapkan); sampai itu hitungan mulai dari periode ini.
-      estimate = shown.span === 'PERIOD' ? evaluatePeriod(endVersion, fact) : evaluateStreak(endVersion, fact, priorStreak([], period.start, (s) => shiftPeriod(s, -1)));
+      // Berturut-turut memakai hasil resmi periode-periode sebelumnya (F4-4b) ditambah periode ini.
+      estimate = shown.span === 'PERIOD' ? evaluatePeriod(endVersion, fact) : evaluateStreak(endVersion, fact, priorStreak(history.get(rule.id) ?? [], period.start, (s) => shiftPeriod(s, -1)));
     }
     if (!estimate.recipient) continue;
-    out.push({ ruleId: rule.id, name: rule.name, ruleText: ruleSentence(shown), span: shown.span, unit: metricOf(shown.metricCode)?.unit ?? 'RP', fundLabel: FUND_CODE_LABELS[shown.fund], estimate });
+    out.push({
+      ruleId: rule.id, name: rule.name, ruleText: ruleSentence(shown), span: shown.span, unit: metricOf(shown.metricCode)?.unit ?? 'RP',
+      fundLabel: FUND_CODE_LABELS[shown.fund], estimate, versionId: shown.id, fund: shown.fund, official: null,
+    });
   }
   return out;
 }
 
-/** Perkiraan untuk layar: hanya bila pelaku boleh melihatnya (dirinya sendiri, atau pemegang `measured_bonus.view`). */
+/** Perkiraan untuk layar, atau hasil resmi sesudah rapor ditetapkan: hanya bila pelaku boleh melihatnya. */
 export async function bonusEstimatesFor(actor: Actor, report: PersonReport | null, periodStart: IsoDate): Promise<BonusEstimate[] | null> {
   if (!report) return null;
   const self = report.employeeId === actor.personId;
   if (!self && !can(actor, 'measured_bonus.view', { branchId: report.branchId })) return null;
+  if (report.final) return officialBonuses(report.employeeId, periodStart);
   return estimateBonuses(report, periodStart);
+}
+
+// ---- Resmi saat Tetapkan / Catatan Koreksi (F4-4b, spec F4-4 §6–§7) ----
+
+type ResultRow = typeof measuredBonusResults.$inferSelect;
+type Evidence = { sentence: string; ruleText: string; unit: MetricUnit; value: number | null; streak: { count: number; of: number } | null };
+
+/** Hasil resmi yang berlaku (belum digantikan) → bentuk yang sama dengan perkiraan supaya layar tidak dibuat dua kali. */
+async function toBonusViews(results: ResultRow[]): Promise<BonusEstimate[]> {
+  if (!results.length) return [];
+  const ids = results.map((r) => r.id);
+  const [rules, days, book] = await Promise.all([
+    loadRules(),
+    db.select().from(measuredBonusResultDays).where(inArray(measuredBonusResultDays.resultId, ids)).orderBy(asc(measuredBonusResultDays.day)),
+    measuredBookStatus(ids),
+  ]);
+  return results.flatMap((r) => {
+    const rule = rules.find((x) => x.id === r.ruleId);
+    const version = rule?.versions.find((v) => v.id === r.versionId);
+    if (!rule || !version) return [];
+    const ev = r.evidence as Evidence;
+    const mine = days.filter((d) => d.resultId === r.id);
+    return [{
+      ruleId: r.ruleId, name: rule.name, ruleText: ev.ruleText ?? ruleSentence(version), span: r.span as Span, unit: ev.unit ?? metricOf(version.metricCode)?.unit ?? 'RP',
+      fundLabel: FUND_CODE_LABELS[r.fund as BonusFundCode], versionId: r.versionId, fund: r.fund as BonusFundCode,
+      estimate: {
+        status: r.status as Estimate['status'], amount: r.amount, sentence: ev.sentence, value: ev.value, recipient: true, streak: ev.streak,
+        days: mine.map((d) => ({ date: d.day, value: Number(d.value), met: d.met, amount: d.amount, versionId: d.versionId })),
+      },
+      official: { resultId: r.id, bookLabel: book.get(r.id)?.label ?? null },
+    }];
+  });
+}
+
+async function currentResults(employeeIds: number[] | null, periodStart: IsoDate): Promise<ResultRow[]> {
+  if (employeeIds && !employeeIds.length) return [];
+  return db.select().from(measuredBonusResults)
+    .where(and(
+      eq(measuredBonusResults.periodStart, periodStart), isNull(measuredBonusResults.supersededBy),
+      ...(employeeIds ? [inArray(measuredBonusResults.employeeId, employeeIds)] : []),
+    ))
+    .orderBy(asc(measuredBonusResults.ruleId), asc(measuredBonusResults.id));
+}
+
+export async function officialBonuses(employeeId: number, periodStart: IsoDate): Promise<BonusEstimate[]> {
+  return toBonusViews(await currentResults([employeeId], periodStart));
+}
+
+/** Rapor yang akan ditetapkan beserta penilaian Bonus Terukurnya, dihitung sebelum transaksi Tetapkan dibuka. */
+export type FinalizedItem = { reportId: number; report: PersonReport; periodStart: IsoDate; measured: BonusEstimate[]; correctionReason: string | null };
+
+/** Menilai semua aturan untuk rapor-rapor yang akan ditetapkan (satu kali baca aturan). */
+export async function prepareMeasured(reports: PersonReport[], periodStart: IsoDate, now: Date = new Date()): Promise<Map<number, BonusEstimate[]>> {
+  const rules = (await loadRules()).filter((r) => r.versions.length);
+  const out = new Map<number, BonusEstimate[]>();
+  if (!rules.length) return out;
+  for (const report of reports) out.set(report.employeeId, await estimateBonuses(report, periodStart, now, rules));
+  return out;
+}
+
+/**
+ * Menulis hasil resmi + rincian hari, menggantikan hasil lama (koreksi), lalu menyamakan Buku Bonus lewat pintu tulis
+ * Gaji. Aturan yang dulu dinilai tetapi tidak lagi berlaku bagi orang itu sesudah koreksi dinilai ulang = tidak ada bonus.
+ */
+export async function writeMeasuredResults(tx: Tx, items: FinalizedItem[], actorAccountId: number, now: Date = new Date()): Promise<void> {
+  if (!items.length) return;
+  const rules = new Map((await tx.select({ id: measuredBonusRules.id, name: measuredBonusRules.name }).from(measuredBonusRules)).map((r) => [r.id, r.name]));
+  for (const item of items) {
+    const { report, periodStart } = item;
+    const previous = await tx.select().from(measuredBonusResults)
+      .where(and(eq(measuredBonusResults.employeeId, report.employeeId), eq(measuredBonusResults.periodStart, periodStart), isNull(measuredBonusResults.supersededBy)));
+    const entries: { ruleId: number; versionId: number; span: Span; fund: BonusFundCode; estimate: Estimate; evidence: Evidence }[] = item.measured.map((b) => ({
+      ruleId: b.ruleId, versionId: b.versionId, span: b.span, fund: b.fund, estimate: b.estimate,
+      evidence: { sentence: b.estimate.sentence, ruleText: b.ruleText, unit: b.unit, value: b.estimate.value, streak: b.estimate.streak },
+    }));
+    for (const old of previous) {
+      if (entries.some((e) => e.ruleId === old.ruleId)) continue;
+      const ev = old.evidence as Evidence;
+      entries.push({
+        ruleId: old.ruleId, versionId: old.versionId, span: old.span as Span, fund: old.fund as BonusFundCode,
+        estimate: { status: 'NOT_ELIGIBLE', amount: 0, sentence: 'Sesudah koreksi, jabatan dan cabangnya bukan penerima aturan ini di periode ini.', value: null, days: [], streak: null, recipient: false },
+        evidence: { ...ev, sentence: 'Sesudah koreksi, jabatan dan cabangnya bukan penerima aturan ini di periode ini.', value: null, streak: null },
+      });
+    }
+    for (const e of entries) {
+      const awarded = e.estimate.amount > 0;
+      const [row] = await tx.insert(measuredBonusResults).values({
+        ruleId: e.ruleId, versionId: e.versionId, employeeId: report.employeeId, periodStart, reportId: item.reportId, span: e.span,
+        status: e.estimate.status, met: e.estimate.status === 'MET', daysMet: e.span === 'DAY' ? e.estimate.value ?? 0 : null,
+        streakCount: e.span === 'STREAK' ? e.estimate.streak?.count ?? 0 : null, awarded, amount: e.estimate.amount, fund: e.fund,
+        evidence: e.evidence, createdByAccountId: actorAccountId,
+      }).returning({ id: measuredBonusResults.id });
+      if (e.estimate.days.length) {
+        await tx.insert(measuredBonusResultDays).values(e.estimate.days.map((d) => ({
+          resultId: row.id, day: d.date, value: d.value, met: d.met, amount: d.amount, versionId: d.versionId,
+        })));
+      }
+      const old = previous.find((p) => p.ruleId === e.ruleId);
+      if (old) await tx.update(measuredBonusResults).set({ supersededBy: row.id }).where(and(eq(measuredBonusResults.id, old.id), isNull(measuredBonusResults.supersededBy)));
+      // Hasil tanpa bonus yang tidak pernah punya baris tidak perlu menyentuh Buku Bonus.
+      if (awarded || old?.awarded) {
+        await recordMeasuredBonus(tx, {
+          resultId: row.id, ruleId: e.ruleId, ruleName: rules.get(e.ruleId) ?? 'Bonus Terukur', employeeId: report.employeeId, periodStart, span: e.span,
+          daysMet: e.span === 'DAY' ? e.estimate.value ?? 0 : null, amount: e.estimate.amount, fund: e.fund,
+          actorAccountId, branchName: report.branch, correctionReason: item.correctionReason,
+        }, now);
+      }
+    }
+  }
+}
+
+// ---- Rapor › tab Hasil Penilaian (KIN-L12) ----
+
+async function namesOf(employeeIds: number[]): Promise<{ id: number; name: string }[]> {
+  if (!employeeIds.length) return [];
+  const rows = await db.execute<{ id: number; name: string }>(sql`select id, name from hris.employees where id in (${sql.join(employeeIds.map((id) => sql`${id}`), sql`, `)})`);
+  return rows.map((r) => ({ id: Number(r.id), name: r.name }));
+}
+
+/** Angka bukti + rincian hari per hasil, untuk tab Bonus Terukur di Persetujuan Bonus (modul Gaji tidak membaca tabel Kinerja). */
+export async function measuredEvidence(resultIds: number[]): Promise<Map<number, { sentence: string; unit: MetricUnit; days: { day: IsoDate; value: number; met: boolean }[] }>> {
+  if (!resultIds.length) return new Map();
+  const [results, days] = await Promise.all([
+    db.select({ id: measuredBonusResults.id, evidence: measuredBonusResults.evidence }).from(measuredBonusResults).where(inArray(measuredBonusResults.id, resultIds)),
+    db.select().from(measuredBonusResultDays).where(inArray(measuredBonusResultDays.resultId, resultIds)).orderBy(asc(measuredBonusResultDays.day)),
+  ]);
+  return new Map(results.map((r) => {
+    const ev = r.evidence as Evidence;
+    return [r.id, { sentence: ev.sentence, unit: ev.unit, days: days.filter((d) => d.resultId === r.id).map((d) => ({ day: d.day, value: Number(d.value), met: d.met })) }];
+  }));
+}
+
+export type ResultsScreenPerson = {
+  employeeId: number; name: string; branch: string; status: Estimate['status']; sentence: string; amount: number; bookLabel: string | null;
+  days: { date: IsoDate; value: number; met: boolean }[]; streak: { count: number; of: number } | null;
+};
+export type ResultsScreenRule = {
+  ruleId: number; name: string; ruleText: string; unit: MetricUnit; judged: number; met: number; awarded: number; total: number; people: ResultsScreenPerson[];
+};
+
+export async function measuredResults(actor: Actor | null, periodStart: IsoDate): Promise<ResultsScreenRule[] | null> {
+  if (!actor || (!hasAction(actor, 'measured_bonus.view') && !actor.fullAccess)) return null;
+  const results = await currentResults(null, periodStart);
+  const [views, names, org, reports] = await Promise.all([
+    toBonusViews(results),
+    namesOf([...new Set(results.map((r) => r.employeeId))]),
+    getOrgLookup(),
+    results.length ? db.select({ id: performanceReports.id, branchId: performanceReports.branchId }).from(performanceReports).where(inArray(performanceReports.id, results.map((r) => r.reportId))) : [],
+  ]);
+  const branchName = new Map(org.branches.map((b) => [b.id, b.name]));
+  const rules = new Map<number, ResultsScreenRule>();
+  results.forEach((r) => {
+    const view = views.find((v) => v.official?.resultId === r.id);
+    if (!view) return;
+    const rule = rules.get(r.ruleId) ?? { ruleId: r.ruleId, name: view.name, ruleText: view.ruleText, unit: view.unit, judged: 0, met: 0, awarded: 0, total: 0, people: [] };
+    rule.judged += 1;
+    if (r.status === 'MET') rule.met += 1;
+    if (r.awarded) { rule.awarded += 1; rule.total += r.amount; }
+    const branchId = reports.find((x) => x.id === r.reportId)?.branchId;
+    rule.people.push({
+      employeeId: r.employeeId, name: names.find((n) => n.id === r.employeeId)?.name ?? `#${r.employeeId}`, branch: branchId != null ? branchName.get(branchId) ?? '-' : '-',
+      status: view.estimate.status, sentence: view.estimate.sentence, amount: r.amount, bookLabel: view.official?.bookLabel ?? null,
+      days: view.estimate.days.map((d) => ({ date: d.date, value: d.value, met: d.met })), streak: view.estimate.streak,
+    });
+    rules.set(r.ruleId, rule);
+  });
+  return [...rules.values()].map((r) => ({ ...r, people: r.people.sort((a, b) => a.branch.localeCompare(b.branch, 'id') || a.name.localeCompare(b.name, 'id')) }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'id'));
 }

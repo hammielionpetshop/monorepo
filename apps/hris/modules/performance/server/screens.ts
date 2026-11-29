@@ -5,7 +5,7 @@ import { can, getOrgLookup, hasAction, type Actor } from '@/modules/access';
 import { todayWib } from '@/modules/employees';
 import { earliestFromPeriod, periodLabel, periodOf, shiftPeriod, type IsoDate } from '../rules/measures';
 import { computeReports, loadGroups, loadMeasures, omzetFor, type MeasureInfo, type PersonReport } from './compute';
-import { bonusEstimatesFor, type BonusEstimate } from './measured-bonus';
+import { bonusEstimatesFor, measuredResults, type BonusEstimate, type ResultsScreenRule } from './measured-bonus';
 import { reporterGuardRows, type FlaggedRow } from '@/modules/tasks';
 import { CORRECTION_CAUSES, CORRECTION_CAUSE_LABELS, type CorrectionCause } from '../rules/finalize';
 import {
@@ -53,6 +53,8 @@ export type ReportListScreen = {
   measures: { code: string; name: string }[]; rows: PersonReport[];
   /** Tombol "Tetapkan semua yang siap" (spec F4-3 §6). */
   finalize: { can: boolean; window: FinalizeWindow } ;
+  /** Tautan Hasil Penilaian Bonus Terukur (spec F4-4 §6). */
+  bonusResults: boolean;
 };
 
 function viewBranches(actor: Actor, org: Awaited<ReturnType<typeof getOrgLookup>>) {
@@ -75,7 +77,20 @@ export async function reportListScreen(actor: Actor | null, input: { period: str
   return {
     periods, period: periods.find((p) => p.start === start)!, branches, branchId, measures, rows,
     finalize: { can: hasAction(actor, 'performance.finalize'), window: await finalizeWindow(start) },
+    bonusResults: hasAction(actor, 'measured_bonus.view') || actor.fullAccess,
   };
+}
+
+// ---- Rapor › Hasil Penilaian Bonus Terukur (KIN-L12, spec F4-4 §6) ----
+
+export type BonusResultsScreen = { periods: PeriodChoice[]; period: PeriodChoice; rules: ResultsScreenRule[] };
+
+export async function bonusResultsScreen(actor: Actor | null, periodInput: string | null): Promise<BonusResultsScreen | null> {
+  const periods = periodChoices(todayWib());
+  const start = pickPeriod(periodInput, periods, periods[0].start);
+  const rules = await measuredResults(actor, start);
+  if (!rules) return null;
+  return { periods, period: periods.find((p) => p.start === start)!, rules };
 }
 
 export type PersonReportScreen = {
