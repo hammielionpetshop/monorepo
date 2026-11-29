@@ -13,6 +13,7 @@ import {
 } from './common';
 import { attachGuard, type ReportGuard } from './guard';
 import { taskQuota } from './quota';
+import { markFromPeriod, writeReportMark } from './report-marks';
 
 // Kantor › Tugas (spec F4-1 §5): Master Judul, daftar tugas, buat/hentikan/versi baru, masuk rapor, PIC, Kemajuan Tim.
 
@@ -228,6 +229,7 @@ export async function createTask(actor: Actor | null, input: TaskInput): Promise
       taskId: task.id, version: 1, titleVersionId: title.id, photoNeed: input.photoNeed, effectiveFrom: input.startsOn, createdByAccountId: actor.accountId,
     });
     await tx.insert(taskTargets).values(input.targets.map((t) => ({ taskId: task.id, branchId: t.branchId, positionId: t.positionId })));
+    if (input.inReport) await writeReportMark(tx, { taskId: task.id, inReport: true, fromPeriod: periodOf(input.startsOn).start, accountId: actor.accountId });
     if (input.pics.length) {
       await tx.insert(taskPics).values(input.pics.map((p) => ({
         taskId: task.id, branchId: p.branchId, employeeId: p.employeeId, effectiveFrom: input.startsOn, createdByAccountId: actor.accountId,
@@ -283,13 +285,18 @@ export async function newTaskVersion(actor: Actor | null, id: number, input: { t
 }
 
 /** Masuk rapor (KIN-31): hanya HR/Pemilik/GM; berjejak. */
-export async function setInReport(actor: Actor | null, id: number, value: boolean): Promise<ServiceResult<{ id: number }>> {
+export async function setInReport(actor: Actor | null, id: number, value: boolean): Promise<ServiceResult<{ id: number; fromPeriod: IsoDate }>> {
   if (!actor || !can(actor, 'task.in_report.mark')) return fail(403, 'Tanda "masuk rapor" hanya diberikan HR, Pemilik, atau GM.');
   return db.transaction(async (tx) => {
-    const [row] = await tx.update(tasks).set({ inReport: value }).where(eq(tasks.id, id)).returning({ id: tasks.id });
-    if (!row) return fail(404, 'Tugas tidak ditemukan.');
-    await recordAudit(tx, { actorAccountId: actor.accountId, entity: TASK_ENTITY, entityId: id, action: value ? 'task.in_report' : 'task.out_report' });
-    return { ok: true, data: { id } };
+    const [task] = await tx.select({ id: tasks.id, kind: tasks.kind, startsOn: tasks.startsOn }).from(tasks).where(eq(tasks.id, id)).for('update');
+    if (!task) return fail(404, 'Tugas tidak ditemukan.');
+    if (task.kind === 'ONCE') return fail(400, 'Tugas sekali jalan tidak masuk rapor.');
+    // Berlaku mulai periode (spec F4-3 §9 no.6); kolom `in_report` = keadaan terakhir untuk layar Tugas.
+    const fromPeriod = markFromPeriod(String(task.startsOn), todayWib());
+    await tx.update(tasks).set({ inReport: value }).where(eq(tasks.id, id));
+    await writeReportMark(tx, { taskId: id, inReport: value, fromPeriod, accountId: actor.accountId });
+    await recordAudit(tx, { actorAccountId: actor.accountId, entity: TASK_ENTITY, entityId: id, action: value ? 'task.in_report' : 'task.out_report', after: { fromPeriod } });
+    return { ok: true, data: { id, fromPeriod } };
   });
 }
 

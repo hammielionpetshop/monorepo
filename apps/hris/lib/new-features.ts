@@ -259,6 +259,9 @@ export const NEW_FEATURES: Record<string, string> = {
   '/tasks/racks': '2026-11-29', // F4-2a Kerapian Display
   'fitur/rak-saya': '2026-11-29', // F4-2a Rak saya + Lapor Rak di Tugas Saya
   'fitur/laporan-bertanda': '2026-11-29', // F4-2b Laporan Bertanda + Usulkan / Tetapkan Tidak sah
+  '/my-performance': '2026-11-29', // F4-3a Kinerja Saya (rapor Perkiraan)
+  '/performance': '2026-11-29', // F4-3a Rapor (daftar kantor) + Rapor Seseorang
+  '/settings/performance': '2026-11-29', // F4-3a Kriteria Rapor, Target Omzet, Daftar Ukuran
   'fitur/bensin-nominal': '2026-11-06', // Finance isi nominal + foto struk bensin, Catat bensin tanpa permintaan, Ubah / Batal
 };
 
