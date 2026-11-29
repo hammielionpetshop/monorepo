@@ -218,3 +218,102 @@ export const taskDueChanges = hrisSchema.table(
     check('task_due_changes_reason_not_blank', sql`btrim(${t.reason}) <> ''`),
   ],
 );
+
+// ---- Kerapian rak (spec F4-2 §2, KIN-43, 82, 83) ----
+
+/** Rak per cabang (Gudang dihitung cabang). Dihentikan "mulai tanggal", tidak dihapus. Penanggung jawab & jadwal di versi. */
+export const racks = hrisSchema.table(
+  'racks',
+  {
+    id: serial('id').primaryKey(),
+    branchId: integer('branch_id').notNull().references(() => branches.id),
+    name: text('name').notNull(),
+    stoppedFrom: date('stopped_from'),
+    stoppedByAccountId: integer('stopped_by_account_id'),
+    stopReason: text('stop_reason'),
+    createdByAccountId: integer('created_by_account_id').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('racks_branch_idx').on(t.branchId),
+    check('racks_name_not_blank', sql`btrim(${t.name}) <> ''`),
+    check('racks_stop_complete', sql`(${t.stoppedFrom} is null) = (${t.stoppedByAccountId} is null)`),
+  ],
+);
+
+/** Versi rak (KIN-82): penanggung jawab (boleh kosong) + jadwal, berlaku mulai tanggal. Tidak diubah. */
+export const rackVersions = hrisSchema.table(
+  'rack_versions',
+  {
+    id: serial('id').primaryKey(),
+    rackId: integer('rack_id').notNull().references(() => racks.id),
+    version: integer('version').notNull(),
+    picEmployeeId: integer('pic_employee_id').references(() => employees.id),
+    /** EVERY_WORKDAY (tiap hari kerja) / PER_WEEK (N kali seminggu). */
+    scheduleKind: text('schedule_kind').notNull(),
+    perWeek: smallint('per_week'),
+    effectiveFrom: date('effective_from').notNull(),
+    reason: text('reason'),
+    createdByAccountId: integer('created_by_account_id').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('rack_versions_rack_version_uq').on(t.rackId, t.version),
+    index('rack_versions_rack_from_idx').on(t.rackId, t.effectiveFrom),
+    check('rack_versions_schedule', sql`${t.scheduleKind} in ('EVERY_WORKDAY', 'PER_WEEK')`),
+    check('rack_versions_per_week', sql`(${t.scheduleKind} = 'PER_WEEK') = (${t.perWeek} is not null) and (${t.perWeek} is null or ${t.perWeek} between 1 and 6)`),
+  ],
+);
+
+/**
+ * Laporan rak (KIN-83): selalu foto sebelum + sesudah. Status hanya maju seperti laporan tugas (penjaga trigger):
+ * WAITING_AFTER → DONE / FALLEN / CANCELLED, DONE → CANCELLED di hari yang sama.
+ */
+export const rackReports = hrisSchema.table(
+  'rack_reports',
+  {
+    id: serial('id').primaryKey(),
+    rackId: integer('rack_id').notNull().references(() => racks.id),
+    rackVersion: integer('rack_version').notNull(),
+    branchId: integer('branch_id').notNull().references(() => branches.id),
+    workDate: date('work_date').notNull(),
+    reporterId: integer('reporter_id').notNull().references(() => employees.id),
+    status: text('status').notNull(),
+    beforeAt: timestamp('before_at', { withTimezone: true }).notNull(),
+    doneAt: timestamp('done_at', { withTimezone: true }),
+    note: text('note'),
+    latitude: doublePrecision('latitude'),
+    longitude: doublePrecision('longitude'),
+    accuracyM: doublePrecision('accuracy_m'),
+    cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
+    fallenAt: timestamp('fallen_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('rack_reports_rack_date_idx').on(t.rackId, t.workDate),
+    index('rack_reports_reporter_date_idx').on(t.reporterId, t.workDate),
+    uniqueIndex('rack_reports_one_waiting_uq').on(t.rackId, t.reporterId).where(sql`${t.status} = 'WAITING_AFTER'`),
+    check('rack_reports_status', sql`${t.status} in ('WAITING_AFTER', 'DONE', 'FALLEN', 'CANCELLED')`),
+    check('rack_reports_done_at', sql`${t.status} <> 'DONE' or ${t.doneAt} is not null`),
+    check('rack_reports_location_pair', sql`(${t.latitude} is null) = (${t.longitude} is null)`),
+  ],
+);
+
+/** Foto laporan rak: BEFORE / AFTER, cap aplikasi + jam terima server. Tidak diubah/dihapus. */
+export const rackReportPhotos = hrisSchema.table(
+  'rack_report_photos',
+  {
+    id: serial('id').primaryKey(),
+    reportId: integer('report_id').notNull().references(() => rackReports.id),
+    stage: text('stage').notNull(),
+    seq: smallint('seq').notNull(),
+    fileId: uuid('file_id').notNull().references(() => files.id),
+    takenAt: timestamp('taken_at', { withTimezone: true }).notNull(),
+    receivedAt: timestamp('received_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('rack_report_photos_uq').on(t.reportId, t.stage, t.seq),
+    uniqueIndex('rack_report_photos_file_uq').on(t.fileId),
+    check('rack_report_photos_stage', sql`${t.stage} in ('BEFORE', 'AFTER')`),
+  ],
+);

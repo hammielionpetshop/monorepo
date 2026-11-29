@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { checkMutation, currentHrisSession } from '@/lib/auth';
 import { actorForSession } from '@/lib/authz';
-import { PHOTOS_MAX, submitReport, type ReportInput } from '@/modules/tasks';
+import { PHOTOS_MAX, submitRackReport, submitReport, type ReportInput } from '@/modules/tasks';
 
 export const dynamic = 'force-dynamic';
 
@@ -24,7 +24,8 @@ export async function POST(req: Request) {
   if (!form) return NextResponse.json({ error: 'Data tidak valid.' }, { status: 400 });
   const step = String(form.get('step') ?? '') as ReportInput['step'];
   const taskId = num(form.get('taskId'));
-  if (!STEPS.includes(step) || taskId == null) return NextResponse.json({ error: 'Data tidak valid.' }, { status: 400 });
+  const rackId = num(form.get('rackId'));
+  if (!STEPS.includes(step) || (taskId == null && rackId == null)) return NextResponse.json({ error: 'Data tidak valid.' }, { status: 400 });
   const rawStage = form.get('stage');
   const stage = typeof rawStage === 'string' && rawStage ? rawStage as (typeof STAGES)[number] : null;
   if (stage && !STAGES.includes(stage)) return NextResponse.json({ error: 'Data tidak valid.' }, { status: 400 });
@@ -42,6 +43,13 @@ export async function POST(req: Request) {
     ? { latitude, longitude, accuracy: num(form.get('accuracy')) } : null;
   const note = form.get('note');
   const actor = await actorForSession(session.accountId, session.localUserId);
+  // Lapor Rak (spec F4-2 §4): selalu foto sebelum lalu sesudah, penjaga foto yang sama.
+  if (rackId != null) {
+    if (step !== 'BEFORE' && step !== 'AFTER') return NextResponse.json({ error: 'Data tidak valid.' }, { status: 400 });
+    const rack = await submitRackReport(actor, { rackId, step, reportId: num(form.get('reportId')), note: typeof note === 'string' ? note : null, photos, location });
+    return rack.ok ? NextResponse.json({ ok: true, ...rack.data }) : NextResponse.json({ error: rack.error }, { status: rack.status });
+  }
+  if (taskId == null) return NextResponse.json({ error: 'Data tidak valid.' }, { status: 400 });
   const result = await submitReport(actor, {
     taskId, step, reportId: num(form.get('reportId')), note: typeof note === 'string' ? note : null, photos, location, stage,
   });

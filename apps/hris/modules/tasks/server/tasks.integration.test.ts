@@ -156,8 +156,8 @@ describe.skipIf(!ADMIN_URL)('F4-1a: tugas rutin', () => {
     const date = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(yesterday);
     await sql`insert into hris.task_reports (task_id, task_version, branch_id, work_date, reporter_id, status, before_at)
       values (${taskId}, 1, ${branches.main}, ${date}, ${ids.kasir}, 'WAITING_AFTER', ${yesterday})`;
-    expect(await svc.runTaskChainFall()).toEqual({ fallen: 1 });
-    expect(await svc.runTaskChainFall()).toEqual({ fallen: 0 });
+    expect(await svc.runTaskChainFall()).toEqual({ fallen: 1, racksFallen: 0 });
+    expect(await svc.runTaskChainFall()).toEqual({ fallen: 0, racksFallen: 0 });
     const notes = await sql`select count(*)::int as n from hris.notifications where kind = 'task.chain_fallen'`;
     expect(notes[0].n).toBe(1);
   });
