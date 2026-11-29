@@ -10,8 +10,10 @@ import { Alert, Badge, Card, EmptyState } from '@/components/ui/surface';
 import { useToast } from '@/components/ui/toast';
 import { postJson } from '@/lib/post-json';
 import { NOTE_MAX, PHOTOS_MAX } from '../rules/tasks';
+import { STAGE_LABELS, type OnceStage } from '../rules/once';
+import type { MyOnceCard } from '../server/once';
 import type { MyTaskCard, MyTasksScreen } from '../server/reports';
-import { ReportList, when } from './report-list';
+import { ReportList, dateLabel, when } from './report-list';
 
 type Shot = { blob: Blob; takenAt: Date; url: string };
 
@@ -39,8 +41,11 @@ function untilMidnightWib(now: number): number {
   return end - now;
 }
 
-/** KIN-L21 Lapor Tugas: kamera aplikasi saja (tanpa galeri), 1–4 foto, catatan pilihan. */
-function ReportFlow({ card, onDone, onClose }: { card: MyTaskCard; onDone: (message: string) => void; onClose: () => void }) {
+/** Yang dibutuhkan alur lapor dari kartu tugas rutin atau sekali jalan. */
+type ReportTarget = Pick<MyTaskCard, 'taskId' | 'title' | 'howTo' | 'photoNeed' | 'waiting'>;
+
+/** KIN-L21 Lapor Tugas: kamera aplikasi saja (tanpa galeri), 1–4 foto, catatan pilihan. `stage` = tugas sekali jalan. */
+function ReportFlow({ card, stage, onDone, onClose }: { card: ReportTarget; stage?: OnceStage; onDone: (message: string) => void; onClose: () => void }) {
   const now = useNow(1000);
   const [shots, setShots] = useState<Shot[]>([]);
   const [note, setNote] = useState('');
@@ -64,6 +69,7 @@ function ReportFlow({ card, onDone, onClose }: { card: MyTaskCard; onDone: (mess
     const form = new FormData();
     form.append('step', step);
     form.append('taskId', String(card.taskId));
+    if (stage) form.append('stage', stage);
     if (after) form.append('reportId', String(after.reportId));
     if (finalStep && note.trim()) form.append('note', note.trim());
     if (finalStep) {
@@ -82,10 +88,12 @@ function ReportFlow({ card, onDone, onClose }: { card: MyTaskCard; onDone: (mess
     setBusy(false);
     if (!result.ok) return setError(result.error ?? 'Gagal mengirim laporan.');
     const clock = new Intl.DateTimeFormat('id-ID', { timeZone: 'Asia/Jakarta', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }).format(new Date());
-    onDone(step === 'BEFORE' ? 'Foto sebelum terkirim. Kerjakan tugasnya, lalu kirim foto sesudah.' : `Tugas ${card.title} tercatat selesai ${clock}.`);
+    onDone(step === 'BEFORE' ? 'Foto sebelum terkirim. Kerjakan tugasnya, lalu kirim foto sesudah.'
+      : stage === 'FINAL' ? `Laporan akhir ${card.title} terkirim ${clock}. Menunggu diperiksa.`
+        : stage === 'PROGRESS' ? `Progres ${card.title} tercatat ${clock}.` : `Tugas ${card.title} tercatat selesai ${clock}.`);
   }
 
-  const heading = step === 'BEFORE' ? 'Langkah 1 · Foto sebelum' : step === 'AFTER' ? 'Langkah 2 · Foto sesudah' : step === 'ONE' ? 'Foto hasil kerja' : 'Tandai selesai';
+  const heading = `${stage && !after ? `${STAGE_LABELS[stage]} · ` : ''}${step === 'BEFORE' ? 'Langkah 1 · Foto sebelum' : step === 'AFTER' ? 'Langkah 2 · Foto sesudah' : step === 'ONE' ? 'Foto hasil kerja' : 'Tandai selesai'}`;
   return (
     <Card className="mx-auto max-w-md space-y-3">
       <div className="flex items-start justify-between gap-2">
@@ -122,7 +130,7 @@ function ReportFlow({ card, onDone, onClose }: { card: MyTaskCard; onDone: (mess
         </Field>
       )}
       <Button block className="min-h-12" loading={busy} disabled={!photosOk || (step === 'AFTER' && waitMs > 0)} onClick={send}>
-        {step === 'BEFORE' ? 'Kirim foto sebelum' : step === 'NONE' ? 'Tandai selesai' : 'Kirim, tugas selesai'}
+        {step === 'BEFORE' ? 'Kirim foto sebelum' : stage === 'FINAL' ? 'Kirim laporan akhir' : stage === 'PROGRESS' ? 'Kirim progres' : step === 'NONE' ? 'Tandai selesai' : 'Kirim, tugas selesai'}
       </Button>
     </Card>
   );
@@ -167,12 +175,64 @@ function TaskCard({ card, onOpen, onCancel, busy }: { card: MyTaskCard; onOpen: 
   );
 }
 
-/** KIN-L20 Tugas Saya (HP): tab Hari ini dan Riwayat periode ini. */
-export function MyTasksView({ screen }: { screen: MyTasksScreen }) {
+const STATE_TONE: Record<MyOnceCard['state'], 'ok' | 'warn' | 'danger' | 'info'> = { OPEN: 'warn', WAITING_REVIEW: 'info', REVISION: 'danger', APPROVED: 'ok' };
+
+/** Kartu tugas sekali jalan (spec F4-1 §6): tenggat, progres, status pemeriksaan, catatan revisi. */
+function OnceCard({ card, today, onOpen, onCancel, busy }: { card: MyOnceCard; today: string; onOpen: (stage: OnceStage | null) => void; onCancel: (reportId: number) => void; busy: boolean }) {
+  const now = useNow(30_000);
+  const cancellable = card.reports.filter((r) => r.statusCode === 'DONE' && !r.review && r.workDate === today);
+  return (
+    <Card className="space-y-2">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0">
+          <p className="font-medium">{card.title}</p>
+          <p className="text-sm text-ink-muted">
+            Tenggat {dateLabel(card.dueDate)} · {card.photoNeedLabel}{card.team ? ` · Tim${card.pic ? `, PIC ${card.pic}` : ''}` : ''}
+            {card.progressCount ? ` · ${card.progressCount} progres` : ''}
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-1">
+          <Badge tone={STATE_TONE[card.state]}>{card.stateLabel}</Badge>
+          {card.late && <Badge tone="danger">Terlambat</Badge>}
+          {card.overdue && <Badge tone="danger">Lewat tenggat</Badge>}
+        </div>
+      </div>
+      {card.howTo && <p className="text-sm">{card.howTo}</p>}
+      {card.revisionNote && <Alert tone="danger">Catatan revisi: {card.revisionNote}</Alert>}
+      {card.waiting && (
+        <Alert tone="warn">
+          Foto sebelum terkirim {when(card.waiting.beforeAt)}. Kirim foto sesudah sebelum pukul 23.59 (sisa {countdown(untilMidnightWib(now))}), kalau tidak
+          rangkaian ini gugur.
+        </Alert>
+      )}
+      {card.blocked && <p className="text-sm text-ink-muted">{card.blocked}</p>}
+      <div className="flex flex-wrap gap-2">
+        {card.waiting && <Button className="min-h-11" onClick={() => onOpen(null)}>Kirim foto sesudah</Button>}
+        {card.canReport && <Button className="min-h-11" variant="secondary" onClick={() => onOpen('PROGRESS')}>Lapor progres</Button>}
+        {card.canFinal && <Button className="min-h-11" onClick={() => onOpen('FINAL')}>{card.state === 'REVISION' ? 'Kirim laporan akhir baru' : 'Laporan akhir'}</Button>}
+        {card.waiting && <Button variant="ghost" loading={busy} onClick={() => onCancel(card.waiting!.reportId)}>Batalkan foto sebelum</Button>}
+        {cancellable.map((report) => (
+          <Button key={report.id} variant="ghost" loading={busy} onClick={() => onCancel(report.id)}>Batalkan {report.stage?.toLowerCase()} {when(report.doneAt!)}</Button>
+        ))}
+      </div>
+      {card.reports.length > 0 && (
+        <details className="text-sm">
+          <summary className="cursor-pointer text-ink-muted">Laporan ({card.reports.length})</summary>
+          <div className="mt-2"><ReportList items={card.reports} /></div>
+        </details>
+      )}
+    </Card>
+  );
+}
+
+type Tab = 'today' | 'once' | 'history';
+
+/** KIN-L20 Tugas Saya (HP): tab Hari ini, Sekali jalan, dan Riwayat periode ini. */
+export function MyTasksView({ screen, initialTab = 'today' }: { screen: MyTasksScreen; initialTab?: Tab }) {
   const router = useRouter();
   const toast = useToast();
-  const [tab, setTab] = useState<'today' | 'history'>('today');
-  const [open, setOpen] = useState<MyTaskCard | null>(null);
+  const [tab, setTab] = useState<Tab>(initialTab);
+  const [open, setOpen] = useState<{ card: ReportTarget; stage?: OnceStage } | null>(null);
   const [busy, setBusy] = useState(false);
 
   async function cancel(reportId: number) {
@@ -186,7 +246,7 @@ export function MyTasksView({ screen }: { screen: MyTasksScreen }) {
 
   if (open) {
     return (
-      <ReportFlow card={open} onClose={() => setOpen(null)} onDone={(message) => {
+      <ReportFlow card={open.card} stage={open.stage} onClose={() => setOpen(null)} onDone={(message) => {
         toast(message, 'ok');
         setOpen(null);
         router.refresh();
@@ -197,16 +257,31 @@ export function MyTasksView({ screen }: { screen: MyTasksScreen }) {
     <div className="space-y-3">
       <div className="flex gap-2">
         <Button variant={tab === 'today' ? 'primary' : 'secondary'} onClick={() => setTab('today')}>Hari ini <NewBadge feature="/tasks/mine" /></Button>
+        <Button variant={tab === 'once' ? 'primary' : 'secondary'} onClick={() => setTab('once')}>
+          Sekali jalan{screen.once.length ? ` (${screen.once.length})` : ''} <NewBadge feature="fitur/tugas-sekali-jalan" />
+        </Button>
         <Button variant={tab === 'history' ? 'primary' : 'secondary'} onClick={() => setTab('history')}>Riwayat</Button>
       </div>
-      {tab === 'today' ? (
+      {tab === 'once' ? (
+        screen.once.length === 0 ? (
+          <Card><EmptyState title="Belum ada tugas sekali jalan.">Tugas bertenggat dari kepala cabang atau HR muncul di sini.</EmptyState></Card>
+        ) : (
+          <>
+            <p className="text-sm text-ink-muted">Lapor progres kapan saja, lalu kirim laporan akhir untuk diperiksa. Lewat tenggat tetap bisa dilapor, bertanda Terlambat.</p>
+            {screen.once.map((card) => (
+              <OnceCard key={`${card.taskId}-${card.branchId}`} card={card} today={screen.today} busy={busy} onCancel={cancel}
+                onOpen={(stage) => setOpen({ card, stage: stage ?? undefined })} />
+            ))}
+          </>
+        )
+      ) : tab === 'today' ? (
         screen.cards.length === 0 ? (
           <Card><EmptyState title="Belum ada tugas untukmu.">Tugas muncul di sini bila kepala cabang atau HR membuat tugas untuk jabatanmu.</EmptyState></Card>
         ) : (
           <>
             <p className="text-sm text-ink-muted">Lapor hanya untuk hari ini. Lupa lapor berarti jatah itu tidak dikerjakan.</p>
             {screen.cards.map((card) => (
-              <TaskCard key={`${card.taskId}-${card.branchId}`} card={card} busy={busy} onOpen={() => setOpen(card)} onCancel={cancel} />
+              <TaskCard key={`${card.taskId}-${card.branchId}`} card={card} busy={busy} onOpen={() => setOpen({ card })} onCancel={cancel} />
             ))}
           </>
         )

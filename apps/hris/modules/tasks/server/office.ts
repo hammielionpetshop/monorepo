@@ -1,12 +1,13 @@
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
-import { taskPics, taskReportPhotos, taskReports, taskTargets, taskTitles, taskTitleVersions, taskVersions, tasks } from '@petshop/hris-db/schema/tasks';
+import { taskFinalReviews, taskPics, taskReportPhotos, taskReports, taskTargets, taskTitles, taskTitleVersions, taskVersions, tasks } from '@petshop/hris-db/schema/tasks';
 import { db } from '@/lib/db';
 import { auditTrail, can, getOrgLookup, hasAction, recordAudit, type Actor, type ServiceResult } from '@/modules/access';
 import { todayWib } from '@/modules/employees';
 import {
   PHOTO_NEED_LABELS, REPORT_STATUS_LABELS, STOP_REASON_MAX, TASK_KIND_LABELS, TASK_MODE_LABELS, picOn, periodOf, readRangeFor, slotKeyOf, summarize, taskActiveOn,
-  taskProblem, titleProblem, type IsoDate, type PhotoNeed, type ReportStatus, type TaskInput, type TitleInput,
+  taskProblem, titleProblem, type IsoDate, type PhotoNeed, type ReportStatus, type TaskInput, type TaskKind, type TitleInput,
 } from '../rules/tasks';
+import { DECISION_LABELS, ONCE_KIND_LABEL, STAGE_LABELS, type OnceStage, type ReviewDecision } from '../rules/once';
 import {
   accountNames, coversAllTargets, coversAnyTarget, currentVersion, employeeNames, fail, loadTasks, placementsOn, type LoadedTask,
 } from './common';
@@ -82,6 +83,8 @@ export async function setTitleActive(actor: Actor | null, id: number, active: bo
 export type TaskListRow = {
   id: number; title: string; kind: string; mode: string; photoNeed: string; targets: string[]; startsOn: IsoDate; stoppedFrom: IsoDate | null;
   stopReason: string | null; inReport: boolean; createdBy: string; version: number; status: 'UPCOMING' | 'ACTIVE' | 'STOPPED';
+  /** Tugas sekali jalan: tenggat (spec F4-1 §6). */
+  once: boolean; dueDate: IsoDate | null; canChangeDue: boolean;
   pics: { branchId: number; branch: string; name: string }[];
   canManage: boolean; canStop: boolean; canMarkReport: boolean;
   history: { what: string; by: string; at: string }[];
@@ -89,8 +92,13 @@ export type TaskListRow = {
 
 const HISTORY_LABELS: Record<string, string> = {
   'task.create': 'Dibuat', 'task.stop': 'Dihentikan', 'task.version': 'Versi baru', 'task.in_report': 'Ditandai masuk rapor',
-  'task.out_report': 'Dicabut dari rapor', 'task.pic': 'PIC diganti',
+  'task.out_report': 'Dicabut dari rapor', 'task.pic': 'PIC diganti', 'task.due': 'Tenggat diubah',
 };
+
+/** Label jenis, termasuk sekali jalan. */
+export function kindLabel(kind: TaskKind | 'ONCE'): string {
+  return kind === 'ONCE' ? ONCE_KIND_LABEL : TASK_KIND_LABELS[kind];
+}
 
 function statusOf(task: LoadedTask, today: IsoDate): TaskListRow['status'] {
   if (task.stoppedFrom && task.stoppedFrom <= today) return 'STOPPED';
@@ -112,15 +120,20 @@ export async function tasksScreen(actor: Actor | null): Promise<TasksScreen | nu
     auditTrail(TASK_ENTITY, visible.map((task) => task.id)),
   ]);
   const [people, actors] = await Promise.all([
-    employeeNames(visible.flatMap((task) => task.pics.map((p) => p.employeeId))),
+    employeeNames(visible.flatMap((task) => [...task.pics.map((p) => p.employeeId), ...task.people.map((p) => p.employeeId)])),
     accountNames(trail.map((row) => row.actorAccountId)),
   ]);
   const rows = visible.map((task): TaskListRow => {
     const current = currentVersion(task, today);
     const picBranches = [...new Set(task.pics.map((p) => p.branchId))];
     return {
-      id: task.id, title: current.name, kind: TASK_KIND_LABELS[task.kind], mode: TASK_MODE_LABELS[task.mode], photoNeed: PHOTO_NEED_LABELS[current.photoNeed],
-      targets: task.targets.map((t) => `${positionName.get(t.positionId) ?? '?'} · ${branchName.get(t.branchId) ?? '?'}`),
+      id: task.id, title: current.name, kind: kindLabel(task.kind), mode: TASK_MODE_LABELS[task.mode], photoNeed: PHOTO_NEED_LABELS[current.photoNeed],
+      targets: [
+        ...task.targets.map((t) => `${positionName.get(t.positionId) ?? '?'} · ${branchName.get(t.branchId) ?? '?'}`),
+        ...task.people.map((p) => `${people.get(p.employeeId) ?? '?'} · ${branchName.get(p.branchId) ?? '?'}`),
+      ],
+      once: task.kind === 'ONCE', dueDate: task.dueDate,
+      canChangeDue: task.kind === 'ONCE' && !task.stoppedFrom && coversAllTargets(actor, 'task.manage', task),
       startsOn: task.startsOn, stoppedFrom: task.stoppedFrom, stopReason: task.stopReason, inReport: task.inReport,
       createdBy: creators.get(task.createdByAccountId) ?? '-', version: current.version, status: statusOf(task, today),
       pics: picBranches.map((branchId) => {
@@ -129,7 +142,7 @@ export async function tasksScreen(actor: Actor | null): Promise<TasksScreen | nu
       }),
       canManage: coversAllTargets(actor, 'task.manage', task),
       canStop: coversAllTargets(actor, 'task.manage', task) && !task.stoppedFrom,
-      canMarkReport: can(actor, 'task.in_report.mark'),
+      canMarkReport: can(actor, 'task.in_report.mark') && task.kind !== 'ONCE',
       history: trail.filter((row) => row.entityId === task.id).map((row) => ({
         what: HISTORY_LABELS[row.action] ?? row.action, by: row.actorAccountId ? actors.get(row.actorAccountId) ?? '-' : 'Sistem', at: row.at,
       })),
@@ -340,11 +353,12 @@ export async function progressScreen(actor: Actor | null, input: { period: strin
     if (!sum.quota && !sum.fallen && !sum.cancelled) continue;
     let todayState: string | null = null;
     if (today >= period.start && today <= period.end && taskActiveOn(task, today)) {
-      const open = item.slots.find((s) => s.key === slotKeyOf(task.kind, today));
+      const kind = task.kind;
+      const open = kind === 'ONCE' ? undefined : item.slots.find((s) => s.key === slotKeyOf(kind, today));
       todayState = open ? (open.done ? 'Sudah' : open.waiting ? 'Menunggu foto sesudah' : 'Belum') : null;
     }
     rows.push({
-      taskId: item.taskId, title: currentVersion(task, today).name, kind: TASK_KIND_LABELS[task.kind], inReport: task.inReport,
+      taskId: item.taskId, title: currentVersion(task, today).name, kind: kindLabel(task.kind), inReport: task.inReport,
       employeeId: item.employeeId, name: item.employeeName, branch: item.branchIds.map((id) => branchName.get(id) ?? '?').join(', '),
       ...sum, todayState,
     });
@@ -356,6 +370,9 @@ export async function progressScreen(actor: Actor | null, input: { period: strin
 export type ReportItem = {
   id: number; workDate: IsoDate; status: string; statusCode: ReportStatus; reporter: string; team: boolean; doneAt: string | null; beforeAt: string | null;
   note: string | null; photos: { stage: string; url: string }[]; location: string | null;
+  /** Tugas sekali jalan: Progres / Laporan akhir, dan keputusan periksanya. */
+  stage: string | null; stageCode: OnceStage | null;
+  review: { decision: string; decisionCode: ReviewDecision; note: string | null; at: string } | null;
 };
 
 export function taskPhotoUrl(fileId: string): string {
@@ -368,6 +385,7 @@ export async function personReports(actor: Actor | null, taskId: number, employe
   const [task] = await loadTasks([taskId]);
   if (!task) return fail(404, 'Tugas tidak ditemukan.');
   const today = todayWib();
+  if (task.kind === 'ONCE') return fail(400, 'Tugas sekali jalan tidak berjatah.');
   const range = readRangeFor(task.kind, periodOf(periodStart).start);
   const quota = await taskQuota(range.from, range.to, today, { taskIds: [taskId], employeeIds: [employeeId] });
   const mine = quota[0];
@@ -383,9 +401,11 @@ export async function personReports(actor: Actor | null, taskId: number, employe
 
 export async function reportItems(rows: (typeof taskReports.$inferSelect)[]): Promise<ReportItem[]> {
   if (!rows.length) return [];
-  const [photos, names] = await Promise.all([
-    db.select().from(taskReportPhotos).where(inArray(taskReportPhotos.reportId, rows.map((r) => r.id))).orderBy(asc(taskReportPhotos.stage), asc(taskReportPhotos.seq)),
+  const ids = rows.map((r) => r.id);
+  const [photos, names, reviews] = await Promise.all([
+    db.select().from(taskReportPhotos).where(inArray(taskReportPhotos.reportId, ids)).orderBy(asc(taskReportPhotos.stage), asc(taskReportPhotos.seq)),
     employeeNames(rows.map((r) => r.reporterId)),
+    db.select().from(taskFinalReviews).where(inArray(taskFinalReviews.reportId, ids)),
   ]);
   const stageLabel: Record<string, string> = { BEFORE: 'Sebelum', AFTER: 'Sesudah', ONE: 'Foto' };
   return rows.map((row) => ({
@@ -394,5 +414,12 @@ export async function reportItems(rows: (typeof taskReports.$inferSelect)[]): Pr
     note: row.note,
     photos: photos.filter((p) => p.reportId === row.id).map((p) => ({ stage: stageLabel[p.stage] ?? p.stage, url: taskPhotoUrl(p.fileId) })),
     location: row.latitude != null ? `${row.latitude.toFixed(5)}, ${row.longitude!.toFixed(5)}${row.accuracyM != null ? ` (±${Math.round(row.accuracyM)} m)` : ''}` : null,
+    stageCode: row.stage as OnceStage | null, stage: row.stage ? STAGE_LABELS[row.stage as OnceStage] : null,
+    review: (() => {
+      const review = reviews.find((r) => r.reportId === row.id);
+      return review ? {
+        decisionCode: review.decision as ReviewDecision, decision: DECISION_LABELS[review.decision as ReviewDecision], note: review.note, at: review.createdAt.toISOString(),
+      } : null;
+    })(),
   }));
 }

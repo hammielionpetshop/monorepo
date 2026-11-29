@@ -26,12 +26,18 @@ export function ReportList({ items, showTitle = false }: { items: (ReportItem & 
             <div className="flex flex-wrap items-center gap-2">
               {showTitle && item.title && <span className="font-medium">{item.title}</span>}
               <span>{dateLabel(item.workDate)}</span>
+              {item.stage && <Badge tone={item.stageCode === 'FINAL' ? 'ok' : 'info'}>{item.stage}</Badge>}
               <Badge tone={TONE[item.statusCode] ?? 'info'}>{item.status}</Badge>
               {item.team && <Badge>Laporan tim · {item.reporter}</Badge>}
               {item.doneAt && <span className="text-ink-muted">selesai {when(item.doneAt)}</span>}
               {!item.doneAt && item.beforeAt && <span className="text-ink-muted">foto sebelum {when(item.beforeAt)}</span>}
             </div>
             {item.note && <p className="mt-1">{item.note}</p>}
+            {item.review && (
+              <p className={`mt-1 ${item.review.decisionCode === 'REVISION' ? 'text-danger-fg' : 'text-ok-fg'}`}>
+                {item.review.decision} {when(item.review.at)}{item.review.note ? `: ${item.review.note}` : ''}
+              </p>
+            )}
             {item.photos.length > 0 && (
               <div className="mt-2 flex flex-wrap gap-2">
                 {item.photos.map((photo, n) => (

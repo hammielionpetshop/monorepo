@@ -1,5 +1,5 @@
 import { asc, inArray, sql } from 'drizzle-orm';
-import { taskPics, taskTargets, taskTitleVersions, taskVersions, tasks } from '@petshop/hris-db/schema/tasks';
+import { taskPics, taskTargetPeople, taskTargets, taskTitleVersions, taskVersions, tasks } from '@petshop/hris-db/schema/tasks';
 import { db } from '@/lib/db';
 import { can, type Actor, type ActionName } from '@/modules/access';
 import { versionOn, type IsoDate, type PhotoNeed, type TaskKind, type TaskMode } from '../rules/tasks';
@@ -39,10 +39,13 @@ export async function employeeNames(ids: number[]): Promise<Map<number, string>>
 export type TaskVersionInfo = { version: number; effectiveFrom: IsoDate; titleVersionId: number; titleId: number; name: string; howTo: string | null; photoNeed: PhotoNeed };
 
 export type LoadedTask = {
-  id: number; kind: TaskKind; mode: TaskMode; inReport: boolean; startsOn: IsoDate; stoppedFrom: IsoDate | null; stopReason: string | null;
+  id: number; kind: TaskKind | 'ONCE'; mode: TaskMode; inReport: boolean; startsOn: IsoDate; stoppedFrom: IsoDate | null; stopReason: string | null;
+  dueDate: IsoDate | null;
   createdByAccountId: number; createdAt: Date;
   versions: TaskVersionInfo[];
   targets: { branchId: number; positionId: number }[];
+  /** Sasaran orang tertentu (tugas sekali jalan). */
+  people: { employeeId: number; branchId: number }[];
   pics: { id: number; branchId: number; employeeId: number; effectiveFrom: IsoDate }[];
 };
 
@@ -54,7 +57,7 @@ export async function loadTasks(ids?: number[]): Promise<LoadedTask[]> {
     : await db.select().from(tasks).orderBy(asc(tasks.id));
   const taskIds = taskRows.map((task) => task.id);
   if (!taskIds.length) return [];
-  const [versions, targets, pics] = await Promise.all([
+  const [versions, targets, pics, people] = await Promise.all([
     db.select({
       taskId: taskVersions.taskId, version: taskVersions.version, effectiveFrom: taskVersions.effectiveFrom, photoNeed: taskVersions.photoNeed,
       titleVersionId: taskVersions.titleVersionId, titleId: taskTitleVersions.titleId, name: taskTitleVersions.name, howTo: taskTitleVersions.howTo,
@@ -62,15 +65,17 @@ export async function loadTasks(ids?: number[]): Promise<LoadedTask[]> {
       .where(inArray(taskVersions.taskId, taskIds)).orderBy(asc(taskVersions.version)),
     db.select().from(taskTargets).where(inArray(taskTargets.taskId, taskIds)),
     db.select().from(taskPics).where(inArray(taskPics.taskId, taskIds)).orderBy(asc(taskPics.id)),
+    db.select().from(taskTargetPeople).where(inArray(taskTargetPeople.taskId, taskIds)).orderBy(asc(taskTargetPeople.id)),
   ]);
   return taskRows.map((task) => ({
-    id: task.id, kind: task.kind as TaskKind, mode: task.mode as TaskMode, inReport: task.inReport, startsOn: task.startsOn,
+    id: task.id, kind: task.kind as LoadedTask['kind'], dueDate: task.dueDate, mode: task.mode as TaskMode, inReport: task.inReport, startsOn: task.startsOn,
     stoppedFrom: task.stoppedFrom, stopReason: task.stopReason, createdByAccountId: task.createdByAccountId, createdAt: task.createdAt,
     versions: versions.filter((v) => v.taskId === task.id).map((v) => ({
       version: v.version, effectiveFrom: v.effectiveFrom, titleVersionId: v.titleVersionId, titleId: v.titleId, name: v.name, howTo: v.howTo,
       photoNeed: v.photoNeed as PhotoNeed,
     })),
     targets: targets.filter((t) => t.taskId === task.id).map((t) => ({ branchId: t.branchId, positionId: t.positionId })),
+    people: people.filter((p) => p.taskId === task.id).map((p) => ({ employeeId: p.employeeId, branchId: p.branchId })),
     pics: pics.filter((p) => p.taskId === task.id).map((p) => ({ id: p.id, branchId: p.branchId, employeeId: p.employeeId, effectiveFrom: p.effectiveFrom })),
   }));
 }
@@ -81,13 +86,19 @@ export function currentVersion(task: LoadedTask, on: IsoDate): TaskVersionInfo {
 }
 
 /** Pelaku punya hak ini untuk sedikitnya satu cabang sasaran tugas (lingkup tim). */
-export function coversAnyTarget(actor: Actor | null, action: ActionName, task: Pick<LoadedTask, 'targets'>): boolean {
-  return task.targets.some((target) => can(actor, action, { branchId: target.branchId }));
+export function coversAnyTarget(actor: Actor | null, action: ActionName, task: Pick<LoadedTask, 'targets' | 'people'>): boolean {
+  return targetBranches(task).some((branchId) => can(actor, action, { branchId }));
+}
+
+/** Cabang sasaran: jabatan per cabang, atau cabang orang-orang sasaran (tugas sekali jalan). */
+export function targetBranches(task: Pick<LoadedTask, 'targets' | 'people'>): number[] {
+  return [...new Set([...task.targets.map((t) => t.branchId), ...task.people.map((p) => p.branchId)])];
 }
 
 /** Pelaku punya hak ini untuk SEMUA cabang sasaran (mengubah tugas lintas cabang hanya oleh yang mencakup semuanya). */
-export function coversAllTargets(actor: Actor | null, action: ActionName, task: Pick<LoadedTask, 'targets'>): boolean {
-  return task.targets.length > 0 && task.targets.every((target) => can(actor, action, { branchId: target.branchId }));
+export function coversAllTargets(actor: Actor | null, action: ActionName, task: Pick<LoadedTask, 'targets' | 'people'>): boolean {
+  const branches = targetBranches(task);
+  return branches.length > 0 && branches.every((branchId) => can(actor, action, { branchId }));
 }
 
 /** Penempatan aktif semua orang pada satu tanggal. */
@@ -95,4 +106,14 @@ export async function placementsOn(on: IsoDate): Promise<{ employeeId: number; n
   const rows = await db.execute<{ employee_id: number; employee_name: string; branch_id: number; position_id: number }>(sql`
     select employee_id, employee_name, branch_id, position_id from hris.placements_on(${on}::date) where active order by employee_name`);
   return rows.map((row) => ({ employeeId: Number(row.employee_id), name: row.employee_name, branchId: Number(row.branch_id), positionId: Number(row.position_id) }));
+}
+
+/** Akun HRIS Pemilik/GM (jabatan akses penuh) untuk kabar kegagalan mesin Kinerja (spec F4-1 §7). */
+export async function ownerAccountIds(): Promise<number[]> {
+  const rows = await db.execute<{ account_id: number }>(sql`
+    select distinct l.account_id from hris.current_placements cp
+    join hris.positions p on p.id = cp.position_id and p.full_access
+    join auth.account_links l on l.app_code = 'hris' and l.local_user_id = cp.employee_id
+    where cp.active`);
+  return rows.map((row) => Number(row.account_id));
 }

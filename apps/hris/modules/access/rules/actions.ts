@@ -235,6 +235,7 @@ export const ACTIONS = {
   'task.manage': { label: 'Buat, hentikan, dan buat versi baru tugas (lingkup = tim)', group: TASKS },
   'task.in_report.mark': { label: 'Tandai atau cabut "masuk rapor" pada tugas', group: TASKS },
   'task.progress.view': { label: 'Lihat daftar tugas dan Kemajuan Tim (lingkup = tim)', group: TASKS },
+  'task.final.review': { label: 'Periksa laporan akhir tugas sekali jalan: Setuju / Minta revisi (lingkup = tim; bukan laporannya sendiri)', group: TASKS },
 } as const satisfies Record<string, ActionDefinition>;
 
 export type ActionName = keyof typeof ACTIONS;
