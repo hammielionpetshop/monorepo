@@ -369,3 +369,9 @@ export const reportDecisions = hrisSchema.table(
     check('report_decisions_reason', sql`${t.decision} = 'KEEP' or btrim(coalesce(${t.reason}, '')) <> ''`),
   ],
 );
+
+/** Foto laporan tugas/rak yang isinya sudah dibuang (masa simpan sesudah rapor ditetapkan, spec F4-3 §7, migrasi 0070). */
+export const taskPhotoPurges = hrisSchema.table('task_photo_purges', {
+  fileId: uuid('file_id').primaryKey(),
+  purgedAt: timestamp('purged_at', { withTimezone: true }).notNull().defaultNow(),
+});

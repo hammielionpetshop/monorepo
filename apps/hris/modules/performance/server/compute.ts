@@ -111,8 +111,15 @@ export type PersonReport = {
   lines: ReportLineView[];
   overall: number | null;
   /** Hal yang belum diputuskan (KIN-81): laporan bertanda/usulan Tidak sah, tinjauan/klarifikasi absen/klaim lembur. */
-  pending: { reports: number; attendance: number };
+  pending: { reports: number; attendance: number; undetermined: number };
   tasks: SlotCount[]; racks: SlotCount[];
+  /** Kosong = Perkiraan; terisi = salinan rapor yang ditetapkan (spec F4-3 §6). */
+  final: FinalInfo | null;
+};
+
+export type FinalInfo = {
+  reportId: number; version: number; stage: 'FINAL' | 'CORRECTED'; finalizedAt: string; finalizedBy: string;
+  groupReason: string; correction: { cause: string; reason: string } | null;
 };
 
 export type ComputeFilter = { employeeIds?: number[]; branchIds?: number[] };
@@ -135,19 +142,18 @@ async function placementDays(from: IsoDate, to: IsoDate, employeeIds?: number[])
   return out;
 }
 
-export async function computeReports(periodStart: IsoDate, filter: ComputeFilter = {}, now: Date = new Date()): Promise<PersonReport[]> {
+type Base = { employeeId: number; name: string; days: PlacementDay[]; positionId: number; branchId: number; placeNote: string | null; group: LoadedGroup };
+
+/** Siapa punya rapor di periode itu (KIN-05) dan kelompok kriterianya, tanpa menghitung ukuran. */
+async function reportBases(periodStart: IsoDate, filter: ComputeFilter, now: Date, org: Awaited<ReturnType<typeof getOrgLookup>>, groups: LoadedGroup[]): Promise<Base[]> {
   const period = periodOf(periodStart);
   const today = todayWib(now);
   const asOf = period.end < today ? period.end : today;
   if (asOf < period.start) return [];
-  const [people, groups, measures, org] = await Promise.all([placementDays(period.start, asOf, filter.employeeIds), loadGroups(), loadMeasures(), getOrgLookup()]);
-  const measureName = new Map(measures.map((m) => [m.code, m.name]));
-  const activeMeasures = new Set(measures.filter((m) => m.state === 'ACTIVE').map((m) => m.code));
+  const people = await placementDays(period.start, asOf, filter.employeeIds);
   const branchName = new Map(org.branches.map((b) => [b.id, b.name]));
   const positionName = new Map(org.positions.map((p) => [p.id, p.name]));
   const place = (positionId: number, branchId: number) => `${positionName.get(positionId) ?? '?'} ${branchName.get(branchId) ?? '?'}`;
-
-  type Base = { employeeId: number; name: string; days: PlacementDay[]; positionId: number; branchId: number; placeNote: string | null; group: (typeof groups)[number] };
   const bases: Base[] = [];
   for (const [employeeId, entry] of people) {
     const longest = longestPlace(entry.days);
@@ -160,12 +166,33 @@ export async function computeReports(periodStart: IsoDate, filter: ComputeFilter
       : null;
     bases.push({ employeeId, name: entry.name, days: entry.days, positionId: longest.positionId, branchId: longest.branchId, placeNote, group });
   }
+  return bases;
+}
+
+/** Orang yang punya rapor di periode itu (untuk kartu "rapor belum ditetapkan"), tanpa menghitung ukuran. */
+export async function reportPeople(periodStart: IsoDate, filter: ComputeFilter = {}, now: Date = new Date()): Promise<{ employeeId: number; branchId: number }[]> {
+  const [org, groups] = await Promise.all([getOrgLookup(), loadGroups()]);
+  return (await reportBases(periodStart, filter, now, org, groups)).map((b) => ({ employeeId: b.employeeId, branchId: b.branchId }));
+}
+
+export async function computeReports(periodStart: IsoDate, filter: ComputeFilter = {}, now: Date = new Date()): Promise<PersonReport[]> {
+  const period = periodOf(periodStart);
+  const today = todayWib(now);
+  const asOf = period.end < today ? period.end : today;
+  if (asOf < period.start) return [];
+  const [groups, measures, org] = await Promise.all([loadGroups(), loadMeasures(), getOrgLookup()]);
+  const measureName = new Map(measures.map((m) => [m.code, m.name]));
+  const activeMeasures = new Set(measures.filter((m) => m.state === 'ACTIVE').map((m) => m.code));
+  const branchName = new Map(org.branches.map((b) => [b.id, b.name]));
+  const positionName = new Map(org.positions.map((p) => [p.id, p.name]));
+  const bases = await reportBases(periodStart, filter, now, org, groups);
   if (!bases.length) return [];
   const ids = bases.map((b) => b.employeeId);
   const needs = new Set(bases.flatMap((b) => b.group.items.map((i) => i.measureCode)));
+  // Kehadiran selalu dibaca: hari "belum ditentukan" membuat rapor bertanda (spec F4-3 §6).
   const needAttendance = needs.has('ATTENDANCE') || needs.has('PUNCTUAL');
   const [attendance, slots, cashier, targets, omzet, tolerance, undecided, holds] = await Promise.all([
-    needAttendance ? Promise.all(bases.map((b) => payFacts(b.employeeId, period.start, now))) : Promise.resolve(null),
+    Promise.all(bases.map((b) => payFacts(b.employeeId, period.start, now))),
     performanceSlots(ids, period.start, today, now),
     needs.has('CASHIER_ACCURACY') ? cashierShifts(ids, period.start, asOf) : Promise.resolve(null),
     needs.has('SALES_TARGET') ? targetsFor(period.start) : Promise.resolve(new Map<number, number>()),
@@ -177,8 +204,8 @@ export async function computeReports(periodStart: IsoDate, filter: ComputeFilter
 
   return bases.map((base, index) => {
     const results = new Map<string, MeasureResult>();
-    if (attendance) {
-      const facts = attendance[index];
+    const facts = attendance[index];
+    if (needAttendance) {
       const { attendance: att, punctual } = attendanceMeasures(facts.tracked ? facts.days : null, new Set(facts.lateExplained), Number(tolerance ?? 5));
       results.set('ATTENDANCE', att);
       results.set('PUNCTUAL', punctual);
@@ -204,8 +231,9 @@ export async function computeReports(periodStart: IsoDate, filter: ComputeFilter
       pending: {
         reports: undecided.get(base.employeeId) ?? 0,
         attendance: hold ? hold.outsideReviews.length + hold.clarifications.length + hold.overtimeClaims.length : 0,
+        undetermined: facts.tracked ? facts.days.filter((d) => d.status === 'UNDETERMINED').length : 0,
       },
-      tasks: mine.tasks, racks: mine.racks,
+      tasks: mine.tasks, racks: mine.racks, final: null,
     };
   }).sort((a, b) => a.branch.localeCompare(b.branch, 'id') || a.name.localeCompare(b.name, 'id'));
 }

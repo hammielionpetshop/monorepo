@@ -21,6 +21,18 @@ export function PeriodPicker({ periods, value, extra }: { periods: PeriodChoice[
   );
 }
 
+export function when(iso: string): string {
+  return new Intl.DateTimeFormat('id-ID', { timeZone: 'Asia/Jakarta', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
+}
+
+/** Tahap rapor: Perkiraan / Ditetapkan / Dikoreksi (versi n). */
+export function StageBadge({ report }: { report: Pick<PersonReport, 'final'> }) {
+  if (!report.final) return <Badge tone="warn">Perkiraan</Badge>;
+  return report.final.stage === 'CORRECTED'
+    ? <Badge tone="info">Dikoreksi · versi {report.final.version}</Badge>
+    : <Badge tone="ok">Ditetapkan</Badge>;
+}
+
 const weightText = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1).replace('.', ','));
 
 /** Sumber angka tiap ukuran di kantor (KIN-L03): tautan ke layar asal. */
@@ -39,18 +51,27 @@ export function ReportDetail({ report, office }: { report: PersonReport; office:
     <div className="space-y-4">
       <Card>
         <div className="flex flex-wrap items-center gap-2 text-sm text-ink-muted">
-          <Badge tone="warn">Perkiraan</Badge>
+          <StageBadge report={report} />
           <span>{report.position} · {report.branch}</span>
           {report.partial && <Badge tone="info">Periode tidak penuh</Badge>}
         </div>
         <div className="mt-3 text-4xl font-semibold">{report.overall == null ? 'Belum ada data' : percentText(report.overall)}</div>
-        <p className="mt-1 text-sm text-ink-muted">Nilai keseluruhan = rata-rata berbobot kriteria yang ada datanya. Angka berubah sampai rapor ditetapkan.</p>
+        <p className="mt-1 text-sm text-ink-muted">
+          Nilai keseluruhan = rata-rata berbobot kriteria yang ada datanya.
+          {report.final
+            ? ` Ditetapkan ${when(report.final.finalizedAt)} oleh ${report.final.finalizedBy}; angka tidak berubah walau data sumber berubah.`
+            : ' Perkiraan — angka berubah sampai rapor ditetapkan.'}
+        </p>
+        {report.final?.correction && (
+          <p className="mt-1 text-sm">Catatan Koreksi ({report.final.correction.cause}): {report.final.correction.reason}</p>
+        )}
         {report.placeNote && <p className="mt-2 text-sm">Kriteria memakai tempat paling lama: {report.placeNote}.</p>}
       </Card>
-      {(report.pending.reports > 0 || report.pending.attendance > 0) && (
-        <Alert tone="warn" title="Masih ada yang belum diputuskan">
+      {(report.pending.reports > 0 || report.pending.attendance > 0 || report.pending.undetermined > 0) && (
+        <Alert tone="warn" title={report.final ? 'Saat ditetapkan masih ada yang belum diputuskan' : 'Masih ada yang belum diputuskan'}>
           {report.pending.reports > 0 && <div>{report.pending.reports} laporan tugas/rak bertanda atau diusulkan Tidak sah.</div>}
           {report.pending.attendance > 0 && <div>{report.pending.attendance} tinjauan, penjelasan absen, atau klaim lembur menunggu keputusan.</div>}
+          {report.pending.undetermined > 0 && <div>{report.pending.undetermined} hari kehadiran belum ditentukan.</div>}
         </Alert>
       )}
       <div className="grid gap-3 md:grid-cols-2">
@@ -93,7 +114,9 @@ export function ReportDetail({ report, office }: { report: PersonReport; office:
       )}
       {!office && (
         <p className="text-sm text-ink-muted">
-          Kalau angka absen atau laporan Anda salah, ajukan klarifikasi di sumbernya sebelum rapor ditetapkan.
+          {report.final
+            ? 'Rapor ini sudah ditetapkan. Kalau ada angka yang salah, sampaikan ke HR untuk Catatan Koreksi.'
+            : 'Kalau angka absen atau laporan Anda salah, ajukan klarifikasi di sumbernya sebelum rapor ditetapkan.'}
           {' '}<Link className="underline" href="/tasks/mine">Tugas Saya</Link> · <Link className="underline" href="/my-attendance">Kehadiran Saya</Link>
         </p>
       )}

@@ -12,6 +12,8 @@
 5 17 * * * sh /opt/hris-cron/run-job.sh shift-rotate >> /proc/1/fd/1 2>> /proc/1/fd/2
 # 00.06 WIB: rangkaian foto tugas tanpa foto sesudah menjadi Gugur (spec F4-1 §4).
 6 17 * * * sh /opt/hris-cron/run-job.sh task-chain-fall >> /proc/1/fd/1 2>> /proc/1/fd/2
+# 03.00 WIB: buang foto laporan tugas/rak lewat masa simpan sesudah rapor ditetapkan (spec F4-3 §7).
+0 20 * * * sh /opt/hris-cron/run-job.sh task-photo-purge >> /proc/1/fd/1 2>> /proc/1/fd/2
 # 06.00 WIB: peringatan kelompok kosong atau orang tanpa shift.
 0 23 * * * sh /opt/hris-cron/run-job.sh shift-check >> /proc/1/fd/1 2>> /proc/1/fd/2
 # 00.10 WIB: ajakan tukar lewat batas, tanda tidak memilih libur, libur pengganti hangus, pengingat libur.
