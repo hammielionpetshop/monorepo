@@ -24,6 +24,8 @@ export {
 } from './server/rack-office';
 export { DECISIONS, DHASH_PATTERN, FLAG_KINDS, dhashFromGray, type Decision, type FlagKind, type ReportKind } from './rules/guard';
 export { decideReport, flagAttention, flaggedScreen, type FlaggedRow, type FlaggedScreen, type ReportGuard } from './server/guard';
+export { latestMarks, markFromPeriod, reportTaskIds } from './server/report-marks';
+export { performanceSlots, undecidedReportCounts, type PerformanceSlots, type SlotCount } from './server/performance-facts';
 export { MyTasksView } from './ui/my-tasks-screen';
 export { FlaggedView } from './ui/flagged-screen';
 export { RacksView } from './ui/racks-screen';

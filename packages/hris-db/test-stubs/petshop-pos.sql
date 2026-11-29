@@ -74,3 +74,15 @@ CREATE TABLE IF NOT EXISTS petshop.money_places (
   account_number varchar(50), account_holder varchar(100), held_by varchar(10) NOT NULL DEFAULT 'FINANCE', holder_note varchar(100),
   is_active boolean NOT NULL DEFAULT true, sort_order integer NOT NULL DEFAULT 0
 );
+-- F4-3a (migrasi hris 0069): retur dan retur internal untuk view hris.pos_branch_daily_sales.
+CREATE TABLE IF NOT EXISTS petshop.return_items (
+  id serial PRIMARY KEY, return_id uuid NOT NULL, transaction_item_id integer, qty integer NOT NULL DEFAULT 1, refund_amount integer NOT NULL
+);
+CREATE TABLE IF NOT EXISTS petshop.inter_branch_transfer_items (id serial PRIMARY KEY, cost_price_at_transfer integer NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS petshop.internal_returns (
+  id serial PRIMARY KEY, kind varchar(30) NOT NULL, status varchar(20) NOT NULL, sender_branch_id integer NOT NULL,
+  receiver_branch_id integer, total_value integer NOT NULL DEFAULT 0, resolved_at timestamp
+);
+CREATE TABLE IF NOT EXISTS petshop.internal_return_items (
+  id serial PRIMARY KEY, internal_return_id integer NOT NULL, transfer_item_id integer NOT NULL, qty integer NOT NULL, line_value integer NOT NULL
+);
