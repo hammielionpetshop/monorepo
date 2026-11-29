@@ -61,6 +61,12 @@ describe('can()', () => {
     expect(hasAction(actor({ fullAccess: true }), 'report_guide.manage')).toBe(true);
   });
 
+  it('guide.manage (Ubah Panduan Karyawan, spec F3-5 §3.1) bisa diberikan ke jabatan; Pemilik/GM selalu', () => {
+    expect(hasAction(actor(), 'guide.manage')).toBe(false);
+    expect(hasAction(actor({ grants: { 'guide.manage': 'ALL' } }), 'guide.manage')).toBe(true);
+    expect(hasAction(actor({ fullAccess: true }), 'guide.manage')).toBe(true);
+  });
+
   it('KAR-72: tindakan terlarang atas diri sendiri ditolak, termasuk untuk Pemilik', () => {
     const hr = actor({ grants: { 'placement.record': 'ALL', 'employee.activation': 'ALL' } });
     expect(can(hr, 'placement.record', { personId: 10 })).toBe(false);

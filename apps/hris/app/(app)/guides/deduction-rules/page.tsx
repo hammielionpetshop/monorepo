@@ -14,7 +14,7 @@ export default async function DeductionRulesPage() {
   if (!data) redirect('/login');
   return (
     <>
-      <PageHeader title="Aturan Potongan dan Bonus" description={`Dari mana potongan dan tambahan di gaji Anda. Contoh memakai gaji ${data.sample} sebulan.`} actions={<NewBadge feature="/guides/deduction-rules" />} />
+      <PageHeader title="Aturan Potongan dan Bonus" description={`Dari mana potongan dan tambahan di gaji Anda. Contoh memakai gaji ${data.sample} sebulan.`} actions={<NewBadge feature="fitur/aturan-potongan" />} />
       <div className="grid gap-4 md:grid-cols-2">
         {data.cards.map((card) => (
           <Card key={card.key}>

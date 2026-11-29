@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
-import { boolean, check, index, integer, serial, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core';
+import { boolean, check, index, integer, jsonb, serial, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { files } from './files';
 import { hrisSchema } from './shared';
 
 // Pedoman Lapor (spec F3-5 §2.1, KAR-79): "jenis kasus → lapor ke siapa". Hanya untuk dibaca; tidak mengubah
@@ -25,3 +26,54 @@ export const reportGuides = hrisSchema.table(
     check('report_guides_report_to_not_blank', sql`btrim(${t.reportTo}) <> ''`),
   ],
 );
+
+// Panduan Karyawan (spec F3-5 §3.1, BER-L10/L26). Halaman tidak dihapus, hanya disembunyikan; isinya berversi.
+export const guidePages = hrisSchema.table(
+  'guide_pages',
+  {
+    id: serial('id').primaryKey(),
+    sortOrder: integer('sort_order').notNull(),
+    hidden: boolean('hidden').notNull().default(false),
+    /** Halaman tetap yang isinya dihitung kode (mis. 'deduction_rules'); tanpa versi, tidak bisa diubah isinya. */
+    builtin: text('builtin'),
+    /** Versi yang tampil; kosong hanya untuk halaman tetap. */
+    currentVersion: integer('current_version'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('guide_pages_sort_idx').on(t.sortOrder),
+    uniqueIndex('guide_pages_builtin_uq').on(t.builtin).where(sql`${t.builtin} is not null`),
+    check('guide_pages_version_or_builtin', sql`(${t.builtin} is null) = (${t.currentVersion} is not null)`),
+  ],
+);
+
+/** Versi isi halaman: tidak pernah diubah atau dihapus (penjaga trigger di migrasi 0064). */
+export const guidePageVersions = hrisSchema.table(
+  'guide_page_versions',
+  {
+    id: serial('id').primaryKey(),
+    pageId: integer('page_id').notNull().references(() => guidePages.id),
+    version: integer('version').notNull(),
+    title: text('title').notNull(),
+    /** Jabatan sasaran (penanda "untuk: …"); kosong = semua. */
+    audiencePositionIds: integer('audience_position_ids').array().notNull().default(sql`'{}'::integer[]`),
+    /** Daftar blok heading/paragraph/bullets/image (bukan HTML). */
+    blocks: jsonb('blocks').notNull(),
+    note: text('note'),
+    /** Kosong = "Sistem (isi awal)". */
+    createdByAccountId: integer('created_by_account_id'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('guide_page_versions_page_version_uq').on(t.pageId, t.version),
+    check('guide_page_versions_title_not_blank', sql`btrim(${t.title}) <> ''`),
+    check('guide_page_versions_blocks_array', sql`jsonb_typeof(${t.blocks}) = 'array'`),
+  ],
+);
+
+/** Berkas yang diunggah lewat layar Ubah Panduan; hanya ini yang boleh dipakai blok gambar. */
+export const guideImages = hrisSchema.table('guide_images', {
+  fileId: uuid('file_id').primaryKey().references(() => files.id),
+  uploadedByAccountId: integer('uploaded_by_account_id').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
