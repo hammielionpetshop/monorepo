@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { checkMutation, currentHrisSession } from '@/lib/auth';
 import { actorForSession } from '@/lib/authz';
-import { PHOTOS_MAX, submitRackReport, submitReport, type ReportInput } from '@/modules/tasks';
+import { DHASH_PATTERN, PHOTOS_MAX, submitRackReport, submitReport, type ReportInput } from '@/modules/tasks';
 
 export const dynamic = 'force-dynamic';
 
@@ -35,7 +35,9 @@ export async function POST(req: Request) {
     if (!(file instanceof File)) break;
     const takenAt = new Date(String(form.get(`takenAt${n}`) ?? ''));
     if (Number.isNaN(takenAt.getTime())) return NextResponse.json({ error: 'Jam foto tidak terbaca. Ambil ulang.' }, { status: 400 });
-    photos.push({ file, takenAt });
+    // Sidik gambar dari kamera HP (spec F4-2 §6); bentuk salah = dianggap tidak ada.
+    const dhash = String(form.get(`dhash${n}`) ?? '');
+    photos.push({ file, takenAt, dhash: DHASH_PATTERN.test(dhash) ? dhash : null });
   }
   const latitude = num(form.get('latitude'));
   const longitude = num(form.get('longitude'));

@@ -15,6 +15,7 @@ import { dailyReminderDue, wibMinutes } from '../rules/once';
 import { accountsOfEmployees, employeeNames, fail } from './common';
 import { taskPhotoUrl, type ReportItem } from './office';
 import { rackDayRows, rackQuota } from './rack-quota';
+import { attachGuard, canReviewBranch, flagReport } from './guard';
 import { cleanNote, savePhotos, type PhotoUpload } from './report-shared';
 
 // Rak saya + Lapor Rak (spec F4-2 §4, KIN-83). Penjaga foto sama dengan Lapor Tugas; hanya penanggung jawab, hari ini.
@@ -134,7 +135,10 @@ export async function submitRackReport(actor: Actor | null, input: RackReportInp
         latitude: input.location?.latitude ?? null, longitude: input.location?.longitude ?? null, accuracyM: input.location?.accuracy ?? null,
       }).where(and(eq(rackReports.id, report.id), eq(rackReports.status, 'WAITING_AFTER'))).returning({ id: rackReports.id });
       if (!row) return fail(409, 'Laporan ini sudah berubah. Muat ulang halaman.');
-      await tx.insert(rackReportPhotos).values(saved.data.ids.map((fileId, seq) => ({ reportId: report.id, stage: 'AFTER', seq, fileId, takenAt: input.photos[seq].takenAt, receivedAt: now })));
+      await tx.insert(rackReportPhotos).values(saved.data.ids.map((fileId, seq) => ({
+        reportId: report.id, stage: 'AFTER', seq, fileId, takenAt: input.photos[seq].takenAt, receivedAt: now, dhash: input.photos[seq].dhash ?? null,
+      })));
+      await flagReport(tx, 'RACK', report.id, now);
       return { ok: true, data: { reportId: report.id, done: true } };
     });
   }
@@ -156,7 +160,9 @@ export async function submitRackReport(actor: Actor | null, input: RackReportInp
       const [row] = await tx.insert(rackReports).values({
         rackId: rack.rackId, rackVersion: rack.version, branchId: rack.branchId, workDate: today, reporterId: me, status: 'WAITING_AFTER', beforeAt: now,
       }).returning({ id: rackReports.id });
-      await tx.insert(rackReportPhotos).values(saved.data.ids.map((fileId, seq) => ({ reportId: row.id, stage: 'BEFORE', seq, fileId, takenAt: input.photos[seq].takenAt, receivedAt: now })));
+      await tx.insert(rackReportPhotos).values(saved.data.ids.map((fileId, seq) => ({
+        reportId: row.id, stage: 'BEFORE', seq, fileId, takenAt: input.photos[seq].takenAt, receivedAt: now, dhash: input.photos[seq].dhash ?? null,
+      })));
       return { ok: true as const, data: { reportId: row.id, done: false } };
     });
   } catch (error) {
@@ -242,17 +248,18 @@ export async function canOpenRackPhoto(actor: Actor | null, fileId: string): Pro
     .innerJoin(rackReports, eq(rackReports.id, rackReportPhotos.reportId)).where(eq(rackReportPhotos.fileId, fileId));
   if (!row) return null;
   if (!actor) return false;
-  return row.reporterId === actor.personId || can(actor, 'rack.view', { branchId: row.branchId, personId: row.reporterId });
+  return row.reporterId === actor.personId || can(actor, 'rack.view', { branchId: row.branchId, personId: row.reporterId }) || canReviewBranch(actor, row.branchId);
 }
 
 /** Riwayat laporan rak saya dalam rentang (Tugas Saya › Riwayat). */
-export async function myRackHistory(employeeId: number, from: IsoDate, to: IsoDate): Promise<(ReportItem & { title: string })[]> {
+export async function myRackHistory(actor: Actor, from: IsoDate, to: IsoDate): Promise<(ReportItem & { title: string })[]> {
+  const employeeId = actor.personId;
   const rows = await db.select().from(rackReports)
     .where(and(eq(rackReports.reporterId, employeeId), sql`${rackReports.workDate} between ${from} and ${to}`))
     .orderBy(desc(rackReports.workDate), desc(rackReports.id)).limit(100);
   if (!rows.length) return [];
   const names = await db.select({ id: racks.id, name: racks.name }).from(racks).where(inArray(racks.id, [...new Set(rows.map((r) => r.rackId))]));
   const nameOf = new Map(names.map((r) => [r.id, r.name]));
-  const items = await rackReportItems(rows);
+  const items = await attachGuard(actor, 'RACK', await rackReportItems(rows), rows);
   return items.map((item, n) => ({ ...item, title: `Rak ${nameOf.get(rows[n].rackId) ?? '-'}` }));
 }

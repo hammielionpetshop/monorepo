@@ -16,6 +16,7 @@ import { myOnceCards, notifyFinalSubmitted, startOnceReport, type MyOnceCard } f
 import { reportItems, type ReportItem } from './office';
 import { coverageRows, taskQuota } from './quota';
 import { canOpenRackPhoto, fallRackReports, myRackCards, myRackHistory, rackReminders, rackWaitingAfterCount, type MyRackCard } from './racks';
+import { attachGuard, canReviewBranch, flagReport } from './guard';
 import { cleanNote, savePhotos, teamRule, type PhotoUpload } from './report-shared';
 
 // Tugas Saya + Lapor Tugas (spec F4-1 §4, §5, KIN-34 s.d. 37, KIN-75, 77). Jam dari server; hanya hari ini.
@@ -101,13 +102,13 @@ export async function myTasksScreen(actor: Actor | null, now: Date = new Date())
     .where(and(eq(taskReports.reporterId, me), isNull(taskReports.stage), sql`${taskReports.workDate} between ${period.start} and ${period.end}`))
     .orderBy(desc(taskReports.workDate), desc(taskReports.id)).limit(100);
   const titleTasks = await loadTasks([...new Set(historyRows.map((r) => r.taskId))]);
-  const items = await reportItems(historyRows);
+  const items = await attachGuard(actor, 'TASK', await reportItems(historyRows), historyRows);
   const history = items.map((item, n) => {
     const task = titleTasks.find((t) => t.id === historyRows[n].taskId)!;
     const v = task.versions.find((x) => x.version === historyRows[n].taskVersion) ?? task.versions[0];
     return { ...item, title: v.name };
   });
-  const rackHistory = await myRackHistory(me, period.start, period.end);
+  const rackHistory = await myRackHistory(actor, period.start, period.end);
   history.push(...rackHistory);
   history.sort((a, b) => (a.workDate === b.workDate ? 0 : a.workDate < b.workDate ? 1 : -1));
   const fmt = (d: IsoDate) => new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${d}T00:00:00Z`));
@@ -151,7 +152,10 @@ export async function submitReport(actor: Actor | null, input: ReportInput, now:
         latitude: input.location?.latitude ?? null, longitude: input.location?.longitude ?? null, accuracyM: input.location?.accuracy ?? null,
       }).where(and(eq(taskReports.id, report.id), eq(taskReports.status, 'WAITING_AFTER'))).returning({ id: taskReports.id });
       if (!row) return fail(409, 'Laporan ini sudah berubah. Muat ulang halaman.');
-      await tx.insert(taskReportPhotos).values(saved.data.ids.map((fileId, seq) => ({ reportId: report.id, stage: 'AFTER', seq, fileId, takenAt: input.photos[seq].takenAt, receivedAt: now })));
+      await tx.insert(taskReportPhotos).values(saved.data.ids.map((fileId, seq) => ({
+        reportId: report.id, stage: 'AFTER', seq, fileId, takenAt: input.photos[seq].takenAt, receivedAt: now, dhash: input.photos[seq].dhash ?? null,
+      })));
+      await flagReport(tx, 'TASK', report.id, now);
       if (report.stage === 'FINAL') await notifyFinalSubmitted(tx, report.id);
       return { ok: true, data: { reportId: report.id, done: true } };
     });
@@ -196,8 +200,10 @@ export async function submitReport(actor: Actor | null, input: ReportInput, now:
       if (saved.data.ids.length) {
         await tx.insert(taskReportPhotos).values(saved.data.ids.map((fileId, seq) => ({
           reportId: row.id, stage: input.step === 'BEFORE' ? 'BEFORE' : 'ONE', seq, fileId, takenAt: input.photos[seq].takenAt, receivedAt: now,
+          dhash: input.photos[seq].dhash ?? null,
         })));
       }
+      if (done) await flagReport(tx, 'TASK', row.id, now);
       return { ok: true as const, data: { reportId: row.id, done } };
     });
   } catch (error) {
@@ -276,7 +282,7 @@ export async function canOpenTaskPhoto(actor: Actor | null, fileId: string): Pro
   const [row] = await db.select({ reporterId: taskReports.reporterId, branchId: taskReports.branchId }).from(taskReportPhotos)
     .innerJoin(taskReports, eq(taskReports.id, taskReportPhotos.reportId)).where(eq(taskReportPhotos.fileId, fileId));
   if (!row) return false;
-  return row.reporterId === actor.personId || can(actor, 'task.progress.view', { branchId: row.branchId, personId: row.reporterId });
+  return row.reporterId === actor.personId || can(actor, 'task.progress.view', { branchId: row.branchId, personId: row.reporterId }) || canReviewBranch(actor, row.branchId);
 }
 
 /** Kartu Beranda: rangkaian menunggu foto sesudah hari ini (spec F4-1 §5). */
