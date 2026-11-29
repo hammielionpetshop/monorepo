@@ -512,6 +512,13 @@
       "when": 1795958925002,
       "tag": "0072_f4_4b_measured_bonus_award",
       "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1795965873987,
+      "tag": "0073_f4_5a_promo_reports",
+      "breakpoints": true
     }
   ]
 }
