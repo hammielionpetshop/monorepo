@@ -146,7 +146,7 @@ export const earliestFrom = (today: IsoDate, unfavorable: boolean) => addDays(to
 /** Satu hari kerja orang itu: jabatan + cabang hari itu dan angka hari itu (null = hari tanpa data). */
 export type DayFact = { date: IsoDate; positionId: number; branchId: number; value: number | null };
 
-export type DayResult = { date: IsoDate; value: number; met: boolean; amount: number };
+export type DayResult = { date: IsoDate; value: number; met: boolean; amount: number; versionId: number };
 
 export type Estimate = {
   /** Belum bisa dinilai: periode tidak penuh, bukan penerima, belum ada data. */
@@ -170,7 +170,7 @@ export function evaluateDays(versions: readonly RuleVersion[], stoppedFrom: IsoD
     eligibleDays += 1;
     if (day.value == null) continue;
     const met = passes(day.value, v.comparator, v.threshold);
-    judged.push({ date: day.date, value: day.value, met, amount: met ? v.amount : 0 });
+    judged.push({ date: day.date, value: day.value, met, amount: met ? v.amount : 0, versionId: v.id });
   }
   const metDays = judged.filter((d) => d.met).length;
   const amount = judged.reduce((n, d) => n + d.amount, 0);
@@ -199,7 +199,7 @@ export function evaluatePeriod(version: RuleVersion | null, fact: PeriodFact): E
   };
 }
 
-/** Hasil resmi periode-periode sebelumnya untuk aturan yang sama, terbaru dulu (diisi F4-4b). */
+/** Hasil resmi periode-periode sebelumnya untuk aturan yang sama (F4-4b, hasil yang belum digantikan koreksi). */
 export type StreakHistory = { periodStart: IsoDate; met: boolean; awarded: boolean };
 
 /**

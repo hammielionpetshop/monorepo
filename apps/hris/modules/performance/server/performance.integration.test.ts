@@ -247,4 +247,56 @@ describe.skipIf(!ADMIN_URL)('F4-3a: rapor perkiraan', () => {
     await svc.saveRule(owner, { ...input, name: 'Bonus HR saja', positionIds: [Number((await sql`select id from hris.positions where name = 'HR'`)[0].id)] });
     expect((await svc.estimateBonuses(report, current)).map((e) => e.ruleId)).toEqual([ruleId]);
   });
+
+  it('F4-4b Bonus Terukur resmi: Tetapkan → Menunggu, tidak dobel, Dana Disiplin dicek, koreksi membatalkan', async () => {
+    const payroll = await import('@/modules/payroll');
+    const noAnnounce = async () => {};
+    const current = periodStart(today());
+    const end = new Date(Date.UTC(Number(nextPeriod(current).slice(0, 4)), Number(nextPeriod(current).slice(5, 7)) - 1, 25)).toISOString().slice(0, 10);
+    // Kasir baru di cabang yang sama (target omzet cabang 100%), aturan berlaku sejak awal periode (ditulis langsung untuk uji).
+    const [kira] = await sql`insert into hris.employees (code, name, joined_on, bank_name, bank_account_number)
+      values (hris.next_employee_code(), 'Kira', '2026-01-01', 'BCA', '1234567890') returning id`;
+    await sql`insert into hris.placements (employee_id, kind, branch_id, position_id, work_status, effective_from)
+      values (${kira.id}, 'INITIAL', ${branchId}, ${kasirPosition}, 'EMPLOYEE', '2026-01-01')`;
+    await sql`insert into auth.accounts (id) overriding system value values (${Number(kira.id) + 1000})`;
+    await sql`insert into auth.account_links (account_id, app_code, local_user_id) values (${Number(kira.id) + 1000}, 'hris', ${kira.id})`;
+    const kiraId = Number(kira.id);
+    const [rule] = await sql`insert into hris.measured_bonus_rules (name, created_by_account_id) values ('Target cabang tercapai', 1) returning id`;
+    await sql`insert into hris.measured_bonus_rule_versions (rule_id, metric_code, comparator, threshold, span, amount, fund, position_ids, from_date, reason, created_by_account_id)
+      values (${rule.id}, 'PCT_SALES_TARGET', 'GTE', 50, 'PERIOD', 75000, 'DISCIPLINE_FUND', ${`{${kasirPosition}}`}::int[], ${current}, 'Uji Bonus Terukur resmi', 1)`;
+    const hr = await actorOf(ids.hr);
+    expect(await svc.finalizeReports(hr, { periodStart: current, employeeIds: [kiraId], mode: 'ONE' })).toMatchObject({ ok: true, data: { finalized: 1 } });
+    const entries = () => sql`select id, status, amount, fund, origin_key, period_start::text as period_start, occurred_on::text as occurred_on
+      from hris.bonus_entries where kind = 'MEASURED' and employee_id = ${kiraId} and measured_rule_id = ${rule.id} order by id`;
+    const born = await entries();
+    expect(born).toHaveLength(1);
+    expect(born[0]).toMatchObject({ status: 'PENDING', amount: 75000, fund: 'DISCIPLINE_FUND', origin_key: `MEASURED:${rule.id}:${kiraId}:${current}`, period_start: current, occurred_on: end });
+    const mine = await svc.myPerformanceScreen(await actorOf(kiraId), current);
+    expect(mine?.bonuses?.find((b) => b.ruleId === Number(rule.id))).toMatchObject({ estimate: { status: 'MET', amount: 75000 }, official: { bookLabel: 'Menunggu pengesahan' } });
+    // Tetapkan dua kali tidak membuat baris kedua.
+    expect(await svc.finalizeReports(hr, { periodStart: current, employeeIds: [kiraId], mode: 'ONE' })).toMatchObject({ ok: true, data: { finalized: 0 } });
+    expect(await entries()).toHaveLength(1);
+    // Dana Disiplin kosong → pengesahan ditolak seluruhnya; diisi → disahkan.
+    expect(await payroll.approveMeasuredBonus(hr, [born[0].id], noAnnounce)).toMatchObject({ ok: false, status: 409 });
+    expect(await payroll.approveMeasuredBonus(await actorOf(kiraId), [born[0].id], noAnnounce)).toMatchObject({ ok: false, status: 403 });
+    const [gmRow] = await sql`select id from hris.employees where name = 'Gani'`;
+    expect((await payroll.changeFund(await actorOf(Number(gmRow.id)), { kind: 'OPENING', fund: 'DISCIPLINE', amount: 100000, reason: 'Saldo awal untuk uji Bonus Terukur' }, noAnnounce)).ok).toBe(true);
+    expect(await payroll.approveMeasuredBonus(hr, [born[0].id], noAnnounce)).toMatchObject({ ok: true, data: { total: 75000, count: 1 } });
+    expect((await entries())[0].status).toBe('APPROVED');
+    const screen = await svc.bonusResultsScreen(hr, current);
+    expect(screen?.rules.find((r) => r.ruleId === Number(rule.id))).toMatchObject({ judged: 1, met: 1, awarded: 1, total: 75000 });
+    // Syarat diperketat lalu Catatan Koreksi: hasil lama digantikan, baris Disahkan dibatalkan.
+    await sql`insert into hris.measured_bonus_rule_versions (rule_id, metric_code, comparator, threshold, span, amount, fund, position_ids, from_date, reason, created_by_account_id)
+      values (${rule.id}, 'PCT_SALES_TARGET', 'GTE', 100.1, 'PERIOD', 75000, 'DISCIPLINE_FUND', ${`{${kasirPosition}}`}::int[], ${current}, 'Uji koreksi Bonus Terukur', 1)`;
+    expect((await svc.saveCorrection(hr, { employeeId: kiraId, periodStart: current, cause: 'OTHER', reason: 'Syarat target dinilai ulang' })).ok).toBe(true);
+    const after = await entries();
+    expect(after).toHaveLength(1);
+    expect(after[0].status).toBe('CANCELLED');
+    const results = await sql`select met, awarded, superseded_by from hris.measured_bonus_results where employee_id = ${kiraId} and rule_id = ${rule.id} order by id`;
+    expect(results).toHaveLength(2);
+    expect(results[0].superseded_by).not.toBeNull();
+    expect(results[1]).toMatchObject({ met: false, awarded: false, superseded_by: null });
+    await expect(sql`update hris.measured_bonus_results set amount = 1`).rejects.toThrow(/tidak boleh diubah/);
+    await expect(sql`delete from hris.measured_bonus_results`).rejects.toThrow();
+  });
 });
