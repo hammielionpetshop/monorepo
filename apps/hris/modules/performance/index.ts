@@ -2,7 +2,7 @@
 export { MEASURE_CODES, percentText, periodLabel, weightsProblem, type MeasureCode, type MeasureResult } from './rules/measures';
 export { computeReports, loadMeasures, reportPeople, type FinalInfo, type MeasureInfo, type PersonReport } from './server/compute';
 export {
-  correctionPreview, finalizeReports, finalizeScreen, finalizeWindow, loadFinalized, onReportFinalized, saveCorrection, unfinalizedAttention,
+  confirmPromo, correctionPreview, finalizeReports, finalizeScreen, finalizeWindow, loadFinalized, onReportFinalized, saveCorrection, unfinalizedAttention,
   type FinalizeResult, type FinalizeScreen,
 } from './server/finalize';
 export { CORRECTION_CAUSES, CORRECTION_CAUSE_LABELS, type CorrectionCause } from './rules/finalize';

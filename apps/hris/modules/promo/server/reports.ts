@@ -5,6 +5,7 @@ import { can, getOrgLookup, hasAction, recordAudit, type Actor, type ServiceResu
 import { taskDayStatuses } from '@/modules/attendance';
 import { todayWib } from '@/modules/employees';
 import { saveUpload } from '@/modules/files';
+import { promoBookStatus } from '@/modules/payroll';
 import { settingOn } from '@/modules/settings';
 import {
   FLAG_LABELS, RECEIPT_NO_MAX, STATUS_LABELS, bonusFor, claimProblem, dayMonth, normalizeReceiptNo, periodOf, receiptFlags, receiptPcs, reportWindow,
@@ -163,6 +164,8 @@ export type MyReport = {
   status: string; statusLabel: string; reason: string | null; late: boolean; flags: string[];
   /** Perkiraan bonus dua tarif (sebelum dipastikan, F4-5b menulis nominal resmi). */
   estimateMet: number; estimateUnmet: number;
+  /** Baris Bonus Promo di Buku Bonus (sesudah capaian dipastikan, F4-5b). */
+  official: { amount: number; label: string } | null;
 };
 
 export type MyReportsScreen = { today: IsoDate; reportDays: number; cutPercent: number; reports: MyReport[]; canReport: boolean };
@@ -177,7 +180,7 @@ export async function myReportsScreen(actor: Actor | null): Promise<MyReportsScr
     .where(eq(promoSalesReports.employeeId, me.personId)).orderBy(desc(promoSalesReports.receiptOn), desc(promoSalesReports.id)).limit(200);
   const products = await loadProducts([...new Set(rows.map((x) => x.r.promoProductId))]);
   const byId = new Map(products.map((p) => [p.id, p]));
-  const pos = await posProducts(products.map((p) => p.posProductId));
+  const [pos, book] = await Promise.all([posProducts(products.map((p) => p.posProductId)), promoBookStatus(rows.map((x) => x.r.id))]);
   return {
     today, reportDays, cutPercent, canReport: mayReport(me),
     reports: rows.map(({ r, d }) => {
@@ -190,6 +193,7 @@ export async function myReportsScreen(actor: Actor | null): Promise<MyReportsScr
         reason: d?.reason ?? null, late: r.late, flags: ((d?.flags as FlagCode[] | undefined) ?? []).map((f) => FLAG_LABELS[f] ?? f),
         estimateMet: rate && r.status !== 'REJECTED' && r.status !== 'CANCELLED' ? bonusFor(pcs, rate.rateMet, r.late, cutPercent) : 0,
         estimateUnmet: rate && r.status !== 'REJECTED' && r.status !== 'CANCELLED' ? bonusFor(pcs, rate.rateUnmet, r.late, cutPercent) : 0,
+        official: book.has(r.id) ? { amount: book.get(r.id)!.amount, label: book.get(r.id)!.label } : null,
       };
     }),
   };

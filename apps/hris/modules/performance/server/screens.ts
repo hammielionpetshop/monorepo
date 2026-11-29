@@ -6,6 +6,7 @@ import { todayWib } from '@/modules/employees';
 import { earliestFromPeriod, periodLabel, periodOf, shiftPeriod, type IsoDate } from '../rules/measures';
 import { computeReports, loadGroups, loadMeasures, omzetFor, type MeasureInfo, type PersonReport } from './compute';
 import { bonusEstimatesFor, measuredResults, type BonusEstimate, type ResultsScreenRule } from './measured-bonus';
+import { myPromoCard, type MyPromoCard } from '@/modules/promo';
 import { reporterGuardRows, type FlaggedRow } from '@/modules/tasks';
 import { CORRECTION_CAUSES, CORRECTION_CAUSE_LABELS, type CorrectionCause } from '../rules/finalize';
 import {
@@ -33,7 +34,10 @@ function pickPeriod(input: string | null, choices: PeriodChoice[], fallback: Iso
 
 // ---- Kinerja Saya (KIN-L01) ----
 
-export type MyPerformanceScreen = { periods: PeriodChoice[]; period: PeriodChoice; report: PersonReport | null; bonuses: BonusEstimate[] | null };
+export type MyPerformanceScreen = { periods: PeriodChoice[]; period: PeriodChoice; report: PersonReport | null; bonuses: BonusEstimate[] | null;
+  /** Kartu Penjualan Promo (F4-5b); tampil juga tanpa rapor bila orang itu melapor promo. */
+  promo: MyPromoCard | null;
+};
 
 export async function myPerformanceScreen(actor: Actor | null, periodInput: string | null): Promise<MyPerformanceScreen | null> {
   if (!actor || !can(actor, 'performance.self.view', { personId: actor.personId })) return null;
@@ -43,7 +47,8 @@ export async function myPerformanceScreen(actor: Actor | null, periodInput: stri
   // Sesudah ditetapkan, Kinerja Saya membaca salinan, bukan hitungan hidup (spec F4-3 §6).
   const final = (await loadFinalized(start, [actor.personId])).get(actor.personId);
   const report = final ?? (await computeReports(start, { employeeIds: [actor.personId] }))[0];
-  return { periods, period: periods.find((p) => p.start === start)!, report: report ?? null, bonuses: await bonusEstimatesFor(actor, report ?? null, start) };
+  const [bonuses, promo] = await Promise.all([bonusEstimatesFor(actor, report ?? null, start), myPromoCard(actor.personId, start)]);
+  return { periods, period: periods.find((p) => p.start === start)!, report: report ?? null, bonuses, promo };
 }
 
 // ---- Rapor (KIN-L02) & Rapor Seseorang (KIN-L03) ----

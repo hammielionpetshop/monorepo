@@ -171,4 +171,46 @@ describe.skipIf(!ADMIN_URL)('F4-5a: penjualan promo', () => {
     await expect(sql`update hris.promo_sales_reports set status = 'PENDING', cancelled_at = null where status = 'CANCELLED'`).rejects.toThrow();
     await expect(sql`delete from hris.promo_report_decisions`).rejects.toThrow();
   });
+
+  it('F4-5b Pastikan ditahan selama ada laporan menunggu', async () => {
+    const result = await svc.confirmAchievements(await actorOf(ids.hr), { periodStart: currentPeriod, branchIds: [branches.main] });
+    expect(result.ok && result.data).toMatchObject({ confirmed: 0, bonuses: 0, skipped: [{ text: 'Singaparna', reason: '1 laporan belum diperiksa' }] });
+    expect([...(await svc.unconfirmedPromoBranches(currentPeriod)).keys()]).toEqual([branches.main]);
+  });
+
+  it('F4-5b Pastikan: capaian disalin, satu baris Bonus Promo Disahkan per laporan; dua kali tidak dobel', async () => {
+    const hr = await actorOf(ids.hr);
+    const [pending] = await sql`select id from hris.promo_sales_reports where receipt_no = 'XX-9' and status = 'PENDING'`;
+    expect((await svc.decidePromoReport(hr, { reportId: Number(pending.id), decision: 'REJECT', qty: null, reason: 'Nota tidak ada di kasir' })).ok).toBe(true);
+    const first = await svc.confirmAchievements(hr, { periodStart: currentPeriod, branchIds: [branches.main] });
+    expect(first.ok && first.data).toMatchObject({ confirmed: 1, bonuses: 1, skipped: [] });
+    const [fixed] = await sql`select target_pcs, approved_pcs, met, rate_used from hris.promo_achievements`;
+    expect([Number(fixed.target_pcs), Number(fixed.approved_pcs), fixed.met, Number(fixed.rate_used)]).toEqual([10, 8, false, 2500]);
+    const rows = await sql`select employee_id, status, base_amount, amount, period_start::text as period_start, fund from hris.bonus_entries where kind = 'PROMO'`;
+    expect(rows.map((r) => [Number(r.employee_id), r.status, Number(r.base_amount), Number(r.amount), r.period_start, r.fund]))
+      .toEqual([[ids.kasir, 'APPROVED', 8, 20000, currentPeriod, 'OFFICE']]);
+    const again = await svc.confirmAchievements(hr, { periodStart: currentPeriod, branchIds: [branches.main] });
+    expect(again.ok && again.data.confirmed).toBe(0);
+    expect(Number((await sql`select count(*)::int as n from hris.bonus_entries where kind = 'PROMO'`)[0].n)).toBe(1);
+    expect((await svc.unconfirmedPromoBranches(currentPeriod)).size).toBe(0);
+    const card = await svc.myPromoCard(ids.kasir, currentPeriod);
+    expect(card?.items[0]).toMatchObject({ branchPcs: 8, targetPcs: 10, myPcs: 8, confirmed: true, official: 20000 });
+  });
+
+  it('F4-5b susulan: disetujui sesudah dipastikan → baris langsung lahir, tercapai tidak berubah', async () => {
+    const [trx] = await sql`insert into petshop.transactions (trx_number, payable_amount, branch_id, created_at)
+      values ('TRX-2', 30000, 3, (now() at time zone 'UTC')) returning id`;
+    await sql`insert into petshop.transaction_items (transaction_id, product_name, total_price, product_id, uom_id, qty) values (${trx.id}, 'Royal Canin 2 kg', 30000, 77, 1, 3)`;
+    const sent = await svc.submitPromoReport(await actorOf(ids.kasir), { receiptOn: today, promoProductId: productId, receiptNo: 'TRX-2', qty: 3, photo: null });
+    expect(sent.ok).toBe(true);
+    const reportId = sent.ok ? sent.data.id : 0;
+    expect((await svc.decidePromoReport(await actorOf(ids.hr), { reportId, decision: 'APPROVE', qty: null, reason: null })).ok).toBe(true);
+    const [row] = await sql`select status, amount, note from hris.bonus_entries where kind = 'PROMO' and promo_report_id = ${reportId}`;
+    expect([row.status, Number(row.amount)]).toEqual(['APPROVED', 7500]);
+    expect(row.note).toMatch(/susulan/);
+    const [fixed] = await sql`select approved_pcs, met from hris.promo_achievements`;
+    expect([Number(fixed.approved_pcs), fixed.met]).toEqual([8, false]);
+    await expect(sql`update hris.promo_achievements set met = true`).rejects.toThrow();
+    await expect(sql`delete from hris.promo_achievements`).rejects.toThrow();
+  });
 });

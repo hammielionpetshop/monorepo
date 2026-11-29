@@ -210,7 +210,8 @@ export function PromoReportsView({ screen }: { screen: MyReportsScreen }) {
           </div>
           <p className="text-sm">
             {r.qtyApproved != null && r.qtyApproved !== r.qtyClaimed ? <>Klaim {r.qtyClaimed}, disetujui <b>{r.qtyApproved}</b></> : <>Jumlah {r.qtyClaimed}</>}
-            {(r.status === 'PENDING' || r.status === 'APPROVED') && <> · perkiraan bonus {rupiah(r.estimateMet)} bila target cabang tercapai, {rupiah(r.estimateUnmet)} bila belum</>}
+            {r.official && <> · bonus promo <b>{rupiah(r.official.amount)}</b> ({r.official.label})</>}
+            {!r.official && (r.status === 'PENDING' || r.status === 'APPROVED') && <> · perkiraan bonus {rupiah(r.estimateMet)} bila target cabang tercapai, {rupiah(r.estimateUnmet)} bila belum</>}
           </p>
           {r.reason && <p className="text-sm text-ink-muted">Alasan pemeriksa: {r.reason}</p>}
           {r.status === 'PENDING' && <Button size="sm" variant="ghost" loading={busyId === r.id} onClick={() => cancel(r.id)}>Batalkan</Button>}

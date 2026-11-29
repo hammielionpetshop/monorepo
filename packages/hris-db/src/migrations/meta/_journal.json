@@ -519,6 +519,13 @@
       "when": 1795965873987,
       "tag": "0073_f4_5a_promo_reports",
       "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1795967739848,
+      "tag": "0074_f4_5b_promo_bonus",
+      "breakpoints": true
     }
   ]
 }

@@ -6,11 +6,13 @@ import { usePathname, useRouter } from 'next/navigation';
 import { Button, buttonClass } from '@/components/ui/button';
 import { Field, Select, Textarea } from '@/components/ui/field';
 import { HoldButton } from '@/components/ui/hold-button';
+import { NewBadge } from '@/components/ui/new-badge';
 import { Alert, Badge, Card, EmptyState } from '@/components/ui/surface';
 import { useToast } from '@/components/ui/toast';
 import { postJson } from '@/lib/post-json';
 import { CORRECTION_REASON_MAX, CORRECTION_REASON_MIN } from '../rules/finalize';
 import { percentText } from '../rules/measures';
+import type { AchievementRow } from '@/modules/promo';
 import type { FinalizeCandidate } from '../server/finalize';
 import type { CorrectionScreen, FinalizePageScreen } from '../server/screens';
 
@@ -39,6 +41,73 @@ function CandidateTable({ rows, period, showReasons }: { rows: FinalizeCandidate
         </div>
       ))}
     </div>
+  );
+}
+
+const rp = (n: number) => `Rp${n.toLocaleString('id-ID')}`;
+
+/** Pastikan Capaian Promo (spec F4-5 §7): per cabang, ditahan selama ada laporan menunggu. Sekali dipastikan tidak berubah. */
+function PromoConfirm({ rows, periodStart, open }: { rows: AchievementRow[]; periodStart: string; open: boolean }) {
+  const router = useRouter();
+  const toast = useToast();
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const branches = useMemo(() => {
+    const map = new Map<number, { branch: string; rows: AchievementRow[] }>();
+    for (const r of rows) map.set(r.branchId, { branch: r.branch, rows: [...(map.get(r.branchId)?.rows ?? []), r] });
+    return [...map.entries()].map(([branchId, v]) => ({
+      branchId, branch: v.branch, rows: v.rows,
+      done: v.rows.every((r) => r.confirmed), pending: v.rows.reduce((n, r) => n + (r.confirmed ? 0 : r.pendingCount), 0),
+    }));
+  }, [rows]);
+  const ready = branches.filter((b) => !b.done && !b.pending);
+  async function confirm(key: string, branchIds: number[]) {
+    setBusy(key);
+    setError(null);
+    const response = await postJson('/api/performance', { kind: 'promo.confirm', periodStart, branchIds });
+    setBusy(null);
+    if (!response.ok) return setError(response.error ?? 'Gagal memastikan capaian promo.');
+    const data = response.data as { confirmed: number; bonuses: number; skipped: { text: string; reason: string }[] } | undefined;
+    toast(`${data?.confirmed ?? 0} capaian dipastikan, ${data?.bonuses ?? 0} baris Bonus Promo masuk Buku Bonus.`, 'ok');
+    if (data?.skipped.length) setError(data.skipped.map((s) => `${s.text}: ${s.reason}`).join('; '));
+    router.refresh();
+  }
+  return (
+    <Card>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="font-medium">Capaian Promo <NewBadge feature="fitur/pastikan-capaian-promo" /></div>
+        {open && ready.length > 1 && (
+          <HoldButton loading={busy === 'all'} onClick={() => confirm('all', ready.map((b) => b.branchId))}>Pastikan {ready.length} cabang yang siap</HoldButton>
+        )}
+      </div>
+      <p className="mt-1 text-sm text-ink-muted">
+        Pastikan capaian tiap cabang sebelum rapor orangnya ditetapkan. Sesudah dipastikan, tercapai/belum tidak berubah dan Bonus Promo tiap laporan disetujui masuk Buku Bonus (Disahkan). Laporan yang disetujui sesudahnya menjadi bonus susulan.
+      </p>
+      {error && <div className="mt-2"><Alert tone="warn">{error}</Alert></div>}
+      <div className="mt-3 space-y-3">
+        {branches.map((b) => (
+          <div key={b.branchId} className="rounded-md border border-line p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-sm font-medium">{b.branch}</div>
+              {b.done ? <Badge tone="ok">Dipastikan</Badge>
+                : b.pending ? <Badge tone="warn">Ditahan: {b.pending} laporan belum diperiksa</Badge>
+                  : open ? <HoldButton loading={busy === `b${b.branchId}`} onClick={() => confirm(`b${b.branchId}`, [b.branchId])}>Pastikan</HoldButton>
+                    : <Badge tone="info">Belum bisa dipastikan</Badge>}
+            </div>
+            <ul className="mt-2 space-y-1 text-sm">
+              {b.rows.map((r) => (
+                <li key={r.productId} className="flex flex-wrap items-baseline gap-2">
+                  <span>{r.product}</span>
+                  <span className="tabular-nums">{r.approvedPcs} dari {r.targetPcs} {r.unit} ({percentText(r.percent)})</span>
+                  {r.met ? <Badge tone="ok">Tercapai · {rp(r.rateMet)}/{r.unit}</Badge> : <Badge tone="info">Belum tercapai · {rp(r.rateUnmet)}/{r.unit}</Badge>}
+                  {!r.confirmed && r.pendingCount > 0 && <span className="text-ink-muted">{r.pendingCount} menunggu diperiksa</span>}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </div>
+    </Card>
   );
 }
 
@@ -92,6 +161,7 @@ export function FinalizeView({ page }: { page: FinalizePageScreen }) {
           {result.skipped.map((s) => <div key={s.name}>{s.name}: {s.reason}</div>)}
         </Alert>
       )}
+      {screen.promo.length > 0 && <PromoConfirm rows={screen.promo} periodStart={screen.periodStart} open={screen.window.open} />}
       {!screen.window.open ? (
         <Alert tone="info" title="Belum bisa ditetapkan">Tombol Tetapkan aktif mulai {screen.window.opensText}.</Alert>
       ) : step === 1 ? (

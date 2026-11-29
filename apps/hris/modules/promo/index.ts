@@ -6,6 +6,10 @@ export {
   canOpenPromoPhoto, cancelPromoReport, myReportsScreen, receiptChoices, reportOptions, submitPromoReport,
   type MyReportsScreen, type ReceiptChoice, type ReportOptions, type SubmitInput,
 } from './server/reports';
+export {
+  achievementRows, confirmAchievements, myPromoCard, promoMeasureFacts, unconfirmedPromoBranches,
+  type AchievementRow, type ConfirmResult, type MyPromoCard,
+} from './server/achievements';
 export { decidePromoReport, promoReviewAttention, promoReviewScreen, type PromoReviewScreen } from './server/review';
 export { PromoOfficeView } from './ui/office-screen';
 export { PromoReportsView } from './ui/reports-screen';
