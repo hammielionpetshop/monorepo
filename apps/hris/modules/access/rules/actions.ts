@@ -238,6 +238,8 @@ export const ACTIONS = {
   'task.final.review': { label: 'Periksa laporan akhir tugas sekali jalan: Setuju / Minta revisi (lingkup = tim; bukan laporannya sendiri)', group: TASKS },
   'rack.manage': { label: 'Daftar Rak: buat rak, ganti penanggung jawab/jadwal, hentikan rak', group: TASKS },
   'rack.view': { label: 'Lihat Daftar Rak dan Kerapian Display (lingkup = tim)', group: TASKS },
+  'task.flag.review': { label: 'Laporan Bertanda: Biarkan sah atau Usulkan Tidak sah (lingkup = tim; bukan laporannya sendiri)', group: TASKS },
+  'task.invalid.set': { label: 'Tetapkan, tolak usulan, atau cabut Tidak sah laporan tugas/rak (bukan laporannya sendiri)', group: TASKS },
 } as const satisfies Record<string, ActionDefinition>;
 
 export type ActionName = keyof typeof ACTIONS;

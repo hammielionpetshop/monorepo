@@ -65,7 +65,11 @@ export async function rackQuota(from: IsoDate, to: IsoDate, today: IsoDate, filt
   const [statuses, reports] = await Promise.all([
     dayStatusMap(people, from, until, now),
     db.select({ rackId: rackReports.rackId, workDate: rackReports.workDate, reporterId: rackReports.reporterId, status: rackReports.status })
-      .from(rackReports).where(and(inArray(rackReports.rackId, rackIds), gte(rackReports.workDate, from), lte(rackReports.workDate, until))),
+      .from(rackReports).where(and(
+        inArray(rackReports.rackId, rackIds), gte(rackReports.workDate, from), lte(rackReports.workDate, until),
+        // Laporan Tidak sah tidak dihitung (spec F4-2 §7).
+        sql`not hris.report_is_invalid('RACK', ${rackReports.id})`,
+      )),
   ]);
   const groups = new Map<string, RackDayRow[]>();
   for (const row of days) {

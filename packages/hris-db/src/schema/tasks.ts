@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { boolean, check, date, doublePrecision, index, integer, serial, smallint, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { boolean, check, date, doublePrecision, index, integer, jsonb, serial, smallint, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { branches, positions } from './access';
 import { employees } from './employees';
 import { files } from './files';
@@ -162,11 +162,14 @@ export const taskReportPhotos = hrisSchema.table(
     fileId: uuid('file_id').notNull().references(() => files.id),
     takenAt: timestamp('taken_at', { withTimezone: true }).notNull(),
     receivedAt: timestamp('received_at', { withTimezone: true }).notNull().defaultNow(),
+    /** Sidik gambar dHash 64-bit (16 heksa) dari HP saat memotret (spec F4-2 §6); kosong untuk foto lama. */
+    dhash: text('dhash'),
   },
   (t) => [
     uniqueIndex('task_report_photos_uq').on(t.reportId, t.stage, t.seq),
     uniqueIndex('task_report_photos_file_uq').on(t.fileId),
     check('task_report_photos_stage', sql`${t.stage} in ('BEFORE', 'AFTER', 'ONE')`),
+    check('task_report_photos_dhash', sql`${t.dhash} is null or ${t.dhash} ~ '^[0-9a-f]{16}$'`),
   ],
 );
 
@@ -310,10 +313,59 @@ export const rackReportPhotos = hrisSchema.table(
     fileId: uuid('file_id').notNull().references(() => files.id),
     takenAt: timestamp('taken_at', { withTimezone: true }).notNull(),
     receivedAt: timestamp('received_at', { withTimezone: true }).notNull().defaultNow(),
+    /** Sidik gambar dHash 64-bit (16 heksa) dari HP saat memotret (spec F4-2 §6); kosong untuk foto lama. */
+    dhash: text('dhash'),
   },
   (t) => [
     uniqueIndex('rack_report_photos_uq').on(t.reportId, t.stage, t.seq),
     uniqueIndex('rack_report_photos_file_uq').on(t.fileId),
     check('rack_report_photos_stage', sql`${t.stage} in ('BEFORE', 'AFTER')`),
+    check('rack_report_photos_dhash', sql`${t.dhash} is null or ${t.dhash} ~ '^[0-9a-f]{16}$'`),
+  ],
+);
+
+// ---- Penjagaan laporan (spec F4-2 §6–§7, KIN-39, 40, 79, 80) ----
+
+/** Tanda janggal laporan tugas/rak, dinilai server saat laporan selesai. Tidak menggugurkan; tidak diubah/dihapus. */
+export const reportFlags = hrisSchema.table(
+  'report_flags',
+  {
+    id: serial('id').primaryKey(),
+    /** TASK (task_reports) / RACK (rack_reports). */
+    reportKind: text('report_kind').notNull(),
+    reportId: integer('report_id').notNull(),
+    /** SAME_PHOTO / SIMILAR_PHOTO / OUTSIDE_RADIUS / NO_LOCATION / OUTSIDE_SHIFT. */
+    kind: text('kind').notNull(),
+    /** Laporan pembanding, jarak (m), menit di luar shift. */
+    detail: jsonb('detail').notNull().default({}),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('report_flags_uq').on(t.reportKind, t.reportId, t.kind),
+    check('report_flags_report_kind', sql`${t.reportKind} in ('TASK', 'RACK')`),
+    check('report_flags_kind', sql`${t.kind} in ('SAME_PHOTO', 'SIMILAR_PHOTO', 'OUTSIDE_RADIUS', 'NO_LOCATION', 'OUTSIDE_SHIFT')`),
+  ],
+);
+
+/**
+ * Keputusan per laporan (KIN-40, 80): hanya bertambah; status berlaku = baris terakhir. KEEP = Biarkan sah,
+ * PROPOSE_INVALID = usul kepala cabang, INVALID = ditetapkan HR/Pemilik/GM, REVOKE_INVALID = tolak usulan / cabut.
+ */
+export const reportDecisions = hrisSchema.table(
+  'report_decisions',
+  {
+    id: serial('id').primaryKey(),
+    reportKind: text('report_kind').notNull(),
+    reportId: integer('report_id').notNull(),
+    decision: text('decision').notNull(),
+    reason: text('reason'),
+    byAccountId: integer('by_account_id').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('report_decisions_report_idx').on(t.reportKind, t.reportId, t.id),
+    check('report_decisions_report_kind', sql`${t.reportKind} in ('TASK', 'RACK')`),
+    check('report_decisions_decision', sql`${t.decision} in ('KEEP', 'PROPOSE_INVALID', 'INVALID', 'REVOKE_INVALID')`),
+    check('report_decisions_reason', sql`${t.decision} = 'KEEP' or btrim(coalesce(${t.reason}, '')) <> ''`),
   ],
 );

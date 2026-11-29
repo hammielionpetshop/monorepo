@@ -14,6 +14,7 @@ import {
 import { PHOTO_NEED_LABELS, afterAllowedAt, photoAgeProblem, photoCountProblem, taskActiveOn, versionOn, type IsoDate, type PhotoNeed, type ReportStatus } from '../rules/tasks';
 import { accountsOfEmployees, coversAllTargets, currentVersion, employeeNames, fail, loadTasks, placementsOn, type LoadedTask } from './common';
 import { reportItems, type ReportItem } from './office';
+import { flagReport } from './guard';
 import { savePhotos, teamRule, type PhotoUpload } from './report-shared';
 
 // Tugas sekali jalan (spec F4-1 §6, KIN-38, KIN-49, KIN-L25): tenggat, lapor progres + laporan akhir, Periksa Laporan
@@ -192,8 +193,10 @@ export async function startOnceReport(actor: Actor, input: OnceReportStart, now:
       if (saved.data.ids.length) {
         await tx.insert(taskReportPhotos).values(saved.data.ids.map((fileId, seq) => ({
           reportId: row.id, stage: input.step === 'BEFORE' ? 'BEFORE' : 'ONE', seq, fileId, takenAt: input.photos[seq].takenAt, receivedAt: now,
+          dhash: input.photos[seq].dhash ?? null,
         })));
       }
+      if (done) await flagReport(tx, 'TASK', row.id, now);
       if (done && input.stage === 'FINAL') await notifyFinalSubmitted(tx, row.id);
       return { ok: true as const, data: { reportId: row.id, done } };
     });

@@ -19,7 +19,7 @@ const STATUS: Record<TaskListRow['status'], { label: string; tone: 'ok' | 'warn'
   ACTIVE: { label: 'Berjalan', tone: 'ok' }, UPCOMING: { label: 'Belum mulai', tone: 'warn' }, STOPPED: { label: 'Berhenti', tone: 'info' },
 };
 
-export function TasksTabs({ active }: { active: 'list' | 'progress' | 'review' | 'racks' }) {
+export function TasksTabs({ active }: { active: 'list' | 'progress' | 'review' | 'racks' | 'flags' }) {
   return (
     <div className="mb-4 flex flex-wrap gap-2">
       <Link href="/tasks" className={buttonClass({ variant: active === 'list' ? 'primary' : 'secondary' })}>Daftar tugas</Link>
@@ -29,6 +29,9 @@ export function TasksTabs({ active }: { active: 'list' | 'progress' | 'review' |
       </Link>
       <Link href="/tasks/racks" className={buttonClass({ variant: active === 'racks' ? 'primary' : 'secondary' })}>
         Kerapian Display <NewBadge feature="/tasks/racks" />
+      </Link>
+      <Link href="/tasks/flags" className={buttonClass({ variant: active === 'flags' ? 'primary' : 'secondary' })}>
+        Laporan Bertanda <NewBadge feature="fitur/laporan-bertanda" />
       </Link>
     </div>
   );

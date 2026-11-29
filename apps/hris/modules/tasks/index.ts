@@ -22,7 +22,10 @@ export { cancelRackReport, myRackCards, submitRackReport, type MyRackCard, type 
 export {
   changeRack, createRack, rackDisplayScreen, rackNoPicAttention, rackPeriodReports, racksScreen, stopRack, type RackDisplayScreen, type RacksScreen,
 } from './server/rack-office';
+export { DECISIONS, DHASH_PATTERN, FLAG_KINDS, dhashFromGray, type Decision, type FlagKind, type ReportKind } from './rules/guard';
+export { decideReport, flagAttention, flaggedScreen, type FlaggedRow, type FlaggedScreen, type ReportGuard } from './server/guard';
 export { MyTasksView } from './ui/my-tasks-screen';
+export { FlaggedView } from './ui/flagged-screen';
 export { RacksView } from './ui/racks-screen';
 export { RackDisplayView } from './ui/rack-display-screen';
 export { TasksOfficeView } from './ui/tasks-office-screen';

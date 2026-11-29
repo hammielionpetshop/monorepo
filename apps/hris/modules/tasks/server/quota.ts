@@ -47,7 +47,11 @@ export async function reportRows(taskIds: number[], from: IsoDate, to: IsoDate):
   const rows = await db.select({
     taskId: taskReports.taskId, workDate: taskReports.workDate, reporterId: taskReports.reporterId, branchId: taskReports.branchId,
     team: taskReports.team, status: taskReports.status,
-  }).from(taskReports).where(and(inArray(taskReports.taskId, taskIds), gte(taskReports.workDate, from), lte(taskReports.workDate, to)));
+  }).from(taskReports).where(and(
+    inArray(taskReports.taskId, taskIds), gte(taskReports.workDate, from), lte(taskReports.workDate, to),
+    // Laporan Tidak sah tidak dihitung (spec F4-2 §7).
+    sql`not hris.report_is_invalid('TASK', ${taskReports.id})`,
+  ));
   return rows.map((row) => ({ ...row, status: row.status as ReportStatus }));
 }
 

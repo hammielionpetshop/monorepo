@@ -11,9 +11,10 @@ function stopStream(stream: MediaStream | null) {
 
 /**
  * Foto langsung dari kamera (bukan galeri, KEH-97 / LOG-100 / KIN-35). Bawaan kamera belakang (foto awak di mobil, nota);
- * bisa dibalik ke kamera depan.
+ * bisa dibalik ke kamera depan. `onPhoto` juga menerima 72 nilai abu-abu gambar yang diperkecil 9×8 (bahan sidik
+ * gambar dHash laporan tugas, spec F4-2 §6); pemakai lain boleh mengabaikannya.
  */
-export function LiveCamera({ onPhoto, onError, label = 'Ambil foto' }: { onPhoto: (photo: Blob) => void; onError: (message: string) => void; label?: string }) {
+export function LiveCamera({ onPhoto, onError, label = 'Ambil foto' }: { onPhoto: (photo: Blob, gray9x8: number[]) => void; onError: (message: string) => void; label?: string }) {
   const video = useRef<HTMLVideoElement>(null);
   const [ready, setReady] = useState(false);
   const [facing, setFacing] = useState<'environment' | 'user'>('environment');
@@ -45,7 +46,8 @@ export function LiveCamera({ onPhoto, onError, label = 'Ambil foto' }: { onPhoto
     canvas.width = Math.round(element.videoWidth * scale);
     canvas.height = Math.round(element.videoHeight * scale);
     canvas.getContext('2d')!.drawImage(element, 0, 0, canvas.width, canvas.height);
-    canvas.toBlob((blob) => (blob ? onPhoto(blob) : onError('Foto gagal diambil. Coba lagi.')), 'image/jpeg', 0.75);
+    const gray = grayThumb(canvas);
+    canvas.toBlob((blob) => (blob ? onPhoto(blob, gray) : onError('Foto gagal diambil. Coba lagi.')), 'image/jpeg', 0.75);
   }
   return (
     <div className="space-y-2">
@@ -56,6 +58,19 @@ export function LiveCamera({ onPhoto, onError, label = 'Ambil foto' }: { onPhoto
       </div>
     </div>
   );
+}
+
+/** Gambar diperkecil 9×8 lalu diubah abu-abu (luma), baris demi baris. */
+function grayThumb(source: HTMLCanvasElement): number[] {
+  const small = document.createElement('canvas');
+  small.width = 9;
+  small.height = 8;
+  const context = small.getContext('2d')!;
+  context.drawImage(source, 0, 0, 9, 8);
+  const { data } = context.getImageData(0, 0, 9, 8);
+  const out: number[] = [];
+  for (let i = 0; i < data.length; i += 4) out.push(0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]);
+  return out;
 }
 
 export function readLocation(): Promise<{ latitude: number; longitude: number; accuracy: number } | null> {
