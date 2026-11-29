@@ -923,6 +923,44 @@ export async function correctionIsLatest(correctionId: number, executor: Executo
   return { latest: latest?.id === row.id, row };
 }
 
+// ---- Status hari untuk jatah Tugas (spec F4-1 §3, KIN-33): satu sumber dengan Rekap, TERMASUK hari ini ----
+
+/**
+ * Status hari beberapa orang dalam rentang tanggal, sampai hari ini (Rekap berhenti kemarin). Hari ini tanpa absen masuk =
+ * Belum ditentukan (kecuali libur/tutup/izin). Kunci `orang|tanggal`; orang yang tidak diabsen QR atau tanggal sebelum
+ * mulai bekerja tidak punya kunci.
+ */
+export async function taskDayStatuses(employeeIds: number[], from: IsoDate, to: IsoDate, now: Date = new Date()): Promise<Map<string, DayStatus>> {
+  const out = new Map<string, DayStatus>();
+  const today = wibDate(now);
+  const until = to < today ? to : today;
+  const unique = [...new Set(employeeIds)];
+  if (!unique.length || until < from) return out;
+  const roster = (await rosterOn(until)).filter((person) => unique.includes(person.employeeId) && person.mode === 'QR');
+  if (!roster.length) return out;
+  const ids = roster.map((person) => person.employeeId);
+  const [infos, closures, tolerance, joined, shifts, { label }, dayOffs, absences, alphas] = await Promise.all([
+    loadDayInfos(ids, from, until, db, now),
+    closuresBetween(from, until),
+    settingOn<number>('attendance.late_tolerance_minutes', today),
+    joinedOn(ids),
+    loadShifts(null),
+    branchLabels(),
+    activeDayOffKeys(ids, from, until),
+    absenceDayStatuses(ids, from, until),
+    alphaMarks(ids, from, until),
+  ]);
+  for (const person of roster) {
+    const start = joined.get(person.employeeId);
+    for (let date = from; date <= until; date = addDays(date, 1)) {
+      if (start && date < start) continue;
+      const card = await buildCard(infos.get(dayKey(person.employeeId, date)), person.employeeId, person.name, date, person.branchId, closures, tolerance, false, label, shifts, dayOffs, absences, alphas);
+      out.set(dayKey(person.employeeId, date), card.status);
+    }
+  }
+  return out;
+}
+
 // ---- Fakta hari untuk Gaji (spec L4b §3.2): satu sumber dengan Rekap, tanpa tanda kantor ----
 
 export type PayDayCard = { workDate: IsoDate; status: DayStatus; lateMinutes: number | null; absence: string | null; positionId: number | null; tags: string[] };

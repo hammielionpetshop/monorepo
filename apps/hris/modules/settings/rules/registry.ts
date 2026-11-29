@@ -60,6 +60,7 @@ export const MODULE_LABELS: Record<string, string> = {
   logistics: 'Logistik',
   migration: 'Pindah sistem',
   announcements: 'Pengumuman',
+  tasks: 'Tugas',
 };
 
 export const ROLE_SUGGESTIONS = [
@@ -181,6 +182,26 @@ export const SETTINGS = {
     explain: 'Batas huruf pesan pengumuman darurat, supaya terbaca dalam beberapa detik.',
     type: { kind: 'integer', min: 100, max: 1000 },
     unit: 'huruf',
+    targets: ['ALL'],
+    affectsMoney: false, mustAnnounce: false, exemptible: false,
+    viewAction: 'settings.view', editAction: 'settings.manage', review: 'OWNER_DIRECT',
+  },
+  'tasks.photo_gap_minutes': {
+    label: 'Jarak foto sebelum ke sesudah',
+    module: 'tasks',
+    explain: 'Foto sesudah laporan tugas baru bisa dikirim sekian menit sesudah foto sebelum.',
+    type: { kind: 'integer', min: 1, max: 240 },
+    unit: 'menit',
+    targets: ['ALL'],
+    affectsMoney: false, mustAnnounce: true, exemptible: false,
+    viewAction: 'settings.view', editAction: 'settings.manage', review: 'OWNER_DIRECT',
+  },
+  'tasks.photo_max_age_minutes': {
+    label: 'Umur foto tugas paling lama',
+    module: 'tasks',
+    explain: 'Foto laporan tugas yang diambil lebih lama dari ini sebelum dikirim ditolak; ambil ulang.',
+    type: { kind: 'integer', min: 1, max: 30 },
+    unit: 'menit',
     targets: ['ALL'],
     affectsMoney: false, mustAnnounce: false, exemptible: false,
     viewAction: 'settings.view', editAction: 'settings.manage', review: 'OWNER_DIRECT',
