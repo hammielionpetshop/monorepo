@@ -17,11 +17,12 @@ import type { CriteriaGroupView, CriteriaScreen, TargetRow, TargetsScreen } from
 
 const REASON_MAX = 500;
 
-export function PerformanceSettingsTabs({ active }: { active: 'criteria' | 'targets' | 'measures' }) {
+export function PerformanceSettingsTabs({ active }: { active: 'criteria' | 'targets' | 'measures' | 'bonus' }) {
   const tabs = [
     { key: 'criteria', href: '/settings/performance', label: 'Kriteria Rapor' },
     { key: 'targets', href: '/settings/performance/targets', label: 'Target Omzet' },
     { key: 'measures', href: '/settings/performance/measures', label: 'Daftar Ukuran' },
+    { key: 'bonus', href: '/settings/performance/bonus', label: 'Bonus Terukur' },
   ] as const;
   return (
     <div className="flex flex-wrap gap-2">

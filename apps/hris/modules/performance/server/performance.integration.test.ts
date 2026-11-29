@@ -212,4 +212,39 @@ describe.skipIf(!ADMIN_URL)('F4-3a: rapor perkiraan', () => {
     expect(old?.versions).toHaveLength(2);
     await expect(sql`delete from hris.performance_corrections`).rejects.toThrow();
   });
+
+  it('F4-4a Bonus Terukur: hanya Pemilik/GM, kapan berlaku, trigger, perkiraan hanya untuk penerima', async () => {
+    const [gmPos] = await sql`select id from hris.positions where full_access order by id limit 1`;
+    const [gm] = await sql`insert into hris.employees (code, name, joined_on, bank_name, bank_account_number)
+      values (hris.next_employee_code(), 'Gani', '2026-01-01', 'BCA', '1234567890') returning id`;
+    await sql`insert into hris.placements (employee_id, kind, branch_id, position_id, work_status, effective_from)
+      values (${gm.id}, 'INITIAL', ${branchId}, ${gmPos.id}, 'EMPLOYEE', '2026-01-01')`;
+    await sql`insert into auth.accounts (id) overriding system value values (${Number(gm.id) + 1000})`;
+    await sql`insert into auth.account_links (account_id, app_code, local_user_id) values (${Number(gm.id) + 1000}, 'hris', ${gm.id})`;
+    const owner = await actorOf(Number(gm.id));
+    const day = (n: number) => { const d = new Date(`${today()}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+    const input = {
+      ruleId: null, name: 'Sebulan tanpa telat', metricCode: 'LATE_DAYS', comparator: 'EQ', threshold: 0, span: 'PERIOD', streakPeriods: null,
+      amount: 100000, fund: 'OFFICE', positionIds: [kasirPosition], branchId: null, reason: 'Mendorong kasir datang tepat waktu', fromDate: day(1),
+    };
+    expect((await svc.saveRule(await actorOf(ids.hr), input)).ok).toBe(false);
+    expect((await svc.saveRule(owner, { ...input, fromDate: today() })).ok).toBe(false);
+    expect((await svc.saveRule(owner, { ...input, positionIds: [Number(gmPos.id)] })).ok).toBe(false);
+    const created = await svc.saveRule(owner, input);
+    expect(created.ok).toBe(true);
+    const ruleId = created.ok ? created.data.id : 0;
+    const lower = await svc.saveRule(owner, { ...input, ruleId, amount: 50000 });
+    expect(lower.ok ? null : lower.error).toMatch(/merugikan/);
+    expect((await svc.saveRule(owner, { ...input, ruleId, amount: 50000, fromDate: day(7) })).ok).toBe(true);
+    expect((await svc.stopRule(owner, ruleId, day(6), 'Diganti aturan lain yang baru')).ok).toBe(false);
+    await expect(sql`update hris.measured_bonus_rule_versions set amount = 1`).rejects.toThrow(/tidak boleh diubah/);
+    await expect(sql`delete from hris.measured_bonus_rules`).rejects.toThrow();
+    const current = periodStart(today());
+    const [report] = await svc.computeReports(current, { employeeIds: [ids.kasir] });
+    const estimates = await svc.estimateBonuses(report, current);
+    expect(estimates.map((e) => e.ruleId)).toEqual([ruleId]);
+    expect(estimates[0].estimate.recipient).toBe(true);
+    await svc.saveRule(owner, { ...input, name: 'Bonus HR saja', positionIds: [Number((await sql`select id from hris.positions where name = 'HR'`)[0].id)] });
+    expect((await svc.estimateBonuses(report, current)).map((e) => e.ruleId)).toEqual([ruleId]);
+  });
 });

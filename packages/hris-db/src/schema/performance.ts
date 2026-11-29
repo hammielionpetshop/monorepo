@@ -195,3 +195,61 @@ export const performanceCorrections = hrisSchema.table(
     check('performance_corrections_reason', sql`char_length(${t.reason}) >= 15`),
   ],
 );
+
+// ---- Bonus Terukur (spec F4-4 §3, migrasi 0071, KIN-13 s.d. 16, 59). Tidak dihapus; isi aturan berubah lewat versi baru. ----
+
+/** Satu aturan Bonus Terukur. Dihentikan sekali (berhenti mulai tanggal); isinya ada di versi. */
+export const measuredBonusRules = hrisSchema.table(
+  'measured_bonus_rules',
+  {
+    id: serial('id').primaryKey(),
+    name: text('name').notNull(),
+    stoppedFrom: date('stopped_from', { mode: 'string' }),
+    stoppedByAccountId: integer('stopped_by_account_id'),
+    stopReason: text('stop_reason'),
+    stopAnnouncementDraftId: integer('stop_announcement_draft_id'),
+    createdByAccountId: integer('created_by_account_id').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check('measured_bonus_rules_name', sql`btrim(${t.name}) <> ''`),
+    check('measured_bonus_rules_stop_complete', sql`(${t.stoppedFrom} is null) = (${t.stoppedByAccountId} is null)`),
+  ],
+);
+
+/**
+ * Versi aturan bertanggal berlaku (WAJ-04). Yang berlaku pada tanggal D = `from_date` terbesar ≤ D (sama = id terbesar).
+ * Per hari memakai versi hari itu; per periode / berturut-turut memakai versi tanggal 25.
+ */
+export const measuredBonusRuleVersions = hrisSchema.table(
+  'measured_bonus_rule_versions',
+  {
+    id: serial('id').primaryKey(),
+    ruleId: integer('rule_id').notNull().references(() => measuredBonusRules.id),
+    /** Kode angka dari Daftar Angka (rules/measured-bonus.ts). */
+    metricCode: text('metric_code').notNull(),
+    comparator: text('comparator').notNull(),
+    threshold: numeric('threshold', { precision: 14, scale: 1, mode: 'number' }).notNull(),
+    span: text('span').notNull(),
+    streakPeriods: smallint('streak_periods'),
+    amount: integer('amount').notNull(),
+    fund: text('fund').notNull(),
+    positionIds: integer('position_ids').array().notNull(),
+    branchId: integer('branch_id').references(() => branches.id),
+    fromDate: date('from_date', { mode: 'string' }).notNull(),
+    reason: text('reason').notNull(),
+    announcementDraftId: integer('announcement_draft_id'),
+    createdByAccountId: integer('created_by_account_id').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('measured_bonus_rule_versions_rule_idx').on(t.ruleId, t.fromDate),
+    check('measured_bonus_rule_versions_comparator', sql`${t.comparator} in ('LTE', 'LT', 'EQ', 'GTE')`),
+    check('measured_bonus_rule_versions_span', sql`${t.span} in ('DAY', 'PERIOD', 'STREAK')`),
+    check('measured_bonus_rule_versions_streak', sql`(${t.span} = 'STREAK') = (${t.streakPeriods} is not null) and (${t.streakPeriods} is null or ${t.streakPeriods} between 2 and 12)`),
+    check('measured_bonus_rule_versions_amount', sql`${t.amount} > 0`),
+    check('measured_bonus_rule_versions_fund', sql`${t.fund} in ('OFFICE', 'DISCIPLINE_FUND')`),
+    check('measured_bonus_rule_versions_positions', sql`cardinality(${t.positionIds}) >= 1`),
+    check('measured_bonus_rule_versions_threshold', sql`${t.threshold} >= 0`),
+  ],
+);
