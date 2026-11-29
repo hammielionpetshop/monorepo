@@ -1,6 +1,6 @@
 # F4-4 Bonus Terukur: Aturan, Perkiraan, Penilaian saat Tetapkan, Persetujuan, Koreksi — rancangan
 
-Status: **konsep, menunggu persetujuan owner** (8 keputusan §9).
+Status: **disetujui owner 2026-11-29** ("ok", 8 keputusan §9 sesuai saran). F4-4a mulai dikoding.
 
 Sumber: PRD Fase 4 `03-bonus-terukur.md` (seluruhnya), `00-ringkasan-fase-4.md` §6, §9; v3 KIN-13 s.d. 18,
 KIN-59 s.d. 64, GAJ-24 s.d. 29, 34, 50, 83, 90; spec Kinerja v3 §3.2 (KIN-L10 s.d. L12).
@@ -188,7 +188,7 @@ Menunggu; sahkan → slip periode itu memuatnya.
   Bonus Terukur → Sahkan semua di aturan ini; Dana Disiplin dikecilkan dulu → pengesahan ditolak. Catatan Koreksi
   yang membuat syarat tidak lagi terpenuhi → baris Dibatalkan; Buku Bonus menampilkan riwayatnya.
 
-## 9. Keputusan owner (saran 💡, mohon "ok" atau koreksi)
+## 9. Keputusan owner (disetujui 2026-11-29, semua sesuai saran)
 
 1. **Pecah dua langkah**: F4-4a aturan + perkiraan → F4-4b resmi + persetujuan + koreksi. Saran 💡: ya.
 2. **Yang dinilai hanya orang yang punya rapor** (jabatan + cabangnya punya Kriteria Rapor), karena penilaian resmi
