@@ -11,7 +11,7 @@ export {
 } from './server/check';
 export {
   correctionHistoryScreen, correctionScreen, dayRecordScreen, decideReview, markPatternSeen, myAttendanceScreen, pendingReviewCount,
-  recapScreen, reverseCorrection, reviewScreen, saveCorrections, scanAttendancePatterns, type CorrectionInput, type ReviewFilter,
+  recapScreen, reverseCorrection, reviewScreen, saveCorrections, scanAttendancePatterns, taskDayStatuses, type CorrectionInput, type ReviewFilter,
 } from './server/review';
 export {
   addReportNote, answerRelocationNotYet, endOfDayScreen, markHandoverRead, myHandoversScreen, myProblemsScreen, openHandoverPhoto,

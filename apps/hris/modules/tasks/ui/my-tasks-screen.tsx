@@ -1,0 +1,221 @@
+'use client';
+
+import { useRouter } from 'next/navigation';
+import { useEffect, useState } from 'react';
+import { LiveCamera, readLocation } from '@/components/live-camera';
+import { Button } from '@/components/ui/button';
+import { Field, Textarea } from '@/components/ui/field';
+import { NewBadge } from '@/components/ui/new-badge';
+import { Alert, Badge, Card, EmptyState } from '@/components/ui/surface';
+import { useToast } from '@/components/ui/toast';
+import { postJson } from '@/lib/post-json';
+import { NOTE_MAX, PHOTOS_MAX } from '../rules/tasks';
+import type { MyTaskCard, MyTasksScreen } from '../server/reports';
+import { ReportList, when } from './report-list';
+
+type Shot = { blob: Blob; takenAt: Date; url: string };
+
+function useNow(intervalMs: number) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), intervalMs);
+    return () => clearInterval(id);
+  }, [intervalMs]);
+  return now;
+}
+
+function countdown(ms: number): string {
+  const total = Math.max(0, Math.ceil(ms / 1000));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  return h ? `${h} jam ${m} menit` : `${m}:${String(s).padStart(2, '0')}`;
+}
+
+/** Sisa waktu sampai 23.59.59 WIB hari ini (rangkaian gugur sesudahnya, TG3). */
+function untilMidnightWib(now: number): number {
+  const wib = new Date(now + 7 * 3600_000);
+  const end = Date.UTC(wib.getUTCFullYear(), wib.getUTCMonth(), wib.getUTCDate(), 23, 59, 59) - 7 * 3600_000;
+  return end - now;
+}
+
+/** KIN-L21 Lapor Tugas: kamera aplikasi saja (tanpa galeri), 1–4 foto, catatan pilihan. */
+function ReportFlow({ card, onDone, onClose }: { card: MyTaskCard; onDone: (message: string) => void; onClose: () => void }) {
+  const now = useNow(1000);
+  const [shots, setShots] = useState<Shot[]>([]);
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const after = card.waiting;
+  const step = after ? 'AFTER' : card.photoNeed === 'BEFORE_AFTER' ? 'BEFORE' : card.photoNeed;
+  const needCount = after ? after.beforeCount : null;
+  const waitMs = after ? new Date(after.afterAllowedAt).getTime() - now : 0;
+  const finalStep = step !== 'BEFORE';
+  const photosOk = step === 'NONE' || (shots.length >= 1 && (needCount == null || shots.length === needCount));
+
+  function addShot(blob: Blob) {
+    setError(null);
+    setShots((list) => (list.length >= (needCount ?? PHOTOS_MAX) ? list : [...list, { blob, takenAt: new Date(), url: URL.createObjectURL(blob) }]));
+  }
+
+  async function send() {
+    setBusy(true);
+    setError(null);
+    const form = new FormData();
+    form.append('step', step);
+    form.append('taskId', String(card.taskId));
+    if (after) form.append('reportId', String(after.reportId));
+    if (finalStep && note.trim()) form.append('note', note.trim());
+    if (finalStep) {
+      const location = await readLocation();
+      if (location) {
+        form.append('latitude', String(location.latitude));
+        form.append('longitude', String(location.longitude));
+        form.append('accuracy', String(location.accuracy));
+      }
+    }
+    shots.forEach((shot, n) => {
+      form.append(`photo${n}`, shot.blob, `foto${n}.jpg`);
+      form.append(`takenAt${n}`, shot.takenAt.toISOString());
+    });
+    const result = await postJson('/api/tasks/report', form);
+    setBusy(false);
+    if (!result.ok) return setError(result.error ?? 'Gagal mengirim laporan.');
+    const clock = new Intl.DateTimeFormat('id-ID', { timeZone: 'Asia/Jakarta', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }).format(new Date());
+    onDone(step === 'BEFORE' ? 'Foto sebelum terkirim. Kerjakan tugasnya, lalu kirim foto sesudah.' : `Tugas ${card.title} tercatat selesai ${clock}.`);
+  }
+
+  const heading = step === 'BEFORE' ? 'Langkah 1 · Foto sebelum' : step === 'AFTER' ? 'Langkah 2 · Foto sesudah' : step === 'ONE' ? 'Foto hasil kerja' : 'Tandai selesai';
+  return (
+    <Card className="mx-auto max-w-md space-y-3">
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <h2 className="font-semibold">{card.title}</h2>
+          <p className="text-sm text-ink-muted">{heading}</p>
+        </div>
+        <Button size="sm" variant="ghost" onClick={onClose}>Tutup</Button>
+      </div>
+      {card.howTo && <p className="text-sm">{card.howTo}</p>}
+      {error && <Alert tone="danger">{error}</Alert>}
+      {step === 'AFTER' && waitMs > 0 ? (
+        <Alert tone="warn">Foto sesudah bisa dikirim dalam {countdown(waitMs)} (jarak minimal sesudah foto sebelum).</Alert>
+      ) : step !== 'NONE' && (
+        <>
+          {shots.length < (needCount ?? PHOTOS_MAX) && <LiveCamera onPhoto={addShot} onError={setError} label={`Ambil foto ${shots.length + 1}`} />}
+          <p className="text-sm text-ink-muted">
+            {needCount != null ? `Ambil ${needCount} foto sesudah (sama dengan foto sebelum).` : `1 sampai ${PHOTOS_MAX} foto. Foto hanya dari kamera, langsung dikirim.`}
+          </p>
+          {shots.length > 0 && (
+            <div className="flex flex-wrap items-end gap-2">
+              {shots.map((shot, n) => (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img key={n} src={shot.url} alt={`Foto ${n + 1}`} className="h-20 w-20 rounded object-cover" />
+              ))}
+              <Button size="sm" variant="ghost" onClick={() => setShots((list) => list.slice(0, -1))}>Hapus foto terakhir</Button>
+            </div>
+          )}
+        </>
+      )}
+      {finalStep && (
+        <Field id="task-note" label="Catatan (pilihan)">
+          <Textarea id="task-note" value={note} maxLength={NOTE_MAX} rows={2} onChange={(e) => setNote(e.target.value)} />
+        </Field>
+      )}
+      <Button block className="min-h-12" loading={busy} disabled={!photosOk || (step === 'AFTER' && waitMs > 0)} onClick={send}>
+        {step === 'BEFORE' ? 'Kirim foto sebelum' : step === 'NONE' ? 'Tandai selesai' : 'Kirim, tugas selesai'}
+      </Button>
+    </Card>
+  );
+}
+
+function TaskCard({ card, onOpen, onCancel, busy }: { card: MyTaskCard; onOpen: () => void; onCancel: (reportId: number) => void; busy: boolean }) {
+  const now = useNow(30_000);
+  const doneToday = card.todayReports.filter((r) => r.statusCode === 'DONE');
+  return (
+    <Card className="space-y-2">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0">
+          <p className="font-medium">{card.title}</p>
+          <p className="text-sm text-ink-muted">
+            {card.kind} · {card.photoNeedLabel}{card.team ? ` · Tim${card.pic ? `, PIC ${card.pic}` : ''}` : ''}
+          </p>
+        </div>
+        {card.slotDone ? <Badge tone="ok">Selesai {card.slotWord}</Badge> : card.waiting ? <Badge tone="warn">Menunggu foto sesudah</Badge> : <Badge tone="warn">Belum</Badge>}
+      </div>
+      {card.waiting && (
+        <Alert tone="warn">
+          Foto sebelum terkirim {when(card.waiting.beforeAt)}. Kirim foto sesudah sebelum pukul 23.59 (sisa {countdown(untilMidnightWib(now))}), kalau tidak
+          rangkaian ini gugur.
+        </Alert>
+      )}
+      {card.blocked && !card.slotDone && <p className="text-sm text-ink-muted">{card.blocked}</p>}
+      <p className="text-xs text-ink-muted">
+        Periode ini: {card.period.done} dari {card.period.quota} jatah dikerjakan{card.period.estimate ? ' (perkiraan)' : ''}
+        {card.period.fallen ? ` · ${card.period.fallen} gugur` : ''}
+      </p>
+      <div className="flex flex-wrap gap-2">
+        {card.waiting && <Button className="min-h-11" onClick={onOpen}>Kirim foto sesudah</Button>}
+        {card.canReport && <Button className="min-h-11" onClick={onOpen}>{card.photoNeed === 'NONE' ? 'Tandai selesai' : 'Lapor'}</Button>}
+        {card.waiting && (
+          <Button variant="ghost" loading={busy} onClick={() => onCancel(card.waiting!.reportId)}>Batalkan foto sebelum</Button>
+        )}
+        {doneToday.map((report) => (
+          <Button key={report.id} variant="ghost" loading={busy} onClick={() => onCancel(report.id)}>Batalkan laporan {when(report.doneAt!)}</Button>
+        ))}
+      </div>
+    </Card>
+  );
+}
+
+/** KIN-L20 Tugas Saya (HP): tab Hari ini dan Riwayat periode ini. */
+export function MyTasksView({ screen }: { screen: MyTasksScreen }) {
+  const router = useRouter();
+  const toast = useToast();
+  const [tab, setTab] = useState<'today' | 'history'>('today');
+  const [open, setOpen] = useState<MyTaskCard | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function cancel(reportId: number) {
+    setBusy(true);
+    const result = await postJson('/api/tasks', { kind: 'cancel', reportId });
+    setBusy(false);
+    if (!result.ok) return toast(result.error ?? 'Gagal membatalkan.', 'danger');
+    toast('Laporan dibatalkan. Anda boleh lapor ulang hari ini.', 'ok');
+    router.refresh();
+  }
+
+  if (open) {
+    return (
+      <ReportFlow card={open} onClose={() => setOpen(null)} onDone={(message) => {
+        toast(message, 'ok');
+        setOpen(null);
+        router.refresh();
+      }} />
+    );
+  }
+  return (
+    <div className="space-y-3">
+      <div className="flex gap-2">
+        <Button variant={tab === 'today' ? 'primary' : 'secondary'} onClick={() => setTab('today')}>Hari ini <NewBadge feature="/tasks/mine" /></Button>
+        <Button variant={tab === 'history' ? 'primary' : 'secondary'} onClick={() => setTab('history')}>Riwayat</Button>
+      </div>
+      {tab === 'today' ? (
+        screen.cards.length === 0 ? (
+          <Card><EmptyState title="Belum ada tugas untukmu.">Tugas muncul di sini bila kepala cabang atau HR membuat tugas untuk jabatanmu.</EmptyState></Card>
+        ) : (
+          <>
+            <p className="text-sm text-ink-muted">Lapor hanya untuk hari ini. Lupa lapor berarti jatah itu tidak dikerjakan.</p>
+            {screen.cards.map((card) => (
+              <TaskCard key={`${card.taskId}-${card.branchId}`} card={card} busy={busy} onOpen={() => setOpen(card)} onCancel={cancel} />
+            ))}
+          </>
+        )
+      ) : (
+        <Card className="space-y-2">
+          <p className="text-sm text-ink-muted">Laporan saya periode {screen.periodLabel}.</p>
+          <ReportList items={screen.history} showTitle />
+        </Card>
+      )}
+    </div>
+  );
+}
