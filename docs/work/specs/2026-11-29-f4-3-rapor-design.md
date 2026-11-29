@@ -1,6 +1,6 @@
 # F4-3 Rapor: Daftar Ukuran, Kriteria & bobot, Target Omzet, Kinerja Saya, Tetapkan, Koreksi — rancangan
 
-Status: **konsep, menunggu persetujuan owner** (10 keputusan §9).
+Status: **disetujui owner 2026-11-29** ("ok", 10 keputusan §9 sesuai saran). F4-3a mulai dikoding.
 
 Sumber: PRD Fase 4 `02-rapor.md` (seluruhnya) dan `00-ringkasan-fase-4.md` §6, §9; v3 KIN-01 s.d. 12,
 KIN-48 s.d. 51, KIN-52 s.d. 58, KIN-81; spec Kinerja v3 §3.1 (KIN-L01 s.d. L09), §4 (data 4I-1), §6 (mesin).
@@ -194,7 +194,7 @@ rincian, koreksi; jumlah bobot dijaga trigger.
   absen sesudahnya → rapor tetap; Catatan Koreksi → versi baru, versi lama terlihat; usul Tidak sah laporan periode
   itu → ditolak. "Tetapkan semua yang siap" melewati yang bertanda.
 
-## 9. Keputusan owner (menunggu)
+## 9. Keputusan owner (disetujui 2026-11-29, semua sesuai saran)
 
 1. **Pecah dua langkah**: F4-3a Perkiraan (owner bisa mengisi kriteria & melihat angka periode ini) → F4-3b Tetapkan
    & koreksi. Saran 💡: ya.
