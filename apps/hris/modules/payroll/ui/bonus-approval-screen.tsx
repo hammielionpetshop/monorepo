@@ -28,7 +28,7 @@ type MeasuredEntry = {
   periodStart: string; note: string | null; reason: string | null; flag: string | null; sentence: string; days: { day: string; value: number; met: boolean }[]; unit: string | null;
 };
 type MeasuredGroup = { ruleId: number; name: string; entries: MeasuredEntry[] };
-type Tab = 'grooming' | 'delivery' | 'measured' | 'free' | 'changes' | 'held' | 'unpaired';
+type Tab = 'grooming' | 'delivery' | 'measured' | 'promo' | 'free' | 'changes' | 'held' | 'unpaired';
 
 const FLAG_TEXT: Record<string, string> = { GROOMER_CHANGED: '⚠ ganti groomer', CHANGED_FROM_POS: 'berubah dari kasir', CORRECTION: 'koreksi', SELF_PHOTO: '⚠ foto antar belum lengkap' };
 
@@ -42,6 +42,8 @@ export function BonusApprovalScreen(props: {
   period: { start: string; end: string; label: string }; periods: { start: string; label: string }[]; me: number | null;
   grooming: GroomerGroup[]; delivery: Entry[]; measured: MeasuredGroup[]; free: Entry[]; changes: Change[]; held: Entry[]; unpaired: Unpaired[];
   can: { approve: boolean; sync: boolean; link: boolean; recordFree: boolean; cancelFree: boolean }; locked: boolean; initialTab: Tab;
+  /** Tab Promo (spec F4-5 §6): isi dari modul Penjualan Promo, diberikan halaman; null = tidak berhak. */
+  promo?: { node: React.ReactNode; count: number } | null;
 }) {
   const { period, periods, grooming, delivery, measured, free, changes, held, unpaired, can, me } = props;
   const [tab, setTab] = useState<Tab>(props.initialTab);
@@ -64,7 +66,9 @@ export function BonusApprovalScreen(props: {
   const pendingCount = grooming.reduce((s, g) => s + g.pending.length, 0);
   const tabs: [Tab, string, number][] = [
     ['grooming', 'Grooming', pendingCount], ['delivery', 'Ongkir', 0],
-    ['measured', 'Bonus Terukur', measured.reduce((s, g) => s + g.entries.filter((e) => e.status === 'PENDING').length, 0)], ['free', 'Bonus Bebas', free.filter((e) => e.status === 'PENDING').length],
+    ['measured', 'Bonus Terukur', measured.reduce((s, g) => s + g.entries.filter((e) => e.status === 'PENDING').length, 0)],
+    ...(props.promo ? [['promo', 'Promo', props.promo.count] as [Tab, string, number]] : []),
+    ['free', 'Bonus Bebas', free.filter((e) => e.status === 'PENDING').length],
     ['changes', 'Perubahan dari kasir', changes.length],
     ['held', 'Ditahan', held.length], ['unpaired', 'Belum dipasangkan', unpaired.length],
   ];
@@ -151,6 +155,7 @@ export function BonusApprovalScreen(props: {
           })} />
       )}
 
+      {tab === 'promo' && props.promo?.node}
       {tab === 'free' && (
         <div className="space-y-3">
           <div className="flex flex-wrap items-center gap-2">

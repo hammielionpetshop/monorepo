@@ -96,6 +96,9 @@ export const QUEUE_KINDS = {
   'rack-no-pic': { group: 'TASK', reason: 'Rak tanpa penanggung jawab (spec F4-2 §5): kepala cabang dan HR', holders: ['rack.manage'] },
   'task-flagged': { group: 'TASK', reason: 'Laporan tugas/rak bertanda menunggu diputuskan (spec F4-2 §7): kepala cabang', holders: ['task.flag.review'] },
   'task-invalid-proposed': { group: 'TASK', reason: 'Usulan Tidak sah menunggu ditetapkan (spec F4-2 §7): HR/Pemilik/GM', top: true, holders: ['task.invalid.set'] },
+  // Kinerja › Penjualan Promo (spec F4-5 §6)
+  'promo-review': { group: 'TASK', reason: 'Laporan promo menunggu diperiksa lebih dari batas hari kerja: HR/Pemilik/GM', holders: ['promo.review'] },
+  'promo-no-rate': { group: 'TASK', reason: 'Produk promo Menunggu tarif: Pemilik/GM', holders: ['promo.rate.set'] },
   // Kinerja › Rapor (spec F4-3 §6)
   'performance-unfinalized': { group: 'TASK', reason: 'Rapor periode lalu belum ditetapkan mulai 07.00 tanggal 29: HR/Pemilik/GM', holders: ['performance.finalize'] },
 } as const satisfies Record<string, KindDefinition>;
@@ -219,7 +222,7 @@ export const ONCE_GROUPS = {
   },
   rights: {
     title: 'Hak saya',
-    kinds: ['request.expired', 'advance.filled_for', 'task.report_invalid', 'performance.finalized', 'performance.corrected'],
+    kinds: ['request.expired', 'advance.filled_for', 'task.report_invalid', 'performance.finalized', 'performance.corrected', 'promo.report_decided'],
   },
 } as const satisfies Record<string, { title: string; kinds: readonly string[] }>;
 
