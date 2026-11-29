@@ -6,9 +6,10 @@ import { getOrgLookup } from '@/modules/access';
 import { payFacts, slipHoldFacts } from '@/modules/attendance';
 import { todayWib } from '@/modules/employees';
 import { settingOn } from '@/modules/settings';
+import { promoMeasureFacts } from '@/modules/promo';
 import { performanceSlots, undecidedReportCounts, type SlotCount } from '@/modules/tasks';
 import {
-  attendanceMeasures, cashierMeasure, combine, groupFor, isPartialPeriod, longestPlace, periodOf, salesMeasure, slotMeasure,
+  attendanceMeasures, cashierMeasure, combine, promoMeasure, groupFor, isPartialPeriod, longestPlace, periodOf, salesMeasure, slotMeasure,
   type CashierShift, type CriteriaItem, type GroupRow, type IsoDate, type MeasureResult, type PlacementDay,
 } from '../rules/measures';
 
@@ -191,7 +192,7 @@ export async function computeReports(periodStart: IsoDate, filter: ComputeFilter
   const needs = new Set(bases.flatMap((b) => b.group.items.map((i) => i.measureCode)));
   // Kehadiran selalu dibaca: hari "belum ditentukan" membuat rapor bertanda (spec F4-3 §6).
   const needAttendance = needs.has('ATTENDANCE') || needs.has('PUNCTUAL');
-  const [attendance, slots, cashier, targets, omzet, tolerance, undecided, holds] = await Promise.all([
+  const [attendance, slots, cashier, targets, omzet, tolerance, undecided, holds, promo] = await Promise.all([
     Promise.all(bases.map((b) => payFacts(b.employeeId, period.start, now))),
     performanceSlots(ids, period.start, today, now),
     needs.has('CASHIER_ACCURACY') ? cashierShifts(ids, period.start, asOf) : Promise.resolve(null),
@@ -200,6 +201,7 @@ export async function computeReports(periodStart: IsoDate, filter: ComputeFilter
     settingOn<number>('attendance.late_tolerance_minutes', asOf),
     undecidedReportCounts(ids, period.start, asOf),
     slipHoldFacts(ids, period.start, period.end),
+    needs.has('PROMO') ? promoMeasureFacts(period.start, [...new Set(bases.map((b) => b.branchId))]) : Promise.resolve(null),
   ]);
 
   return bases.map((base, index) => {
@@ -215,6 +217,7 @@ export async function computeReports(periodStart: IsoDate, filter: ComputeFilter
     results.set('DISPLAY', slotMeasure(mine.racks, 'RACK'));
     if (cashier) results.set('CASHIER_ACCURACY', cashierMeasure(cashier.shifts.get(base.employeeId) ?? [], cashier.linked.has(base.employeeId)));
     results.set('SALES_TARGET', salesMeasure(omzet.get(base.branchId) ?? null, targets.get(base.branchId) ?? null));
+    if (promo) results.set('PROMO', promoMeasure(promo.get(base.branchId) ?? []));
     for (const code of needs) if (!activeMeasures.has(code)) results.delete(code);
     const { lines, overall } = combine(base.group.items, results);
     const hold = holds.get(base.employeeId);

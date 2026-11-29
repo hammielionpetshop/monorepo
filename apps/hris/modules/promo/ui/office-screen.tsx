@@ -269,10 +269,10 @@ export function PromoOfficeView({ screen }: { screen: OfficeScreen }) {
           { key: 'approved', header: 'Disetujui', render: (r) => <span className="tabular-nums">{r.g.approvedPcs}</span> },
           { key: 'pending', header: 'Menunggu', render: (r) => <span className="tabular-nums">{r.g.pendingPcs}</span> },
           { key: 'percent', header: 'Capaian', render: (r) => <span className="tabular-nums">{r.g.percent}%</span> },
-          { key: 'rate', header: 'Tarif yang akan berlaku', render: (r) => (r.g.rateNow != null ? `${rupiah(r.g.rateNow)} (${r.g.met ? 'tercapai' : 'belum'})` : 'menunggu tarif') },
+          { key: 'rate', header: 'Tarif yang akan berlaku', render: (r) => (r.g.rateNow != null ? `${rupiah(r.g.rateNow)} (${r.g.met ? 'tercapai' : 'belum'}${r.g.confirmed ? ', dipastikan' : ''})` : 'menunggu tarif') },
         ]} />
       )}
-      <p className="text-xs text-ink-muted">Periode {screen.periodText}. Tercapai atau belum dipastikan saat rapor periode itu ditetapkan; sebelum itu angka di atas sementara.</p>
+      <p className="text-xs text-ink-muted">Periode {screen.periodText}. Tercapai atau belum dipastikan per cabang di Kantor › Rapor › Tetapkan Rapor; sebelum dipastikan angka di atas sementara.</p>
       {editing && <ProductDialog screen={screen} product={editing.product} onClose={() => setEditing(null)} />}
       {stopping && <StopDialog screen={screen} product={stopping} onClose={() => setStopping(null)} />}
       {rating && <RateDialog screen={screen} product={rating} onClose={() => setRating(null)} />}

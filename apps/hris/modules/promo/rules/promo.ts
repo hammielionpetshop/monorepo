@@ -249,3 +249,22 @@ export function decisionProblem(input: { reviewerId: number; reporterId: number;
 export function approvedQty(decision: Decision, claimed: number, qty: number | null): number {
   return decision === 'APPROVE' ? claimed : decision === 'CORRECT' ? qty ?? 0 : 0;
 }
+
+// ---- Pastikan capaian (F4-5b, KIN-20, 70) ----
+
+/** Tercapai = pcs disetujui cabang ≥ target; tarif yang dipakai untuk semua laporan cabang itu. */
+export function achievementOf(targetPcs: number, approvedPcs: number, rate: { rateMet: number; rateUnmet: number }): { met: boolean; rateUsed: number } {
+  const met = approvedPcs >= targetPcs;
+  return { met, rateUsed: met ? rate.rateMet : rate.rateUnmet };
+}
+
+/** Pastikan ditahan selama cabang itu masih punya laporan Menunggu bernota di periode itu. */
+export function confirmHold(pendingCount: number): string | null {
+  return pendingCount > 0 ? `${pendingCount} laporan belum diperiksa` : null;
+}
+
+/** Persen capaian satu produk di satu cabang, dibatasi 100 (satu angka desimal). */
+export function achievementPercent(approvedPcs: number, targetPcs: number): number {
+  if (targetPcs <= 0) return 0;
+  return Math.min(100, Math.round((approvedPcs / targetPcs) * 1000) / 10);
+}

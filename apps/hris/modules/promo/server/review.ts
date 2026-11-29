@@ -9,6 +9,8 @@ import {
   FLAG_LABELS, STATUS_LABELS, approvedQty, dayMonth, decisionProblem, periodLabel, periodOf, receiptFlags, shiftPeriod, workdaysSince,
   type Decision, type FlagCode, type IsoDate,
 } from '../rules/promo';
+import { followUpBonus } from './achievements';
+import { afterPromoBonus } from '@/modules/payroll';
 import { accountsOfEmployees, employeeNames, fail, kasirBranchMap, loadProducts, posProducts, receiptLinesByNo } from './data';
 
 // Persetujuan Bonus › tab Promo (spec F4-5 §6, KIN-L18): Setujui, Koreksi jumlah, Tolak. Tidak untuk laporannya sendiri.
@@ -124,6 +126,7 @@ export async function decidePromoReport(
   });
   const reason = input.reason?.trim() || null;
   const name = (await posProducts([product.posProductId])).get(product.posProductId)?.name ?? product.name;
+  const paid: number[] = [];
   try {
     await db.transaction(async (tx) => {
       await tx.insert(promoReportDecisions).values({ reportId: report.id, decision, qtyApproved: qty, reason, flags, createdByAccountId: actor.accountId });
@@ -142,6 +145,8 @@ export async function decidePromoReport(
       await notify(tx, await accountsOfEmployees([report.employeeId]), {
         kind: 'promo.report_decided', title, body: reason, link: '/promo-reports', entity: 'promo_report', entityId: report.id,
       }, actor.accountId);
+      // Susulan: capaian cabang sudah dipastikan → bonus langsung lahir (spec F4-5 §7).
+      if (decision !== 'REJECT') paid.push(...await followUpBonus(tx, report, qty, actor.accountId));
     });
   } catch (error) {
     if (String((error as { code?: string }).code ?? (error as { cause?: { code?: string } }).cause?.code) === '23505') {
@@ -149,6 +154,7 @@ export async function decidePromoReport(
     }
     throw error;
   }
+  await afterPromoBonus(paid);
   return { ok: true, data: { id: report.id } };
 }
 

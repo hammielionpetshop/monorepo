@@ -159,6 +159,25 @@ export function salesMeasure(omzet: number | null, target: number | null): Measu
   return { percent: ratio(omzet, target), sentence: `omzet ${rp(omzet)} dari target ${rp(target)}`, raw: { omzet, target } };
 }
 
+// ---- Penjualan promo (spec F4-5 §7, KIN-58) ----
+
+export type PromoItem = { name: string; approvedPcs: number; targetPcs: number };
+
+/**
+ * Rata-rata per produk dari min(100, pcs disetujui cabang ÷ target) untuk cabang tempat paling lama. Cabang tanpa
+ * produk promo periode itu = belum ada data.
+ */
+export function promoMeasure(items: readonly PromoItem[]): MeasureResult {
+  const valid = items.filter((i) => i.targetPcs > 0);
+  if (!valid.length) return noData('Cabang ini tidak punya produk promo periode ini.');
+  const sum = valid.reduce((n, i) => n + (ratio(i.approvedPcs, i.targetPcs) ?? 0), 0);
+  const sentence = valid.map((i) => `${i.name} ${i.approvedPcs} dari ${i.targetPcs} pcs`).join('; ');
+  return {
+    percent: sum / valid.length, sentence,
+    raw: { products: valid.length, approvedPcs: valid.reduce((n, i) => n + i.approvedPcs, 0), targetPcs: valid.reduce((n, i) => n + i.targetPcs, 0) },
+  };
+}
+
 // ---- Bobot & nilai keseluruhan (KIN-06, 55) ----
 
 export type CriteriaItem = { measureCode: string; weight: number };

@@ -151,3 +151,34 @@ export const promoReportDecisions = hrisSchema.table(
     check('promo_report_decisions_reason', sql`${t.decision} = 'APPROVE' or btrim(coalesce(${t.reason}, '')) <> ''`),
   ],
 );
+
+/**
+ * Capaian promo yang dipastikan per produk + cabang + periode (F4-5b, KIN-70): disalin saat Pastikan dan tidak
+ * berubah sesudahnya (susulan tidak mengubah tercapai). Tarif yang dipakai disalin dari versi tarif periode itu.
+ */
+export const promoAchievements = hrisSchema.table(
+  'promo_achievements',
+  {
+    id: serial('id').primaryKey(),
+    promoProductId: integer('promo_product_id').notNull().references(() => promoProducts.id),
+    branchId: integer('branch_id').notNull().references(() => branches.id),
+    periodStart: date('period_start', { mode: 'string' }).notNull(),
+    targetPcs: integer('target_pcs').notNull(),
+    approvedPcs: integer('approved_pcs').notNull(),
+    met: boolean('met').notNull(),
+    rateMet: integer('rate_met').notNull(),
+    rateUnmet: integer('rate_unmet').notNull(),
+    /** Tarif per pcs yang berlaku untuk laporan cabang itu (= rate_met bila tercapai, rate_unmet bila belum). */
+    rateUsed: integer('rate_used').notNull(),
+    createdByAccountId: integer('created_by_account_id').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('promo_achievements_uq').on(t.promoProductId, t.branchId, t.periodStart),
+    index('promo_achievements_period_idx').on(t.periodStart, t.branchId),
+    check('promo_achievements_period', sql`extract(day from ${t.periodStart}) = 26`),
+    check('promo_achievements_pcs', sql`${t.targetPcs} > 0 and ${t.approvedPcs} >= 0`),
+    check('promo_achievements_met', sql`${t.met} = (${t.approvedPcs} >= ${t.targetPcs})`),
+    check('promo_achievements_rate', sql`${t.rateUsed} = (case when ${t.met} then ${t.rateMet} else ${t.rateUnmet} end)`),
+  ],
+);

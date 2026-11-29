@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  bonusFor, decisionProblem, earliestPeriod, normalizeReceiptNo, productState, rateProblem, receiptFlags, receiptPcs, reportWindow, reportable,
+  achievementOf, achievementPercent, bonusFor, confirmHold, decisionProblem, earliestPeriod, normalizeReceiptNo, productState, rateProblem, receiptFlags, receiptPcs, reportWindow, reportable,
   versionFor, versionProblem, workdaysSince, type LoadedProduct, type ReceiptLine,
 } from './promo';
 
@@ -150,5 +150,25 @@ describe('pemeriksaan (KIN-69)', () => {
 describe('hari kerja menunggu', () => {
   it('Senin–Sabtu', () => {
     expect(workdaysSince('2026-11-27', '2026-12-02')).toBe(4); // Jum → Rab: Sab, Sen, Sel, Rab
+  });
+});
+
+describe('Pastikan capaian (F4-5b)', () => {
+  it('tercapai bila pcs disetujui ≥ target; tarif ikut', () => {
+    const rate = { rateMet: 5000, rateUnmet: 2500 };
+    expect(achievementOf(10, 10, rate)).toEqual({ met: true, rateUsed: 5000 });
+    expect(achievementOf(10, 9, rate)).toEqual({ met: false, rateUsed: 2500 });
+  });
+  it('ditahan selama ada laporan menunggu', () => {
+    expect(confirmHold(0)).toBeNull();
+    expect(confirmHold(3)).toBe('3 laporan belum diperiksa');
+  });
+  it('persen dibatasi 100', () => {
+    expect(achievementPercent(140, 200)).toBe(70);
+    expect(achievementPercent(300, 200)).toBe(100);
+  });
+  it('bonus per laporan: pcs × tarif dipastikan, Telat dipotong dan dibulatkan ke bawah', () => {
+    expect(bonusFor(3, 2500, false, 50)).toBe(7500);
+    expect(bonusFor(3, 2501, true, 50)).toBe(3751);
   });
 });
