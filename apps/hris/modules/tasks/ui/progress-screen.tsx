@@ -90,7 +90,7 @@ export function ProgressView({ screen }: { screen: ProgressScreen }) {
       )}
       {detail && (
         <Dialog open onClose={() => setDetail(null)} title={`${detail.title} · ${detail.name}`}>
-          <ReportList items={detail.items} />
+          <ReportList items={detail.items} office onDecided={() => setDetail(null)} />
         </Dialog>
       )}
     </div>

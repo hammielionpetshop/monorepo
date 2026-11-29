@@ -67,7 +67,7 @@ export const NAV_GROUPS: NavGroup[] = [
     label: 'Kantor',
     items: [
       { href: '/approvals', label: 'Persetujuan', icon: 'check', action: APPROVAL_ACTIONS, count: 'approvals' },
-      { href: '/tasks', label: 'Tugas', icon: 'list', action: ['task.manage', 'task.progress.view', 'rack.view'] },
+      { href: '/tasks', label: 'Tugas', icon: 'list', action: ['task.manage', 'task.progress.view', 'rack.view', 'task.flag.review', 'task.invalid.set'] },
       { href: '/announcements', label: 'Pengumuman', icon: 'bell', action: ['announcement.view', 'announcement.emergency.send', 'announcement.rule.draft', 'announcement.rule.publish'] },
       { href: '/payroll', label: 'Gaji Karyawan', icon: 'table', action: ['salary.view', 'salary.change'] },
       { href: '/payroll/periods', label: 'Periode Slip', icon: 'list', action: ['payslip.view', 'payslip.view_periods'] },

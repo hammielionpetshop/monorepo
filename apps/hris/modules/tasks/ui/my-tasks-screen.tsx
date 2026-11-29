@@ -11,12 +11,13 @@ import { useToast } from '@/components/ui/toast';
 import { postJson } from '@/lib/post-json';
 import { NOTE_MAX, PHOTOS_MAX } from '../rules/tasks';
 import { STAGE_LABELS, type OnceStage } from '../rules/once';
+import { dhashFromGray } from '../rules/guard';
 import type { MyOnceCard } from '../server/once';
 import type { MyRackCard } from '../server/racks';
 import type { MyTaskCard, MyTasksScreen } from '../server/reports';
 import { ReportList, dateLabel, when } from './report-list';
 
-type Shot = { blob: Blob; takenAt: Date; url: string };
+type Shot = { blob: Blob; takenAt: Date; url: string; dhash: string };
 
 function useNow(intervalMs: number) {
   const [now, setNow] = useState(() => Date.now());
@@ -59,9 +60,10 @@ function ReportFlow({ card, stage, onDone, onClose }: { card: ReportTarget; stag
   const finalStep = step !== 'BEFORE';
   const photosOk = step === 'NONE' || (shots.length >= 1 && (needCount == null || shots.length === needCount));
 
-  function addShot(blob: Blob) {
+  function addShot(blob: Blob, gray: number[]) {
     setError(null);
-    setShots((list) => (list.length >= (needCount ?? PHOTOS_MAX) ? list : [...list, { blob, takenAt: new Date(), url: URL.createObjectURL(blob) }]));
+    const dhash = dhashFromGray(gray);
+    setShots((list) => (list.length >= (needCount ?? PHOTOS_MAX) ? list : [...list, { blob, takenAt: new Date(), url: URL.createObjectURL(blob), dhash }]));
   }
 
   async function send() {
@@ -85,6 +87,7 @@ function ReportFlow({ card, stage, onDone, onClose }: { card: ReportTarget; stag
     shots.forEach((shot, n) => {
       form.append(`photo${n}`, shot.blob, `foto${n}.jpg`);
       form.append(`takenAt${n}`, shot.takenAt.toISOString());
+      form.append(`dhash${n}`, shot.dhash);
     });
     const result = await postJson('/api/tasks/report', form);
     setBusy(false);

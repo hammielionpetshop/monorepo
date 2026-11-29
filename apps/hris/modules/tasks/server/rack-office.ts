@@ -9,6 +9,7 @@ import { addDays, mondayOf, periodOf, readRangeFor, type IsoDate } from '../rule
 import { accountNames, fail, placementsOn } from './common';
 import { periodLabel, type ReportItem } from './office';
 import { rackDayRows, rackQuota } from './rack-quota';
+import { attachGuard } from './guard';
 import { rackReportItems } from './racks';
 
 // Daftar Rak + Kerapian Display (spec F4-2 §5, KIN-L29, L31). Ubah: `rack.manage`; lihat: `rack.view` (lingkup tim).
@@ -227,7 +228,7 @@ export async function rackPeriodReports(actor: Actor | null, rackId: number, emp
     eq(rackReports.rackId, rackId), sql`${rackReports.workDate} between ${range.from} and ${range.to}`,
     employeeId != null ? eq(rackReports.reporterId, employeeId) : sql`true`,
   )).orderBy(desc(rackReports.workDate), desc(rackReports.id));
-  return { ok: true, data: { title: `Rak ${rack.name}`, items: await rackReportItems(rows) } };
+  return { ok: true, data: { title: `Rak ${rack.name}`, items: await attachGuard(actor, 'RACK', await rackReportItems(rows), rows) } };
 }
 
 /** Kartu Beranda (spec F4-2 §5): rak tanpa penanggung jawab hari ini, untuk kepala cabang itu dan HR. */

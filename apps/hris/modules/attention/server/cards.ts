@@ -6,7 +6,7 @@ import { listPromotionQueue, todayWib } from '@/modules/employees';
 import { missingSalaryCount, myPayAttention, objectionAttention, overpayAttention, rupiah, slipCloseAttention, tripWageAttention, unloadingAttention, unpaidSlipAttention, weeklyPayCard } from '@/modules/payroll';
 import { unreadAnnouncements } from '@/modules/announcements';
 import { waitingSummary } from '@/modules/requests';
-import { AFTER_REMINDER_MINUTES, dueReminder, myDueSoon, rackNoPicAttention, reviewAttention, routineReminders, waitingAfterAttention, wibMinutes } from '@/modules/tasks';
+import { AFTER_REMINDER_MINUTES, dueReminder, flagAttention, myDueSoon, rackNoPicAttention, reviewAttention, routineReminders, waitingAfterAttention, wibMinutes } from '@/modules/tasks';
 import { holdersOf, isQueueKind, queueKindOf, remindsApprover, routeForTop, type AttentionCard } from '../rules/queue';
 import { liveHolderLookup } from './holders';
 
@@ -20,7 +20,7 @@ function days(n: number) {
  * Belum disaring per web (HRIS / Logistik); penyaringan milik pemanggil.
  */
 export async function attentionCards(actor: Actor | null): Promise<{ mine: AttentionCard[]; system: AttentionCard[] }> {
-  const [waiting, promotion, reviews, dayOff, absence, clarify, overtime, missingSalary, myPay, objection, advance, logistics, tripWages, weeklyPay, unloading, overpayLate, followup, pendingStorePoints, openStoreReports, goodsWaiting, pendingNotes, unrecorded, kasirChanged, selfAttention, selfCash, moneyCheck, shortHandover, deposits, unread, ages, slipClose, unpaidSlips, endReports, taskAfter, taskReview, taskDue, taskRoutine, rackNoPic] = await Promise.all([
+  const [waiting, promotion, reviews, dayOff, absence, clarify, overtime, missingSalary, myPay, objection, advance, logistics, tripWages, weeklyPay, unloading, overpayLate, followup, pendingStorePoints, openStoreReports, goodsWaiting, pendingNotes, unrecorded, kasirChanged, selfAttention, selfCash, moneyCheck, shortHandover, deposits, unread, ages, slipClose, unpaidSlips, endReports, taskAfter, taskReview, taskDue, taskRoutine, rackNoPic, flagged] = await Promise.all([
     waitingSummary(actor),
     hasAction(actor, 'training_promotion.decide') ? listPromotionQueue(actor) : null,
     pendingReviewCount(actor),
@@ -59,6 +59,7 @@ export async function attentionCards(actor: Actor | null): Promise<{ mine: Atten
     actor ? myDueSoon(actor) : [],
     routineReminders(actor),
     rackNoPicAttention(actor),
+    flagAttention(actor),
   ]);
 
   const mine: AttentionCard[] = [];
@@ -162,6 +163,19 @@ export async function attentionCards(actor: Actor | null): Promise<{ mine: Atten
     mine.push({
       key: 'rack-no-pic', title: `${rackNoPic.count} rak${rackNoPic.branch ? ` di ${rackNoPic.branch}` : ''} belum punya penanggung jawab`,
       detail: 'Jatahnya tidak dihitung untuk siapa pun sampai diisi', href: '/settings/racks', tone: 'danger', badge: '/settings/racks', queue: { kind: 'rack-no-pic' },
+    });
+  }
+  // Penjagaan laporan (spec F4-2 §7): bertanda menunggu diputuskan (kepala cabang), usulan Tidak sah (HR/Pemilik/GM).
+  if (flagged?.open) {
+    mine.push({
+      key: 'task-flagged', title: `${flagged.open} laporan bertanda menunggu diputuskan`, detail: 'Biarkan sah atau usulkan Tidak sah',
+      href: '/tasks/flags', badge: 'fitur/laporan-bertanda', queue: { kind: 'task-flagged', oldestAt: flagged.oldestOpen },
+    });
+  }
+  if (flagged?.proposed) {
+    mine.push({
+      key: 'task-invalid-proposed', title: `${flagged.proposed} usulan Tidak sah`, detail: 'Tetapkan atau tolak usulan kepala cabang',
+      href: '/tasks/flags?status=proposed', tone: 'danger', badge: 'fitur/laporan-bertanda', queue: { kind: 'task-invalid-proposed', oldestAt: flagged.oldestProposed },
     });
   }
   const system: AttentionCard[] = waiting.overdueAll ? [{

@@ -110,7 +110,7 @@ export function RackDisplayView({ screen }: { screen: RackDisplayScreen }) {
       )}
       {detail && (
         <Dialog open onClose={() => setDetail(null)} title={detail.title}>
-          <ReportList items={detail.items} />
+          <ReportList items={detail.items} office onDecided={() => setDetail(null)} />
         </Dialog>
       )}
     </div>

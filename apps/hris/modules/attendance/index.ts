@@ -1,5 +1,6 @@
 // Pintu modul `attendance` (Kehadiran, spec L3a). Modul lain dan app/ hanya mengimpor dari sini.
 export { mondayOf, addDays, qrLink, ATTENDANCE_MODES, type AttendanceMode } from './rules/schedule';
+export { distanceMeters } from './rules/attendance';
 export { closuresScreen, locationScreen, mySchedule, qrStatus, scheduleScreen, workHoursScreen } from './server/read';
 export {
   addClosure, assignShift, cancelClosure, cancelShiftVersion, changeDayShift, checkShifts, regenerateQr, rotateShifts,

@@ -11,6 +11,7 @@ import { DECISION_LABELS, ONCE_KIND_LABEL, STAGE_LABELS, type OnceStage, type Re
 import {
   accountNames, coversAllTargets, coversAnyTarget, currentVersion, employeeNames, fail, loadTasks, placementsOn, type LoadedTask,
 } from './common';
+import { attachGuard, type ReportGuard } from './guard';
 import { taskQuota } from './quota';
 
 // Kantor › Tugas (spec F4-1 §5): Master Judul, daftar tugas, buat/hentikan/versi baru, masuk rapor, PIC, Kemajuan Tim.
@@ -373,6 +374,8 @@ export type ReportItem = {
   /** Tugas sekali jalan: Progres / Laporan akhir, dan keputusan periksanya. */
   stage: string | null; stageCode: OnceStage | null;
   review: { decision: string; decisionCode: ReviewDecision; note: string | null; at: string } | null;
+  /** Tanda janggal + keputusan Sah/Tidak sah (spec F4-2 §6–§7); diisi oleh `attachGuard`. */
+  guard?: ReportGuard | null;
 };
 
 export function taskPhotoUrl(fileId: string): string {
@@ -396,7 +399,7 @@ export async function personReports(actor: Actor | null, taskId: number, employe
     eq(taskReports.taskId, taskId), sql`${taskReports.workDate} between ${range.from} and ${range.to}`,
     sql`(${taskReports.reporterId} = ${employeeId} or (${taskReports.team} and ${inArray(taskReports.branchId, mine.branchIds)}))`,
   )).orderBy(desc(taskReports.workDate), desc(taskReports.id));
-  return { ok: true, data: { title: currentVersion(task, today).name, name: mine.employeeName, items: await reportItems(rows) } };
+  return { ok: true, data: { title: currentVersion(task, today).name, name: mine.employeeName, items: await attachGuard(actor, 'TASK', await reportItems(rows), rows) } };
 }
 
 export async function reportItems(rows: (typeof taskReports.$inferSelect)[]): Promise<ReportItem[]> {

@@ -6,7 +6,8 @@ import { presentToday } from './quota';
 
 // Bagian lapor yang dipakai tugas rutin (reports.ts) dan sekali jalan (once.ts).
 
-export type PhotoUpload = { file: File; takenAt: Date };
+/** `dhash` = sidik gambar dari kamera HP (spec F4-2 §6); kosong bila HP tidak mengirim. */
+export type PhotoUpload = { file: File; takenAt: Date; dhash?: string | null };
 
 export async function savePhotos(actor: Actor, photos: PhotoUpload[]): Promise<ServiceResult<{ ids: string[] }>> {
   const ids: string[] = [];
