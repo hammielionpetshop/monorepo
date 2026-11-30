@@ -1,6 +1,6 @@
 # F4-6 Catatan Rapat: Tulis, Terbit, Versi, Tarik, dan Tugas Tindak Lanjut — rancangan
 
-Status: **konsep, menunggu persetujuan owner** (8 keputusan §9).
+Status: **disetujui owner 2026-11-30** ("ok lanjutkan", 8 keputusan §9 sesuai saran). Mulai dikoding.
 
 Sumber: PRD Fase 4 `05-catatan-rapat.md` (seluruhnya), `00-ringkasan-fase-4.md` §6; v3 KIN-28, KIN-45 s.d. 47, 48, 50,
 KIN-85 s.d. 88; spec Kinerja v3 §3.6 (KIN-L32 s.d. L35).
@@ -147,7 +147,7 @@ versi lama tetap; pemicu tolak hapus / ubah; ubah bersamaan ditolak; layar Tugas
 5. Tombol "Ini aturan baru?" → konsep Papan terbuka dengan judul terisi; Rincian menampilkan tautannya.
 6. Tarik catatan pertama → karyawan melihat Ditarik + alasan, tugasnya tetap ada.
 
-## 9. Keputusan owner (menunggu jawaban)
+## 9. Keputusan owner (disetujui 2026-11-30, semua sesuai saran)
 
 1. **Satu langkah F4-6**, tidak dipecah. Saran 💡: ya.
 2. **Kepala Toko/Gudang menulis catatan rapat cabangnya?** (❓ PRD §5). Saran 💡: belum, ikut v3 (hanya HR, Pemilik, GM).
