@@ -250,6 +250,8 @@ export const ACTIONS = {
   'promo.manage': { label: 'Penjualan Promo: buat produk promo, cabang, target, jabatan pelapor, nonaktifkan', group: TASKS },
   'promo.rate.set': { label: 'Isi tarif bonus per pcs produk promo', group: TASKS, ownerOnly: true },
   'promo.view': { label: 'Lihat Penjualan Promo dan capaian cabang (lingkup = tim)', group: TASKS },
+  'meeting.manage': { label: 'Catatan Rapat: tulis, terbitkan, ubah, dan tarik; membaca semua catatan', group: TASKS },
+  'meeting.read': { label: 'Catatan Rapat: baca yang ditujukan kepada diri sendiri', group: TASKS, selfOnly: true },
   'promo.review': { label: 'Periksa laporan promo: Setujui, Koreksi jumlah, Tolak (bukan laporannya sendiri)', group: TASKS },
 } as const satisfies Record<string, ActionDefinition>;
 

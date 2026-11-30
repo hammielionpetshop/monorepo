@@ -6,7 +6,7 @@ import { inArray } from 'drizzle-orm';
 import { files } from '@petshop/hris-db/schema/files';
 import { db } from '@/lib/db';
 import type { Actor, ServiceResult, Tx } from '@/modules/access';
-import { MAX_UPLOAD_BYTES, detectImageMime, isFileId } from '../rules/detect';
+import { MAX_UPLOAD_BYTES, detectDocumentMime, detectImageMime, isFileId } from '../rules/detect';
 
 /**
  * Volume berkas HRIS (staging `hammielion-staging_hris_photos`, produksi `hris_photos`). Tidak dipasang di Caddy,
@@ -20,12 +20,23 @@ const fail = (status: 400 | 403 | 404, error: string) => ({ ok: false as const, 
 
 /** Simpan satu foto. Pemakaiannya (lampiran pengajuan) diperiksa pemakainya, bukan di sini. */
 export async function saveUpload(actor: Actor | null, file: File | null): Promise<ServiceResult<{ id: string }>> {
+  return store(actor, file, detectImageMime, { noun: 'foto', kinds: 'foto (JPG, PNG, atau WebP)' });
+}
+
+/** Simpan satu foto atau PDF. Hanya untuk lampiran Catatan Rapat (spec F4-6 §9 no.8). */
+export async function saveDocument(actor: Actor | null, file: File | null): Promise<ServiceResult<{ id: string }>> {
+  return store(actor, file, detectDocumentMime, { noun: 'berkas', kinds: 'foto (JPG, PNG, WebP) atau PDF' });
+}
+
+async function store(
+  actor: Actor | null, file: File | null, detect: (bytes: Uint8Array) => string | null, words: { noun: string; kinds: string },
+): Promise<ServiceResult<{ id: string }>> {
   if (!actor || actor.positionId == null) return fail(403, 'Anda tidak berhak mengunggah berkas.');
-  if (!file || file.size === 0) return fail(400, 'Pilih foto yang akan diunggah.');
-  if (file.size > MAX_UPLOAD_BYTES) return fail(400, 'Foto terlalu besar. Paling besar 10 MB.');
+  if (!file || file.size === 0) return fail(400, `Pilih ${words.noun} yang akan diunggah.`);
+  if (file.size > MAX_UPLOAD_BYTES) return fail(400, `${words.noun === 'foto' ? 'Foto' : 'Berkas'} terlalu besar. Paling besar 10 MB.`);
   const bytes = new Uint8Array(await file.arrayBuffer());
-  const mime = detectImageMime(bytes);
-  if (!mime) return fail(400, 'Berkas harus berupa foto (JPG, PNG, atau WebP).');
+  const mime = detect(bytes);
+  if (!mime) return fail(400, `Berkas harus berupa ${words.kinds}.`);
   const id = randomUUID();
   const dir = uploadDir();
   await mkdir(dir, { recursive: true });
@@ -37,12 +48,12 @@ export async function saveUpload(actor: Actor | null, file: File | null): Promis
   return { ok: true, data: { id } };
 }
 
-/** Berkas yang benar-benar ada dan diunggah akun ini (dipakai saat melampirkan). */
+/** Foto yang benar-benar ada dan diunggah akun ini (dipakai saat melampirkan; PDF Catatan Rapat tidak ikut). */
 export async function filesUploadedBy(tx: Tx, accountId: number, ids: string[]): Promise<string[]> {
   const valid = ids.filter(isFileId);
   if (!valid.length) return [];
-  const rows = await tx.select({ id: files.id, by: files.uploadedByAccountId }).from(files).where(inArray(files.id, valid));
-  return rows.filter((row) => row.by === accountId).map((row) => row.id);
+  const rows = await tx.select({ id: files.id, by: files.uploadedByAccountId, mime: files.mime }).from(files).where(inArray(files.id, valid));
+  return rows.filter((row) => row.by === accountId && row.mime.startsWith('image/')).map((row) => row.id);
 }
 
 /** Isi berkas untuk route yang SUDAH memeriksa hak. */
