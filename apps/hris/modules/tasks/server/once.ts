@@ -230,7 +230,11 @@ async function titleVersionOf(titleId: number): Promise<{ id: number; active: bo
   return row ?? null;
 }
 
-export async function createOnceTask(actor: Actor | null, input: Omit<OnceTaskInput, 'people'> & { people: number[] }): Promise<ServiceResult<{ id: number }>> {
+export type OnceTaskDraft = Omit<OnceTaskInput, 'people'> & { people: number[] };
+export type PreparedOnceTask = { actor: Actor; input: OnceTaskInput; titleVersionId: number };
+
+/** Periksa isian tugas sekali jalan tanpa menulis apa pun; hasilnya ditulis `insertOnceTask` di transaksi pemanggil. */
+export async function prepareOnceTask(actor: Actor | null, input: OnceTaskDraft): Promise<ServiceResult<PreparedOnceTask>> {
   if (!actor || !hasAction(actor, 'task.manage')) return fail(403, 'Anda tidak berhak membuat tugas.');
   const today = todayWib();
   const placed = await placementsOn(today);
@@ -251,27 +255,80 @@ export async function createOnceTask(actor: Actor | null, input: Omit<OnceTaskIn
   for (const pic of full.pics) {
     if (!placed.some((p) => p.employeeId === pic.employeeId && p.branchId === pic.branchId)) return fail(400, 'PIC harus orang yang bekerja di cabang itu.');
   }
-  return db.transaction(async (tx) => {
-    const [task] = await tx.insert(tasks).values({
-      kind: 'ONCE', mode: full.mode, inReport: false, startsOn: full.startsOn, dueDate: full.dueDate, createdByAccountId: actor.accountId,
-    }).returning({ id: tasks.id });
-    await tx.insert(taskVersions).values({
-      taskId: task.id, version: 1, titleVersionId: title.id, photoNeed: full.photoNeed, effectiveFrom: full.startsOn, createdByAccountId: actor.accountId,
-    });
-    if (full.targets.length) await tx.insert(taskTargets).values(full.targets.map((t) => ({ taskId: task.id, branchId: t.branchId, positionId: t.positionId })));
-    if (people.length) await tx.insert(taskTargetPeople).values(people.map((p) => ({ taskId: task.id, employeeId: p.employeeId, branchId: p.branchId })));
-    if (full.pics.length) {
-      await tx.insert(taskPics).values(full.pics.map((p) => ({
-        taskId: task.id, branchId: p.branchId, employeeId: p.employeeId, effectiveFrom: full.startsOn, createdByAccountId: actor.accountId,
-      })));
-    }
-    await recordAudit(tx, { actorAccountId: actor.accountId, entity: TASK_ENTITY, entityId: task.id, action: 'task.create', after: { ...full, kind: 'ONCE' } });
-    const accounts = await accountsOfEmployees(people.map((p) => p.employeeId));
-    await notify(tx, [...accounts.values()], {
-      kind: 'task.once_assigned', title: 'Tugas sekali jalan baru untuk Anda', body: `Tenggat ${full.dueDate}. Lihat di Tugas Saya › Sekali jalan.`,
-      link: '/tasks/mine?tab=once', entity: TASK_ENTITY, entityId: task.id,
-    }, actor.accountId);
-    return { ok: true, data: { id: task.id } };
+  return { ok: true, data: { actor, input: full, titleVersionId: title.id } };
+}
+
+export async function createOnceTask(actor: Actor | null, input: OnceTaskDraft): Promise<ServiceResult<{ id: number }>> {
+  const prepared = await prepareOnceTask(actor, input);
+  if (!prepared.ok) return prepared;
+  return { ok: true, data: { id: await db.transaction((tx) => insertOnceTask(tx, prepared.data)) } };
+}
+
+/** Tulis tugas yang sudah diperiksa + kabar ke sasaran orang, di transaksi pemanggil (Catatan Rapat, spec F4-6 §4). */
+export async function insertOnceTask(tx: Tx, { actor, input: full, titleVersionId }: PreparedOnceTask): Promise<number> {
+  const { people } = full;
+  const [task] = await tx.insert(tasks).values({
+    kind: 'ONCE', mode: full.mode, inReport: false, startsOn: full.startsOn, dueDate: full.dueDate, createdByAccountId: actor.accountId,
+  }).returning({ id: tasks.id });
+  await tx.insert(taskVersions).values({
+    taskId: task.id, version: 1, titleVersionId, photoNeed: full.photoNeed, effectiveFrom: full.startsOn, createdByAccountId: actor.accountId,
+  });
+  if (full.targets.length) await tx.insert(taskTargets).values(full.targets.map((t) => ({ taskId: task.id, branchId: t.branchId, positionId: t.positionId })));
+  if (people.length) await tx.insert(taskTargetPeople).values(people.map((p) => ({ taskId: task.id, employeeId: p.employeeId, branchId: p.branchId })));
+  if (full.pics.length) {
+    await tx.insert(taskPics).values(full.pics.map((p) => ({
+      taskId: task.id, branchId: p.branchId, employeeId: p.employeeId, effectiveFrom: full.startsOn, createdByAccountId: actor.accountId,
+    })));
+  }
+  await recordAudit(tx, { actorAccountId: actor.accountId, entity: TASK_ENTITY, entityId: task.id, action: 'task.create', after: { ...full, kind: 'ONCE' } });
+  const accounts = await accountsOfEmployees(people.map((p) => p.employeeId));
+  await notify(tx, [...accounts.values()], {
+    kind: 'task.once_assigned', title: 'Tugas sekali jalan baru untuk Anda', body: `Tenggat ${full.dueDate}. Lihat di Tugas Saya › Sekali jalan.`,
+    link: '/tasks/mine?tab=once', entity: TASK_ENTITY, entityId: task.id,
+  }, actor.accountId);
+  return task.id;
+}
+
+/** Keadaan tugas sekali jalan untuk layar lain (Catatan Rapat): judul, sasaran, tenggat, dan kemajuan seluruh pelapornya. */
+export type OnceTaskStatus = {
+  taskId: number; title: string; targets: string[]; dueDate: IsoDate; stopped: boolean; done: boolean; overdue: boolean; label: string;
+  canStop: boolean;
+};
+
+export async function onceTaskStatuses(actor: Actor | null, taskIds: number[], now: Date = new Date()): Promise<OnceTaskStatus[]> {
+  const list = await loadTasks(taskIds);
+  if (!list.length) return [];
+  const today = todayWib(now);
+  const [placed, org, changes, rows] = await Promise.all([
+    placementsOn(today), getOrgLookup(), dueChangesOf(taskIds),
+    db.select().from(taskReports).where(and(inArray(taskReports.taskId, taskIds), isNotNull(taskReports.stage))).orderBy(asc(taskReports.id)),
+  ]);
+  const [reviews, names] = await Promise.all([reviewsOf(rows.map((r) => r.id)), employeeNames(list.flatMap((t) => t.people.map((p) => p.employeeId)))]);
+  const branchName = new Map(org.branches.map((b) => [b.id, b.name]));
+  const positionName = new Map(org.positions.map((p) => [p.id, p.name]));
+  return list.map((task): OnceTaskStatus => {
+    const own = rows.filter((r) => r.taskId === task.id);
+    const matched = placed.filter((p) => task.targets.some((t) => t.branchId === p.branchId && t.positionId === p.positionId));
+    // Pelapor: orang (individu) atau cabang (tim). Yang sudah lapor tetap dihitung walau pindah.
+    const units = task.mode === 'TEAM'
+      ? [...new Set(task.targets.map((t) => t.branchId))].map((id) => own.filter((r) => r.team && r.branchId === id))
+      : [...new Set([...task.people.map((p) => p.employeeId), ...matched.map((p) => p.employeeId), ...own.map((r) => r.reporterId)])]
+        .map((id) => own.filter((r) => !r.team && r.reporterId === id));
+    const sums = units.map((reports) => onceSummary(facts(reports, reviews), task.dueDate!, today, changes.get(task.id) ?? []));
+    const approved = sums.filter((s) => s.state === 'APPROVED').length;
+    const stopped = task.stoppedFrom != null;
+    return {
+      taskId: task.id, title: currentVersion(task, today).name, dueDate: task.dueDate!, stopped,
+      targets: [
+        ...task.targets.map((t) => `${positionName.get(t.positionId) ?? '?'} · ${branchName.get(t.branchId) ?? '?'}`),
+        ...task.people.map((p) => `${names.get(p.employeeId) ?? '?'} · ${branchName.get(p.branchId) ?? '?'}`),
+      ],
+      done: sums.length > 0 && approved === sums.length, overdue: !stopped && sums.some((s) => s.overdue),
+      label: stopped ? 'Dihentikan' : !sums.length ? 'Belum ada orangnya'
+        : sums.length === 1 ? (sums[0].state === 'OPEN' && sums[0].progressCount ? `${sums[0].progressCount} progres` : ONCE_STATE_LABELS[sums[0].state])
+          : `${approved} dari ${sums.length} disetujui`,
+      canStop: !stopped && !!actor && coversAllTargets(actor, 'task.manage', task),
+    };
   });
 }
 

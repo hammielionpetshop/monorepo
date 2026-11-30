@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { LiveCamera, readLocation } from '@/components/live-camera';
@@ -220,7 +221,7 @@ function RackCard({ card, onOpen, onCancel, busy }: { card: MyRackCard; onOpen: 
 const STATE_TONE: Record<MyOnceCard['state'], 'ok' | 'warn' | 'danger' | 'info'> = { OPEN: 'warn', WAITING_REVIEW: 'info', REVISION: 'danger', APPROVED: 'ok' };
 
 /** Kartu tugas sekali jalan (spec F4-1 §6): tenggat, progres, status pemeriksaan, catatan revisi. */
-function OnceCard({ card, today, onOpen, onCancel, busy }: { card: MyOnceCard; today: string; onOpen: (stage: OnceStage | null) => void; onCancel: (reportId: number) => void; busy: boolean }) {
+function OnceCard({ card, meeting, today, onOpen, onCancel, busy }: { card: MyOnceCard; meeting?: TaskMeetingLink; today: string; onOpen: (stage: OnceStage | null) => void; onCancel: (reportId: number) => void; busy: boolean }) {
   const now = useNow(30_000);
   const cancellable = card.reports.filter((r) => r.statusCode === 'DONE' && !r.review && r.workDate === today);
   return (
@@ -239,6 +240,11 @@ function OnceCard({ card, today, onOpen, onCancel, busy }: { card: MyOnceCard; t
           {card.overdue && <Badge tone="danger">Lewat tenggat</Badge>}
         </div>
       </div>
+      {meeting && (
+        <p className="text-sm text-ink-muted">
+          Dari rapat{meeting.title ? <>: <Link href={meeting.href!} prefetch={false} className="text-brand-700 underline">{meeting.title}</Link></> : ''}
+        </p>
+      )}
       {card.howTo && <p className="text-sm">{card.howTo}</p>}
       {card.revisionNote && <Alert tone="danger">Catatan revisi: {card.revisionNote}</Alert>}
       {card.waiting && (
@@ -269,8 +275,11 @@ function OnceCard({ card, today, onOpen, onCancel, busy }: { card: MyOnceCard; t
 
 type Tab = 'today' | 'once' | 'history';
 
+/** Catatan rapat asal tugas tindak lanjut; judul kosong bila orang ini bukan sasaran catatannya (spec F4-6 §4). */
+export type TaskMeetingLink = { title: string | null; href: string | null };
+
 /** KIN-L20 Tugas Saya (HP): tab Hari ini, Sekali jalan, dan Riwayat periode ini. */
-export function MyTasksView({ screen, initialTab = 'today' }: { screen: MyTasksScreen; initialTab?: Tab }) {
+export function MyTasksView({ screen, initialTab = 'today', meetings = {} }: { screen: MyTasksScreen; initialTab?: Tab; meetings?: Record<number, TaskMeetingLink> }) {
   const router = useRouter();
   const toast = useToast();
   const [tab, setTab] = useState<Tab>(initialTab);
@@ -311,7 +320,7 @@ export function MyTasksView({ screen, initialTab = 'today' }: { screen: MyTasksS
           <>
             <p className="text-sm text-ink-muted">Lapor progres kapan saja, lalu kirim laporan akhir untuk diperiksa. Lewat tenggat tetap bisa dilapor, bertanda Terlambat.</p>
             {screen.once.map((card) => (
-              <OnceCard key={`${card.taskId}-${card.branchId}`} card={card} today={screen.today} busy={busy} onCancel={cancel}
+              <OnceCard key={`${card.taskId}-${card.branchId}`} card={card} meeting={meetings[card.taskId]} today={screen.today} busy={busy} onCancel={cancel}
                 onOpen={(stage) => setOpen({ card, stage: stage ?? undefined })} />
             ))}
           </>
