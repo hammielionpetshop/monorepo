@@ -1,5 +1,7 @@
 # PRD — Fase 4: Kinerja (Tugas, Rak, Rapor, Bonus Terukur, Penjualan Promo, Catatan Rapat)
 
+Pelaksanaan: **selesai dibangun 2026-11-30** — F4-1 s.d. F4-6 lolos uji owner di staging, belum produksi (ikut rilis HRIS).
+
 Status: **disetujui owner 2026-11-15** ("ok. setuju", termasuk 5 jawaban di 00 §9, 01 §6, 04 §4 dan §6;
 **Fase 3 dikerjakan dulu**). Disusun 2026-11-15 atas permintaan owner ("kita buat
 modul ini, rencanakan ini di fase 4"), setelah owner menanyakan letak laporan tugas berfoto seperti
