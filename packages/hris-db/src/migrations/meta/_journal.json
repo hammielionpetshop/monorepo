@@ -526,6 +526,13 @@
       "when": 1795967739848,
       "tag": "0074_f4_5b_promo_bonus",
       "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1795999096829,
+      "tag": "0075_f4_6_meeting_notes",
+      "breakpoints": true
     }
   ]
 }

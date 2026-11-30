@@ -15,7 +15,7 @@ export const files = hrisSchema.table(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
-    check('files_mime_allowed', sql`${t.mime} in ('image/jpeg', 'image/png', 'image/webp')`),
+    check('files_mime_allowed', sql`${t.mime} in ('image/jpeg', 'image/png', 'image/webp', 'application/pdf')`),
     check('files_size_range', sql`${t.sizeBytes} between 1 and 10485760`),
   ],
 );
