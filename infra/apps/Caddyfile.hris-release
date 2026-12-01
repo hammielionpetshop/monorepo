@@ -1,0 +1,97 @@
+# Situs Caddy produksi untuk HRIS, Finance, Logistik, dan Halaman Awal (gateway).
+#
+# SENGAJA BELUM dipakai — ini bukan bagian dari Caddyfile yang aktif di server.
+# Baru ditempelkan ke `Caddyfile` (atau di-import sepertinya import
+# `/data/staging-sites*.caddy`) sebagai LANGKAH RILIS HRIS, sesudah owner
+# menyetujui dan sesudah:
+#   - DOMAIN_HRIS, DOMAIN_FINANCE, DOMAIN_LOGISTICS, DOMAIN_GATEWAY diisi di .env
+#     (subdomain hammielion.com; DNS wildcard *.hammielion.com sudah mengarah ke VPS ini)
+#   - Service hris/finance/gateway dinyalakan lewat profile `hris`
+#     (docker compose --profile hris up -d)
+#   - hris.env, finance.env sudah berisi rahasia asli (lihat .example masing-masing)
+#
+# Pola sama seperti infra/staging: /api/jobs & /api/internal ditolak dari luar,
+# gateway meneruskan /api/gateway/* ke backoffice (sesi & CSRF tetap satu alamat).
+# Acuan: docs/ops/auth-pusat.md bagian "Sesudah cutover: web lain (Fase 2)".
+
+{$DOMAIN_HRIS} {
+	encode zstd gzip
+
+	@jobs path /api/jobs /api/jobs/*
+	respond @jobs 404
+
+	@internal path /api/internal /api/internal/*
+	respond @internal 404
+
+	handle {
+		reverse_proxy hris:3000
+	}
+
+	log {
+		output file /data/log/hris.log {
+			roll_size 10MiB
+			roll_keep 5
+		}
+	}
+}
+
+# Web Logistik (F2-7b): dijalankan container HRIS yang sama, dibedakan dari alamatnya.
+{$DOMAIN_LOGISTICS} {
+	encode zstd gzip
+
+	@jobs path /api/jobs /api/jobs/*
+	respond @jobs 404
+
+	@internal path /api/internal /api/internal/*
+	respond @internal 404
+
+	handle {
+		reverse_proxy hris:3000
+	}
+
+	log {
+		output file /data/log/logistics.log {
+			roll_size 10MiB
+			roll_keep 5
+		}
+	}
+}
+
+{$DOMAIN_FINANCE} {
+	encode zstd gzip
+
+	@internal path /api/internal /api/internal/*
+	respond @internal 404
+
+	handle {
+		reverse_proxy finance:3000
+	}
+
+	log {
+		output file /data/log/finance.log {
+			roll_size 10MiB
+			roll_keep 5
+		}
+	}
+}
+
+# Halaman Awal / gateway (F2-7a): React + Vite statis. /api/gateway/* ke backoffice
+# supaya cookie sesi & CSRF tetap satu alamat; sisanya ke berkas statis gateway.
+{$DOMAIN_GATEWAY} {
+	encode zstd gzip
+
+	handle /api/gateway/* {
+		reverse_proxy backoffice:3000
+	}
+
+	handle {
+		reverse_proxy gateway:80
+	}
+
+	log {
+		output file /data/log/gateway.log {
+			roll_size 10MiB
+			roll_keep 5
+		}
+	}
+}
