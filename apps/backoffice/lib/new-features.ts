@@ -20,7 +20,7 @@ export const NEW_FEATURES: Record<string, string> = {
   'fitur/utang-lama-jalankan': '2026-11-08', // tombol Jalankan pelunasan susulan + penyaring Utang lama, F2-3b-2
   'fitur/periksa-harga-jual': '2026-11-10', // tab Harga Jual Perlu Diperiksa di Tinjauan Modal & Margin (samakan dengan tanggal rilis saat merge)
   'fitur/utang-lama-pratinjau': '2026-11-08', // tombol Utang Lama di Utang Internal, F2-3b-1
-  '/cash-counts': '2026-11-12', // menu Keuangan › Hitung Kas F2-6e-1 (ganti dengan tanggal rilis produksi)
+  '/cash-counts': '2026-11-13', // menu Keuangan › Hitung Kas F2-6e-1 (rilis produksi 1.107.135)
   '/assets': '2026-11-12', // menu Keuangan › Aset F2-6d-1 (rilis produksi 1.107.134)
   '/recurring-costs': '2026-11-12', // menu Keuangan › Biaya Rutin F2-5a (tanggal rilis produksi)
   'fitur/pindah-dana': '2026-11-09', // Arus Kas › Pindah Dana F2-4c
@@ -28,6 +28,7 @@ export const NEW_FEATURES: Record<string, string> = {
   'fitur/arus-kas-rapi': '2026-11-09', // Arus Kas F2-4b: tanggal uang, untuk bulan, Tempat Uang, batal beralasan, jenis kategori
   'fitur/dibayar-dari-supplier': '2026-11-09', // isian Dibayar dari (Tempat Uang) di form bayar supplier, F2-4a
   'fitur/ganti-satuan-dasar': '2026-11-02', // Migrasi Satuan Stok jadi Ganti Satuan Dasar 1 klik (samakan dengan tanggal rilis saat merge)
+  'fitur/riwayat-satuan': '2026-11-19', // tab Riwayat Satuan di detail produk (samakan dengan tanggal rilis saat merge)
   // Back Office — menu samping
   '/purchase-orders': '2026-10-10', // alur PO baru (tahap PO, harga menyusul)
   '/purchase-orders/supplier-payables': '2026-10-11', // Hutang Supplier (10 Okt) + foto bukti transfer (11 Okt)
@@ -41,6 +42,7 @@ export const NEW_FEATURES: Record<string, string> = {
   '/settings/groomers': '2026-10-12', // daftar groomer (jasa grooming)
   '/settings/money-places': '2026-11-08', // Tempat Uang + tautan metode bayar per cabang, F2-1a (rilis 1.107.118)
   '/deposits': '2026-11-08', // menu Setoran, F2-2 (samakan dengan tanggal rilis saat merge)
+  '/master-data/uom-check': '2026-11-19', // Pemeriksaan Satuan (samakan dengan tanggal rilis saat merge)
   // POS
   '/pos/cash-deposits': '2026-11-08', // POS › Setor Tunai, F2-2 (samakan dengan tanggal rilis saat merge)
   '/pos/produk': '2026-10-11', // Retur Barang di menu Produk
@@ -112,6 +114,8 @@ export const NEW_FEATURES: Record<string, string> = {
   'fitur/po-dokumen-harga': '2026-11-11', // centang Tampilkan harga di PDF/foto PO Supplier (samakan dengan tanggal rilis saat merge)
   'fitur/saldo-awal-tempat-uang': '2026-11-12', // kolom Saldo awal 1 Nov 2026 di Tempat Uang, F2-6a-1 (rilis 1.107.132)
   'fitur/koreksi-bulan-lalu': '2026-11-14', // Koreksi bulan lalu di Arus Kas, F2-6f-3 (ganti tanggal rilis produksi saat merge)
+  'fitur/kelola-kategori-kasir': '2026-11-14', // tambah/ganti nama/nonaktifkan kategori Pengeluaran Kasir di Kategori Kas (ganti tanggal rilis produksi saat merge)
+  'fitur/biaya-rutin-nominal-berubah': '2026-11-14', // centang Nominal berubah tiap bulan di Biaya Rutin (ganti tanggal rilis produksi saat merge)
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000

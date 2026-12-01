@@ -2,6 +2,48 @@
 
 # Changelog
 
+## [1.107.138] - 2026-11-19
+
+### Added
+- Detail Produk: tab **Riwayat Satuan** — jejak tambah satuan, ubah isi/berat, hapus satuan (beserta jumlah harga & modal yang ikut terhapus), ganti satuan dasar, dan ganti nama/kode di master Satuan Ukur, lengkap dengan waktu dan siapa yang mengubah. Perubahan sebelum fitur ini rilis tidak tercatat, kecuali ganti satuan dasar.
+- Audit Log: grup filter **Satuan Produk** untuk semua perubahan satuan di atas (termasuk satuan yang ikut tersalin lewat Salin Harga Produk).
+- Master Data › **Pemeriksaan Satuan** (Owner, GM, Manager): daftar baris transaksi dan PO Internal yang satuannya tidak ada di master produk — misalnya baris berharga Rp0 karena satuannya tidak dikenal — dengan tautan ke dokumen dan produknya.
+
+### Fixed
+- PO Internal dengan satuan yang tidak ada di master produk (misalnya VITACIK tercatat "Box") kini ditolak saat dibuat. Sebelumnya PO seperti ini lolos dan, saat diimpor ke Bulk Sale, barisnya berharga Rp0.
+- Kasir POS › PO Internal: bila ada baris bersatuan tidak valid, muncul peringatan merah yang menyebut produk dan satuannya, dan barisnya ditandai merah dengan petunjuk "hapus lalu tambahkan ulang". Peringatan tidak hilang sendiri sampai baris itu diperbaiki.
+
+## [1.107.137] - 2026-11-17
+
+### Added
+- Preview Bulk Sale dan preview keranjang Kasir: tombol **Simpan PDF**. Rincian pesanan disimpan sebagai PDF A4 berhalaman (tabel No, nama barang, qty, harga satuan, subtotal; kepala tabel diulang tiap halaman, total di halaman terakhir), sehingga nota dengan banyak barang tidak lagi menjadi satu gambar yang sangat panjang. "Sembunyikan Harga" ikut berlaku di PDF.
+- Tinjau Modal & Margin: kolom **Cari produk** (nama atau SKU, per kata) di tab Harga Jual Perlu Diperiksa dan Modal Perlu Ditinjau. Di tab Harga Jual, "Setujui harga usulan" hanya memproses barang terpilih yang tampil di hasil saringan.
+- Tinjau Modal & Margin: filter **Cabang** dan **Sumber perubahan** (Terima PO, Faktur PO, transfer internal, penambahan stok) di tab Harga Jual dan Modal; filter **Jenis harga** dan **Kondisi** (Rugi saja / Menipis saja) di tab Margin.
+- Tinjau Modal & Margin: tombol **Cetak / PDF** di ketiga tab. Hasilnya lembar A4 yang mengikuti filter aktif, dengan kotak keputusan, kolom harga ACC, dan paraf owner untuk dibawa ke owner.
+- Tab Margin Menipis / Rugi: harga jual baru bisa diisi **langsung di baris** (Enter atau "Simpan barang ini" untuk satu barang, atau "Simpan semua yang diisi"), tanpa pindah ke Manajemen Harga. Harga di bawah modal ditolak — untuk jual rugi pakai fitur diskon. Riwayat harga tetap tercatat; "Atur Harga" kini membuka Manajemen Harga di tab baru.
+
+### Changed
+- Tab Harga Jual: kolom diurutkan Modal lama → Modal baru → Harga jual lama → Harga jual usulan, ditambah kolom Modal lama per satuan; "Margin lama thd modal baru" diganti "Untung bila harga jual tidak naik".
+- Tab Margin Menipis / Rugi kini disusun **per barang per cabang**: setiap barang menampilkan semua harga jualnya (Retail, Member, Reseller, Grosir, dst. untuk semua satuan) — yang rugi/menipis ditandai — sehingga semuanya bisa diatur sekaligus lewat "Simpan barang ini". Lembar cetaknya ikut per barang. Jumlah di tab menghitung barang, bukan harga.
+
+## [1.107.136] - 2026-11-14
+
+### Added
+- **Kategori Pengeluaran Kasir** bisa dikelola di Keuangan › Kategori Kas: tambah kategori baru, ganti nama, nonaktifkan, dan aktifkan lagi (tanpa hapus). Kategori nonaktif tidak bisa dipilih kasir lagi; catatan lamanya tetap.
+- Biaya Rutin: centang **Nominal berubah tiap bulan** untuk tagihan seperti listrik dan air. Jumlah per bulan menjadi perkiraan, dan saat Sudah dibayar jumlah sebenarnya bisa diisi tanpa alasan.
+- Pendapatan & Pengeluaran: pilihan **Koreksi bulan lalu** untuk biaya/pendapatan bulan yang sudah ditutup di Finance yang lupa atau salah dicatat. Uangnya tercatat pada tanggal uang, biayanya masuk ke bulan asal sebagai koreksi beralasan; baris koreksi bertanda di daftar. Pilihan ini baru muncul sesudah ada bulan yang ditutup.
+- **Tutup Bulan — kunci catatan uang bulan tertutup** (Fase 2 F2-6f-1). Sesudah sebuah bulan ditutup Owner/GM di web Finance, Back Office menolak mencatat atau membatalkan Arus Kas, Pindah Dana, Hitung Kas, Aset, dan Saldo awal yang bertanggal di bulan itu, dengan pesan "Bulan … sudah ditutup. Catat di bulan berjalan dan sebut bulan asalnya di catatan." Bayar Biaya Rutin untuk tagihan bulan tertutup tetap boleh selama dibayar di bulan berjalan. Selama web Finance belum ada di produksi, belum ada bulan yang bisa ditutup.
+
+### Changed
+- Pesan bulan sudah ditutup kini mengarahkan ke Koreksi bulan lalu.
+
+## [1.107.135] - 2026-11-13
+
+### Added
+- Menu baru **Keuangan › Hitung Kas** (Owner, GM, Finance) untuk mencatat uang yang benar-benar ada di Tunai (brankas, kas Finance) dan saldo Rekening menurut mutasi bank pada akhir hari tanggal hitung. Saldo menurut catatan sengaja tidak ditampilkan, sehingga penghitung mengetik hasil hitungnya sendiri. Tempat yang belum dihitung lebih dari 7 hari bertanda kuning.
+- Hitungan tidak bisa diubah; yang salah dibatalkan Owner/GM dengan alasan lalu dicatat ulang.
+- Owner/GM dapat **Catat penyesuaian** pada hitungan yang selisihnya tidak ketemu sebabnya: tercatat otomatis di Pendapatan & Pengeluaran sebagai "Selisih kas kurang" (biaya) atau "Selisih kas lebih" (pendapatan lain), dan bisa dibatalkan dari Hitung Kas.
+
 ## [1.107.134] - 2026-11-12
 
 ### Added
