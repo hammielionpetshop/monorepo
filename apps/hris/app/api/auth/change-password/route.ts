@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { changePassword, openAppAccess } from '@petshop/auth';
+import { changePassword, mayOnboardHris, openAppAccess } from '@petshop/auth';
 import { checkMutation, clearSessionCookie, getAuthSql, readSessionToken, setSessionCookie } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
@@ -24,6 +24,12 @@ export async function POST(req: Request) {
 
   // Token dirotasi; buka akses HRIS dengan token baru. Tanpa tautan → ditolak jelas.
   const access = await openAppAccess(sql, changed.token, 'hris');
+  // Belum bertaut HRIS tetapi wajib mengisi formulir data karyawan: sesi tetap dipakai untuk formulir itu.
+  if (!access.ok && access.code === 'APP_ACCESS_DENIED' && await mayOnboardHris(sql, changed.accountId)) {
+    const response = NextResponse.json({ ok: true, onboarding: true });
+    setSessionCookie(response, changed.token);
+    return response;
+  }
   if (!access.ok) {
     const response = NextResponse.json({ error: access.error, code: access.code }, { status: access.code === 'APP_ACCESS_DENIED' ? 403 : 400 });
     clearSessionCookie(response);

@@ -1,5 +1,5 @@
 export * from './schema/index';
-export { passwordLogin, startVerifiedPinSession, openAppAccess, validateSession, describeSession, logoutSession, hashSessionToken, HRIS_IDLE_MS } from './sessions';
+export { passwordLogin, mayOnboardHris, startVerifiedPinSession, openAppAccess, validateSession, describeSession, logoutSession, hashSessionToken, HRIS_IDLE_MS } from './sessions';
 export type { AppCode, LoginApp, SessionSummary, AuthResult, AuthFailure, BackofficePolicy } from './sessions';
 export { changePassword, resetPassword, deactivateAccount, revokeAccountLink, setHrisLinkedAccountActive } from './credentials';
 export { sessionCookieOptions, issueCsrfToken, assertTrustedMutation } from './http';
@@ -17,3 +17,8 @@ export {
   normalizeRecoveryIdentifier, purgeRecoveryRecords, recordRecoveryFailure, recoveryGate,
 } from './recovery';
 export type { RecoveryAccount, RecoveryGate } from './recovery';
+export {
+  accountsWithoutLoginEmail, approveLoginEmail, getLoginPolicy, legacyLoginDisabled, legacyLoginExemptAccounts, loginIdentities, loginIdentity,
+  setLegacyLoginDisabled, takenLoginIdentities,
+} from './login-email';
+export type { LoginIdentity, LoginPolicy, NotReadyAccount } from './login-email';

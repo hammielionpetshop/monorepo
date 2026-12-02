@@ -20,18 +20,27 @@ const fail = (status: 400 | 403 | 404, error: string) => ({ ok: false as const, 
 
 /** Simpan satu foto. Pemakaiannya (lampiran pengajuan) diperiksa pemakainya, bukan di sini. */
 export async function saveUpload(actor: Actor | null, file: File | null): Promise<ServiceResult<{ id: string }>> {
-  return store(actor, file, detectImageMime, { noun: 'foto', kinds: 'foto (JPG, PNG, atau WebP)' });
+  if (!actor || actor.positionId == null) return fail(403, 'Anda tidak berhak mengunggah berkas.');
+  return store(actor.accountId, file, detectImageMime, { noun: 'foto', kinds: 'foto (JPG, PNG, atau WebP)' });
+}
+
+/**
+ * Foto wajah formulir data karyawan: pengunggahnya akun yang BELUM punya jabatan HRIS (sesi formulir).
+ * Pemanggil sudah memastikan sesi pusat sah dan akun boleh mengisi formulir.
+ */
+export async function saveOnboardingPhoto(accountId: number, file: File | null): Promise<ServiceResult<{ id: string }>> {
+  return store(accountId, file, detectImageMime, { noun: 'foto', kinds: 'foto (JPG, PNG, atau WebP)' });
 }
 
 /** Simpan satu foto atau PDF. Hanya untuk lampiran Catatan Rapat (spec F4-6 §9 no.8). */
 export async function saveDocument(actor: Actor | null, file: File | null): Promise<ServiceResult<{ id: string }>> {
-  return store(actor, file, detectDocumentMime, { noun: 'berkas', kinds: 'foto (JPG, PNG, WebP) atau PDF' });
+  if (!actor || actor.positionId == null) return fail(403, 'Anda tidak berhak mengunggah berkas.');
+  return store(actor.accountId, file, detectDocumentMime, { noun: 'berkas', kinds: 'foto (JPG, PNG, WebP) atau PDF' });
 }
 
 async function store(
-  actor: Actor | null, file: File | null, detect: (bytes: Uint8Array) => string | null, words: { noun: string; kinds: string },
+  uploaderAccountId: number, file: File | null, detect: (bytes: Uint8Array) => string | null, words: { noun: string; kinds: string },
 ): Promise<ServiceResult<{ id: string }>> {
-  if (!actor || actor.positionId == null) return fail(403, 'Anda tidak berhak mengunggah berkas.');
   if (!file || file.size === 0) return fail(400, `Pilih ${words.noun} yang akan diunggah.`);
   if (file.size > MAX_UPLOAD_BYTES) return fail(400, `${words.noun === 'foto' ? 'Foto' : 'Berkas'} terlalu besar. Paling besar 10 MB.`);
   const bytes = new Uint8Array(await file.arrayBuffer());
@@ -43,7 +52,7 @@ async function store(
   await writeFile(path.join(dir, id), bytes, { flag: 'wx' });
   await db.insert(files).values({
     id, mime, sizeBytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex'),
-    uploadedByAccountId: actor.accountId,
+    uploadedByAccountId: uploaderAccountId,
   });
   return { ok: true, data: { id } };
 }

@@ -126,6 +126,8 @@ const ANSWER_KEY = {
 // Keputusan owner 2026-12-02: Pemilik & GM tetap berhak penuh; jabatan lain mengikuti aturan yang sudah dibangun.
 const LATER_GRANTS = {
   'Admin HR': {
+    // 0076_onboarding
+    'onboarding.correct': 'ALL',
     // 0010_review
     'attendance.correction.view': 'ALL', 'attendance.my_recap.view': 'SELF', 'attendance.recap.view': 'ALL', 'attendance.review.view': 'ALL',
     // 0012_days_off
@@ -218,6 +220,8 @@ const LATER_GRANTS = {
     'meeting.read': 'SELF',
   },
   HR: {
+    // 0076_onboarding
+    'onboarding.correct': 'ALL',
     // 0010_review
     'attendance.correction.create': 'ALL', 'attendance.correction.view': 'ALL', 'attendance.my_recap.view': 'SELF', 'attendance.recap.view': 'ALL', 'attendance.review.decide': 'ALL', 'attendance.review.view': 'ALL',
     // 0011_end_of_day

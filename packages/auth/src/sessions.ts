@@ -16,6 +16,11 @@ type LoginInput = {
   backoffice?: BackofficePolicy;
   previousToken?: string;
   deviceLabel?: string;
+  /**
+   * Hanya login HRIS: akun yang belum bertaut HRIS tetapi punya tautan kasir aktif (dan tidak dikecualikan) tetap
+   * mendapat sesi tanpa akses HRIS, supaya bisa mengisi formulir data karyawan wajib (keputusan owner 2026-12-02).
+   */
+  hrisOnboarding?: boolean;
 };
 export const HRIS_IDLE_MS = 30 * 24 * 60 * 60 * 1000;
 export const ONBOARDING_MS = 15 * 60 * 1000;
@@ -34,6 +39,8 @@ export function failure(code = 'INVALID_CREDENTIALS'): AuthFailure {
     IDEMPOTENCY_CONFLICT: 'Kunci idempotensi sudah dipakai untuk permintaan berbeda.',
     LINK_CONFLICT: 'Identitas atau tautan bentrok dengan akun lain.',
     EMAIL_TAKEN: 'Email sudah dipakai akun lain.',
+    LEGACY_LOGIN_DISABLED: 'Masuk dengan username/email lama sudah dimatikan. Gunakan email login @hammielion.com Anda.',
+    SELF_LOCKOUT: 'Akun Anda sendiri belum punya email login baru, jadi sakelar tidak bisa dinyalakan (Anda akan terkunci).',
     SELF_FORBIDDEN: 'Tindakan ini tidak bisa dilakukan atas akun sendiri.',
     NOT_FOUND: 'Akun atau tautan tidak ditemukan.',
   };
@@ -128,11 +135,20 @@ async function grantApp(tx: TransactionSql, sessionId: number, accountId: number
   return { ok: true, localUserId: link.local_user_id };
 }
 
+/** Akun aktif bertautan kasir, tidak dikecualikan dari aturan email baru → boleh masuk HRIS untuk mengisi formulir. */
+export async function mayOnboardHris(tx: TransactionSql | Sql, accountId: number): Promise<boolean> {
+  const [row] = await tx`select 1 from auth.accounts a where a.id = ${accountId} and a.is_active and not a.legacy_login_exempt
+    and exists (select 1 from auth.account_links l where l.account_id = a.id and l.app_code = 'backoffice' and l.revoked_at is null)
+    and not exists (select 1 from auth.account_links l where l.account_id = a.id and l.app_code = 'hris' and l.revoked_at is null)`;
+  return !!row;
+}
+
 export async function createSession(tx: TransactionSql, accountId: number, method: 'PASSWORD' | 'PIN',
   mustChangePassword: boolean, input: LoginInput, now: Date, previous: PreviousSession): Promise<AuthResult<LoginSuccess>> {
   const gateway = input.appCode === 'gateway';
   if (gateway && method !== 'PASSWORD') throw new Error('Login gateway hanya dengan password.');
   const ttl = gateway ? HRIS_IDLE_MS : appTtl(input.appCode as AppCode, input.backoffice);
+  let onboarding = false;
   if (gateway) {
     // Gateway tidak membuka web apa pun, tetapi akun tanpa satu pun tautan web aktif tidak diberi sesi.
     const links = await tx`select id from auth.account_links where account_id = ${accountId} and revoked_at is null`;
@@ -140,7 +156,10 @@ export async function createSession(tx: TransactionSql, accountId: number, metho
   } else if (!mustChangePassword) {
     const links = await tx`select id from auth.account_links where account_id = ${accountId}
       and app_code = ${input.appCode} and revoked_at is null`;
-    if (!links.length) return failure('APP_ACCESS_DENIED');
+    if (!links.length) {
+      if (!(input.appCode === 'hris' && input.hrisOnboarding && await mayOnboardHris(tx, accountId))) return failure('APP_ACCESS_DENIED');
+      onboarding = true;
+    }
   }
   await revokePrevious(tx, previous, now);
   const token = randomBytes(32).toString('base64url');
@@ -149,12 +168,18 @@ export async function createSession(tx: TransactionSql, accountId: number, metho
     (account_id, token_hash, auth_method, device_label, created_at, expires_at)
     values (${accountId}, ${hashSessionToken(token)}, ${method}, ${input.deviceLabel?.slice(0, 200) ?? null}, ${now.toISOString()}, ${expiresAt.toISOString()})
     returning id`;
-  if (!mustChangePassword && !gateway) {
+  if (!mustChangePassword && !gateway && !onboarding) {
     const access = await grantApp(tx, session.id, accountId, input.appCode as AppCode, now, input.backoffice);
     if (!access.ok) throw new Error('Tautan akses berubah selama pembuatan sesi.');
   }
   await audit(tx, accountId, accountId, 'LOGIN', { sessionId: session.id, method }, 'Sesi perangkat dibuat.');
   return { ok: true, token, sessionId: session.id, mustChangePassword };
+}
+
+/** Sakelar dibaca di transaksi login. Baris hilang = mati (aman: login lama tetap berlaku). */
+export async function legacyLoginDisabled(tx: TransactionSql | Sql): Promise<boolean> {
+  const [row] = await tx`select legacy_login_disabled from auth.login_policy where id = 1`;
+  return !!row?.legacy_login_disabled;
 }
 
 export async function passwordLogin(sql: Sql, input: LoginInput & { identifier: string; password: string }): Promise<AuthResult<LoginSuccess>> {
@@ -163,11 +188,13 @@ export async function passwordLogin(sql: Sql, input: LoginInput & { identifier: 
   const password = typeof input.password === 'string' ? input.password : '';
   if (identifier.length > 255 || password.length > 1024) return failure();
   return await sql.begin(async (tx) => {
-    const matches = identifier ? await tx`select id from auth.accounts where username = ${identifier} or email = ${identifier}` : [];
+    const matches = identifier
+      ? await tx`select id from auth.accounts where username = ${identifier} or email = ${identifier} or login_email = ${identifier}` : [];
     const previous = await previousSession(tx, input.previousToken);
     await lockAccounts(tx, [...matches.map((row) => row.id), ...(previous ? [previous.accountId] : [])]);
     const [account] = matches.length === 1
-      ? await tx`select * from auth.accounts where id = ${matches[0].id} and (username = ${identifier} or email = ${identifier})` : [];
+      ? await tx`select * from auth.accounts where id = ${matches[0].id}
+        and (username = ${identifier} or email = ${identifier} or login_email = ${identifier})` : [];
     const now = await databaseNow(tx);
     let passwordMatches = false;
     try { passwordMatches = await argon2.verify(account?.password_hash ?? await dummyHash, password); }
@@ -182,6 +209,12 @@ export async function passwordLogin(sql: Sql, input: LoginInput & { identifier: 
         locked_until = ${count === 5 ? new Date(now.getTime() + LOCK_MS).toISOString() : null} where id = ${account.id}`;
       await loginEvent(tx, account.id, input.appCode, 'PASSWORD', 'REJECTED', input.deviceLabel);
       return failure();
+    }
+    // Sakelar owner: sesudah password benar (pesan jelas tanpa membuka celah tebak akun), hanya email login baru yang
+    // berlaku, kecuali akun yang dikecualikan. Login PIN kasir tidak lewat sini.
+    if (account.login_email !== identifier && !account.legacy_login_exempt && await legacyLoginDisabled(tx)) {
+      await loginEvent(tx, account.id, input.appCode, 'PASSWORD', 'REJECTED', input.deviceLabel);
+      return failure('LEGACY_LOGIN_DISABLED');
     }
     await tx`update auth.accounts set failed_login_count = 0, locked_until = null where id = ${account.id}`;
     const result = await createSession(tx, account.id, 'PASSWORD', account.must_change_password, input, now, previous);
