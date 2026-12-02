@@ -42,6 +42,7 @@ export const ACTIONS = {
   'employee.create': { label: 'Tambah karyawan', group: EMPLOYEE, ownerOnly: true },
   'onboarding.decide': { label: 'Setujui formulir data karyawan & email login baru', group: EMPLOYEE, ownerOnly: true, selfForbidden: true },
   'onboarding.correct': { label: 'Perbaiki formulir data karyawan yang ditandai salah', group: EMPLOYEE },
+  'registration_link.manage': { label: 'Atur link pendaftaran karyawan tanpa akun kasir', group: EMPLOYEE, ownerOnly: true },
   'employee.list': { label: 'Lihat daftar karyawan', group: EMPLOYEE },
   'employee.directory': { label: 'Lihat daftar karyawan terbatas (nama, cabang, jabatan, izin)', group: EMPLOYEE },
   'employee.update': { label: 'Ubah data orang', group: EMPLOYEE, selfForbidden: true },

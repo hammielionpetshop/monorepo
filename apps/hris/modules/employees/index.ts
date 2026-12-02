@@ -27,9 +27,15 @@ export {
 export { CasualWorkersScreen } from './ui/casual-workers-screen';
 export {
   approveOnboarding, approvedEmailNotice, completeOnboarding, correctOnboarding, listOnboarding, markEmailNoticeSeen,
-  markOnboardingNeedsFix, onboardingPhotoAllowed, ownOnboarding, pendingOnboardingCount, submitOnboarding,
+  markOnboardingNeedsFix, onboardingPhotoAllowed, ownOnboarding, pendingOnboardingCount, rejectRegistration, submitOnboarding,
   type ApproveInput, type OnboardingRow, type OwnOnboarding,
 } from './server/onboarding';
+export {
+  changeRegistrationLink, registrationBranches, registrationLinkState, registrationOpen, submitRegistration,
+  type RegistrationLinkState,
+} from './server/registration';
+export { RegistrationScreen } from './ui/registration-screen';
+export { RegistrationLinkPanel } from './ui/registration-link-panel';
 export { EMAIL_NOTICE_SECONDS, ONBOARDING_STATUS_LABELS, type OnboardingStatus } from './rules/onboarding';
 export { OnboardingScreen } from './ui/onboarding-screen';
 export { OnboardingReviewScreen } from './ui/onboarding-review';

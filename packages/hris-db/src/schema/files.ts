@@ -11,7 +11,8 @@ export const files = hrisSchema.table(
     mime: text('mime').notNull(),
     sizeBytes: integer('size_bytes').notNull(),
     sha256: text('sha256').notNull(),
-    uploadedByAccountId: integer('uploaded_by_account_id').notNull(),
+    // Null = diunggah pendaftar lewat link pendaftaran (belum punya akun pusat).
+    uploadedByAccountId: integer('uploaded_by_account_id'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
