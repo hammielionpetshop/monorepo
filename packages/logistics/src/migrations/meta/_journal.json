@@ -8,6 +8,146 @@
       "when": 1793243952428,
       "tag": "0000_init",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1793711112816,
+      "tag": "0001_l6_trips",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1793713484973,
+      "tag": "0002_l7a_trip_rates",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1793778173844,
+      "tag": "0003_lt1a_stores",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1793806061886,
+      "tag": "0004_lt1b1_trip_notes",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1793807863308,
+      "tag": "0005_lt1b2a_driver_trip",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1793810458742,
+      "tag": "0006_lt1b2b_store_points",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1793811449381,
+      "tag": "0007_lt1b3_store_payments",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1793838167344,
+      "tag": "0008_lt2a_returned_goods",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1793840113900,
+      "tag": "0009_lt2b_note_cuts",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1793842134066,
+      "tag": "0010_lt2c_kasir_changes",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1793844069642,
+      "tag": "0011_lt3a_load_reports",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1793845886028,
+      "tag": "0012_lt3b_self_delivery",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1793858861271,
+      "tag": "0013_lt3c_self_delivery_office",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1793886460030,
+      "tag": "0014_lt3d_self_delivery_money",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1793894318270,
+      "tag": "0015_lt4a_money_checks",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1793896394830,
+      "tag": "0016_lt5a_fuel_outside",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1794080663599,
+      "tag": "0017_a2_return_pickups",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1794081667609,
+      "tag": "0018_a1_store_deposits",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1794082229024,
+      "tag": "0019_b12_pos_sale_returns",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1794414258805,
+      "tag": "0020_f2_5b_vehicle_rental",
+      "breakpoints": true
     }
   ]
 }

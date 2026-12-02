@@ -33,6 +33,9 @@ export function failure(code = 'INVALID_CREDENTIALS'): AuthFailure {
     INVALID_REQUEST: 'Permintaan provisioning tidak valid.',
     IDEMPOTENCY_CONFLICT: 'Kunci idempotensi sudah dipakai untuk permintaan berbeda.',
     LINK_CONFLICT: 'Identitas atau tautan bentrok dengan akun lain.',
+    EMAIL_TAKEN: 'Email sudah dipakai akun lain.',
+    SELF_FORBIDDEN: 'Tindakan ini tidak bisa dilakukan atas akun sendiri.',
+    NOT_FOUND: 'Akun atau tautan tidak ditemukan.',
   };
   return { ok: false, code, error: messages[code] ?? 'Permintaan tidak dapat diproses.' };
 }
@@ -61,7 +64,7 @@ export async function audit(tx: TransactionSql, accountId: number, actorAccountI
     values (${accountId}, ${actorAccountId}, ${action}, ${JSON.stringify(metadata)}::text::jsonb, ${description})`;
 }
 
-async function loginEvent(tx: TransactionSql, accountId: number | null, appCode: LoginApp,
+export async function loginEvent(tx: TransactionSql, accountId: number | null, appCode: LoginApp,
   method: string, outcome: string, deviceLabel?: string): Promise<void> {
   await tx`insert into auth.login_events (account_id, app_code, auth_method, outcome, device_label)
     values (${accountId}, ${appCode}, ${method}, ${outcome}, ${deviceLabel?.slice(0, 200) ?? null})`;
@@ -125,7 +128,7 @@ async function grantApp(tx: TransactionSql, sessionId: number, accountId: number
   return { ok: true, localUserId: link.local_user_id };
 }
 
-async function createSession(tx: TransactionSql, accountId: number, method: 'PASSWORD' | 'PIN',
+export async function createSession(tx: TransactionSql, accountId: number, method: 'PASSWORD' | 'PIN',
   mustChangePassword: boolean, input: LoginInput, now: Date, previous: PreviousSession): Promise<AuthResult<LoginSuccess>> {
   const gateway = input.appCode === 'gateway';
   if (gateway && method !== 'PASSWORD') throw new Error('Login gateway hanya dengan password.');

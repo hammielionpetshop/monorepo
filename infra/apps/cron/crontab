@@ -1,1 +1,61 @@
 * * * * * sh /opt/hris-cron/heartbeat.sh >> /proc/1/fd/1 2>> /proc/1/fd/2
+# 00.01 WIB (crond memakai UTC): nonaktif/aktif lagi bertanggal depan diikuti akun pusat.
+1 17 * * * sh /opt/hris-cron/run-job.sh employee-status-apply >> /proc/1/fd/1 2>> /proc/1/fd/2
+# 00.20 WIB: buang pemberitahuan lebih dari 90 hari.
+20 17 * * * sh /opt/hris-cron/run-job.sh notifications-purge >> /proc/1/fd/1 2>> /proc/1/fd/2
+25 17 * * * sh /opt/hris-cron/run-job.sh recovery-purge >> /proc/1/fd/1 2>> /proc/1/fd/2
+# 02.00 WIB: buang isi foto absen lewat masa simpan.
+0 19 * * * sh /opt/hris-cron/run-job.sh attendance-photo-purge >> /proc/1/fd/1 2>> /proc/1/fd/2
+# 05.00 WIB: tanda pola lokasi absen mencurigakan.
+0 22 * * * sh /opt/hris-cron/run-job.sh attendance-pattern-scan >> /proc/1/fd/1 2>> /proc/1/fd/2
+# 00.05 WIB: isi jadwal shift minggu berjalan.
+5 17 * * * sh /opt/hris-cron/run-job.sh shift-rotate >> /proc/1/fd/1 2>> /proc/1/fd/2
+# 00.06 WIB: rangkaian foto tugas tanpa foto sesudah menjadi Gugur (spec F4-1 §4).
+6 17 * * * sh /opt/hris-cron/run-job.sh task-chain-fall >> /proc/1/fd/1 2>> /proc/1/fd/2
+# 03.00 WIB: buang foto laporan tugas/rak lewat masa simpan sesudah rapor ditetapkan (spec F4-3 §7).
+0 20 * * * sh /opt/hris-cron/run-job.sh task-photo-purge >> /proc/1/fd/1 2>> /proc/1/fd/2
+# 06.00 WIB: peringatan kelompok kosong atau orang tanpa shift.
+0 23 * * * sh /opt/hris-cron/run-job.sh shift-check >> /proc/1/fd/1 2>> /proc/1/fd/2
+# 00.10 WIB: ajakan tukar lewat batas, tanda tidak memilih libur, libur pengganti hangus, pengingat libur.
+10 17 * * * sh /opt/hris-cron/run-job.sh days-off-daily >> /proc/1/fd/1 2>> /proc/1/fd/2
+# 00.20 WIB: tahun cuti hangus/buka, pengingat surat dokter, pengajuan menunggu di hari H, sisa cuti mau hangus.
+20 17 * * * sh /opt/hris-cron/run-job.sh absence-daily >> /proc/1/fd/1 2>> /proc/1/fd/2
+
+# 04.20 WIB: Perlu Dijelaskan dan alpha (spec L3g §6)
+20 21 * * * sh /opt/hris-cron/run-job.sh clarification-daily >> /proc/1/fd/1 2>> /proc/1/fd/2
+
+# 04.30 WIB: hitung ulang lembur, penghangus klaim, pengingat (spec L3h §6)
+30 21 * * * sh /opt/hris-cron/run-job.sh overtime-daily >> /proc/1/fd/1 2>> /proc/1/fd/2
+
+# 04.40 WIB: usulan ubah gaji lewat batas menjadi Hangus (spec L4a §6)
+40 21 * * * sh /opt/hris-cron/run-job.sh salary-proposal-expire >> /proc/1/fd/1 2>> /proc/1/fd/2
+
+# 04.50 WIB: salin minus kas shift POS terverifikasi, lalu usulan per orang per periode (spec L4c §6)
+50 21 * * * sh /opt/hris-cron/run-job.sh cash-shortage-sync >> /proc/1/fd/1 2>> /proc/1/fd/2
+
+# 04.45 WIB: samakan Buku Bonus dengan jasa grooming dan ongkir kasir (spec L4d §6)
+45 21 * * * sh /opt/hris-cron/run-job.sh bonus-sync >> /proc/1/fd/1 2>> /proc/1/fd/2
+# 04.55 WIB: kerangka slip periode berjalan dan periode lalu (spec L4e §6)
+55 21 * * * sh /opt/hris-cron/run-job.sh payslip-skeleton >> /proc/1/fd/1 2>> /proc/1/fd/2
+# 07.00 WIB: pengingat slip yang belum ditutup sesudah batas tutup (spec L4e §6)
+0 0 * * * sh /opt/hris-cron/run-job.sh payslip-reminder >> /proc/1/fd/1 2>> /proc/1/fd/2
+# 07.00 WIB: pengingat slip yang lewat jatuh bayar dan belum ditandai Dibayar (spec L4f §6)
+0 0 * * * sh /opt/hris-cron/run-job.sh payslip-pay-reminder >> /proc/1/fd/1 2>> /proc/1/fd/2
+# 05.05 WIB: lahirkan tagihan bayar di luar slip yang belum ada (spec L4f §6)
+5 22 * * * sh /opt/hris-cron/run-job.sh off-slip-claims >> /proc/1/fd/1 2>> /proc/1/fd/2
+# 07.10 WIB: pengingat keberatan slip Menunggu dan "menunggu pembetulan" (spec L4g §6)
+10 0 * * * sh /opt/hris-cron/run-job.sh payslip-objection-reminder >> /proc/1/fd/1 2>> /proc/1/fd/2
+# 07.00 WIB: pengingat kasbon disetujui belum diberikan, tanda Lewat 2 hari, pemeriksa sisa (spec L5 §6)
+0 0 * * * sh /opt/hris-cron/run-job.sh advance-daily >> /proc/1/fd/1 2>> /proc/1/fd/2
+# 12.05 WIB: trip menggantung diberitahukan sekali, buang foto awak lewat masa simpan (spec L6 §6)
+5 5 * * * sh /opt/hris-cron/run-job.sh logistics-daily >> /proc/1/fd/1 2>> /proc/1/fd/2
+# Tiap 10 menit: nota yang sudah di trip berubah / dibatalkan di kasir (spec LT1 §14.3)
+*/10 * * * * sh /opt/hris-cron/run-job.sh logistics-kasir-check >> /proc/1/fd/1 2>> /proc/1/fd/2
+# 04.40 WIB: nilai upah ritase yang terlewat dan penilaian ulang status hari (spec L7 §6)
+40 21 * * * sh /opt/hris-cron/run-job.sh trip-wage-daily >> /proc/1/fd/1 2>> /proc/1/fd/2
+# 00.15 WIB: kerangka slip mingguan minggu berjalan dan minggu lalu (spec L7 §6; tiap hari karena hari awal minggu bisa diganti)
+15 17 * * * sh /opt/hris-cron/run-job.sh payslip-weekly-skeleton >> /proc/1/fd/1 2>> /proc/1/fd/2
+# Tiap jam lewat 5 menit: pengingat slip mingguan belum ditutup (jam pengingat dari pengaturan, lalu harian 07.00; spec L7 §6)
+5 * * * * sh /opt/hris-cron/run-job.sh payslip-weekly-reminder >> /proc/1/fd/1 2>> /proc/1/fd/2
+# 07.00 WIB: pengingat Laporan Bongkaran belum dibayar, lebih bayar lewat batas ditandai (spec L8 §6)
+0 0 * * * sh /opt/hris-cron/run-job.sh unloading-daily >> /proc/1/fd/1 2>> /proc/1/fd/2
