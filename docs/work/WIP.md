@@ -1,6 +1,6 @@
 # WIP
 
-Last updated: 2026-12-02
+Last updated: 2026-12-03
 Owner: repo session state
 
 WIP hanya berisi fokus dan langkah berikutnya. Riwayat rilis ada di `apps/backoffice/CHANGELOG.md`
@@ -9,6 +9,7 @@ dirapikan 2026-11-14 tersimpan di riwayat Git (`git show 265d0f0f:docs/work/WIP.
 
 ## Current Focus
 
+- **Pinjaman Gudang & Barter Cash PG-1** (`feat/pinjaman-gudang-laporan`, tanpa migrasi; spec `docs/work/specs/2026-12-03-pinjaman-gudang-barter-cash-design.md`): **terintegrasi ke staging (2026-12-03) — menunggu uji owner.** Menu Shift › Pinjaman & Barter: saldo pinjaman per toko (lunas otomatis saat setoran shift-nya diverifikasi), laporan barter per metode/rekening, tab Pengaturan (Owner/GM) kategori khusus di `app_settings.special_expense_categories`. Data yang perlu diisi owner di staging/produksi: pilih kategori di tab Pengaturan; sambungkan kategori kasir pinjaman/barter ke kategori Arus Kas jenis Bukan biaya. Berikutnya: PG-2 (Hutang Supplier dibayar dari pinjaman laci, migrasi) → PG-3 (memotong utang internal, owner setuju) → PG-4. Klaim dilepas.
 - **Promo slot + Paket Harga Spesial** (`feat/promo-slot-mesin` → `-server` → `-layar-bo` → `-layar-kasir`, migrasi petshop `0074` `promo_rewards.group_no` hanya menambah kolom; spec `docs/work/specs/2026-12-02-promo-slot-paket-design.md`): **terintegrasi ke staging 039f2e50 (2026-12-03) — menunggu uji owner.** Form Promo memakai kartu slot; bentuk baru Paket Harga Spesial (bundling) dengan pratinjau wajib; keranjang kasir menulis "· 1 dari 2 PCS"; struk tidak berubah. Cek kandidat: migrations, changelog, typecheck, 1850 unit + 54 tes DB promo lulus; lint 0 error. Langkah `-periksa` tidak dibutuhkan (pemeriksaan di kandidat staging tanpa perbaikan). Sebelum PR ke main: backup DB produksi; tanggal `fitur/promo-paket` di `lib/new-features.ts` diganti tanggal rilis produksi. Klaim + kunci `petshop` dilepas.
 - **Absen tanpa QR** (`feat/hris-absen-tanpa-qr`, migrasi hris `0078` isi awal pengaturan saja; spec `docs/work/specs/2026-12-02-hris-absen-tanpa-qr-design.md`): **tayang staging 7d95ce3c (2026-12-02) — menunggu uji owner.** Absen = GPS → cabang dikenali → foto diri; perbantuan ditanya; sakelar `attendance.qr_required` per cabang bawaan Tidak. Ditambah (owner, satu rilis): layar empat langkah Masuk/Istirahat/Selesai Istirahat/Pulang, peringatan "berpotensi terkena teguran", Pulang boleh saat belum Selesai Istirahat; "Masuk Kembali" → "Selesai Istirahat". Sebelum PR ke main: backup DB produksi. Klaim + kunci `hris` dilepas.
 - **HRIS 1.2.1** (`release/hris-menu-cari`, staging 90bf2903; rilis produksi tanpa uji owner atas izin owner 2026-12-02): menu samping — kotak Cari menu + kelompok tertutup bawaan (komputer & HP). Tanpa migrasi. **Berikutnya:** absen tanpa QR (memori rencana).
