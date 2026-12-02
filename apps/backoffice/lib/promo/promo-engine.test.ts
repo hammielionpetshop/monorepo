@@ -377,3 +377,98 @@ describe('kelompok campur (rasa/aroma bebas)', () => {
     expect(checkPromoRule(rule({ conditions: [{ ...A, minQty: 3, groupNo: 1 }, { productId: 2, uomId: 99, minQty: 3, groupNo: 1 }] }))).toMatch(/bersatuan sama/)
   })
 })
+
+describe('slot: kelompok barang yang dipotong (Paket Harga Spesial)', () => {
+  // Markotop Dry 2 rasa + Pouch 3 rasa. Paket: 1 Dry (harga jadi 40.000) + 1 Pouch (harga jadi 10.000).
+  const D1 = { productId: 11, uomId: 10 }
+  const D2 = { productId: 12, uomId: 10 }
+  const P1 = { productId: 21, uomId: 10 }
+  const P2 = { productId: 22, uomId: 10 }
+  const P3 = { productId: 23, uomId: 10 }
+  const dry = [D1, D2]
+  const pouch = [P1, P2, P3]
+  const paket = (over: Partial<PromoRule> = {}) => rule({
+    kind: 'BUNDLING',
+    conditions: [...dry.map((it) => ({ ...it, minQty: 1, groupNo: 1 })), ...pouch.map((it) => ({ ...it, minQty: 1, groupNo: 2 }))],
+    rewards: [
+      ...dry.map((it) => ({ ...it, type: 'HARGA_JADI' as const, value: 40000, qty: 1, groupNo: 1 })),
+      ...pouch.map((it) => ({ ...it, type: 'HARGA_JADI' as const, value: 10000, qty: 1, groupNo: 2 })),
+    ],
+    ...over,
+  })
+
+  it('1 Dry + 1 Pouch rasa apa saja = harga paket', () => {
+    const result = applyPromos([line(D2, 1, 45000), line(P3, 1, 12000)], [paket()], ctx())
+    expect(result.total).toBe(7000) // 45.000+12.000 → 40.000+10.000
+    expect(result.applied[0]).toMatchObject({ times: 1, amount: 7000 })
+  })
+
+  it('tanpa salah satu slot, paket tidak berlaku', () => {
+    expect(applyPromos([line(D1, 1, 45000)], [paket()], ctx()).total).toBe(0)
+    expect(applyPromos([line(P1, 2, 12000)], [paket()], ctx()).total).toBe(0)
+  })
+
+  it('1 Dry + 3 Pouch beda rasa: hanya 1 Pouch yang dipotong (jatah kelompok berbagi)', () => {
+    const cart = [line(D1, 1, 45000), line(P1, 1, 12000), line(P2, 1, 12000), line(P3, 1, 12000)]
+    const result = applyPromos(cart, [paket()], ctx())
+    expect(result.lines.filter((l) => l.key.startsWith('2')).reduce((acc, l) => acc + l.units, 0)).toBe(1)
+    expect(result.total).toBe(5000 + 2000)
+  })
+
+  it('kelipatan nyala: 2 Dry + 2 Pouch = 2 paket; mati = 1 paket; maksimal per nota membatasi', () => {
+    const cart = [line(D1, 2, 45000), line(P1, 1, 12000), line(P2, 1, 12000)]
+    expect(applyPromos(cart, [paket({ isMultiple: true })], ctx()).total).toBe(14000)
+    expect(applyPromos(cart, [paket({ isMultiple: false })], ctx()).total).toBe(7000)
+    expect(applyPromos(cart, [paket({ isMultiple: true, maxPerNote: 1 })], ctx()).total).toBe(7000)
+  })
+
+  it('barang lebih dari isi paket: pcs berpotongan terbesar masuk paket (paling menguntungkan pelanggan)', () => {
+    const cart = [line(D1, 1, 43000), line(D2, 1, 47000), line(P1, 1, 12000)]
+    const result = applyPromos(cart, [paket()], ctx())
+    expect(result.lines).toContainEqual(expect.objectContaining({ key: '12:10:RETAIL', units: 1, amount: 7000 }))
+    expect(result.lines.some((l) => l.key === '11:10:RETAIL')).toBe(false)
+  })
+
+  it('rasa yang harga normalnya di bawah harga jadi tidak dipotong (harga tidak pernah naik)', () => {
+    const result = applyPromos([line(D1, 1, 39000), line(P1, 1, 12000)], [paket()], ctx())
+    expect(result.lines).toEqual([expect.objectContaining({ key: '21:10:RETAIL', amount: 2000 })])
+  })
+
+  it('syarat stok: anggota yang stoknya habis dilewati, anggota lain tetap dipotong', () => {
+    const cart = [line(D1, 1, 45000), line(P1, 1, 15000), line(P2, 1, 12000)]
+    const stock = new Map([['21:10', 0]])
+    const result = applyPromos(cart, [paket({ requireStock: true })], ctx({ stock }))
+    expect(result.lines.find((l) => l.key.startsWith('2'))).toMatchObject({ key: '22:10:RETAIL', amount: 2000 })
+  })
+
+  it('kelompok dengan qty kosong memotong semua pcs semua anggota (potongan satu merek semua rasa)', () => {
+    const promo = rule({
+      conditions: dry.map((it) => ({ ...it, minQty: 1, groupNo: 1 })),
+      rewards: dry.map((it) => ({ ...it, type: 'POTONG_PER_PCS' as const, value: 1000, qty: null, groupNo: 1 })),
+    })
+    expect(applyPromos([line(D1, 2, 45000), line(D2, 3, 45000)], [promo], ctx()).total).toBe(5000)
+  })
+
+  it('pelanggan Reseller/Grosir tidak kena paket', () => {
+    const cart = [line(D1, 1, 45000, { priceTier: 'RESELLER' }), line(P1, 1, 12000, { priceTier: 'RESELLER' })]
+    expect(applyPromos(cart, [paket()], ctx()).total).toBe(0)
+    expect(applyPromos([line(D1, 1, 45000), line(P1, 1, 12000)], [paket()], ctx({ customerTier: 'GROSIR' })).total).toBe(0)
+  })
+
+  it('pemeriksaan bentuk kelompok barang yang dipotong', () => {
+    const base = paket()
+    expect(checkPromoRule(base)).toBeNull()
+    const lone = { ...base, rewards: [{ ...D1, type: 'HARGA_JADI' as const, value: 40000, qty: 1, groupNo: 1 }, { ...P1, type: 'HARGA_JADI' as const, value: 10000, qty: 1 }] }
+    expect(checkPromoRule(lone)).toBe('Kelompok barang yang dipotong harus berisi sekurangnya 2 barang')
+    const gift = { ...base, rewards: pouch.map((it) => ({ ...it, type: 'GRATIS' as const, value: 0, qty: 1, groupNo: 1 })) }
+    expect(checkPromoRule(gift)).toBe('Barang gratis tidak bisa dikelompokkan — pilih barang gratisnya satu per satu')
+    const mixedValue = { ...base, rewards: [{ ...P1, type: 'HARGA_JADI' as const, value: 10000, qty: 1, groupNo: 2 }, { ...P2, type: 'HARGA_JADI' as const, value: 9000, qty: 1, groupNo: 2 }] }
+    expect(checkPromoRule(mixedValue)).toBe('Cara potong dan nilainya dalam satu kelompok harus sama')
+    const mixedQty = { ...base, rewards: [{ ...P1, type: 'HARGA_JADI' as const, value: 10000, qty: 1, groupNo: 2 }, { ...P2, type: 'HARGA_JADI' as const, value: 10000, qty: 2, groupNo: 2 }] }
+    expect(checkPromoRule(mixedQty)).toBe('Jumlah yang dipotong dalam satu kelompok harus sama')
+    const mixedUom = { ...base, rewards: [{ ...P1, type: 'HARGA_JADI' as const, value: 10000, qty: 1, groupNo: 2 }, { productId: 22, uomId: 99, type: 'HARGA_JADI' as const, value: 10000, qty: 1, groupNo: 2 }] }
+    expect(checkPromoRule(mixedUom)).toBe('Barang dalam satu kelompok yang dipotong harus bersatuan sama')
+    const badNo = { ...base, rewards: pouch.map((it) => ({ ...it, type: 'HARGA_JADI' as const, value: 10000, qty: 1, groupNo: 0 })) }
+    expect(checkPromoRule(badNo)).toBe('Nomor kelompok barang yang dipotong tidak sah')
+  })
+})

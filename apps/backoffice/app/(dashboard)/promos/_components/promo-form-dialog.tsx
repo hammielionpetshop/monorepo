@@ -2,57 +2,63 @@
 
 import { useEffect, useState } from 'react'
 import { NewBadge } from '@/components/ui/new-badge'
-import { ProductSelect } from '@/components/ui/product-select'
 import { RequiredChoiceDialog } from '@/components/ui/required-choice-dialog'
 import {
-  buildPromoPayload, emptyPromoForm, isGiftShape, parseWholeNumber, promoPricePreview, usesConditionList,
-  PROMO_CUT_LABEL, PROMO_FORM_SHAPES, PROMO_FORM_SHAPES_BARU, PROMO_FORM_SHAPE_HINT, PROMO_FORM_SHAPE_LABEL, PROMO_QUOTA_KIND_LABEL,
-  type PromoFormItem, type PromoFormState, type PromoPayload,
+  buildPromoPayload, changeShape, emptyPromoForm, emptySlot, isGiftShape, isSingleSlotShape, previewPromoForm, slotRolesFor,
+  usedProductIdsFor, PROMO_FORM_SHAPES, PROMO_FORM_SHAPES_BARU, PROMO_FORM_SHAPE_HINT, PROMO_FORM_SHAPE_LABEL,
+  PROMO_QUOTA_KIND_LABEL, PROMO_SLOT_ROLE_LABEL,
+  type PromoFormItem, type PromoFormPreview, type PromoFormState, type PromoPayload,
 } from '@/lib/promo/promo-form'
 import type { BranchOption, PromoItemOption, PromoLoss } from './types'
-import { ConditionGroupEditor } from './condition-group-editor'
+import { SlotCard } from './slot-card'
 
 const inputClass =
   'w-full border border-input rounded-md px-3 py-2 text-sm bg-background focus:outline-none focus:ring-2 focus:ring-ring'
 const labelClass = 'mb-1 block text-xs font-medium text-muted-foreground'
 const rupiah = (n: number) => `Rp ${n.toLocaleString('id-ID')}`
 
-function ItemPicker({
-  items, value, onChange,
-}: {
-  items: PromoItemOption[]
-  value: PromoFormItem | null
-  onChange: (item: PromoFormItem | null) => void
-}) {
-  const product = value ? items.find((i) => i.productId === value.productId) ?? null : null
+/** Pratinjau wajib sebelum simpan (S3): harga akhir per barang/rasa tiap slot + contoh harga paket. */
+function PreviewTable({ preview }: { preview: PromoFormPreview }) {
   return (
-    <div className="flex flex-wrap gap-2">
-      <div className="min-w-56 flex-1">
-        <ProductSelect
-          products={items.map((i) => ({ id: i.productId, name: i.name, sku: i.sku }))}
-          value={value ? String(value.productId) : ''}
-          onChange={(v) => {
-            const picked = items.find((i) => String(i.productId) === v)
-            onChange(picked ? { productId: picked.productId, uomId: picked.uoms[0]!.uomId } : null)
-          }}
-          placeholder="-- Cari & pilih barang --"
-        />
+    <div className="space-y-3">
+      <div className="max-h-72 space-y-3 overflow-y-auto rounded-md border border-border p-2 text-xs">
+        {preview.slots.map((slot, i) => (
+          <div key={i}>
+            <p className="font-semibold">
+              {slot.title} — {PROMO_SLOT_ROLE_LABEL[slot.role]}{slot.qty != null ? ` · ${slot.qty} pcs` : ' · semua pcs'}
+            </p>
+            <table className="mt-1 w-full">
+              <tbody>
+                {slot.rows.map((row, j) => (
+                  <tr key={j} className="border-t border-border/60">
+                    <td className="py-0.5 pr-2">{row.name}</td>
+                    <td className="py-0.5 pr-2 text-right text-muted-foreground">{row.price == null ? '—' : rupiah(row.price)}</td>
+                    <td className="py-0.5 text-right font-medium">
+                      {row.price == null
+                        ? 'belum ada harga Retail'
+                        : row.notCut
+                          ? <span className="text-amber-700">tidak dipotong</span>
+                          : row.promoPrice === 0 ? 'GRATIS' : rupiah(row.promoPrice!)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ))}
       </div>
-      {product && value && <UomSelect items={items} value={value} onChange={(uomId) => onChange({ ...value, uomId })} />}
+      {preview.packagePrice && (
+        <p className="rounded-md bg-primary/5 p-2 text-sm">
+          Contoh harga satu paket: <b>{rupiah(preview.packagePrice.min)}</b>
+          {preview.packagePrice.max !== preview.packagePrice.min && <> (termurah) – <b>{rupiah(preview.packagePrice.max)}</b> (termahal)</>}
+          {' '}— harga normal {rupiah(preview.packagePrice.normalMin)}
+          {preview.packagePrice.normalMax !== preview.packagePrice.normalMin && <>–{rupiah(preview.packagePrice.normalMax)}</>}.
+        </p>
+      )}
+      <p className="text-xs text-muted-foreground">
+        Harga di atas memakai harga Retail cabang yang sedang dibuka. Harga jual di bawah modal akan diperingatkan sesudah ini.
+      </p>
     </div>
-  )
-}
-
-function UomSelect({ items, value, onChange }: { items: PromoItemOption[]; value: PromoFormItem; onChange: (uomId: number) => void }) {
-  const product = items.find((i) => i.productId === value.productId)
-  return (
-    <select className={`${inputClass} w-auto`} value={value.uomId} onChange={(e) => onChange(Number(e.target.value))} aria-label="Satuan">
-      {(product?.uoms ?? []).map((u) => (
-        <option key={u.uomId} value={u.uomId}>
-          {u.code}{u.price != null ? ` — ${rupiah(u.price)}` : ' — belum ada harga Retail'}
-        </option>
-      ))}
-    </select>
   )
 }
 
@@ -67,7 +73,7 @@ export default function PromoFormDialog({
   branches: BranchOption[]
   today: string
   defaultBranchIds: number[]
-  copyFrom?: { id: number; name: string; isActive: boolean; form: PromoFormState }
+  copyFrom?: { id: number; name: string; isActive: boolean; form: PromoFormState & { copiedFromOldBundling?: boolean } }
   onClose: () => void
   onCreated: (name: string) => void
 }) {
@@ -76,6 +82,7 @@ export default function PromoFormDialog({
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [losses, setLosses] = useState<{ payload: PromoPayload; rows: PromoLoss[] } | null>(null)
+  const [review, setReview] = useState<{ payload: PromoPayload; preview: PromoFormPreview } | null>(null)
 
   useEffect(() => {
     const prev = document.body.style.overflow
@@ -86,16 +93,14 @@ export default function PromoFormDialog({
   }, [])
 
   const set = <K extends keyof PromoFormState>(key: K, value: PromoFormState[K]) => setForm((f) => ({ ...f, [key]: value }))
-  const priceOf = (item: PromoFormItem) =>
-    items.find((i) => i.productId === item.productId)?.uoms.find((u) => u.uomId === item.uomId)?.price ?? null
-  const nameOf = (item: PromoFormItem) => {
+  const lookup = (item: PromoFormItem) => {
     const p = items.find((i) => i.productId === item.productId)
-    return `${p?.name ?? `#${item.productId}`} (${p?.uoms.find((u) => u.uomId === item.uomId)?.code ?? ''})`
+    const uom = p?.uoms.find((u) => u.uomId === item.uomId)
+    return { name: `${p?.name ?? `#${item.productId}`} (${uom?.code ?? ''})`, price: uom?.price ?? null }
   }
-  const cutValue = parseWholeNumber(form.cutValue)
-  const multiItem = usesConditionList(form.shape)
+  const single = isSingleSlotShape(form.shape)
   const gift = isGiftShape(form.shape)
-  const rewardItems: PromoFormItem[] = multiItem ? form.rewards : form.target ? [form.target] : []
+  const roles = slotRolesFor(form.shape)
 
   async function send(payload: PromoPayload) {
     setBusy(true)
@@ -129,11 +134,31 @@ export default function PromoFormDialog({
       setError(built.error)
       return
     }
-    void send(built.payload)
+    // Pratinjau wajib: manajemen melihat harga akhir per rasa sebelum promo tersimpan.
+    setReview({ payload: built.payload, preview: previewPromoForm(form, lookup) })
   }
 
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/50 py-8">
+      {review && (
+        <RequiredChoiceDialog
+          title="Periksa harga promo sebelum disimpan"
+          actions={[
+            { label: 'Kembali, ubah dulu', variant: 'secondary', disabled: busy, onClick: () => setReview(null) },
+            {
+              label: busy ? 'Menyimpan…' : 'Harga sudah benar, simpan',
+              disabled: busy,
+              onClick: () => {
+                const payload = review.payload
+                setReview(null)
+                void send(payload)
+              },
+            },
+          ]}
+        >
+          <PreviewTable preview={review.preview} />
+        </RequiredChoiceDialog>
+      )}
       {losses && (
         <RequiredChoiceDialog
           title="Harga promo di bawah modal"
@@ -176,6 +201,12 @@ export default function PromoFormDialog({
                 Isian disalin dari <b>{copyFrom.name}</b>. Ubah yang perlu, lalu simpan — tersimpan sebagai promo baru dengan
                 kuota mulai dari nol. Promo lama dan nota yang memakainya tidak berubah.
               </p>
+              {copyFrom.form.copiedFromOldBundling && (
+                <p className="mt-2 text-amber-700">
+                  Promo ini bundling bentuk lama. Disalin ke bentuk Paket: barang yang dipotong sekarang menjadi slot yang
+                  <b> wajib ada</b> di keranjang. Periksa slotnya sebelum menyimpan.
+                </p>
+              )}
               {copyFrom.isActive && (
                 <label className="mt-2 flex items-center gap-2">
                   <input type="checkbox" checked={replaceOld} onChange={(e) => setReplaceOld(e.target.checked)} />
@@ -193,9 +224,9 @@ export default function PromoFormDialog({
                   key={shape}
                   className={`cursor-pointer rounded-md border p-3 text-sm ${form.shape === shape ? 'border-primary bg-primary/5' : 'border-border'}`}
                 >
-                  <input type="radio" name="promo-shape" className="mr-2" checked={form.shape === shape} onChange={() => set('shape', shape)} />
+                  <input type="radio" name="promo-shape" className="mr-2" checked={form.shape === shape} onChange={() => setForm((f) => changeShape(f, shape))} />
                   <b>{PROMO_FORM_SHAPE_LABEL[shape]}</b>
-                  {PROMO_FORM_SHAPES_BARU.includes(shape) && <NewBadge feature="fitur/promo-gratis" className="ml-2 align-middle" />}
+                  {PROMO_FORM_SHAPES_BARU.includes(shape) && <NewBadge feature="fitur/promo-paket" className="ml-2 align-middle" />}
                   <span className="mt-1 block text-xs text-muted-foreground">{PROMO_FORM_SHAPE_HINT[shape]}</span>
                 </label>
               ))}
@@ -257,87 +288,50 @@ export default function PromoFormDialog({
             )}
           </fieldset>
 
-          {multiItem ? (
-            <>
-              <fieldset className="space-y-2">
-                <legend className={labelClass}>Barang syarat (semua harus terpenuhi di keranjang)</legend>
-                {form.conditions.map((c, i) => (
-                  <div key={i} className="flex flex-wrap items-center gap-2 text-sm">
-                    <span className="flex-1">{items.find((p) => p.productId === c.productId)?.name}</span>
-                    <UomSelect items={items} value={c} onChange={(uomId) => set('conditions', form.conditions.map((x, j) => (j === i ? { ...x, uomId } : x)))} />
-                    minimal
-                    <input
-                      className={`${inputClass} w-20`}
-                      inputMode="numeric"
-                      value={c.minQty}
-                      onChange={(e) => set('conditions', form.conditions.map((x, j) => (j === i ? { ...x, minQty: e.target.value } : x)))}
-                      aria-label="Jumlah minimal"
-                    />
-                    pcs
-                    <button type="button" className="text-xs text-destructive hover:underline" onClick={() => set('conditions', form.conditions.filter((_, j) => j !== i))}>
-                      Hapus
-                    </button>
-                  </div>
-                ))}
-                <ItemPicker items={items} value={null} onChange={(item) => item && set('conditions', [...form.conditions, { ...item, minQty: '1' }])} />
-                {form.conditionGroups.map((g, i) => (
-                  <ConditionGroupEditor
-                    key={i}
-                    index={i}
-                    items={items}
-                    value={g}
-                    usedProductIds={new Set([
-                      ...form.conditions.map((c) => c.productId),
-                      ...form.conditionGroups.filter((_, j) => j !== i).flatMap((x) => x.members.map((m) => m.productId)),
-                    ])}
-                    onChange={(next) => set('conditionGroups', form.conditionGroups.map((x, j) => (j === i ? next : x)))}
-                    onRemove={() => set('conditionGroups', form.conditionGroups.filter((_, j) => j !== i))}
-                  />
-                ))}
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => set('conditionGroups', [...form.conditionGroups, { members: [], minQty: '' }])}
-                    className="inline-flex items-center gap-1.5 rounded-md border border-primary px-3 py-1.5 text-xs font-medium text-primary hover:bg-primary/10"
-                  >
-                    + Kelompok campur (rasa/aroma bebas) <NewBadge feature="fitur/promo-kelompok-campur" />
-                  </button>
-                  <span className="text-xs text-muted-foreground">
-                    Mis. pasir 10 L semua aroma, minimal 3 pcs — komposisi aroma bebas, dihitung total.
-                  </span>
-                </div>
-              </fieldset>
-              <fieldset className="space-y-2">
-                <legend className={labelClass}>{gift ? 'Barang hadiah (gratis)' : 'Barang yang dipotong'}</legend>
-                {form.rewards.map((r, i) => (
-                  <div key={i} className="flex flex-wrap items-center gap-2 text-sm">
-                    <span className="flex-1">{items.find((p) => p.productId === r.productId)?.name}</span>
-                    <UomSelect items={items} value={r} onChange={(uomId) => set('rewards', form.rewards.map((x, j) => (j === i ? { ...x, uomId } : x)))} />
-                    <input
-                      className={`${inputClass} w-20`}
-                      inputMode="numeric"
-                      value={r.qty}
-                      onChange={(e) => set('rewards', form.rewards.map((x, j) => (j === i ? { ...x, qty: e.target.value } : x)))}
-                      aria-label={gift ? 'Pcs gratis' : 'Pcs dipotong'}
-                    />
-                    {gift ? 'pcs gratis tiap kali terpakai' : 'pcs tiap kali terpakai'}
-                    <button type="button" className="text-xs text-destructive hover:underline" onClick={() => set('rewards', form.rewards.filter((_, j) => j !== i))}>
-                      Hapus
-                    </button>
-                  </div>
-                ))}
-                <ItemPicker items={items} value={null} onChange={(item) => item && set('rewards', [...form.rewards, { ...item, qty: '1' }])} />
-                {gift && (
-                  <p className="text-xs text-amber-600">
-                    Barang hadiah ditambahkan sebagai baris GRATIS (Rp 0) — modalnya tetap dihitung, jadi harga jualnya di bawah modal.
-                    Saat menyimpan Anda akan diminta menyetujui &ldquo;jual rugi&rdquo;.
-                  </p>
-                )}
-              </fieldset>
+          <fieldset className="space-y-2">
+            <legend className={labelClass}>
+              {single ? 'Barang promo (satu barang, atau banyak rasa sekaligus)' : 'Slot promo'}
+            </legend>
+            {form.slots.map((slot, i) => (
+              <SlotCard
+                key={i}
+                title={single ? 'Barang promo' : `Slot ${i + 1}`}
+                items={items}
+                slot={slot}
+                roles={roles}
+                qtyLabel={single ? (form.shape === 'MULAI_N' ? 'Harga khusus mulai (pcs)' : null) : slot.role === 'SYARAT' ? 'Minimal' : 'Jumlah per paket'}
+                usedProductIds={usedProductIdsFor(form, i)}
+                onChange={(next) => set('slots', form.slots.map((x, j) => (j === i ? next : x)))}
+                onRemove={single || form.slots.length <= 1 ? undefined : () => set('slots', form.slots.filter((_, j) => j !== i))}
+              />
+            ))}
+            {!single && (
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => set('slots', [...form.slots, emptySlot(gift ? 'GRATIS' : form.shape === 'PAKET' ? 'HARGA_JADI' : 'SYARAT')])}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-primary px-3 py-1.5 text-xs font-medium text-primary hover:bg-primary/10"
+                >
+                  + Tambah slot
+                </button>
+                <span className="text-xs text-muted-foreground">
+                  {form.shape === 'PAKET'
+                    ? 'Semua slot wajib ada di keranjang. Slot berisi banyak rasa = rasa apa saja.'
+                    : 'Slot berisi banyak barang = rasa/aroma bebas dicampur, dihitung total.'}
+                </span>
+              </div>
+            )}
+            {gift && (
+              <p className="text-xs text-amber-600">
+                Barang hadiah ditambahkan sebagai baris GRATIS (Rp 0) — modalnya tetap dihitung, jadi harga jualnya di bawah modal.
+                Saat menyimpan Anda akan diminta menyetujui &ldquo;jual rugi&rdquo;.
+              </p>
+            )}
+            {!single && (
               <div className="flex flex-wrap items-center gap-4 text-sm">
                 <label className="flex items-center gap-2">
                   <input type="checkbox" checked={form.isMultiple} onChange={(e) => set('isMultiple', e.target.checked)} />
-                  Berlaku kelipatan (beli 2× syarat → {gift ? 'hadiah' : 'potongan'} 2×)
+                  Berlaku kelipatan ({form.shape === 'PAKET' ? '2 paket lengkap → 2× harga paket' : `beli 2× syarat → ${gift ? 'hadiah' : 'potongan'} 2×`})
                 </label>
                 {form.isMultiple && (
                   <label className="flex items-center gap-2">
@@ -347,52 +341,8 @@ export default function PromoFormDialog({
                   </label>
                 )}
               </div>
-            </>
-          ) : (
-            <fieldset className="space-y-2">
-              <legend className={labelClass}>Barang promo (satu barang per promo)</legend>
-              <ItemPicker items={items} value={form.target} onChange={(item) => set('target', item)} />
-              {form.shape === 'MULAI_N' && (
-                <label className="flex items-center gap-2 text-sm">
-                  Harga khusus mulai
-                  <input className={`${inputClass} w-20`} inputMode="numeric" value={form.minQty} onChange={(e) => set('minQty', e.target.value)} />
-                  pcs
-                </label>
-              )}
-            </fieldset>
-          )}
-
-          {!gift && (
-          <fieldset className="space-y-2">
-            <legend className={labelClass}>Cara potong</legend>
-            <div className="flex flex-wrap gap-2">
-              <select
-                className={`${inputClass} w-auto`}
-                value={form.cutType}
-                onChange={(e) => set('cutType', e.target.value as PromoFormState['cutType'])}
-                aria-label="Cara potong"
-              >
-                {Object.entries(PROMO_CUT_LABEL).map(([value, label]) => (
-                  <option key={value} value={value}>{label}</option>
-                ))}
-              </select>
-              <input className={`${inputClass} w-40`} inputMode="numeric" value={form.cutValue} onChange={(e) => set('cutValue', e.target.value)} placeholder="Rupiah" />
-            </div>
-            {cutValue != null && cutValue > 0 && rewardItems.length > 0 && (
-              <ul className="space-y-0.5 text-xs text-muted-foreground">
-                {rewardItems.map((item, i) => {
-                  const price = priceOf(item)
-                  return (
-                    <li key={i}>
-                      {nameOf(item)}:{' '}
-                      {price == null ? 'belum ada harga Retail di cabang ini' : promoPricePreview({ type: form.cutType, value: cutValue }, price)}
-                    </li>
-                  )
-                })}
-              </ul>
             )}
           </fieldset>
-          )}
 
           <fieldset className="space-y-2">
             <legend className={`${labelClass} flex items-center gap-2`}>

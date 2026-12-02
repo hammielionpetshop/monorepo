@@ -95,6 +95,32 @@ export interface PromoReward {
   value: number
   /** Sekian pcs per satu kali pakai; null = semua pcs barang itu di nota. */
   qty: number | null
+  /**
+   * Kelompok barang dipotong (slot): hadiah dengan nomor yang sama BERBAGI satu jatah `qty` per satu
+   * kali pakai — mis. "1 Pouch rasa apa saja". Bila barang di keranjang melebihi jatah, pcs dengan
+   * potongan terbesar dipilih dulu (paling menguntungkan pelanggan). Kosong = jatah per barang.
+   */
+  groupNo?: number | null
+}
+
+/** Hadiah dikelompokkan: kelompok jadi satu unit berjatah bersama; hadiah biasa masing-masing satu unit. */
+export function rewardUnits(rewards: PromoReward[]): PromoReward[][] {
+  const units: PromoReward[][] = []
+  const byGroup = new Map<number, PromoReward[]>()
+  for (const r of rewards) {
+    if (r.groupNo == null) {
+      units.push([r])
+      continue
+    }
+    const group = byGroup.get(r.groupNo)
+    if (group) group.push(r)
+    else {
+      const fresh = [r]
+      byGroup.set(r.groupNo, fresh)
+      units.push(fresh)
+    }
+  }
+  return units
 }
 
 export interface PromoRule {
@@ -171,6 +197,17 @@ export function checkPromoRule(rule: Omit<PromoRule, 'id'>): string | null {
     } else if (!isPositiveInt(reward.value)) {
       return 'Nilai potongan / harga promo harus angka rupiah lebih dari 0'
     }
+  }
+  for (const unit of rewardUnits(rule.rewards)) {
+    const head = unit[0]!
+    if (head.groupNo == null) continue
+    if (!isPositiveInt(head.groupNo)) return 'Nomor kelompok barang yang dipotong tidak sah'
+    if (unit.length < 2) return 'Kelompok barang yang dipotong harus berisi sekurangnya 2 barang'
+    // Barang gratis dipilih manajemen satu per satu (keputusan owner 2026-12-02), bukan "rasa apa saja".
+    if (unit.some((r) => r.type === 'GRATIS')) return 'Barang gratis tidak bisa dikelompokkan — pilih barang gratisnya satu per satu'
+    if (unit.some((r) => r.type !== head.type || r.value !== head.value)) return 'Cara potong dan nilainya dalam satu kelompok harus sama'
+    if (unit.some((r) => r.qty !== head.qty)) return 'Jumlah yang dipotong dalam satu kelompok harus sama'
+    if (unit.some((r) => r.uomId !== head.uomId)) return 'Barang dalam satu kelompok yang dipotong harus bersatuan sama'
   }
   return null
 }
@@ -334,11 +371,34 @@ function buildCandidate(rule: PromoRule, groups: Map<string, PromoCartLine[]>, c
   const lines: PromoLineResult[] = []
   const gifts: PromoGift[] = []
   const items = new Set(rule.conditions.map(itemKey))
-  for (const reward of rule.rewards) {
+  // Syarat stok: barang hadiah yang stoknya habis di cabang ini tidak kena promo.
+  const outOfStock = (key: string) => rule.requireStock === true && (ctx.stock?.get(key) ?? Infinity) <= 0
+  for (const unit of rewardUnits(rule.rewards)) {
     if (pcsLeft <= 0) break
+    if (unit.length > 1) {
+      // Kelompok (slot): semua anggota berbagi satu jatah; pcs berpotongan terbesar didahulukan.
+      const head = unit[0]!
+      const pool = unit
+        .filter((reward) => !outOfStock(itemKey(reward)))
+        .flatMap((reward) => (groups.get(itemKey(reward)) ?? []).map((line) => ({ reward, line, cut: unitDiscount(reward, line.unitPrice) })))
+        .sort((a, b) => b.cut.cmp(a.cut))
+      let remaining = head.qty == null ? Infinity : head.qty * times
+      for (const { reward, line, cut } of pool) {
+        if (pcsLeft <= 0 || remaining <= 0) break
+        if (cut.lte(0)) break // terurut: sisanya juga tidak berpotongan
+        const units = Math.min(line.qty, remaining, pcsLeft)
+        const amount = Number(cut.times(units).round(0, Big.roundDown).toString())
+        if (amount <= 0) continue
+        remaining -= units
+        pcsLeft -= units
+        items.add(itemKey(reward))
+        lines.push({ key: line.key, promoId: rule.id, promoName: rule.name, units, amount })
+      }
+      continue
+    }
+    const reward = unit[0]!
     const key = itemKey(reward)
-    // Syarat stok: barang hadiah yang stoknya habis di cabang ini tidak kena promo.
-    if (rule.requireStock && (ctx.stock?.get(key) ?? Infinity) <= 0) continue
+    if (outOfStock(key)) continue
 
     // Hadiah GRATIS: barang gratis DITAMBAHKAN sebagai baris tersendiri (bukan dari baris yang
     // sudah ada). Harganya disuplai pemanggil (ctx.rewardPrices); tanpa harga tidak bisa digratiskan.
