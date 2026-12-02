@@ -27,10 +27,10 @@ export function TasksTabs({ active }: { active: 'list' | 'progress' | 'review' |
       <Link href="/tasks" className={buttonClass({ variant: active === 'list' ? 'primary' : 'secondary' })}>Daftar tugas</Link>
       <Link href="/tasks/progress" className={buttonClass({ variant: active === 'progress' ? 'primary' : 'secondary' })}>Kemajuan Tim</Link>
       <Link href="/tasks/review" className={buttonClass({ variant: active === 'review' ? 'primary' : 'secondary' })}>
-        Periksa Laporan Akhir <NewBadge feature="/tasks/review" />
+        Periksa Laporan Akhir <NewBadge feature="fitur/periksa-laporan-akhir" />
       </Link>
       <Link href="/tasks/racks" className={buttonClass({ variant: active === 'racks' ? 'primary' : 'secondary' })}>
-        Kerapian Display <NewBadge feature="/tasks/racks" />
+        Kerapian Display <NewBadge feature="fitur/kerapian-display" />
       </Link>
       <Link href="/tasks/flags" className={buttonClass({ variant: active === 'flags' ? 'primary' : 'secondary' })}>
         Laporan Bertanda <NewBadge feature="fitur/laporan-bertanda" />

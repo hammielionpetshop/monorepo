@@ -53,6 +53,8 @@ describe('changelog HRIS', () => {
   it('potongan di changelog.d bisa dibaca dan tidak kosong', () => {
     const dir = new URL('../changelog.d/', import.meta.url);
     const files = readdirSync(dir).filter((f) => f.endsWith('.md') && f !== 'README.md');
+    // Sesudah `changelog:release` semua potongan sudah digabung ke CHANGELOG.md, jadi folder boleh kosong.
+    if (files.length === 0) return;
     const merged = mergeFragments(files.map((f) => readFileSync(new URL(f, dir), 'utf8')));
     expect(merged.length).toBeGreaterThan(0);
   });

@@ -254,9 +254,9 @@ export const NEW_FEATURES: Record<string, string> = {
   '/tasks': '2026-12-02', // F4-1a Tugas (daftar kantor) + Kemajuan Tim
   '/settings/task-titles': '2026-12-02', // F4-1a Master Judul tugas
   'fitur/tugas-sekali-jalan': '2026-12-02', // F4-1b Tugas Saya › Sekali jalan + pengingat tugas di Beranda (tayang staging)
-  '/tasks/review': '2026-12-02', // F4-1b Periksa Laporan Akhir
+  'fitur/periksa-laporan-akhir': '2026-12-02', // F4-1b tombol Periksa Laporan Akhir di Kantor › Tugas + kartu Beranda
   '/settings/racks': '2026-12-02', // F4-2a Daftar Rak
-  '/tasks/racks': '2026-12-02', // F4-2a Kerapian Display
+  'fitur/kerapian-display': '2026-12-02', // F4-2a tombol Kerapian Display di Kantor › Tugas
   'fitur/rak-saya': '2026-12-02', // F4-2a Rak saya + Lapor Rak di Tugas Saya
   'fitur/laporan-bertanda': '2026-12-02', // F4-2b Laporan Bertanda + Usulkan / Tetapkan Tidak sah
   '/my-performance': '2026-12-02', // F4-3a Kinerja Saya (rapor Perkiraan)

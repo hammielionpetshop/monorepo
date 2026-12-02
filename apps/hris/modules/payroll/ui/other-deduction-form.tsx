@@ -9,6 +9,7 @@ import { HoldButton } from '@/components/ui/hold-button';
 import { Alert, Card } from '@/components/ui/surface';
 import { useToast } from '@/components/ui/toast';
 import { postJson } from '@/lib/post-json';
+// eslint-disable-next-line @typescript-eslint/no-restricted-imports -- komponen klien: pintu @/modules/logistics ikut memuat kode server; rapikan lewat pintu klien (catatan rilis 2 Des)
 import { splitEvenly } from '@/modules/logistics/rules/short-handovers';
 import { scheduleInstallments } from '../rules/deductions';
 import { longDate, rupiah } from '../rules/salary';
