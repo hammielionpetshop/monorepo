@@ -2,11 +2,12 @@ import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
   db, branches, unitsOfMeasure, products, productPrices, productUomCosts, roles, users, shifts,
-  paymentMethods, transactionItems, appSettings, eq,
+  paymentMethods, transactionItems, transactionItemDiscounts, appSettings, eq,
 } from '../db'
 import { StockService } from './stock-service'
 import { TransactionService } from './transaction-service'
 import { PromoSaleError } from './promo-sale-service'
+import { ReturService, ReturError } from './retur-service'
 import { createPromo, loadPromoRules, setPromoEnabled, PROMO_SWITCH_SETTING_KEY } from './promo-service'
 
 // Slot barang yang dipotong (migrasi 0074): Paket Markotop = 1 Dry rasa apa saja (harga jadi 40.000)
@@ -131,5 +132,69 @@ describe('promo slot / Paket Harga Spesial (DB lokal)', () => {
     ])
     const rows = await db.select().from(transactionItems).where(eq(transactionItems.transactionId, trx.id))
     expect(rows.reduce((s, r) => s + r.totalPrice, 0)).toBe(40000 + 10000 + POUCH_PRICE)
+  })
+})
+
+// S2 — server hakim untuk paket berkelompok: kelipatan, catatan potongan, dan retur paket utuh.
+describe('promo slot di server: kelipatan, catatan potongan, retur paket utuh (DB lokal)', () => {
+  const errorOf = (p: Promise<unknown>) => p.then(() => null, (e: unknown) => e)
+  const itemsOf = (trxId: number) =>
+    db.select().from(transactionItems).where(eq(transactionItems.transactionId, trxId)).orderBy(transactionItems.id)
+
+  it('kelipatan nyala: 2 Dry beda rasa + 2 Pouch beda rasa = 2 paket, semua terpotong', async () => {
+    const trx = await sale([
+      { productId: dry1, qty: 1, unitPrice: DRY_PRICE, promo: { promoId, amount: 5000 } },
+      { productId: dry2, qty: 1, unitPrice: DRY_PRICE, promo: { promoId, amount: 5000 } },
+      { productId: pouch1, qty: 1, unitPrice: POUCH_PRICE, promo: { promoId, amount: 2000 } },
+      { productId: pouch2, qty: 1, unitPrice: POUCH_PRICE, promo: { promoId, amount: 2000 } },
+    ])
+    const rows = await itemsOf(trx.id)
+    expect(rows.reduce((s, r) => s + r.totalPrice, 0)).toBe(2 * (40000 + 10000))
+    // Satu promo paket per nota = satu nomor grup (perilaku P4c), termasuk saat dipakai 2 kali.
+    expect(new Set(rows.map((r) => r.promoPackageNo))).toEqual(new Set([1]))
+    // Potongan PROMO tercatat per baris, lengkap dengan salinan aturan berkelompok.
+    const cuts = await db.select().from(transactionItemDiscounts).where(eq(transactionItemDiscounts.transactionId, trx.id))
+    expect(cuts.map((c) => c.amount).sort((a, b) => a - b)).toEqual([2000, 2000, 5000, 5000])
+    const snapshot = cuts[0]!.promotionSnapshot as { rewards: { groupNo: number | null }[] }
+    expect(snapshot.rewards.map((r) => r.groupNo)).toEqual([1, 1, 2, 2])
+  })
+
+  it('kelipatan: layar hanya memotong 1 paket padahal 2 paket berlaku → ditolak (hitung ulang)', async () => {
+    const error = await errorOf(sale([
+      { productId: dry1, qty: 2, unitPrice: DRY_PRICE, promo: { promoId, amount: 5000 } },
+      { productId: pouch1, qty: 2, unitPrice: POUCH_PRICE, promo: { promoId, amount: 2000 } },
+    ]))
+    expect(error).toBeInstanceOf(PromoSaleError)
+    expect(error).toMatchObject({ code: 'PROMO_CHANGED' })
+  })
+
+  it('Dry tanpa Pouch: paket tidak terpenuhi, klaim potongan ditolak; tanpa klaim diterima harga normal', async () => {
+    const error = await errorOf(sale([{ productId: dry1, qty: 1, unitPrice: DRY_PRICE, promo: { promoId, amount: 5000 } }]))
+    expect(error).toMatchObject({ code: 'PROMO_CHANGED' })
+    const trx = await sale([{ productId: dry1, qty: 1, unitPrice: DRY_PRICE }])
+    const rows = await itemsOf(trx.id)
+    expect(rows[0]!.totalPrice).toBe(DRY_PRICE)
+    expect(rows[0]!.promoPackageNo).toBeNull()
+  })
+
+  it('retur hanya Pouch dari paket ditolak; retur paket utuh (Dry + Pouch) diterima', async () => {
+    const trx = await sale([
+      { productId: dry1, qty: 1, unitPrice: DRY_PRICE, promo: { promoId, amount: 5000 } },
+      { productId: pouch2, qty: 1, unitPrice: POUCH_PRICE, promo: { promoId, amount: 2000 } },
+    ])
+    const rows = await itemsOf(trx.id)
+    const dryRow = rows.find((r) => r.productId === dry1)!
+    const pouchRow = rows.find((r) => r.productId === pouch2)!
+    const partial = await errorOf(ReturService.processRetur({
+      transactionId: trx.id, actorBranchId: toko, isPrivileged: true, processedById: userId,
+      reason: 'coba retur pouch saja', items: [{ transactionItemId: pouchRow.id, qty: '1' }], dryRun: true,
+    }))
+    expect(partial).toBeInstanceOf(ReturError)
+    expect(partial).toMatchObject({ code: 'PARTIAL_PACKAGE' })
+    await ReturService.processRetur({
+      transactionId: trx.id, actorBranchId: toko, isPrivileged: true, processedById: userId,
+      reason: 'retur paket utuh', items: [{ transactionItemId: dryRow.id, qty: '1' }, { transactionItemId: pouchRow.id, qty: '1' }],
+      dryRun: true,
+    })
   })
 })

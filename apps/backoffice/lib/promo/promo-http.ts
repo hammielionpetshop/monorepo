@@ -50,9 +50,13 @@ export const newPromoSchema = z.object({
   requireStock: z.boolean().optional().default(false),
   // Kelompok campur bisa berisi puluhan rasa/aroma, jadi batas barang syarat lebih longgar.
   conditions: z.array(z.object({ ...item, minQty: z.number().int(), groupNo: z.number().int().positive().nullish() })).max(100, 'Barang syarat paling banyak 100'),
+  // Slot (kelompok barang yang dipotong, mis. "1 Pouch rasa apa saja") juga bisa berisi puluhan
+  // rasa, jadi batasnya sama dengan barang syarat. `groupNo` WAJIB ikut di sini: zod membuang
+  // kolom yang tidak dikenal, dan kelompok yang terbuang diam-diam membuat tiap rasa terpotong sendiri.
   rewards: z.array(z.object({
     ...item, type: z.enum(PROMO_REWARD_TYPES), value: z.number().int(), qty: z.number().int().nullable(),
-  })).max(20, 'Barang yang dipotong paling banyak 20'),
+    groupNo: z.number().int().positive().nullish(),
+  })).max(100, 'Barang yang dipotong paling banyak 100'),
   acceptLoss: z.boolean().optional(),
   /** Salin jadi promo baru: promo lama ini ikut dinonaktifkan. */
   replacePromoId: id.optional(),

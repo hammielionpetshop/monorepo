@@ -153,3 +153,30 @@ sale, promo) — 32 lulus di DB worktree. `pnpm typecheck` ✓, `migrations:chec
   `rewards` → tambahkan (batas `.max` sama dengan syarat).
 - S3: "Salin jadi promo baru" (`promo-form.ts` `formFromRule`, baris `form.rewards = ...`) belum
   membawa kelompok hadiah; `describePromo` perlu ringkasan "1 PCS dari Pouch Tuna/Ayam/…".
+
+## Pelaksanaan S2 — server hakim + nomor paket (2026-12-02)
+
+Branch `feat/promo-slot-server` (dari `feat/promo-slot-mesin`). Tanpa migrasi baru.
+
+- **Kiriman layar** (`lib/promo/promo-http.ts` `newPromoSchema`): `rewards[].groupNo` (bilangan bulat
+  > 0, boleh kosong). Penting: zod membuang kolom yang tidak dikenal — tanpa ini kelompok dari layar
+  S3 akan terbuang dan tiap rasa terpotong sendiri. Batas barang yang dipotong 20 → **100** (sama
+  dengan barang syarat), karena satu slot bisa berisi puluhan rasa.
+- **Server hakim** (`promo-judge.ts`, `promo-sale-service.ts`): tidak perlu diubah — memakai mesin S1,
+  jadi hadiah berkelompok otomatis ikut dihitung ulang. Salinan aturan di `transaction_item_discounts`
+  ikut membawa `groupNo`.
+- **Nomor paket** (`promo_package_no`): perilaku P4c dipertahankan — satu promo paket (BUNDLING /
+  BELI_GRATIS) = satu nomor per nota, termasuk saat dipakai berkali-kali (kelipatan), dan **semua**
+  baris anggota promo (termasuk rasa lebih yang harga normal) masuk grup. Akibatnya retur harus satu
+  grup utuh. Sengaja tidak diubah: aman untuk uang toko (pelanggan tidak bisa meretur barang syarat
+  sambil menyimpan barang yang sudah dipotong), sama dengan bundling lama.
+
+**Tes:** unit `promo-http` +1 (groupNo ikut, 0/pecahan ditolak, batas 100) — 101 tes `lib/promo`
+lulus. Tes DB `promo-slot.integration.test.ts` +4 (kelipatan 2 paket diterima + catatan potongan
+membawa kelompok; layar memotong 1 paket padahal 2 berlaku → ditolak; Dry tanpa Pouch → klaim
+ditolak, tanpa klaim harga normal tanpa nomor paket; retur Pouch saja ditolak, paket utuh diterima)
+— seluruh 8 berkas tes DB promo (53 tes) lulus. `pnpm typecheck` ✓, `pnpm lint` ✓,
+`migrations:check` ✓, `changelog:check` ✓.
+
+**Catatan untuk S3 (layar Promo):** kirim `groupNo` hadiah; `formFromRule` (Salin jadi promo baru)
+membawa kelompok hadiah; `describePromo` meringkas "1 PCS dari Pouch Tuna/Ayam/…".
