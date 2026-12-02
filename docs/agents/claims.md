@@ -21,11 +21,10 @@ klaimnya mengikuti integrasi aturan ke `staging`, tanpa update langsung ke `main
 
 | Aliran | Pemegang |
 |---|---|
-| `petshop` | `feat/hris-pendaftaran` | Claude (owner) | HRIS link pendaftaran karyawan tanpa akun kasir + tanggal masuk diisi karyawan di formulir (lanjutan formulir data karyawan 1.1.0) | `apps/hris/modules/employees/{rules,server,ui}/onboarding*`, `apps/hris/modules/employees/{index,server/registration,ui/registration}*`, `apps/hris/app/(public)/daftar/**`, `apps/hris/app/api/{onboarding,registration}/**`, `apps/hris/app/(app)/employees/onboarding/**`, `packages/hris-db/src/schema/employees.ts` + migrasi hris, `packages/auth/src/login-email.ts`, `apps/hris/lib/{nav,new-features}.ts`, `apps/hris/middleware.ts` | 2026-12-02 |
-| `feat/promo-slot-mesin` (Claude, 2026-12-02) |
+| `petshop` | `feat/promo-slot-mesin` (Claude, 2026-12-02) |
 | `auth` | — |
 | `logistics` | — |
-| `hris` | `feat/hris-pendaftaran` (Claude, 2026-12-02) |
+| `hris` | — |
 
 Satu pemegang per aliran; branch HRIS terintegrasi ke `dev_hris`, lainnya ke `staging`.
 Pembaruan pemegang dilakukan melalui batch koordinasi lokal ke `staging`.
