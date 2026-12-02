@@ -234,7 +234,7 @@ async function eligibility(actor: Actor, on: IsoDate, executor: Executor = db): 
   const person = (await rosterOn(on, executor)).find((row) => row.employeeId === actor.personId);
   if (!person) return 'Data karyawan tidak ditemukan atau tidak aktif.';
   if (actor.fullAccess) return 'Pemilik dan GM tidak memakai Lembur Saya.';
-  if (person.mode !== 'QR') return 'Jabatan ini tidak diabsen lewat QR, jadi tidak punya lembur.';
+  if (person.mode !== 'QR') return 'Jabatan ini tidak diabsen di cabang, jadi tidak punya lembur.';
   if (!yes(await settingOn<string>('position.overtime_applies', on, { positionId: person.positionId }, executor))) return 'Jabatan ini tidak dapat lembur.';
   if (!can(actor, 'attendance.self.check', { personId: actor.personId })) return FORBIDDEN;
   return null;

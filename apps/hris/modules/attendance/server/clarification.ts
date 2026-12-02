@@ -293,7 +293,7 @@ async function eligibility(actor: Actor, today: IsoDate, executor: Executor = db
   const subject = await subjectOn(actor.personId, today, executor);
   if (!subject) return 'Data karyawan tidak ditemukan atau tidak aktif.';
   if (subject.fullAccess) return 'Pemilik dan GM tidak memakai Perlu Dijelaskan.';
-  if (subject.mode !== 'QR') return 'Jabatan ini tidak diabsen lewat QR, jadi tidak memakai Perlu Dijelaskan.';
+  if (subject.mode !== 'QR') return 'Jabatan ini tidak diabsen di cabang, jadi tidak memakai Perlu Dijelaskan.';
   if (!can(actor, 'attendance.self.check', { personId: actor.personId })) return FORBIDDEN;
   return null;
 }

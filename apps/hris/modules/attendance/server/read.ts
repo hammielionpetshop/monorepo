@@ -229,6 +229,7 @@ export async function locationScreen(actor: Actor, today: IsoDate) {
   const details = await Promise.all(branches.map(async (branch) => ({
     id: branch.id, name: branch.name, latitude: point(branch.id)?.latitude ?? null, longitude: point(branch.id)?.longitude ?? null,
     radius: Number(await settingOn('attendance.radius_m', today, { branchId: branch.id })),
+    qrRequired: (await settingOn<string>('attendance.qr_required', today, { branchId: branch.id })) === 'YES',
     radiusLatestId: radiusRows.filter((row) => row.targetKind === 'BRANCH' && row.targetId === branch.id).reduce<number | null>((max, row) => (max == null || row.id > max ? row.id : max), null),
     radiusHistory: radiusRows.filter((row) => row.targetKind === 'BRANCH' && row.targetId === branch.id && row.status === 'ACTIVE')
       .map((row) => ({ id: row.id, meters: Number(row.value), effectiveFrom: row.effectiveFrom })),

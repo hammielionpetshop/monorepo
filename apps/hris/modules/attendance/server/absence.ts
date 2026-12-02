@@ -86,7 +86,7 @@ const targetOf = (subject: Pick<Subject, 'employeeId' | 'branchId' | 'department
 function eligibilityProblem(subject: Subject | null): string | null {
   if (!subject) return 'Data karyawan tidak ditemukan atau tidak aktif.';
   if (subject.fullAccess) return 'Pemilik dan GM tidak mengajukan izin, sakit, atau cuti.';
-  if (subject.mode !== 'QR') return 'Jabatan ini tidak diabsen lewat QR, jadi tidak memakai izin, sakit, atau cuti.';
+  if (subject.mode !== 'QR') return 'Jabatan ini tidak diabsen di cabang, jadi tidak memakai izin, sakit, atau cuti.';
   return null;
 }
 

@@ -20,8 +20,16 @@ type ScanData = {
   shiftOptions: { id: number; name: string; hours: string }[];
 };
 
-type Step = 'idle' | 'scan' | 'assist' | 'locate' | 'photo' | 'confirm' | 'done';
+type Step = 'idle' | 'find' | 'ask' | 'scan' | 'assist' | 'locate' | 'photo' | 'confirm' | 'done';
 type Located = { attemptId: number; distanceM: number; inside: boolean; branchName: string };
+type Coords = { latitude: number | null; longitude: number | null; accuracy: number | null };
+type Choice = ScanData & { distanceM: number; qrRequired: boolean };
+type Found =
+  | { mode: 'QR'; branchName: string }
+  | { mode: 'GO'; branchId: number; branchName: string }
+  | { mode: 'ASK'; homeBranchId: number; homeName: string; choices: Choice[] };
+/** Absen tanpa QR: cabang yang dituju dan jawaban perbantuan, dibawa ke "Coba lagi". */
+type Target = { branchId: number; assist: boolean; shiftId: number | null };
 
 const STATUS_TEXT = (state: ScreenState, times: Props['times'], breakUntil: string | null): string => {
   switch (state.status) {
@@ -135,6 +143,10 @@ function SelfieCamera({ onPhoto, onError }: { onPhoto: (photo: Blob) => void; on
   );
 }
 
+function coordsOf(found: GeolocationCoordinates | null): Coords {
+  return { latitude: found?.latitude ?? null, longitude: found?.longitude ?? null, accuracy: found?.accuracy ?? null };
+}
+
 function readLocation(): Promise<GeolocationCoordinates | null> {
   return new Promise((resolve) => {
     if (!navigator.geolocation) return resolve(null);
@@ -153,6 +165,11 @@ export function AttendanceScreen({ branchName, shiftName, hours, state, times, b
   const [scan, setScan] = useState<ScanData | null>(null);
   const [shiftId, setShiftId] = useState('');
   const [located, setLocated] = useState<Located | null>(null);
+  const [coords, setCoords] = useState<Coords | null>(null);
+  const [found, setFound] = useState<Found | null>(null);
+  const [choiceId, setChoiceId] = useState<number | null>(null);
+  const [target, setTarget] = useState<Target | null>(null);
+  const [qrNote, setQrNote] = useState<string | null>(null);
   const [photo, setPhoto] = useState<Blob | null>(null);
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -168,6 +185,7 @@ export function AttendanceScreen({ branchName, shiftName, hours, state, times, b
 
   const reset = useCallback(() => {
     setStep('idle'); setScan(null); setShiftId(''); setLocated(null); setPhoto(null);
+    setCoords(null); setFound(null); setChoiceId(null); setTarget(null); setQrNote(null);
   }, []);
 
   const finish = useCallback((text: string, wasOut = false) => {
@@ -214,12 +232,75 @@ export function AttendanceScreen({ branchName, shiftName, hours, state, times, b
     await locate(useCode, useKind, null, false);
   }
 
+  /** Tanpa QR, langkah 2: lokasi yang sama dipakai lagi; server menghitung jarak ke cabang yang dipilih. */
+  async function locateBranch(next: Target, useKind: AttendanceKind, here: Coords) {
+    setTarget(next);
+    setStep('locate');
+    setError(null);
+    setLocated(null);
+    setBusy(true);
+    const result = await postJson('/api/attendance/check', { action: 'locate_branch', kind: useKind, ...next, ...here });
+    setBusy(false);
+    if (!result.ok) return setError(result.error ?? 'Belum terkirim. Coba lagi.');
+    setLocated(result.data as unknown as Located);
+  }
+
+  function toQr(note: string | null) {
+    setQrNote(note);
+    setStep('scan');
+  }
+
+  /** Tanpa QR, langkah 1: GPS menentukan cabang. QR hanya bila cabangnya wajib QR. */
+  async function findBranch(useKind: AttendanceKind) {
+    setStep('find');
+    setError(null);
+    setBusy(true);
+    const here = coordsOf(await readLocation());
+    setCoords(here);
+    const result = await postJson('/api/attendance/check', { action: 'find', kind: useKind, ...here });
+    setBusy(false);
+    if (!result.ok) return setError(result.error ?? 'Belum terkirim. Coba lagi.');
+    const data = result.data as unknown as Found;
+    setFound(data);
+    if (data.mode === 'QR') return toQr(`${data.branchName} wajib pindai QR.`);
+    if (data.mode === 'GO') return void locateBranch({ branchId: data.branchId, assist: false, shiftId: null }, useKind, here);
+    setChoiceId(data.choices.length === 1 ? data.choices[0].branchId : null);
+    setStep('ask');
+  }
+
   function begin(nextKind: AttendanceKind) {
     setKind(nextKind);
     setError(null);
     setMessage(null);
     if (code) return void afterScan(code, nextKind);
-    setStep('scan');
+    void findBranch(nextKind);
+  }
+
+  const choice = found?.mode === 'ASK' ? found.choices.find((row) => row.branchId === choiceId) ?? null : null;
+  const needsShift = Boolean(choice && !choice.matchedShift && choice.shiftOptions.length > 0);
+
+  function confirmAssist() {
+    if (!choice || !coords) return;
+    if (choice.qrRequired) return toQr(`${choice.branchName} wajib pindai QR.`);
+    void locateBranch({ branchId: choice.branchId, assist: true, shiftId: shiftId ? Number(shiftId) : null }, kind, coords);
+  }
+
+  function notAssist() {
+    if (found?.mode !== 'ASK' || !coords) return;
+    void locateBranch({ branchId: found.homeBranchId, assist: false, shiftId: null }, kind, coords);
+  }
+
+  function retryLocate() {
+    if (target) {
+      // Lokasi dibaca ulang: barangkali tadi belum akurat.
+      void (async () => {
+        const here = coordsOf(await readLocation());
+        setCoords(here);
+        await locateBranch(target, kind, here);
+      })();
+      return;
+    }
+    void locate(code!, kind, shiftId ? Number(shiftId) : null, Boolean(scan?.needsAssist));
   }
 
   async function takeBreak() {
@@ -261,15 +342,63 @@ export function AttendanceScreen({ branchName, shiftName, hours, state, times, b
   }
 
   if (step !== 'idle') {
-    const stepNumber = step === 'scan' || step === 'assist' ? 1 : step === 'locate' ? 2 : step === 'photo' ? 3 : 4;
+    const stepNumber = step === 'find' || step === 'ask' || step === 'scan' || step === 'assist' ? 1 : step === 'locate' ? 2 : step === 'photo' ? 3 : 4;
     return (
       <div className="mx-auto max-w-md space-y-4">
         <p className="text-sm text-ink-muted">{KIND_LABELS[kind]} · Langkah {stepNumber} dari 4</p>
         {error && <Alert tone="danger">{error}</Alert>}
 
+        {step === 'find' && (
+          <Card className="space-y-3">
+            <h2 className="font-semibold">Mencari cabang</h2>
+            {busy && <p className="text-sm text-ink-muted">Sedang membaca lokasi Anda…</p>}
+            {!busy && error && <Button block className="min-h-12" onClick={() => void findBranch(kind)}>Coba lagi</Button>}
+          </Card>
+        )}
+
+        {step === 'ask' && found?.mode === 'ASK' && (
+          <Card className="space-y-3">
+            {found.choices.length === 1 ? (
+              <h2 className="font-semibold">Anda di {found.choices[0].branchName}, sedang perbantuan?</h2>
+            ) : (
+              <>
+                <h2 className="font-semibold">Anda dekat beberapa cabang. Sedang perbantuan di mana?</h2>
+                <div className="space-y-2">
+                  {found.choices.map((row) => (
+                    <Button
+                      key={row.branchId} block variant={row.branchId === choiceId ? 'primary' : 'secondary'}
+                      onClick={() => { setChoiceId(row.branchId); setShiftId(''); }}
+                    >
+                      {row.branchName} ({row.distanceM} m)
+                    </Button>
+                  ))}
+                </div>
+              </>
+            )}
+            <p className="text-sm text-ink-muted">Cabang Anda: {found.homeName}.</p>
+            {choice && needsShift && (
+              <Field id="assist-shift-gps" label={`Shift di ${choice.branchName}`}>
+                <Select id="assist-shift-gps" value={shiftId} onChange={(event) => setShiftId(event.target.value)}>
+                  <option value="">Pilih shift</option>
+                  {choice.shiftOptions.map((shift) => <option key={shift.id} value={shift.id}>{shift.name} ({shift.hours})</option>)}
+                </Select>
+              </Field>
+            )}
+            {choice?.matchedShift && <p className="text-sm">Shift yang dipakai: {choice.matchedShift}</p>}
+            <Button block className="min-h-12" disabled={busy || !choice || (needsShift && !shiftId)} onClick={confirmAssist}>
+              {choice ? `Ya, perbantuan di ${choice.branchName}` : 'Pilih cabang dulu'}
+            </Button>
+            <Button block variant="secondary" className="min-h-12" disabled={busy} onClick={notAssist}>
+              Bukan, saya tidak perbantuan
+            </Button>
+            <p className="text-xs text-ink-muted">Bukan perbantuan: absen dicatat di {found.homeName} dan ditandai untuk diperiksa HR.</p>
+          </Card>
+        )}
+
         {step === 'scan' && (
           <Card className="space-y-3">
             <h2 className="font-semibold">Pindai QR cabang</h2>
+            {qrNote && <p className="text-sm text-ink-muted">{qrNote}</p>}
             <QrScanner onCode={(found) => void afterScan(found, kind)} onError={setError} />
           </Card>
         )}
@@ -307,7 +436,7 @@ export function AttendanceScreen({ branchName, shiftName, hours, state, times, b
               <Alert tone="warn">Anda di luar titik absen ({located.distanceM} m). Absen tetap dicatat dan akan ditinjau HR.</Alert>
             )}
             {located && <Button block className="min-h-12" onClick={() => setStep('photo')}>Lanjut ke foto</Button>}
-            {!busy && !located && <Button block className="min-h-12" onClick={() => void locate(code!, kind, shiftId ? Number(shiftId) : null, Boolean(scan?.needsAssist))}>Coba lagi</Button>}
+            {!busy && !located && <Button block className="min-h-12" onClick={retryLocate}>Coba lagi</Button>}
           </Card>
         )}
 

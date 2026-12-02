@@ -547,6 +547,13 @@
       "when": 1796205302818,
       "tag": "0077_registration",
       "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1796210332086,
+      "tag": "0078_attendance_qr_optional",
+      "breakpoints": true
     }
   ]
 }

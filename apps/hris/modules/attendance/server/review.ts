@@ -562,7 +562,7 @@ export async function saveCorrections(actor: Actor, input: CorrectionInput, now:
     if (!can(actor, 'attendance.correction.create', targetOf(person))) {
       return fail(403, person.employeeId === actor.personId ? 'Absen Anda sendiri dikoreksi orang lain yang berhak.' : FORBIDDEN);
     }
-    if (person.mode !== 'QR') return fail(400, `${person.name} tidak diabsen lewat QR.`);
+    if (person.mode !== 'QR') return fail(400, `${person.name} tidak diabsen di cabang.`);
     if (!org.branches.some((branch) => branch.id === item.branchId && branch.active)) return fail(400, 'Cabang tidak ditemukan.');
     const branchShifts = options.get(item.branchId) ?? [];
     const shift = item.shiftId == null ? null : branchShifts.find((row) => row.id === item.shiftId) ?? null;

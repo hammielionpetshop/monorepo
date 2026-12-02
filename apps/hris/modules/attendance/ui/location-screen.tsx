@@ -17,7 +17,7 @@ import { addDays } from '../rules/schedule';
 
 type Branch = {
   id: number; name: string; latitude: number | null; longitude: number | null; radius: number; radiusLatestId: number | null;
-  radiusHistory: { id: number; meters: number; effectiveFrom: string }[]; qr: string | null; qrCreatedAt: string | null;
+  radiusHistory: { id: number; meters: number; effectiveFrom: string }[]; qr: string | null; qrCreatedAt: string | null; qrRequired: boolean;
 };
 
 export function LocationScreen({ branches, canManageQr, canUpdateRadius, canEditPoint, today }: {
@@ -94,6 +94,10 @@ export function LocationScreen({ branches, canManageQr, canUpdateRadius, canEdit
               </ul>
             )}
             <p>QR: {branch.qr ? <Badge tone="ok">Aktif sejak {branch.qrCreatedAt?.slice(0, 10)}</Badge> : <Badge tone="warn">Belum ada</Badge>}</p>
+            <p>
+              Wajib pindai QR: {branch.qrRequired ? <Badge tone="info">Ya</Badge> : <Badge tone="ok">Tidak, cukup GPS + foto</Badge>}{' '}
+              <Link className="underline text-xs" href="/settings/general">Ubah di Pengaturan Umum</Link>
+            </p>
           </div>
           <div className="mt-3 flex flex-wrap gap-2">
             {canEditPoint && <Link className={buttonClass({ variant: 'secondary', size: 'sm' })} href="/settings/organization">Ubah titik</Link>}

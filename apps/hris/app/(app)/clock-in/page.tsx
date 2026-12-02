@@ -7,7 +7,7 @@ import { AttendanceScreen, EndOfDayPanel, attendanceScreen, endOfDayScreen, qrSt
 export const dynamic = 'force-dynamic';
 
 // KEH-L06 s.d. L09 Absen, ditambah Laporan Pulang, jendela serah terima, dan Sudah Pindah Cabang (spec L3d §4).
-// QR cetakan membuka alamat ini dengan kode: langkah pindai terlewati.
+// QR cetakan membuka alamat ini dengan kode: langkah pindai terlewati. Tanpa kode, cabang dikenali dari GPS (owner 2 Des 2026).
 export default async function AttendancePage({ searchParams }: { searchParams: Promise<{ c?: string; laporan?: string }> }) {
   const actor = await requirePageAnyAction(['attendance.self.check']);
   if (!actor) return <NoAccess />;
@@ -17,7 +17,7 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
     return (
       <>
         <PageHeader title="Absen" />
-        <EmptyState title="Jabatan Anda tidak absen lewat QR.">Tidak ada yang perlu dilakukan di sini.</EmptyState>
+        <EmptyState title="Jabatan Anda tidak absen di cabang.">Tidak ada yang perlu dilakukan di sini.</EmptyState>
       </>
     );
   }

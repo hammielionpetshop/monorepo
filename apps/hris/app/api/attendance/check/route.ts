@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { checkMutation, currentHrisSession } from '@/lib/auth';
 import { type ServiceResult } from '@/modules/access';
 import { actorForSession } from '@/lib/authz';
-import { checkLocation, reportWrongScan, scanQr, startBreak } from '@/modules/attendance';
+import { checkLocation, checkLocationAtBranch, findBranch, reportWrongScan, scanQr, startBreak } from '@/modules/attendance';
 
 export const dynamic = 'force-dynamic';
 
@@ -16,6 +16,9 @@ const bodySchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('wrong_scan'), code }),
   z.object({ action: z.literal('locate'), code, kind, assist: z.boolean(), shiftId: z.number().int().positive().nullable(), ...point }),
   z.object({ action: z.literal('break'), ...point }),
+  // Tanpa QR: cabang dikenali dari GPS (owner 2 Des 2026).
+  z.object({ action: z.literal('find'), kind, ...point }),
+  z.object({ action: z.literal('locate_branch'), kind, branchId: z.number().int().positive(), assist: z.boolean(), shiftId: z.number().int().positive().nullable(), ...point }),
 ]);
 
 function respond<T>(result: ServiceResult<T>) {
@@ -37,5 +40,7 @@ export async function POST(req: Request) {
     case 'wrong_scan': return respond(await reportWrongScan(actor, body.code));
     case 'locate': return respond(await checkLocation(actor, body));
     case 'break': return respond(await startBreak(actor, body));
+    case 'find': return respond(await findBranch(actor, body));
+    case 'locate_branch': return respond(await checkLocationAtBranch(actor, body));
   }
 }
