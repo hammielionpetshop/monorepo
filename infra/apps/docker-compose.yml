@@ -85,6 +85,12 @@ services:
       DOMAIN_BACKOFFICE: ${DOMAIN_BACKOFFICE:?wajib diisi di .env}
       DOMAIN_ORDER_WEB: ${DOMAIN_ORDER_WEB:?wajib diisi di .env}
       ACME_EMAIL: ${ACME_EMAIL:?wajib diisi di .env}
+      # Situs HRIS/Finance/Logistik/Gateway ada di Caddyfile sejak rilis HRIS. Wajib terisi:
+      # nilai kosong membuat Caddyfile tidak valid, jadi lebih baik compose gagal di awal.
+      DOMAIN_HRIS: ${DOMAIN_HRIS:?wajib diisi di .env}
+      DOMAIN_FINANCE: ${DOMAIN_FINANCE:?wajib diisi di .env}
+      DOMAIN_LOGISTICS: ${DOMAIN_LOGISTICS:?wajib diisi di .env}
+      DOMAIN_GATEWAY: ${DOMAIN_GATEWAY:?wajib diisi di .env}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       # Sertifikat Let's Encrypt. Kalau volume ini hilang, Caddy menerbitkan ulang
@@ -135,12 +141,16 @@ services:
         condition: service_healthy
 
   # Produksi tetap dipagari sampai HRIS disetujui owner untuk dipakai.
+  # env_file hris.env menampung rahasia/alamat auth pusat (L1-L4, Logistik, Gateway) —
+  # DATABASE_URL dan JOB_SECRET sengaja tetap lewat .env root, sama seperti sebelumnya.
   hris:
     image: ghcr.io/${GHCR_OWNER:?wajib diisi di .env}/hris:${IMAGE_TAG:-latest}
     profiles:
       - hris
     restart: unless-stopped
     mem_limit: 512m
+    env_file:
+      - hris.env
     environment:
       PORT: "3000"
       DATABASE_URL: ${HRIS_DATABASE_URL:-}
@@ -154,6 +164,37 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+
+  # Web Finance (F2-6): hanya membaca, role finance_app (SELECT saja). Login lewat sesi
+  # auth pusat Back Office, tidak ada rahasia sendiri selain DATABASE_URL-nya.
+  # Opt-in bersama HRIS (mode central); tidak berguna selama BO_AUTH_MODE masih legacy.
+  finance:
+    image: ghcr.io/${GHCR_OWNER:?wajib diisi di .env}/finance:${IMAGE_TAG:-latest}
+    profiles:
+      - hris
+    restart: unless-stopped
+    mem_limit: 256m
+    env_file:
+      - finance.env
+    environment:
+      PORT: "3000"
+      DB_POOL_MAX: "2"
+    expose:
+      - "3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # Halaman Awal / gateway (F2-7a): React + Vite, berkas statis tanpa DB atau rahasia.
+  # Caddy meneruskan /api/gateway/* ke backoffice dan sisanya ke sini.
+  gateway:
+    image: ghcr.io/${GHCR_OWNER:?wajib diisi di .env}/gateway:${IMAGE_TAG:-latest}
+    profiles:
+      - hris
+    restart: unless-stopped
+    mem_limit: 48m
+    expose:
+      - "80"
 
   # Opt-in bersama HRIS; tidak ikut deploy toko sehari-hari.
   cron:
