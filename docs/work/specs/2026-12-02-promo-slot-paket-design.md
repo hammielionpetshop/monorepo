@@ -123,3 +123,33 @@ tambahan; saklar darurat promo tetap ada.
 
 Tidak ada pertanyaan terbuka. Berikutnya: batch koordinasi (klaim path + kunci migrasi `petshop`)
 ke staging, lalu S1.
+
+## Pelaksanaan S1 — migrasi + mesin slot (2026-12-02)
+
+Branch `feat/promo-slot-mesin` (dari origin/main 3378a01a). Klaim + kunci migrasi `petshop` terbit di
+origin/staging (fade73d7).
+
+- **Migrasi petshop 0074** `promo_rewards.group_no` (integer, null). Ternyata cukup satu kolom: satu
+  slot Paket = syarat berkelompok (`promo_conditions.group_no`, sudah ada) + hadiah berkelompok dengan
+  nomor yang sama. Slot "Syarat saja" = hanya syarat. Tidak perlu penanda "slot wajib".
+- **Mesin** (`lib/promo/promo-engine.ts`): `PromoReward.groupNo` + `rewardUnits()`; di `buildCandidate`
+  anggota satu kelompok berbagi jatah `qty × kali pakai` (qty kosong = semua pcs semua anggota),
+  pcs diurut potongan terbesar dulu (urutan keranjang bila seri), syarat stok per anggota.
+  `checkPromoRule`: nomor kelompok > 0, ≥ 2 anggota, cara potong/nilai/qty/satuan sama, **GRATIS tidak
+  boleh berkelompok** (keputusan owner butir 8). Hadiah tanpa kelompok = perilaku lama persis.
+- **Layanan promo**: `createPromo` menyimpan `group_no` hadiah; `loadPromoRules` dan daftar promo
+  membacanya. Server hakim (`promo-judge`) otomatis memakai mesin yang sama.
+- Belum ada perubahan layar; belum ada promo berkelompok yang bisa dibuat → **nol perubahan perilaku**.
+
+**Tes:** unit mesin +10 (paket 1+1, 1 Dry + 3 Pouch = 1 Pouch terpotong, kelipatan nyala/mati/maks per
+nota, rasa berpotongan terbesar masuk paket, harga jadi di atas harga normal tidak dipotong, syarat stok,
+qty kosong, Reseller/Grosir, pemeriksaan bentuk) — 100 tes `lib/promo` lulus; tes DB baru
+`promo-slot.integration.test.ts` (4: simpan/baca, server terima paket + satu nomor paket, klaim dua
+Pouch terpotong ditolak, satu Pouch terpotong diterima) + tes DB promo lama (gratis, kelompok campur,
+sale, promo) — 32 lulus di DB worktree. `pnpm typecheck` ✓, `migrations:check` ✓, `changelog:check` ✓.
+
+**Catatan untuk tahap berikut:**
+- S2: skema kiriman `newPromoSchema` (`lib/promo/promo-http.ts`) belum menerima `groupNo` pada
+  `rewards` → tambahkan (batas `.max` sama dengan syarat).
+- S3: "Salin jadi promo baru" (`promo-form.ts` `formFromRule`, baris `form.rewards = ...`) belum
+  membawa kelompok hadiah; `describePromo` perlu ringkasan "1 PCS dari Pouch Tuna/Ayam/…".
