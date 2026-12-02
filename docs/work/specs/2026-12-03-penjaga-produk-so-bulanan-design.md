@@ -1,0 +1,165 @@
+# Penjaga Produk + SO Bulanan
+
+Tanggal: 2026-12-03 · Status: **konsep — menunggu persetujuan owner** · Tahap pertama: SO-1 (`feat/hris-product-guards`,
+migrasi hris berikutnya, perkiraan `0080`)
+
+Pengganti ide lama "tugas SO per abjad". Seluruh keputusan di bawah adalah keputusan owner 2026-12-03 (analisa lima
+putaran). Dokumen ini merangkumnya, memetakan ke kode yang ada, lalu merinci **SO-1** yang dikerjakan lebih dulu.
+Tahap SO-2 s.d. SO-6 mendapat rincian teknisnya sendiri saat akan dikerjakan.
+
+## 1. Gambaran (bahasa sederhana)
+
+- Setiap barang di cabang punya **satu penjaga** — karyawan cabang itu. Penjaga tetap sampai kantor mengubah.
+- Tiap periode gaji (26 s.d. 25) penjaga **menghitung barangnya sendiri lewat HP (HRIS)** tanpa pernah melihat
+  angka stok sistem (**hitung buta**).
+- Kantor memeriksa per barang di Back Office: **OK** (stok dikoreksi) atau **Hitung Ulang** (maksimal 2 kali hitung).
+- Di akhir periode: **total plus − total minus** per orang (harga modal). Bila hasilnya minus → jadi potongan gaji
+  periode itu; bila plus atau nol → Rp0 (plus tidak dibawa ke bulan berikutnya).
+
+## 2. Keputusan owner (final 2026-12-03)
+
+| No | Aturan |
+|---|---|
+| K1 | Semua barang cabang dibagi ke **semua** karyawan cabang, termasuk kasir dan karyawan training. |
+| K2 | Pembagian otomatis adil memakai **pola ular**: barang diurutkan dari bobot terbesar (bobot = nilai laku 30 hari + nilai stok), lalu dibagi A, B, C, D, D, C, B, A, A, B, … Kantor boleh memindah manual. |
+| K3 | Barang baru → orang dengan beban teringan di cabang itu. |
+| K4 | Karyawan baru: tiap orang lama menyerahkan sebagian barangnya (pola ular), **berlaku periode berikutnya (tgl 26)**. |
+| K5 | Karyawan keluar: SO serah terima; minus s.d. hari itu masuk slip terakhirnya; barangnya dibagi ke yang teringan. |
+| K6 | SO Bulanan per periode 26–25, dihitung di **HRIS lewat HP**, **hitung buta** (juga saat hitung ulang). Urutan bebas, kirim bertahap. Back Office SO tetap seperti sekarang. |
+| K7 | Kantor memutuskan per barang: **OK** (stok langsung dikoreksi) / **Hitung Ulang**. Hitung ulang oleh orang yang sama (kantor boleh pindah orang dengan alasan), tenggat 3 hari dan tidak lewat tgl 25, **maksimal 2 kali hitung**; sesudah hitungan ke-2 kantor hanya bisa Setuju = final. |
+| K8 | Lewat tgl 25 belum selesai → **denda** (nominal = pengaturan, belum ditentukan) + masuk penilaian. |
+| K9 | Ganti rugi = total plus − total minus per orang **per periode**, harga **modal**, hasil ≥ 0 → Rp0. Selisih yang disetujui s.d. tgl 25 masuk gaji periode itu; yang disetujui sesudahnya → periode berikutnya. |
+| K10 | Karyawan **training** ikut menghitung tetapi **tidak menanggung**; minusnya ditanggung kantor. Barang yang disetujui sesudah tanggal lulus = tanggungannya. |
+| K11 | Aturan HRIS GAJ-77 (kehilangan dibagi rata se-cabang, `apps/hris/modules/payroll/rules/losses.ts`) direvisi: dua mode pilihan (per penjaga / dibagi rata) + opsi kantor ikut menanggung (persen) atau tidak. |
+| K12 | Barang rusak dilapor lewat Laporan Barang Rusak dan disetujui → beban kantor; tidak dilapor / ditolak → penjaga. Alasan **"HILANG" dihapus** dari laporan barang rusak. Laporan yang masih menunggu → barangnya ditahan di SO sampai diputuskan. Form laporan barang rusak dibuat juga di HRIS. |
+| K13 | **Gudang**: penjaga = kepala gudang (yang menanggung); ia boleh menugaskan helper/driver "Tugas Hitung Bantuan". Bonus per tugas nominal tetap (pengaturan, bisa diubah per periode), cair saat tugas final disetujui kantor, **tidak pernah hangus**. |
+| K14 | SO di POS dipindah ke HRIS bertahap: satu periode berdampingan, lalu menu SO kasir di POS disembunyikan. Celah kasir bisa melihat stok di POS diterima owner. |
+| K15 | Pengaman stok wajib: snapshot stok saat menghitung + persetujuan memakai selisih (delta); peringatan kiriman/transfer yang belum diterima dan penjualan saat barang sedang dihitung. |
+
+## 3. Tahapan
+
+| Tahap | Isi | Menyentuh |
+|---|---|---|
+| **SO-1** | Penjaga Produk: pembagian otomatis, pindah manual, barang baru, karyawan masuk/keluar, layar "Produk Saya" | HRIS (+ view baca kasir) |
+| SO-2 | Layar hitung buta di HRIS (salin + sesuaikan layar POS `produk/stock-opname`); otak stok tetap di Back Office lewat pintu internal | HRIS + backoffice |
+| SO-3 | Kantor cek per barang OK / Hitung Ulang (riwayat putaran, maks 2) + peringatan K15 | backoffice (+ HRIS) |
+| SO-4 | Sambung gaji: netting per periode, mode GAJ-77, porsi kantor, training, denda | HRIS |
+| SO-5 | Gudang: Tugas Hitung Bantuan + bonus helper (modul Bonus HRIS) | HRIS |
+| SO-6 | Laporan Barang Rusak di HRIS, hapus alasan "HILANG", sembunyikan SO POS | HRIS + backoffice |
+
+Tiap tahap: branch sendiri → staging → uji owner → rilis. SO-1 sendirian **tidak menyentuh uang dan tidak menyentuh
+stok**; aman dirilis lebih dulu supaya karyawan sudah tahu barang jagaannya sebelum SO bulanan pertama.
+
+## 4. Kode yang sudah ada (diperiksa di `origin/main` 3c3d8f27)
+
+- `petshop.stock_opnames` sudah punya `assigned_user_ids`, `category_scope`, `recount_of_so_id`; API buat SO menolak
+  lebih dari satu SO aktif per cabang (perlu diubah di SO-2/SO-3). Item hitung ulang sebelum persetujuan hanya satu
+  kolom `recount*` → perlu riwayat putaran (SO-3).
+- Pengaman snapshot: `apps/backoffice/lib/so-count-snapshot.ts`, `applySOStockAdjustment` (dipakai ulang, tidak ditulis ulang).
+- Karyawan HRIS: `hris.employees` + `hris.placements` (cabang, jabatan, status TRAINING/EMPLOYEE bertanggal) +
+  `hris.employment_events` (nonaktif). Cabang HRIS ↔ cabang kasir lewat `hris.branches.kasir_branch_id`.
+- HRIS membaca data kasir lewat view `hris.pos_*` (contoh `hris.pos_products`, `hris.pos_branch_daily_sales`) dan menulis
+  ke kasir hanya lewat pintu internal backoffice (`callBackofficeInternal`, contoh `unloading-sync`).
+- Pekerjaan terjadwal HRIS: `apps/hris/modules/shared/server/jobs.ts`.
+- Barang rusak: `petshop.damaged_goods` (alasan RUSAK/EXPIRED/HILANG), layar POS `produk/barang-rusak`.
+
+## 5. SO-1 Penjaga Produk — rincian
+
+### 5.1 Barang yang dibagi
+
+Barang kasir jenis BARANG yang aktif dan **"hidup" di cabang itu**: stok tercatat ≠ 0, **atau** ada penjualan 90 hari
+terakhir (lihat pertanyaan T1). Barang yang berhenti hidup (stok 0 dan tidak laku 90 hari) tetap tercatat pada
+penjaganya, hanya tidak ikut dihitung bobot; bila hidup lagi tidak perlu dibagi ulang.
+
+### 5.2 Bobot dan pola ular
+
+- Bobot barang = **nilai laku 30 hari** (rupiah, dari nota kasir selesai dikurangi retur) + **nilai stok** (rupiah,
+  sisa batch × harga modal). Keduanya rupiah sehingga bisa dijumlah. Dihitung saat dibutuhkan dari view, tidak disimpan
+  kecuali sebagai catatan pada riwayat pembagian.
+- Orang diurutkan tetap (kode karyawan) supaya hasil bisa diulang. Barang diurutkan bobot terbesar → terkecil, lalu
+  dibagi pola ular. Hasil: jumlah barang hampir sama, dan barang laris/mahal tersebar merata.
+- **Beban** seseorang = jumlah bobot barang jagaannya. "Teringan" = beban terkecil (seri → jumlah barang lebih sedikit
+  → kode karyawan).
+
+### 5.3 Siapa penjaga
+
+- Semua karyawan dengan **penempatan** di cabang itu pada hari ini dan berstatus aktif, semua jabatan, termasuk kasir dan
+  training (K1). Perbantuan ke cabang lain tidak mengubah penjaga — yang dipakai penempatan.
+- Cabang tanpa `kasir_branch_id` (mis. cabang Office) tidak punya barang → tidak ikut.
+- **Mode cabang** (pengaturan per cabang): `Semua karyawan` (bawaan) atau `Satu penanggung` (untuk gudang, K13: semua
+  barang ke satu orang yang dipilih, mis. kepala gudang). Helper/driver di gudang tidak menjadi penjaga; Tugas Hitung
+  Bantuan datang di SO-5.
+
+### 5.4 Kejadian dan aturannya
+
+| Kejadian | Yang terjadi |
+|---|---|
+| Pembagian pertama | Kantor membuka cabang → **Bagi Otomatis** → pratinjau (per orang: jumlah barang, % beban) → Simpan (jendela wajib pilih). Berlaku saat disimpan. |
+| Bagi ulang seluruh cabang | Sama dengan di atas; semua penjagaan lama ditutup dengan alasan. Hanya Pemilik/GM. |
+| Pindah manual | Pilih satu/beberapa barang → orang tujuan → alasan wajib. Berlaku saat disimpan. |
+| Barang baru / hidup lagi tanpa penjaga | Pekerjaan harian HRIS (dan tombol "Bagikan sekarang") memberi ke yang teringan (K3). Kantor melihat daftar "Barang belum berpenjaga" bila ada. |
+| Karyawan baru di cabang | Masuk daftar "Menunggu pembagian tgl 26". Pada tgl 26 (pekerjaan harian) tiap orang lama menyerahkan sebagian barang, pola ular, sampai beban orang baru ≈ rata-rata (K4). Kantor boleh menjalankannya lebih awal secara manual. |
+| Karyawan keluar / pindah cabang | Pada tanggal berlakunya, barangnya dibagi satu per satu ke yang teringan di cabang lama (K5). SO serah terima dan potongan slip terakhir datang di SO-2/SO-4; di SO-1 kantor mendapat pemberitahuan "lakukan SO serah terima" saja. |
+| Cabang tanpa karyawan | Barang tidak berpenjaga; tampil di daftar "Barang belum berpenjaga". |
+
+Tidak ada yang dihapus: setiap penjagaan punya tanggal mulai dan tanggal selesai, sehingga di SO-4 bisa ditanyakan
+"siapa penjaga barang X pada tanggal Y".
+
+### 5.5 Layar
+
+- **Kinerja › Penjaga Produk** (kantor): pilih cabang → kartu per orang (jumlah barang, beban %, status training), daftar
+  barang dengan penjaganya (cari, saring per orang / belum berpenjaga), tombol Bagi Otomatis, Pindahkan, tab Riwayat.
+  Bobot boleh dilihat kantor.
+- **Produk Saya** (semua karyawan, HP): daftar barang jagaan — nama, SKU, kategori. **Tanpa angka stok dan tanpa bobot**
+  (persiapan hitung buta).
+- Buku Panduan (aturan menu Pengaturan) untuk pengaturan Mode cabang; tanda Baru + changelog HRIS.
+
+### 5.6 Hak
+
+- Lihat dan pindah manual: hak baru `product_guard.manage` (diberikan per jabatan; Pemilik/GM otomatis).
+- Bagi ulang seluruh cabang dan ubah Mode cabang: Pemilik/GM.
+- Produk Saya: semua akun HRIS yang berpenempatan di cabang kasir.
+
+### 5.7 Data (migrasi hris, hanya menambah)
+
+- `hris.product_guards`: `branch_id` (cabang HRIS), `kasir_product_id`, `employee_id`, `started_at`, `ended_at`,
+  `start_reason` (`AUTO_SPLIT` / `MANUAL` / `NEW_PRODUCT` / `JOINER` / `LEAVER`), `note`, `batch_id`, pelaku. Unik: satu
+  penjaga aktif per cabang+barang. Penjaga trigger: baris hanya boleh ditutup (`ended_at`), tidak diubah lainnya.
+- `hris.product_guard_batches`: satu baris per peristiwa pembagian (siapa, kapan, alasan, jumlah barang).
+- `hris.product_guard_modes`: mode cabang berupa riwayat (baris terbaru berlaku; tanpa baris = semua karyawan). Dipilih
+  tabel sendiri, bukan registry Pengaturan, karena mode menyangkut satu orang penanggung dan langsung memindah barang.
+- View baca kasir: `hris.pos_branch_products` (barang hidup per cabang kasir + kategori) dan `hris.pos_product_weights`
+  (nilai laku 30 hari + nilai stok per cabang/barang). Hanya dibaca server HRIS; layar karyawan tidak menerima kolom stok.
+
+### 5.8 Uji
+
+- Tes aturan murni: pola ular (urutan, seri, jumlah orang 1/2/5), teringan, penyerahan karyawan baru (beban ≈ rata-rata),
+  pembagian karyawan keluar.
+- Tes integrasi DB lokal: simpan pembagian, satu penjaga aktif, pindah manual berjejak, pekerjaan harian idempoten.
+- UI diuji owner di staging.
+
+## 6. Pertanyaan untuk owner sebelum SO-1 dikoding
+
+- **T1 Barang yang dibagi:** saran = barang aktif dengan stok ≠ 0 atau ada penjualan 90 hari terakhir (barang mati tidak
+  membebani pembagian). Setuju, atau semua barang aktif tanpa kecuali?
+- **T2 Gudang:** cabang mana saja yang memakai mode "Satu penanggung" dan siapa penanggungnya? (Bisa diisi owner sendiri
+  di layar sesudah rilis — cukup jawab "isi sendiri nanti".)
+- **T3 Mulai berlaku:** saran = pembagian pertama langsung berlaku saat kantor menyimpan, supaya karyawan sudah melihat
+  Produk Saya sebelum SO bulanan pertama. SO bulanan pertama (SO-2) mulai periode mana diputuskan nanti.
+- **T4 Siapa "kantor":** saran = Pemilik/GM otomatis + jabatan lain yang diberi hak `product_guard.manage` lewat Hak
+  Akses (mis. HR/Admin Stok). Setuju?
+
+## 7. Catatan implementasi SO-1 (2026-12-04, belum diuji owner)
+
+- Dikerjakan malam 3→4 Des saat owner tidur, atas izin "kerjakan tahap 1, lanjut 2 dan 3 satu per satu, jangan push
+  ke staging dulu". **T1–T4 memakai saran di §6** (belum dikonfirmasi owner): T1 barang hidup = stok ≠ 0 atau laku 90
+  hari; T2 mode gudang diisi owner sendiri di layar; T3 berlaku saat disimpan; T4 Pemilik/GM + hak `product_guard.*`.
+- Isi awal hak (migrasi 0080): HR `product_guard.manage` + `.view` semua cabang; Kepala Toko / Kepala Gudang `.view`
+  cabang sendiri. `product_guard.split` (bagi ulang + mode) hanya Pemilik/GM.
+- Menu: Kantor › Penjaga Produk (`/stock/guards`), Saya › Produk Saya (`/my-products`, tampil untuk semua akun; kosong
+  bila belum berpenjaga). Pekerjaan `product-guards-daily` 05.10 WIB (`infra/apps/cron/crontab`).
+- Karyawan baru = calon penjaga tanpa barang di cabang yang sudah pernah dibagi; jatuh tempo = tgl 26 sesudah awal
+  penempatan terakhirnya di cabang itu (masuk tepat tgl 26 = hari itu). Kantor bisa "Bagikan ke karyawan baru sekarang".
+- Belum dibuat di SO-1: pemberitahuan lonceng ke kantor saat penjaga keluar (layar menampilkan peringatan "lakukan SO
+  serah terima"); SO serah terima sendiri datang bersama layar hitung (SO-2).
+- Tes: aturan 10 + integrasi DB 7 (`modules/stock`) lulus di Postgres lokal; typecheck HRIS dan lint modul lulus.
