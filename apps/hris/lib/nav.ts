@@ -268,3 +268,32 @@ export function isActivePath(pathname: string, href: string) {
   if (!matchesPath(pathname, href)) return false;
   return !NAV_GROUPS.some((group) => group.items.some((item) => item.href.length > href.length && matchesPath(pathname, item.href)));
 }
+
+/** Teks menu untuk dicari: huruf kecil, tanpa tanda aksen, spasi dirapikan. */
+export function menuSearchText(value: string): string {
+  return value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * Cari menu (permintaan owner 2026-12-02: menu terlalu banyak). Semua kata yang diketik harus ada di nama menu
+ * atau nama kelompoknya, urutan bebas ("cuti sisa" menemukan "Sisa Cuti Saya"). Kelompok tanpa hasil dibuang.
+ */
+export function searchNav(groups: NavGroup[], query: string): NavGroup[] {
+  const words = menuSearchText(query).split(' ').filter(Boolean);
+  if (!words.length) return groups;
+  return groups
+    .map((group) => ({
+      ...group,
+      items: group.items.filter((item) => {
+        const text = menuSearchText(`${item.label} ${group.label ?? ''}`);
+        return words.every((word) => text.includes(word));
+      }),
+    }))
+    .filter((group) => group.items.length > 0);
+}
+
+/** Jumlah angka penanda di satu kelompok (tampil di judul kelompok yang sedang tertutup). */
+export function groupCount(group: NavGroup, counts?: NavCounts): number {
+  if (!counts) return 0;
+  return group.items.reduce((sum, item) => sum + (item.count ? counts[item.count] ?? 0 : 0), 0);
+}

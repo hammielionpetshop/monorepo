@@ -4,7 +4,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { cn } from '@/lib/cn';
-import { isActivePath, mobileBar, type NavCounts, type NavGroup, type NavItem } from '@/lib/nav';
+import { groupCount, isActivePath, mobileBar, searchNav, type NavCounts, type NavGroup, type NavItem } from '@/lib/nav';
 import { Dialog } from './ui/dialog';
 import { NewBadge, useIsNew, useNewKeys } from './ui/new-badge';
 
@@ -140,22 +140,23 @@ function NavIcon({ name, size = 20, className }: { name: NavIconName; size?: num
   );
 }
 
-const COLLAPSED_KEY = 'hris-nav-collapsed';
+// Kelompok yang DIBUKA (permintaan owner 2026-12-02: bawaan tertutup supaya menu tidak ruwet). Diingat per perangkat.
+const OPEN_KEY = 'hris-nav-open';
 
-function readCollapsed(): string[] {
+function readOpen(): string[] {
   try {
-    const value: unknown = JSON.parse(localStorage.getItem(COLLAPSED_KEY) ?? '[]');
+    const value: unknown = JSON.parse(localStorage.getItem(OPEN_KEY) ?? '[]');
     return Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string') : [];
   } catch {
     return [];
   }
 }
 
-function saveCollapsed(ids: string[]) {
+function saveOpen(ids: string[]) {
   try {
-    localStorage.setItem(COLLAPSED_KEY, JSON.stringify(ids));
+    localStorage.setItem(OPEN_KEY, JSON.stringify(ids));
   } catch {
-    // Penyimpanan diblokir: status lipat berlaku sampai halaman dimuat ulang.
+    // Penyimpanan diblokir: status buka berlaku sampai halaman dimuat ulang.
   }
 }
 
@@ -181,55 +182,106 @@ function NavLink({ item, pathname, onNavigate, counts }: { item: NavItem; pathna
   );
 }
 
-/** Sisi kiri di layar lebar: kelompok berjudul bisa dilipat, statusnya diingat per perangkat. */
-export function SideNav({ groups, counts }: { groups: NavGroup[]; counts?: NavCounts }) {
-  const pathname = usePathname();
-  const [collapsed, setCollapsed] = useState<string[]>([]);
+/** Judul kelompok yang tertutup tetap memberi tanda: angka menunggu dan titik "Baru" dari menu di dalamnya. */
+function GroupMarks({ group, counts }: { group: NavGroup; counts?: NavCounts }) {
+  const newKeys = useNewKeys();
+  const total = groupCount(group, counts);
+  const hasNew = group.items.some((item) => newKeys.has(item.href));
+  return (
+    <span className="ml-auto mr-1 flex items-center gap-1">
+      {hasNew && !total && <span aria-label="Ada menu baru" className="size-2 rounded-full bg-brand-600" />}
+      <CountBadge value={total} />
+    </span>
+  );
+}
 
-  // Baca status lipat; kelompok berisi halaman yang sedang dibuka selalu dibuka kembali.
+/**
+ * Isi menu: kotak Cari menu + kelompok berjudul yang bisa dibuka/ditutup (bawaan tertutup, kelompok berisi halaman
+ * yang sedang dibuka otomatis terbuka). Saat mencari, semua hasil tampil terbuka. Dipakai di layar lebar dan di HP.
+ */
+function NavTree({ groups, counts, idPrefix, onNavigate, autoFocus }: {
+  groups: NavGroup[]; counts?: NavCounts; idPrefix: string; onNavigate?: () => void; autoFocus?: boolean;
+}) {
+  const pathname = usePathname();
+  const [opened, setOpened] = useState<string[]>([]);
+  const [query, setQuery] = useState('');
+
+  // Baca kelompok yang dibuka; kelompok berisi halaman aktif selalu ikut dibuka.
   useEffect(() => {
-    const stored = readCollapsed();
-    const next = stored.filter((id) => !groups.some(
-      (group) => group.id === id && group.items.some((item) => isActivePath(pathname, item.href)),
-    ));
-    if (next.length !== stored.length) saveCollapsed(next);
-    setCollapsed(next);
+    const stored = readOpen();
+    const active = groups.find((group) => group.label && group.items.some((item) => isActivePath(pathname, item.href)));
+    const next = active && !stored.includes(active.id) ? [...stored, active.id] : stored;
+    if (next !== stored) saveOpen(next);
+    setOpened(next);
   }, [pathname, groups]);
 
   function toggle(id: string) {
-    const next = collapsed.includes(id) ? collapsed.filter((x) => x !== id) : [...collapsed, id];
-    saveCollapsed(next);
-    setCollapsed(next);
+    const next = opened.includes(id) ? opened.filter((x) => x !== id) : [...opened, id];
+    saveOpen(next);
+    setOpened(next);
   }
 
+  const searching = query.trim() !== '';
+  const shown = searchNav(groups, query);
+  const done = () => {
+    setQuery('');
+    onNavigate?.();
+  };
+
   return (
-    <nav aria-label="Menu utama" className="space-y-3">
-      {groups.map((group) => {
+    <div className="space-y-3">
+      <div className="px-1">
+        <label htmlFor={`${idPrefix}-search`} className="sr-only">Cari menu</label>
+        <input
+          id={`${idPrefix}-search`}
+          type="search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Cari menu…"
+          autoComplete="off"
+          autoFocus={autoFocus}
+          className="min-h-10 w-full rounded-lg border border-line bg-surface px-3 text-sm placeholder:text-ink-muted focus:border-brand-600 focus:outline-none"
+        />
+      </div>
+      {searching && shown.length === 0 && <p className="px-3 text-sm text-ink-muted">Tidak ada menu &ldquo;{query.trim()}&rdquo;.</p>}
+      {shown.map((group) => {
+        const listId = `${idPrefix}-group-${group.id}`;
         const items = (
-          <ul id={`nav-group-${group.id}`} className="space-y-1">
+          <ul id={listId} className="space-y-1">
             {group.items.map((item) => (
-              <li key={item.href}><NavLink item={item} pathname={pathname} counts={counts} /></li>
+              <li key={item.href}><NavLink item={item} pathname={pathname} counts={counts} onNavigate={done} /></li>
             ))}
           </ul>
         );
         if (!group.label) return <div key={group.id}>{items}</div>;
-        const open = !collapsed.includes(group.id);
+        const open = searching || opened.includes(group.id);
         return (
           <div key={group.id}>
             <button
               type="button"
               onClick={() => toggle(group.id)}
               aria-expanded={open}
-              aria-controls={`nav-group-${group.id}`}
-              className="flex min-h-9 w-full items-center justify-between rounded-lg px-3 text-xs font-semibold uppercase tracking-wide text-ink-muted hover:bg-canvas hover:text-ink"
+              aria-controls={listId}
+              disabled={searching}
+              className="flex min-h-10 w-full items-center rounded-lg px-3 text-xs font-semibold uppercase tracking-wide text-ink-muted hover:bg-canvas hover:text-ink disabled:hover:bg-transparent"
             >
               {group.label}
-              <NavIcon name="chevron" size={16} className={cn('transition-transform', open && 'rotate-90')} />
+              {!open && <GroupMarks group={group} counts={counts} />}
+              <NavIcon name="chevron" size={16} className={cn('transition-transform', open && 'ml-auto rotate-90')} />
             </button>
             <div hidden={!open} className="mt-1">{items}</div>
           </div>
         );
       })}
+    </div>
+  );
+}
+
+/** Sisi kiri di layar lebar. */
+export function SideNav({ groups, counts }: { groups: NavGroup[]; counts?: NavCounts }) {
+  return (
+    <nav aria-label="Menu utama">
+      <NavTree groups={groups} counts={counts} idPrefix="side-nav" />
     </nav>
   );
 }
@@ -282,21 +334,8 @@ export function BottomNav({ groups, counts }: { groups: NavGroup[]; counts?: Nav
       </nav>
       {showMenu && (
         <Dialog open={menuOpen} onClose={() => setMenuOpen(false)} title="Menu">
-          <nav aria-label="Semua menu" className="max-h-[60vh] space-y-3 overflow-y-auto">
-            {groups.map((group) => (
-              <div key={group.id}>
-                {group.label && (
-                  <p className="px-3 pb-1 text-xs font-semibold uppercase tracking-wide text-ink-muted">{group.label}</p>
-                )}
-                <ul className="space-y-1">
-                  {group.items.map((item) => (
-                    <li key={item.href}>
-                      <NavLink item={item} pathname={pathname} counts={counts} onNavigate={() => setMenuOpen(false)} />
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
+          <nav aria-label="Semua menu" className="max-h-[60vh] overflow-y-auto">
+            <NavTree groups={groups} counts={counts} idPrefix="mobile-nav" onNavigate={() => setMenuOpen(false)} />
           </nav>
         </Dialog>
       )}

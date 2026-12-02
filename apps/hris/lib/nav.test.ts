@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { NAV_GROUPS, mobileBar, navForWeb, visibleNav, type NavGroup } from './nav';
+import { NAV_GROUPS, mobileBar, navForWeb, visibleNav, type NavGroup, searchNav, groupCount, menuSearchText } from './nav';
 
 const groups: NavGroup[] = [
   { id: 'main', items: [{ href: '/', label: 'Beranda', icon: 'home', mobile: true }] },
@@ -75,5 +75,30 @@ describe('navForWeb (F2-7b §3)', () => {
     const list = hrefs(navForWeb(NAV_GROUPS, 'hris', true));
     expect(list.some((href) => href.startsWith('/logistics') || href === '/my-trips')).toBe(false);
     expect(list).toEqual(expect.arrayContaining(['/attendance/trip-attendance', '/payroll/trip-wages', '/settings/trip-rates']));
+  });
+});
+
+describe('cari menu (owner 2026-12-02)', () => {
+  const groups = [
+    { id: 'top', items: [{ href: '/', label: 'Beranda', icon: 'home' as const }] },
+    { id: 'me', label: 'Saya', items: [
+      { href: '/leave', label: 'Sisa Cuti Saya', icon: 'calendar' as const },
+      { href: '/absence/submit', label: 'Ajukan Izin, Sakit, Cuti', icon: 'inbox' as const, count: 'approvals' as const },
+    ] },
+    { id: 'office', label: 'Kantor', items: [{ href: '/approvals', label: 'Persetujuan', icon: 'check' as const, count: 'approvals' as const }] },
+  ];
+
+  it('kosong = semua; kata urutan bebas; huruf besar/aksen tidak berpengaruh; kelompok kosong dibuang', () => {
+    expect(searchNav(groups, '  ')).toBe(groups);
+    expect(searchNav(groups, 'CUTI').flatMap((g) => g.items.map((i) => i.href))).toEqual(['/leave', '/absence/submit']);
+    expect(searchNav(groups, 'saya sisa').flatMap((g) => g.items.map((i) => i.href))).toEqual(['/leave']);
+    expect(searchNav(groups, 'kantor').map((g) => g.id)).toEqual(['office']);
+    expect(searchNav(groups, 'tidakada')).toEqual([]);
+    expect(menuSearchText('  Pérsetujuan  Saya ')).toBe('persetujuan saya');
+  });
+
+  it('angka penanda kelompok = jumlah angka menunya', () => {
+    expect(groupCount(groups[1], { approvals: 3 })).toBe(3);
+    expect(groupCount(groups[1], undefined)).toBe(0);
   });
 });
