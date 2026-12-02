@@ -2,7 +2,7 @@
 
 # Pinjaman Gudang & Barter Cash (uang laci kasir yang bukan biaya)
 
-Tanggal: 2026-12-03 · Status: **DRAF — menunggu keputusan owner (§7)** ·
+Tanggal: 2026-12-03 · Status: **DRAF — keputusan owner 2026-12-03 di §7; menunggu jawaban §7a** ·
 Dasar: [F2-2 Setoran](2026-11-08-f2-2-setoran-design.md), [F2-3 Pelunasan Otomatis](2026-11-08-f2-3-pelunasan-otomatis-design.md),
 [F2-4 Supplier & Arus Kas](2026-11-09-f2-4-supplier-arus-kas-design.md), [F2-6 Modul Finance](2026-11-12-f2-6-modul-finance-design.md)
 
@@ -62,16 +62,20 @@ Disimpan di `app_settings` kunci `special_expense_categories` (JSON), diubah Own
 Back Office › Kategori Arus Kas › tab Pengeluaran Kasir (bagian kecil di atas tabel):
 
 ```json
-{ "warehouseLoan": { "categoryIds": [<id Pinjaman Gudang>], "borrowerBranchId": <id cabang Gudang>, "startDate": "2026-12-03" },
+{ "loans": [ { "categoryId": <id Pinjaman Gudang>, "borrowerBranchId": <id cabang Gudang>, "offsetsInternalDebt": true },
+             { "categoryId": <id Pinjaman Kantor>, "borrowerBranchId": <cabang Kantor, lihat §7a>, "offsetsInternalDebt": false } ],
+  "loanStartDate": "2026-12-03",
   "barter": [ { "categoryId": <id>, "paymentMethodId": <id metode> }, … ] }
 ```
 
 - Identitas lewat **id**, bukan nama, supaya mengganti nama kategori tidak merusak hitungan.
 - Kategori khusus **tidak boleh** dipasangkan ke kategori Arus Kas (ditolak dengan pesan jelas).
-- Cabang peminjam (Gudang) tidak bisa memakai kategori Pinjaman Gudang di lacinya sendiri
+- Peminjam lebih dari satu (owner 2026-12-03: "akan ada kemungkinan" pinjaman selain Gudang):
+  satu kategori per peminjam. Halaman di §3.2 menampilkan saldo per toko **per peminjam**.
+- Cabang peminjam tidak bisa memakai kategori pinjamannya sendiri di lacinya sendiri
   (kasir Gudang membayar supplier Gudang = bukan pinjaman). Ditolak saat kasir menyimpan.
 
-### 3.2 Halaman Back Office › Keuangan › Pinjaman Gudang
+### 3.2 Halaman Back Office › Keuangan › Pinjaman Gudang (dan peminjam lain)
 
 Status tiap catatan **dihitung**, tidak disimpan (tidak ada tabel baru):
 
@@ -132,13 +136,22 @@ rekening ikut terhitung dan saldo rekening benar (perpindahan uang yang sudah ad
 terpisah di layar verifikasi ("termasuk barter Rp…"). Catatan: verifikasi non-tunai **belum
 pernah dipakai** di produksi — manfaat PG-4 baru terasa setelah Finance mulai memakainya.
 
-## 7. Pertanyaan untuk owner
+## 7. Keputusan owner 2026-12-03
 
-1. **PG-3**: apakah pinjaman yang lunas juga dihitung sebagai **pembayaran utang toko ke Gudang**
-   (saran: **Ya** — kalau tidak, utang toko ke Gudang terlihat lebih besar dari kenyataan)?
-2. **Urutan**: kerjakan PG-1 dulu (saran), lalu PG-2, PG-3, PG-4?
-3. **Peminjam**: hanya Gudang, atau perlu juga "Pinjaman Kantor/HQ" nanti? (saran: Gudang saja dulu)
-4. **EDC** untuk barter: perlu kategori "Barter Cash – EDC …"? (belum dijawab 2026-12-02)
+1. **PG-3**: owner meminta saran; saran Claude **Ya** — pinjaman Gudang yang lunas dihitung
+   sebagai pembayaran utang toko ke Gudang. Dikonfirmasi ulang ke owner sebelum PG-3 dikerjakan.
+   Hanya berlaku untuk peminjam yang punya utang internal dengan toko (`offsetsInternalDebt`).
+2. **Urutan** PG-1 → PG-2 → PG-3 → PG-4: **disetujui**.
+3. **Peminjam lain**: "akan ada kemungkinan" → rancangan mendukung banyak peminjam. Atas
+   permintaan owner, kategori Pengeluaran Kasir **"Pinjaman Kantor"** dibuat langsung di DB
+   produksi (tanpa kategori Arus Kas, aktif) — sama dengan tombol + Tambah.
+4. **EDC** untuk barter: **tidak perlu**.
+
+### 7a. Masih ditanyakan
+
+- "Kantor" di Pinjaman Kantor = cabang mana di aplikasi (Hammielion Headquarter, atau
+  bagian dari Gudang)? Menentukan `borrowerBranchId`; Pinjaman Kantor tidak memotong utang
+  internal kecuali owner memintanya.
 
 ## 8. Uji
 
