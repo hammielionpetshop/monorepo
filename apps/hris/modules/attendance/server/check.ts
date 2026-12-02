@@ -113,6 +113,28 @@ async function branchName(branchId: number): Promise<string> {
   return (await getOrgLookup()).branches.find((branch) => branch.id === branchId)?.name ?? '-';
 }
 
+/** Sakelar per cabang (owner 2 Des 2026): bawaan Tidak, absen cukup GPS + foto. */
+async function qrRequired(branchId: number, on: IsoDate, executor: Executor = db): Promise<boolean> {
+  return yes(await settingOn<string>('attendance.qr_required', on, { branchId }, executor));
+}
+
+/** Cabang aktif yang titiknya dalam radius dari `here`, terdekat dulu. */
+async function branchesAround(here: { latitude: number; longitude: number }, on: IsoDate) {
+  const org = await getOrgLookup();
+  const active = new Set(org.branches.filter((branch) => branch.active).map((branch) => branch.id));
+  const rows = await db.execute<{ id: number; latitude: number | null; longitude: number | null }>(
+    sql`select id, latitude, longitude from hris.branches where latitude is not null and longitude is not null`,
+  );
+  const found: { branchId: number; distanceM: number }[] = [];
+  for (const row of rows) {
+    const id = Number(row.id);
+    if (!active.has(id)) continue;
+    const distanceM = distanceMeters(here, { latitude: Number(row.latitude), longitude: Number(row.longitude) });
+    if (distanceM <= Number(await settingOn('attendance.radius_m', on, { branchId: id }))) found.push({ branchId: id, distanceM });
+  }
+  return found.sort((a, b) => a.distanceM - b.distanceM);
+}
+
 function hoursOf(version: { id: number; startTime: string; endTime: string; breakMinutes: number | null; breakStartFrom: string | null; breakStartUntil: string | null } | null | undefined): Hours | null {
   return version ? {
     id: version.id, startTime: version.startTime, endTime: version.endTime, breakMinutes: version.breakMinutes,
@@ -241,31 +263,43 @@ export async function scanQr(actor: Actor, input: { code: string; kind: Attendan
     return { ok: true, data: { branchId: qr.branchId, branchName: name, needsAssist: false, matchedShift: null, shiftOptions: [] } };
   }
 
-  if (await branchClosedOn(qr.branchId, workDate)) {
+  const blocked = await inBlocked(person, qr.branchId, workDate, now, attempt);
+  if (blocked) return blocked;
+  if (qr.branchId === person.branchId) {
+    return { ok: true, data: { branchId: qr.branchId, branchName: name, needsAssist: false, matchedShift: null, shiftOptions: [] } };
+  }
+  return { ok: true, data: { branchId: qr.branchId, branchName: name, needsAssist: true, ...(await assistShifts(person, qr.branchId, workDate)) } };
+}
+
+type AttemptBase = Omit<typeof attendanceAttempts.$inferInsert, 'result'>;
+
+/** Aturan Masuk di satu cabang yang tidak butuh lokasi: tutup, libur, titik, dan (cabang asal) terlalu awal. */
+async function inBlocked(person: RosterPerson, branchId: number, workDate: IsoDate, now: Date, attempt: AttemptBase) {
+  if (await branchClosedOn(branchId, workDate)) {
     await logAttempt({ ...attempt, result: 'CLOSED' });
     return fail(409, 'Hari ini cabang tutup.');
   }
   const gate = await dayOffGate(person.employeeId, workDate);
   if (gate.dayOff && gate.requestId == null) return fail(409, DAY_OFF_TEXT);
-  if (!(await branchPoint(qr.branchId))) return fail(409, NO_POINT);
-  if (qr.branchId === person.branchId) {
+  if (!(await branchPoint(branchId))) return fail(409, NO_POINT);
+  if (branchId === person.branchId) {
     const own = await ownShift(person, workDate);
     const problem = await tooEarly(own.hours, workDate, now);
     if (problem) {
       await logAttempt({ ...attempt, result: 'TOO_EARLY' });
       return fail(409, problem);
     }
-    return { ok: true, data: { branchId: qr.branchId, branchName: name, needsAssist: false, matchedShift: null, shiftOptions: [] } };
   }
+  return null;
+}
+
+/** Shift perbantuan: sama nama dengan shift asal dipakai otomatis, selain itu pilih (KEH-109). */
+async function assistShifts(person: RosterPerson, branchId: number, workDate: IsoDate) {
   const own = await ownShift(person, workDate);
-  const options = await branchShiftOptions(qr.branchId, workDate);
+  const options = await branchShiftOptions(branchId, workDate);
   return {
-    ok: true,
-    data: {
-      branchId: qr.branchId, branchName: name, needsAssist: true,
-      matchedShift: matchAssistShift(own.shiftName, options)?.name ?? null,
-      shiftOptions: options.map((shift) => ({ id: shift.id, name: shift.name, hours: `${clockOf(shift.hours!.startTime)}–${clockOf(shift.hours!.endTime)}` })),
-    },
+    matchedShift: matchAssistShift(own.shiftName, options)?.name ?? null,
+    shiftOptions: options.map((shift) => ({ id: shift.id, name: shift.name, hours: `${clockOf(shift.hours!.startTime)}–${clockOf(shift.hours!.endTime)}` })),
   };
 }
 
@@ -293,9 +327,7 @@ export async function reportWrongScan(actor: Actor, code: string, now: Date = ne
 export type LocateInput = Point & { code: string; kind: AttendanceKind; assist?: boolean; shiftId?: number | null };
 
 /** Server yang menghitung jarak. Tanpa titik GPS ditolak (syarat owner); di luar radius tetap lanjut bertanda (KEH-14). */
-export async function checkLocation(actor: Actor, input: LocateInput, now: Date = new Date()): Promise<ServiceResult<{
-  attemptId: number; distanceM: number; inside: boolean; branchName: string;
-}>> {
+export async function checkLocation(actor: Actor, input: LocateInput, now: Date = new Date()): Promise<ServiceResult<Located>> {
   if (input.kind === 'BREAK') return fail(400, 'Istirahat tidak memakai QR.');
   const { workDate, day } = await activeWorkDay(actor.personId, now);
   const person = await qrPerson(actor, workDate);
@@ -307,28 +339,120 @@ export async function checkLocation(actor: Actor, input: LocateInput, now: Date 
   const isAssist = input.kind === 'IN' && qr.branchId !== person.branchId;
   if (isAssist && !input.assist) return fail(409, 'Pilih dulu: sedang perbantuan atau salah scan.');
 
+  return recordLocation(person, workDate, { ...input, branchId: qr.branchId, qrCodeId: qr.id, isAssist }, false);
+}
+
+type Located = { attemptId: number; distanceM: number; inside: boolean; branchName: string };
+
+/**
+ * Lokasi dihitung server lalu dicatat sebagai percobaan yang dibawa ke Kirim. `mustBeInside`: perbantuan tanpa QR
+ * hanya sah bila benar di radius cabang tujuan; bila tidak, percobaannya dicatat salah cabang sehingga tidak bisa dikirim.
+ */
+async function recordLocation(
+  person: RosterPerson, workDate: IsoDate,
+  input: Point & { kind: AttendanceKind; branchId: number; qrCodeId: number | null; isAssist: boolean; shiftId?: number | null },
+  mustBeInside: boolean,
+): Promise<ServiceResult<Located>> {
   const base = {
-    employeeId: person.employeeId, kind: input.kind, qrCodeId: qr.id, branchId: qr.branchId, isAssist, chosenShiftId: input.shiftId ?? null,
+    employeeId: person.employeeId, kind: input.kind, qrCodeId: input.qrCodeId, branchId: input.branchId, isAssist: input.isAssist,
+    chosenShiftId: input.shiftId ?? null,
   };
-  const point = await branchPoint(qr.branchId);
+  const point = await branchPoint(input.branchId);
   if (!point) return fail(409, NO_POINT);
   if (!validPoint(input.latitude, input.longitude)) {
     await logAttempt({ ...base, chosenShiftId: null, result: 'NO_LOCATION' });
     return fail(400, NO_LOCATION);
   }
-  if (isAssist && input.shiftId != null) {
-    const options = await branchShiftOptions(qr.branchId, workDate);
+  if (input.isAssist && input.shiftId != null) {
+    const options = await branchShiftOptions(input.branchId, workDate);
     if (!options.some((shift) => shift.id === input.shiftId)) return fail(400, 'Shift tidak ada di cabang ini.');
   }
   const here = { latitude: input.latitude as number, longitude: input.longitude as number };
   const distanceM = distanceMeters(here, point);
-  const radius = Number(await settingOn('attendance.radius_m', workDate, { branchId: qr.branchId }));
+  const radius = Number(await settingOn('attendance.radius_m', workDate, { branchId: input.branchId }));
   const inside = distanceM <= radius;
+  const name = await branchName(input.branchId);
+  if (mustBeInside && !inside) {
+    await logAttempt({ ...base, ...here, accuracyM: accuracyOf(input.accuracy), distanceM, result: 'WRONG_BRANCH' });
+    return fail(409, `Lokasi Anda tidak di ${name} (${distanceM} m dari titiknya). Ulangi dari awal.`);
+  }
   const result: AttemptResult = inside ? 'OK' : 'OUTSIDE';
-  const attemptId = await logAttempt({
-    ...base, ...here, accuracyM: accuracyOf(input.accuracy), distanceM, result,
-  });
-  return { ok: true, data: { attemptId, distanceM, inside, branchName: await branchName(qr.branchId) } };
+  const attemptId = await logAttempt({ ...base, ...here, accuracyM: accuracyOf(input.accuracy), distanceM, result });
+  return { ok: true, data: { attemptId, distanceM, inside, branchName: name } };
+}
+
+// ---- Absen tanpa QR (owner 2 Des 2026): cabang dikenali dari GPS ----
+
+export type AssistChoice = {
+  branchId: number; branchName: string; distanceM: number; qrRequired: boolean;
+  matchedShift: string | null; shiftOptions: { id: number; name: string; hours: string }[];
+};
+
+export type FindResult =
+  | { mode: 'QR'; branchName: string }
+  | { mode: 'GO'; branchId: number; branchName: string }
+  | { mode: 'ASK'; homeBranchId: number; homeName: string; choices: AssistChoice[] };
+
+/**
+ * Langkah 1 tanpa QR. Masuk: dalam radius cabang asal, atau di luar semua cabang = cabang asal tanpa pertanyaan;
+ * hanya dalam radius cabang lain = tanya perbantuan. Masuk Kembali dan Pulang selalu di cabang tempat masuk.
+ * Cabang yang wajib QR menjawab mode QR: layar beralih ke pindai.
+ */
+export async function findBranch(actor: Actor, input: Point & { kind: AttendanceKind }, now: Date = new Date()): Promise<ServiceResult<FindResult>> {
+  if (input.kind === 'BREAK') return fail(400, 'Istirahat tidak lewat langkah ini.');
+  const { workDate, day } = await activeWorkDay(actor.personId, now);
+  const person = await qrPerson(actor, workDate);
+  if (!person) return fail(403, FORBIDDEN);
+  if (input.kind !== 'IN') {
+    if (!day) return fail(409, 'Anda belum absen masuk hari ini.');
+    const name = await branchName(day.branchId);
+    if (await qrRequired(day.branchId, workDate)) return { ok: true, data: { mode: 'QR', branchName: name } };
+    return { ok: true, data: { mode: 'GO', branchId: day.branchId, branchName: name } };
+  }
+  const gate = await dayOffGate(person.employeeId, workDate);
+  if (gate.dayOff && gate.requestId == null) return fail(409, DAY_OFF_TEXT);
+  if (!validPoint(input.latitude, input.longitude)) {
+    await logAttempt({ employeeId: person.employeeId, kind: 'IN', branchId: person.branchId, result: 'NO_LOCATION' });
+    return fail(400, NO_LOCATION);
+  }
+  const around = await branchesAround({ latitude: input.latitude as number, longitude: input.longitude as number }, workDate);
+  const others = around.filter((row) => row.branchId !== person.branchId);
+  const homeName = await branchName(person.branchId);
+  if (others.length === 0 || around.some((row) => row.branchId === person.branchId)) {
+    if (await qrRequired(person.branchId, workDate)) return { ok: true, data: { mode: 'QR', branchName: homeName } };
+    const blocked = await inBlocked(person, person.branchId, workDate, now, { employeeId: person.employeeId, kind: 'IN', branchId: person.branchId });
+    if (blocked) return blocked;
+    return { ok: true, data: { mode: 'GO', branchId: person.branchId, branchName: homeName } };
+  }
+  const choices = await Promise.all(others.map(async (row) => ({
+    branchId: row.branchId, branchName: await branchName(row.branchId), distanceM: row.distanceM,
+    qrRequired: await qrRequired(row.branchId, workDate), ...(await assistShifts(person, row.branchId, workDate)),
+  })));
+  return { ok: true, data: { mode: 'ASK', homeBranchId: person.branchId, homeName, choices } };
+}
+
+export type LocateBranchInput = Point & { kind: AttendanceKind; branchId: number; assist: boolean; shiftId?: number | null };
+
+/**
+ * Langkah 2 tanpa QR. Perbantuan harus benar di radius cabang tujuan. Menjawab "bukan perbantuan" di cabang lain =
+ * dicatat di cabang asal dengan jarak sebenarnya, jadi otomatis bertanda diperiksa (di luar radius).
+ */
+export async function checkLocationAtBranch(actor: Actor, input: LocateBranchInput, now: Date = new Date()): Promise<ServiceResult<Located>> {
+  if (input.kind === 'BREAK') return fail(400, 'Istirahat tidak lewat langkah ini.');
+  const { workDate, day } = await activeWorkDay(actor.personId, now);
+  const person = await qrPerson(actor, workDate);
+  if (!person) return fail(403, FORBIDDEN);
+  if (await qrRequired(input.branchId, workDate)) return fail(409, 'Cabang ini wajib pindai QR. Ulangi dari awal.');
+  if (input.kind !== 'IN') {
+    if (!day) return fail(409, 'Anda belum absen masuk hari ini.');
+    if (day.branchId !== input.branchId) return fail(409, `Anda masuk tadi di ${await branchName(day.branchId)}. Ulangi dari awal.`);
+    return recordLocation(person, workDate, { ...input, qrCodeId: null, isAssist: false }, false);
+  }
+  const isAssist = input.branchId !== person.branchId;
+  if (isAssist && !input.assist) return fail(409, 'Pilih dulu: sedang perbantuan atau tidak.');
+  const blocked = await inBlocked(person, input.branchId, workDate, now, { employeeId: person.employeeId, kind: 'IN', branchId: input.branchId, isAssist });
+  if (blocked) return blocked;
+  return recordLocation(person, workDate, { ...input, qrCodeId: null, isAssist, shiftId: isAssist ? input.shiftId : null }, isAssist);
 }
 
 function accuracyOf(value: number | null | undefined): number | null {
@@ -370,8 +494,12 @@ export async function submitAttendance(actor: Actor, input: SubmitInput, now: Da
     if (existing) return { ok: true, data: { message: successText(input.kind, wibClock(existing.recordedAt), await branchName(existing.branchId)), recordId: existing.id } };
   }
   if (!locationFresh(attempt.createdAt, now)) return fail(409, 'Pemeriksaan lokasi sudah lama. Ulangi dari awal.');
-  const [qr] = await db.select().from(branchQrCodes).where(eq(branchQrCodes.id, attempt.qrCodeId!)).limit(1);
-  if (!qr || qr.deadAt) return fail(400, QR_DEAD);
+  if (attempt.qrCodeId != null) {
+    const [qr] = await db.select().from(branchQrCodes).where(eq(branchQrCodes.id, attempt.qrCodeId)).limit(1);
+    if (!qr || qr.deadAt) return fail(400, QR_DEAD);
+  } else if (await qrRequired(attempt.branchId, workDate)) {
+    return fail(409, 'Cabang ini wajib pindai QR. Ulangi dari awal.');
+  }
 
   const upload = await saveUpload(actor, input.photo);
   if (!upload.ok) return upload;
@@ -429,7 +557,7 @@ export async function submitAttendance(actor: Actor, input: SubmitInput, now: Da
 
     const current = fresh.day;
     if (!current || !records.IN) return fail(409, 'Anda belum absen masuk hari ini.');
-    if (current.branchId !== branchId) return fail(409, `Pindai QR ${await branchName(current.branchId)}.`);
+    if (current.branchId !== branchId) return fail(409, `Anda masuk tadi di ${await branchName(current.branchId)}. Ulangi dari awal.`);
     if (records.OUT) return fail(409, 'Anda sudah pulang.');
     if (input.kind === 'RETURN') {
       if (!records.BREAK) return fail(409, 'Anda tidak sedang istirahat.');
