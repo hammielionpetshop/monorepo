@@ -8,7 +8,9 @@ import { Alert, EmptyState } from '@/components/ui/surface';
 import { getRequestActor, stagingRestricted } from '@/lib/authz';
 import { NAV_GROUPS, navForWeb, visibleNav } from '@/lib/nav';
 import { NEW_FEATURES, activeNewFeatures } from '@/lib/new-features';
-import { LIMITED_BANNER, hasAction } from '@/modules/access';
+import { LIMITED_BANNER, getOrgLookup, hasAction } from '@/modules/access';
+import { EmailNoticeDialog, OnboardingScreen, approvedEmailNotice, ownOnboarding, pendingOnboardingCount } from '@/modules/employees';
+import { onboardingAccountId, reopenHrisAccess, sessionAccountId } from '@/lib/onboarding-session';
 import { hasMyPay } from '@/modules/payroll';
 import { openClarificationCount, openOvertimeCount, overtimeMenuVisible, tracksAttendance } from '@/modules/attendance';
 import { myTripMenuVisible } from '@/modules/logistics';
@@ -57,6 +59,22 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   if (!session.ok) {
     // Sesi sah tetapi tanpa tautan HRIS: jangan memantul ke login.
     if (session.code === 'APP_ACCESS_DENIED' || session.code === 'ACCESS_EXPIRED') {
+      // Formulir baru saja disetujui: tautan HRIS sudah ada, buka aksesnya untuk sesi ini lalu muat ulang halaman.
+      const sessionAccount = await sessionAccountId();
+      const approved = sessionAccount ? (await ownOnboarding(sessionAccount))?.status === 'APPROVED' : false;
+      if (approved && await reopenHrisAccess()) redirect(`${head.get('x-hris-path') ?? '/'}${head.get('x-hris-search') ?? ''}`);
+      // Wajib mengisi formulir data karyawan sebelum memakai HRIS (keputusan owner 2026-12-02).
+      const onboardingAccount = await onboardingAccountId();
+      if (onboardingAccount) {
+        const [own, org] = await Promise.all([ownOnboarding(onboardingAccount), getOrgLookup()]);
+        return (
+          <OnboardingScreen
+            status={own?.status ?? null}
+            proposedLoginEmail={own?.proposedLoginEmail ?? null}
+            branches={org.branches.filter((b) => b.active).map(({ id, name }) => ({ id, name }))}
+          />
+        );
+      }
       return (
         <main className="flex min-h-screen items-center justify-center p-6">
           <div className="max-w-sm">
@@ -100,8 +118,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       </main>
     );
   }
-  const [unread, waiting, switchUrl] = await Promise.all([
+  const [unread, waiting, switchUrl, onboardingWaiting, emailNotice] = await Promise.all([
     unreadCount(session.accountId), waitingSummary(actor), webSwitchUrl(session.accountId, web, web === 'hris' && logisticsWeb),
+    pendingOnboardingCount(actor), approvedEmailNotice(session.accountId),
   ]);
   const checksIn = actor ? await tracksAttendance(actor, shell.today) : false;
   const clarify = checksIn ? await openClarificationCount(actor) : 0;
@@ -115,7 +134,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   return (
     <HoldSecondsProvider seconds={shell.holdSeconds}>
       <NewFeaturesProvider keys={activeNewFeatures(NEW_FEATURES, shell.today, shell.newBadgeDays)}>
-        <AppShell groups={groups} counts={{ notifications: unread, approvals: waiting.count, clarifications: clarify, overtime }} switchUrl={switchUrl} title={web === 'logistik' ? 'Logistik' : 'HRIS'} queueHoldSeconds={shell.reminderHoldSeconds}>{children}</AppShell>
+        <AppShell groups={groups} counts={{ notifications: unread, approvals: waiting.count, clarifications: clarify, overtime, onboarding: onboardingWaiting }} switchUrl={switchUrl} title={web === 'logistik' ? 'Logistik' : 'HRIS'} queueHoldSeconds={shell.reminderHoldSeconds}>
+          {emailNotice && <EmailNoticeDialog email={emailNotice} stage="approved" />}
+          {children}
+        </AppShell>
       </NewFeaturesProvider>
     </HoldSecondsProvider>
   );

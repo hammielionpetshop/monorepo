@@ -67,9 +67,37 @@ export function findViolations(modulesDir) {
   return violations
 }
 
+// PR tim dev (keputusan owner 2026-12-02, rilis HRIS 1.0.0): pelanggaran lama ini sudah ada di dev_hris sebelum CI
+// pertama kali dijalankan untuk HRIS, semuanya di kode gaji/kasbon/potongan/tugas. Dirapikan bertahap lewat pintu
+// @/modules/<x> dengan uji ulang di staging, lalu barisnya DIHAPUS dari sini. Pelanggaran BARU tetap menggagalkan lint.
+const KNOWN_DEBT = new Set([
+  'advances/server/data.ts: tabel modul "payroll" tidak boleh diakses modul "advances" — minta lewat @/modules/payroll',
+  'advances/server/data.ts: tabel modul "requests" tidak boleh diakses modul "advances" — minta lewat @/modules/requests',
+  'advances/server/jobs.ts: tabel modul "requests" tidak boleh diakses modul "advances" — minta lewat @/modules/requests',
+  'advances/server/requests.ts: tabel modul "requests" tidak boleh diakses modul "advances" — minta lewat @/modules/requests',
+  'advances/server/screens.ts: tabel modul "payroll" tidak boleh diakses modul "advances" — minta lewat @/modules/payroll',
+  'advances/server/screens.ts: tabel modul "requests" tidak boleh diakses modul "advances" — minta lewat @/modules/requests',
+  'advances/server/slip.ts: tabel modul "payroll" tidak boleh diakses modul "advances" — minta lewat @/modules/payroll',
+  'attendance/server/pay-facts.ts: tabel modul "requests" tidak boleh diakses modul "attendance" — minta lewat @/modules/requests',
+  'logistics/server/short-handovers.ts: tabel modul "payroll" tidak boleh diakses modul "logistics" — minta lewat @/modules/payroll',
+  'payroll/server/bonus.ts: tabel modul "employees" tidak boleh diakses modul "payroll" — minta lewat @/modules/employees',
+  'payroll/server/cash-shortages.ts: tabel modul "employees" tidak boleh diakses modul "payroll" — minta lewat @/modules/employees',
+  'payroll/server/deduction-data.ts: tabel modul "attendance" tidak boleh diakses modul "payroll" — minta lewat @/modules/attendance',
+  'payroll/server/deduction-data.ts: tabel modul "employees" tidak boleh diakses modul "payroll" — minta lewat @/modules/employees',
+  'payroll/server/payslip-reopen.ts: tabel modul "requests" tidak boleh diakses modul "payroll" — minta lewat @/modules/requests',
+  'payroll/server/slip-objection.ts: tabel modul "attendance" tidak boleh diakses modul "payroll" — minta lewat @/modules/attendance',
+  'payroll/server/slip-objection.ts: tabel modul "requests" tidak boleh diakses modul "payroll" — minta lewat @/modules/requests',
+  'performance/server/compute.ts: tabel modul "access" tidak boleh diakses modul "performance" — minta lewat @/modules/access',
+  'tasks/server/guard.ts: tabel modul "access" tidak boleh diakses modul "tasks" — minta lewat @/modules/access',
+  'tasks/server/report-marks.ts: tabel modul "performance" tidak boleh diakses modul "tasks" — minta lewat @/modules/performance',
+])
+
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const dir = process.argv[2] ? resolve(process.argv[2]) : DEFAULT_MODULES_DIR
-  const violations = findViolations(dir)
+  const found = findViolations(dir)
+  const violations = found.filter((violation) => !KNOWN_DEBT.has(violation))
+  const debt = found.length - violations.length
+  if (debt > 0) console.log(`  ${debt} pelanggaran lama tercatat sebagai PR tim (KNOWN_DEBT) — rapikan bertahap.`)
   if (violations.length > 0) {
     console.error(`\n  Pelanggaran batas modul (${violations.length}):`)
     for (const violation of violations) console.error(`  x ${violation}`)

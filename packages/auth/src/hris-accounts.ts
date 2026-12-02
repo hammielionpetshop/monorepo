@@ -32,7 +32,7 @@ type LinkOutcome = { ok: true; changed: boolean } | { ok: false; code: string };
  * Memasang tautan `hris` akun → karyawan. Baris tautan yang pernah dicabut dipakai ulang (indeks unik
  * per akun dan per karyawan), supaya salah tautan bisa dibetulkan: lepas lalu tautkan ke akun yang benar.
  */
-async function attachHrisLink(tx: TransactionSql, accountId: number, employeeId: number): Promise<LinkOutcome> {
+export async function attachHrisLink(tx: TransactionSql, accountId: number, employeeId: number): Promise<LinkOutcome> {
   const rows = await tx`select id, account_id, local_user_id, revoked_at from auth.account_links
     where app_code = 'hris' and (account_id = ${accountId} or local_user_id = ${employeeId}) for update`;
   const byEmployee = rows.find((row) => row.local_user_id === employeeId);

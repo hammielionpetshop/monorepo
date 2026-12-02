@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import postgres from 'postgres'
@@ -58,11 +58,18 @@ describe.skipIf(!ADMIN_URL)('HRIS L2e: pengaturan bertanggal', () => {
     await runHris('0007_unassigned_position.sql')
     await runHris('0008_schedule.sql')
     await runHris('0009_attendance.sql')
+    // Migrasi sesudahnya ikut menambah isi awal pengaturan; H18 membandingkan dengan daftar kode yang lengkap.
+    // Isi awal payroll.unloading_cost_branch (migrasi 0036) hanya tertanam bila cabang HRIS "Gudang" sudah ada.
+    // Di DB yang cabang HRIS-nya masih kosong (produksi saat rilis 2 Des 2026), Pemilik/GM mengaturnya sesudah cabang diisi.
+    await sql`insert into hris.branches (name) values ('Gudang')`
+    for (const file of readdirSync(hrisMigrations).filter((f) => f.endsWith('.sql') && f > '0009_attendance.sql').sort()) {
+      await runHris(file)
+    }
     const [row] = await sql`select (now() at time zone 'Asia/Jakarta')::date::text as today,
       ((now() at time zone 'Asia/Jakarta')::date + 1)::text as tomorrow`
     today = row.today
     tomorrow = row.tomorrow
-  })
+  }, 120_000)
 
   afterAll(async () => {
     await sql?.end()
@@ -75,12 +82,16 @@ describe.skipIf(!ADMIN_URL)('HRIS L2e: pengaturan bertanggal', () => {
       from hris.setting_values order by key`
     expect(rows.filter((r) => r.target_kind === 'ALL').map((r) => r.key).sort()).toEqual([...SETTING_KEYS].sort())
     // Isi awal per jabatan: cara absen (Pemilik, GM, Driver, Kenek; L3a), tidak wajib istirahat (departemen gudang, termasuk Belum ditentukan) dan penjaga (Kasir; L3b).
-    expect(rows.filter((r) => r.target_kind !== 'ALL').map((r) => r.key)).toEqual([
+    // Fitur sesudahnya (L4 dst.) menambah isi awal per jabatan untuk kunci lain; nilainya tetap diperiksa di loop bawah.
+    const l3Keys = ['position.attendance_mode', 'position.break_required', 'position.is_guard']
+    expect(rows.filter((r) => r.target_kind !== 'ALL' && l3Keys.includes(r.key)).map((r) => r.key)).toEqual([
       ...Array(4).fill('position.attendance_mode'), ...Array(4).fill('position.break_required'), 'position.is_guard',
     ])
     for (const r of rows) {
       expect(r.status, r.key).toBe('ACTIVE')
-      expect(r.from, r.key).toBe('2026-01-01')
+      // Isi awal L2e berlaku 2026-01-01; beberapa fitur sesudahnya sengaja mulai di tanggal lain (mis. 2026-10-26), tidak pernah di masa depan.
+      expect(r.from, r.key).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+      expect(r.from <= today, r.key).toBe(true)
       expect(r.created_by_account_id, r.key).toBeNull()
       expect(valueProblem(SETTINGS[r.key], r.value), r.key).toBeNull()
     }

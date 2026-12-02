@@ -160,7 +160,7 @@ export async function attentionCards(actor: Actor | null): Promise<{ mine: Atten
   if (taskReview) {
     mine.push({
       key: 'task-final-review', title: `${taskReview.waiting} laporan akhir tugas menunggu diperiksa`, detail: taskReview.flagged ? `${taskReview.flagged} lewat batas hari kerja` : 'Setuju atau minta revisi',
-      href: '/tasks/review', tone: taskReview.flagged ? 'danger' : undefined, badge: '/tasks/review',
+      href: '/tasks/review', tone: taskReview.flagged ? 'danger' : undefined, badge: 'fitur/periksa-laporan-akhir',
       queue: taskReview.flagged ? { kind: 'task-final-review', oldestAt: taskReview.oldestAt } : undefined,
     });
   }

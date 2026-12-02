@@ -2,6 +2,17 @@
 
 # Changelog
 
+## [1.107.142] - 2026-12-02
+
+### Added
+- Tombol **Pindah web** di pojok atas Back Office untuk berpindah ke HRIS atau Finance tanpa masuk ulang. Daftarnya hanya berisi web yang boleh dibuka (Finance khusus Owner/GM). Tombol hanya tampil bila login memakai akun pusat.
+- Pintu masuk untuk web gateway (`app.hammielion.com`): masuk sekali dengan password, lalu memilih web sesuai hak, termasuk karyawan yang hanya memakai HRIS. Login kasir dengan PIN tidak berubah.
+- Halaman Awal dan tombol Pindah web menampilkan web **Logistik** bagi yang berhak (hak Logistik di jabatan HRIS, atau driver/kenek). Hanya aktif bila alamat web Logistik sudah diatur.
+- Pintu internal akses kasir untuk HRIS (`/api/internal/hris/backoffice-access`): Owner/GM di HRIS bisa memberi, mengubah, dan mencabut akses kasir (role, cabang utama, cabang tugas) untuk karyawan yang punya akun. Pengguna kasir baru memakai kode karyawan sebagai nomor staf dan wajib mengganti PIN saat pertama masuk.
+
+### Changed
+- Pintu internal HRIS kini menerima pelaku yang sedang masuk HRIS (tidak harus membuka backoffice), selama akunnya tertaut ke pengguna backoffice aktif ber-role Owner/GM.
+
 ## [1.107.141] - 2026-11-25
 
 ### Changed

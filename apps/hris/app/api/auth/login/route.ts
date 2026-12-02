@@ -15,7 +15,7 @@ export async function POST(req: Request) {
   if (!parsed.success) return NextResponse.json({ error: 'Isi identifier dan password.' }, { status: 400 });
 
   const result = await passwordLogin(getAuthSql(), {
-    appCode: 'hris', ...parsed.data, previousToken: await readSessionToken(), deviceLabel: deviceLabel(req),
+    appCode: 'hris', hrisOnboarding: true, ...parsed.data, previousToken: await readSessionToken(), deviceLabel: deviceLabel(req),
   });
   if (!result.ok) return NextResponse.json({ error: result.error, code: result.code }, { status: STATUS[result.code] ?? 400 });
 

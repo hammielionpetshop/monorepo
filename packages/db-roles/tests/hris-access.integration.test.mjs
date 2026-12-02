@@ -122,6 +122,277 @@ const ANSWER_KEY = {
   Groomer: EVERY_EMPLOYEE,
   'Belum ditentukan': EVERY_EMPLOYEE,
 }
+// Hak dari fitur sesudah kunci jawaban di atas (migrasi hris 0010–0075), ditulis ulang per jabatan dari migrasinya.
+// Keputusan owner 2026-12-02: Pemilik & GM tetap berhak penuh; jabatan lain mengikuti aturan yang sudah dibangun.
+const LATER_GRANTS = {
+  'Admin HR': {
+    // 0076_onboarding
+    'onboarding.correct': 'ALL',
+    // 0010_review
+    'attendance.correction.view': 'ALL', 'attendance.my_recap.view': 'SELF', 'attendance.recap.view': 'ALL', 'attendance.review.view': 'ALL',
+    // 0012_days_off
+    'attendance.dayoff.view': 'ALL',
+    // 0014_clarification
+    'clarification.team.view': 'ALL',
+    // 0015_overtime
+    'overtime.team.view': 'ALL',
+    // 0022_l4e1_payslip
+    'payslip.view_periods': 'ALL',
+    // 0029_l5a_advances
+    'advance.fill_for': 'ALL', 'advance.view': 'ALL',
+    // 0059_f3_2_announcements
+    'announcement.view': 'ALL',
+    // 0060_f3_3a_rule_board
+    'announcement.rule.draft': 'ALL',
+    // 0064_f3_5b_guide_pages
+    'guide.manage': 'ALL',
+    // 0065_f4_1a_tasks
+    'task.manage': 'ALL', 'task.progress.view': 'ALL', 'task.self.report': 'SELF', 'task.title.manage': 'ALL',
+    // 0067_f4_2a_racks
+    'rack.manage': 'ALL', 'rack.view': 'ALL',
+    // 0069_f4_3a_report_estimate
+    'performance.self.view': 'SELF',
+    // 0073_f4_5a_promo_reports
+    'promo.report': 'SELF',
+    // 0075_f4_6_meeting_notes
+    'meeting.read': 'SELF',
+  },
+  'Belum ditentukan': {
+    // 0010_review
+    'attendance.my_recap.view': 'SELF',
+    // 0065_f4_1a_tasks
+    'task.self.report': 'SELF',
+    // 0069_f4_3a_report_estimate
+    'performance.self.view': 'SELF',
+    // 0073_f4_5a_promo_reports
+    'promo.report': 'SELF',
+    // 0075_f4_6_meeting_notes
+    'meeting.read': 'SELF',
+  },
+  Driver: {
+    // 0010_review
+    'attendance.my_recap.view': 'SELF',
+    // 0065_f4_1a_tasks
+    'task.self.report': 'SELF',
+    // 0069_f4_3a_report_estimate
+    'performance.self.view': 'SELF',
+    // 0073_f4_5a_promo_reports
+    'promo.report': 'SELF',
+    // 0075_f4_6_meeting_notes
+    'meeting.read': 'SELF',
+  },
+  Finance: {
+    // 0010_review
+    'attendance.correction.view': 'ALL', 'attendance.my_recap.view': 'SELF', 'attendance.recap.view': 'ALL',
+    // 0018_l4c1_losses
+    'cash_shortage.record': 'ALL', 'cash_shortage.view': 'ALL',
+    // 0020_l4d1_bonus
+    'bonus.view_totals': 'ALL',
+    // 0021_l4d2_funds
+    'fund.view': 'ALL',
+    // 0022_l4e1_payslip
+    'payslip.view_periods': 'ALL',
+    // 0024_l4f1_pay
+    'pay_schedule.view': 'ALL', 'transfer_list.view': 'ALL',
+    // 0025_l4f2_off_slip
+    'payroll_summary.view': 'ALL',
+    // 0029_l5a_advances
+    'advance.hand_over': 'ALL', 'advance.review': 'ALL', 'advance.view': 'ALL',
+    // 0030_l5b_advances
+    'advance.repay': 'ALL',
+    // 0055_a2_return_pickup
+    'logistics.return_pickup.manage': 'ALL',
+    // 0057_f2_5b_vehicle_rental
+    'logistics.vehicle_rental.pay': 'ALL', 'logistics.vehicle_rental.view': 'ALL',
+    // 0075_f4_6_meeting_notes
+    'meeting.read': 'SELF',
+  },
+  Groomer: {
+    // 0010_review
+    'attendance.my_recap.view': 'SELF',
+    // 0065_f4_1a_tasks
+    'task.self.report': 'SELF',
+    // 0069_f4_3a_report_estimate
+    'performance.self.view': 'SELF',
+    // 0073_f4_5a_promo_reports
+    'promo.report': 'SELF',
+    // 0075_f4_6_meeting_notes
+    'meeting.read': 'SELF',
+  },
+  HR: {
+    // 0076_onboarding
+    'onboarding.correct': 'ALL',
+    // 0010_review
+    'attendance.correction.create': 'ALL', 'attendance.correction.view': 'ALL', 'attendance.my_recap.view': 'SELF', 'attendance.recap.view': 'ALL', 'attendance.review.decide': 'ALL', 'attendance.review.view': 'ALL',
+    // 0011_end_of_day
+    'attendance.handover.view': 'ALL', 'relocation.decide': 'ALL',
+    // 0012_days_off
+    'attendance.dayoff.change': 'ALL', 'attendance.dayoff.request_work': 'ALL', 'attendance.dayoff.revoke': 'ALL', 'attendance.dayoff.view': 'ALL',
+    // 0013_absence
+    'absence.adjust_leave': 'ALL', 'absence.decide': 'ALL', 'absence.submit_for': 'ALL',
+    // 0014_clarification
+    'clarification.decide': 'ALL', 'clarification.streak.seen': 'ALL', 'clarification.team.view': 'ALL',
+    // 0015_overtime
+    'overtime.decide': 'ALL', 'overtime.team.view': 'ALL',
+    // 0016_salary_components
+    'salary.propose': 'ALL', 'salary.view': 'ALL',
+    // 0018_l4c1_losses
+    'cash_shortage.record': 'ALL', 'cash_shortage.review': 'ALL', 'cash_shortage.view': 'ALL', 'inventory_loss.record': 'ALL', 'inventory_loss.view': 'ALL',
+    // 0019_l4c2_other_deductions
+    'other_deduction.propose': 'ALL', 'other_deduction.view': 'ALL',
+    // 0020_l4d1_bonus
+    'bonus.approve': 'ALL', 'bonus.sync': 'ALL', 'bonus.view': 'ALL',
+    // 0021_l4d2_funds
+    'bonus.record_free': 'ALL', 'fund.view': 'ALL',
+    // 0022_l4e1_payslip
+    'payslip.close': 'ALL', 'payslip.view': 'ALL',
+    // 0023_l4e2_reopen
+    'payslip.request_reopen': 'ALL', 'receivable.view': 'ALL',
+    // 0025_l4f2_off_slip
+    'payroll_summary.view': 'ALL',
+    // 0027_l4g2_objection
+    'payslip_objection.decide': 'ALL',
+    // 0028_l4g3_former_totals
+    'payroll_totals.view': 'ALL',
+    // 0029_l5a_advances
+    'advance.fill_for': 'ALL', 'advance.view': 'ALL',
+    // 0035_l7c_driver_fines
+    'fine.view': 'ALL',
+    // 0059_f3_2_announcements
+    'announcement.emergency.send': 'ALL', 'announcement.view': 'ALL',
+    // 0060_f3_3a_rule_board
+    'announcement.rule.draft': 'ALL', 'announcement.rule.publish': 'ALL',
+    // 0064_f3_5b_guide_pages
+    'guide.manage': 'ALL',
+    // 0065_f4_1a_tasks
+    'task.in_report.mark': 'ALL', 'task.manage': 'ALL', 'task.progress.view': 'ALL', 'task.self.report': 'SELF', 'task.title.manage': 'ALL',
+    // 0066_f4_1b_once_tasks
+    'task.final.review': 'ALL',
+    // 0067_f4_2a_racks
+    'rack.manage': 'ALL', 'rack.view': 'ALL',
+    // 0068_f4_2b_report_guard
+    'task.flag.review': 'ALL', 'task.invalid.set': 'ALL',
+    // 0069_f4_3a_report_estimate
+    'performance.criteria.manage': 'ALL', 'performance.report.view': 'ALL', 'performance.self.view': 'SELF',
+    // 0070_f4_3b_report_finalize
+    'performance.finalize': 'ALL',
+    // 0071_f4_4a_measured_bonus_rules
+    'measured_bonus.view': 'ALL',
+    // 0073_f4_5a_promo_reports
+    'promo.manage': 'ALL', 'promo.report': 'SELF', 'promo.review': 'ALL',
+    // 0075_f4_6_meeting_notes
+    'meeting.manage': 'ALL', 'meeting.read': 'SELF',
+  },
+  Kasir: {
+    // 0010_review
+    'attendance.my_recap.view': 'SELF',
+    // 0065_f4_1a_tasks
+    'task.self.report': 'SELF',
+    // 0069_f4_3a_report_estimate
+    'performance.self.view': 'SELF',
+    // 0073_f4_5a_promo_reports
+    'promo.report': 'SELF',
+    // 0075_f4_6_meeting_notes
+    'meeting.read': 'SELF',
+  },
+  Kenek: {
+    // 0010_review
+    'attendance.my_recap.view': 'SELF',
+    // 0065_f4_1a_tasks
+    'task.self.report': 'SELF',
+    // 0069_f4_3a_report_estimate
+    'performance.self.view': 'SELF',
+    // 0073_f4_5a_promo_reports
+    'promo.report': 'SELF',
+    // 0075_f4_6_meeting_notes
+    'meeting.read': 'SELF',
+  },
+  'Kepala Gudang': {
+    // 0010_review
+    'attendance.my_recap.view': 'SELF', 'attendance.recap.view': 'DEPARTMENT', 'attendance.review.view': 'DEPARTMENT',
+    // 0011_end_of_day
+    'attendance.handover.view': 'DEPARTMENT',
+    // 0012_days_off
+    'attendance.dayoff.change': 'DEPARTMENT', 'attendance.dayoff.request_work': 'DEPARTMENT', 'attendance.dayoff.view': 'DEPARTMENT',
+    // 0014_clarification
+    'clarification.team.view': 'DEPARTMENT',
+    // 0015_overtime
+    'overtime.team.view': 'DEPARTMENT',
+    // 0035_l7c_driver_fines
+    'fine.propose': 'ALL',
+    // 0055_a2_return_pickup
+    'logistics.return_pickup.manage': 'ALL',
+    // 0057_f2_5b_vehicle_rental
+    'logistics.vehicle_rental.view': 'ALL',
+    // 0065_f4_1a_tasks
+    'task.manage': 'BRANCH', 'task.progress.view': 'BRANCH', 'task.self.report': 'SELF',
+    // 0066_f4_1b_once_tasks
+    'task.final.review': 'BRANCH',
+    // 0067_f4_2a_racks
+    'rack.view': 'BRANCH',
+    // 0068_f4_2b_report_guard
+    'task.flag.review': 'BRANCH',
+    // 0069_f4_3a_report_estimate
+    'performance.report.view': 'BRANCH', 'performance.self.view': 'SELF',
+    // 0073_f4_5a_promo_reports
+    'promo.report': 'SELF', 'promo.view': 'BRANCH',
+    // 0075_f4_6_meeting_notes
+    'meeting.read': 'SELF',
+  },
+  'Kepala Toko': {
+    // 0010_review
+    'attendance.my_recap.view': 'SELF', 'attendance.recap.view': 'BRANCH', 'attendance.review.view': 'BRANCH',
+    // 0011_end_of_day
+    'attendance.handover.view': 'BRANCH',
+    // 0012_days_off
+    'attendance.dayoff.change': 'BRANCH', 'attendance.dayoff.request_work': 'BRANCH', 'attendance.dayoff.view': 'BRANCH',
+    // 0014_clarification
+    'clarification.team.view': 'BRANCH',
+    // 0015_overtime
+    'overtime.team.view': 'BRANCH',
+    // 0065_f4_1a_tasks
+    'task.manage': 'BRANCH', 'task.progress.view': 'BRANCH', 'task.self.report': 'SELF',
+    // 0066_f4_1b_once_tasks
+    'task.final.review': 'BRANCH',
+    // 0067_f4_2a_racks
+    'rack.view': 'BRANCH',
+    // 0068_f4_2b_report_guard
+    'task.flag.review': 'BRANCH',
+    // 0069_f4_3a_report_estimate
+    'performance.report.view': 'BRANCH', 'performance.self.view': 'SELF',
+    // 0073_f4_5a_promo_reports
+    'promo.report': 'SELF', 'promo.view': 'BRANCH',
+    // 0075_f4_6_meeting_notes
+    'meeting.read': 'SELF',
+  },
+  Marketing: {
+    // 0010_review
+    'attendance.my_recap.view': 'SELF',
+    // 0055_a2_return_pickup
+    'logistics.return_pickup.manage': 'ALL',
+    // 0065_f4_1a_tasks
+    'task.self.report': 'SELF',
+    // 0069_f4_3a_report_estimate
+    'performance.self.view': 'SELF',
+    // 0073_f4_5a_promo_reports
+    'promo.report': 'SELF',
+    // 0075_f4_6_meeting_notes
+    'meeting.read': 'SELF',
+  },
+  Pramuniaga: {
+    // 0010_review
+    'attendance.my_recap.view': 'SELF',
+    // 0065_f4_1a_tasks
+    'task.self.report': 'SELF',
+    // 0069_f4_3a_report_estimate
+    'performance.self.view': 'SELF',
+    // 0073_f4_5a_promo_reports
+    'promo.report': 'SELF',
+    // 0075_f4_6_meeting_notes
+    'meeting.read': 'SELF',
+  },
+}
+for (const [position, grants] of Object.entries(LATER_GRANTS)) ANSWER_KEY[position] = { ...ANSWER_KEY[position], ...grants }
 const FULL_ACCESS = ['Pemilik', 'GM']
 const HIGH_RIGHTS = ['Pemilik', 'GM', 'HR', 'Finance']
 

@@ -17,7 +17,7 @@ export type NavItem = {
   count?: NavCountKey;
 };
 
-export type NavCountKey = 'approvals' | 'notifications' | 'clarifications' | 'overtime';
+export type NavCountKey = 'approvals' | 'notifications' | 'clarifications' | 'overtime' | 'onboarding';
 export type NavCounts = Partial<Record<NavCountKey, number>>;
 
 /**
@@ -126,6 +126,7 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { href: '/employees', label: 'Karyawan', icon: 'users', action: ['employee.list', 'employee.directory'] },
       { href: '/employees/casual-workers', label: 'Pekerja Lepas', icon: 'users', action: ['freelancer.manage', 'unloading.create'] },
+      { href: '/employees/onboarding', label: 'Formulir Data Karyawan', icon: 'check', action: ['onboarding.decide', 'onboarding.correct'], count: 'onboarding' },
     ],
   },
   {
@@ -194,6 +195,7 @@ export const NAV_GROUPS: NavGroup[] = [
     label: 'Sistem',
     items: [
       { href: '/accounts', label: 'Akun & Tautan', icon: 'key', action: 'account.manage' },
+      { href: '/accounts/login-policy', label: 'Login Email Lama', icon: 'key', action: 'login_policy.manage' },
       { href: '/login-history', label: 'Riwayat Masuk', icon: 'history', action: 'login_history.view_all' },
       { href: '/whats-new', label: 'Apa yang baru', icon: 'sparkle' },
     ],

@@ -60,7 +60,9 @@ describe.skipIf(!ADMIN_URL)('roles.sql', () => {
     await expect(sql`select count(*) from hris.payslip_payments`).resolves.toBeDefined()
     await expect(sql`select id, is_active from auth.accounts limit 1`).resolves.toBeDefined()
     await expect(sql`select password_hash from auth.accounts limit 1`).rejects.toThrow(/permission denied/)
-    await expect(sql`select 1 from petshop.transactions limit 1`).rejects.toThrow(/permission denied/)
+    // petshop.transactions sengaja dibuka untuk Laba Rugi (F2-6b, roles.sql); app_settings tidak (menyimpan rahasia).
+    await expect(sql`select 1 from petshop.transactions limit 1`).resolves.toBeDefined()
+    await expect(sql`select 1 from petshop.app_settings limit 1`).rejects.toThrow(/permission denied/)
     await expect(sql`insert into petshop.branches (name) values ('x')`).rejects.toThrow(/permission denied/)
     await expect(sql`update petshop.money_places set name = name`).rejects.toThrow(/permission denied/)
     await expect(sql`delete from hris.payslip_payments`).rejects.toThrow(/permission denied/)
