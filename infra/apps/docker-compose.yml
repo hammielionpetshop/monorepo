@@ -85,12 +85,12 @@ services:
       DOMAIN_BACKOFFICE: ${DOMAIN_BACKOFFICE:?wajib diisi di .env}
       DOMAIN_ORDER_WEB: ${DOMAIN_ORDER_WEB:?wajib diisi di .env}
       ACME_EMAIL: ${ACME_EMAIL:?wajib diisi di .env}
-      # Kosong = situs HRIS/Finance/Logistik/Gateway belum dipasang di Caddyfile (lihat
-      # Caddyfile.hris-release); boleh kosong tanpa menggagalkan deploy toko sehari-hari.
-      DOMAIN_HRIS: ${DOMAIN_HRIS:-}
-      DOMAIN_FINANCE: ${DOMAIN_FINANCE:-}
-      DOMAIN_LOGISTICS: ${DOMAIN_LOGISTICS:-}
-      DOMAIN_GATEWAY: ${DOMAIN_GATEWAY:-}
+      # Situs HRIS/Finance/Logistik/Gateway ada di Caddyfile sejak rilis HRIS. Wajib terisi:
+      # nilai kosong membuat Caddyfile tidak valid, jadi lebih baik compose gagal di awal.
+      DOMAIN_HRIS: ${DOMAIN_HRIS:?wajib diisi di .env}
+      DOMAIN_FINANCE: ${DOMAIN_FINANCE:?wajib diisi di .env}
+      DOMAIN_LOGISTICS: ${DOMAIN_LOGISTICS:?wajib diisi di .env}
+      DOMAIN_GATEWAY: ${DOMAIN_GATEWAY:?wajib diisi di .env}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       # Sertifikat Let's Encrypt. Kalau volume ini hilang, Caddy menerbitkan ulang
