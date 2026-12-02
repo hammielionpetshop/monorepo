@@ -26,8 +26,8 @@ describe('tombol berlabel (W9, KEH-17, 83, 108)', () => {
     const none = { ...hours, breakMinutes: null, breakStartFrom: null, breakStartUntil: null };
     expect(screenState({ ...base, hours: none, now: at('12:00'), times: { IN: at('08:00') } }).buttons).toEqual(['OUT']);
   });
-  it('sedang istirahat: hanya Masuk Kembali; sudah kembali: Istirahat tidak muncul lagi', () => {
-    expect(screenState({ ...base, now: at('12:30'), times: { IN: at('08:00'), BREAK: at('12:00') } }).buttons).toEqual(['RETURN']);
+  it('sedang istirahat: Selesai Istirahat dan Pulang (lupa kembali tidak menjebak); sudah kembali: Istirahat tidak muncul lagi', () => {
+    expect(screenState({ ...base, now: at('12:30'), times: { IN: at('08:00'), BREAK: at('12:00') } }).buttons).toEqual(['RETURN', 'OUT']);
     expect(screenState({ ...base, now: at('13:30'), times: { IN: at('08:00'), BREAK: at('12:00'), RETURN: at('13:00') } }).buttons).toEqual(['OUT']);
   });
   it('sudah pulang: tidak ada', () => {

@@ -29,7 +29,7 @@ const LABELS: Record<string, string> = {
   'payroll.overtime_rate': 'Tarif lembur', 'payroll.late_rate': 'Tarif telat', 'payroll.ladder_permit_sick': 'Izin & sakit tanpa surat',
   'payroll.ladder_permit_sudden': 'Izin mendadak', 'payroll.ladder_alpha': 'Alpha', 'payroll.sick_letter': 'Sakit dengan surat dokter',
   'payroll.training_multiplier': 'Training', 'payroll.day_off_compensation': 'Kompensasi libur', 'payroll.fine_forgot_in': 'Denda lupa absen masuk',
-  'payroll.fine_forgot_out': 'Denda lupa absen pulang', 'payroll.fine_forgot_return': 'Denda lupa Masuk Kembali',
+  'payroll.fine_forgot_out': 'Denda lupa absen pulang', 'payroll.fine_forgot_return': 'Denda lupa Selesai Istirahat',
   'payroll.fine_forgot_surcharge': 'Tambahan denda mulai kejadian ke-5', 'payroll.fine_day_off_missing': 'Denda tidak memilih libur',
   'payroll.daily_divisor': 'Pembagi gaji harian',
 };

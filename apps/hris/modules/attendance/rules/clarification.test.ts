@@ -27,7 +27,7 @@ describe('KEH-151: lima jenis kejadian dan ambang 30 menit', () => {
   it('hadir tanpa jam pulang berlaku = lupa absen pulang (termasuk Laporan Pulang tidak terkirim, KEH-89)', () => {
     expect(kinds({ present: true })).toEqual(['FORGOT_OUT']);
   });
-  it('Istirahat tanpa Masuk Kembali = lupa Masuk Kembali', () => {
+  it('Istirahat tanpa Selesai Istirahat = lupa Selesai Istirahat', () => {
     expect(kinds({ present: true, outCounted: true, hasBreak: true })).toEqual(['FORGOT_RETURN']);
   });
   it('telat dan pulang cepat hanya di atas ambang', () => {
@@ -70,7 +70,7 @@ describe('KEH-152: alpha berturut-turut', () => {
 });
 
 describe('KEH-155: pengajuan terlambat hanya untuk lupa absen', () => {
-  it('lupa pulang dan Masuk Kembali boleh; alpha hanya dengan sebab Lupa absen; telat tidak', () => {
+  it('lupa pulang dan Selesai Istirahat boleh; alpha hanya dengan sebab Lupa absen; telat tidak', () => {
     expect(lateSubmitAllowed('FORGOT_OUT', 'FORGOT')).toBe(true);
     expect(lateSubmitAllowed('FORGOT_RETURN', 'FORGOT')).toBe(true);
     expect(lateSubmitAllowed('ALPHA', 'FORGOT')).toBe(true);
@@ -103,7 +103,7 @@ describe('KEH-157: tanda tidak masuk berturut-turut', () => {
 });
 
 describe('KEH-18, 111: jam yang masuk akal', () => {
-  it('jam masuk paling awal 2 jam sebelum shift; Masuk Kembali sesudah Istirahat dan sebelum Pulang', () => {
+  it('jam masuk paling awal 2 jam sebelum shift; Selesai Istirahat sesudah Istirahat dan sebelum Pulang', () => {
     expect(earliestInProblem('2026-11-02', '08:00', wibInstant('2026-11-02', '05:59'), 120)).toMatch(/2 jam/);
     expect(earliestInProblem('2026-11-02', '08:00', wibInstant('2026-11-02', '06:00'), 120)).toBeNull();
     const brk = wibInstant('2026-11-02', '12:00');

@@ -35,7 +35,7 @@ let at: (time: string) => Date;
 let pusat: number;
 let depan: number;
 let gudang: number;
-let ids: Record<'hr' | 'ani' | 'budi' | 'citra' | 'dedi' | 'eka' | 'gani' | 'hana', number>;
+let ids: Record<'hr' | 'ani' | 'budi' | 'citra' | 'dedi' | 'eka' | 'gani' | 'hana' | 'fani' | 'jaja', number>;
 
 describe.skipIf(!ADMIN_URL)('Absen tanpa QR (GPS + foto)', () => {
   beforeAll(async () => {
@@ -79,6 +79,7 @@ describe.skipIf(!ADMIN_URL)('Absen tanpa QR (GPS + foto)', () => {
       hr: await person('Nadia HR', 'HR'), ani: await person('Ani', 'Kasir'), budi: await person('Budi', 'Kasir'),
       citra: await person('Citra', 'Kasir'), dedi: await person('Dedi', 'Pramuniaga'), eka: await person('Eka', 'Pramuniaga'),
       gani: await person('Gani', 'Pramuniaga', gudang), hana: await person('Hana', 'Kasir', depan),
+      fani: await person('Fani', 'Pramuniaga'), jaja: await person('Jaja', 'Pramuniaga'),
     };
     process.env.DATABASE_URL = url.toString();
     check = await import('./check');
@@ -205,5 +206,39 @@ describe.skipIf(!ADMIN_URL)('Absen tanpa QR (GPS + foto)', () => {
     // Perbantuan ke cabang wajib QR: pilihan ditandai, layar beralih ke pindai.
     const found = await check.findBranch(await actorOf(ids.eka), { kind: 'IN', ...DEPAN }, at('13:00'));
     expect(found).toMatchObject({ ok: true, data: { mode: 'ASK', choices: [{ branchId: depan, qrRequired: true }] } });
+  });
+
+  it('empat langkah: sedang istirahat, Pulang tetap bisa dengan peringatan teguran', async () => {
+    const actor = await actorOf(ids.fani);
+    expect(await gpsCheck(ids.fani, 'IN', at('08:00'), PUSAT)).toMatchObject({ ok: true });
+    expect(await check.startBreak(actor, PUSAT, at('12:00'))).toMatchObject({ ok: true });
+    const screen = await check.attendanceScreen(actor, at('13:30'));
+    expect(screen).toMatchObject({ tracked: true, breakApplies: true, breakWindow: { from: '11:00', until: '15:00' }, state: { status: 'ON_BREAK', buttons: ['RETURN', 'OUT'] } });
+    expect(screen.tracked && screen.breakEndsAt).toBe(at('13:00').toISOString());
+    const out = await gpsCheck(ids.fani, 'OUT', at('17:00'), PUSAT);
+    expect(out).toMatchObject({ ok: true });
+    expect(out.ok && out.data.warning).toContain('berpotensi terkena teguran');
+  });
+
+  it('selesai istirahat lewat batas: tercatat dengan peringatan, tidak ditolak', async () => {
+    const actor = await actorOf(ids.jaja);
+    expect(await gpsCheck(ids.jaja, 'IN', at('08:00'), PUSAT)).toMatchObject({ ok: true });
+    expect(await check.startBreak(actor, PUSAT, at('12:00'))).toMatchObject({ ok: true });
+    const back = await gpsCheck(ids.jaja, 'RETURN', at('13:20'), PUSAT);
+    expect(back.ok && back.data.warning).toContain('lewat batas 20 menit');
+    expect(await check.attendanceScreen(actor, at('13:30'))).toMatchObject({ breakOverMinutes: 20 });
+  });
+
+  it('kemarin belum absen pulang: tampil di layar hari ini', async () => {
+    const next = wibInstant(addDays(day, 1), '10:00');
+    expect(await check.attendanceScreen(await actorOf(ids.dedi), next)).toMatchObject({ tracked: true, missedOutDate: day });
+    expect(await check.attendanceScreen(await actorOf(ids.fani), next)).toMatchObject({ tracked: true, missedOutDate: null });
+  });
+
+  it('jabatan tanpa istirahat: baris istirahat disembunyikan (tes terakhir: mengubah aturan Pramuniaga)', async () => {
+    await sql`insert into hris.setting_values (key, target_kind, target_id, value, effective_from, status, reason)
+      select 'position.break_required', 'POSITION', id, '"NO"'::jsonb, '2026-01-01', 'ACTIVE', ${REASON} from hris.positions where name = 'Pramuniaga'`;
+    expect(await check.attendanceScreen(await actorOf(ids.gani), at('08:00'))).toMatchObject({ tracked: true, breakApplies: false, breakWindow: null });
+    expect(await check.attendanceScreen(await actorOf(ids.ani), at('08:00'))).toMatchObject({ tracked: true, breakApplies: true });
   });
 });

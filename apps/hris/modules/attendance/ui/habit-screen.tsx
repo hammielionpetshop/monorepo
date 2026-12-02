@@ -19,14 +19,14 @@ export function HabitScreen({ period, periods, min, rows }: Props) {
         </label>
         <button type="submit" className={buttonClass({ variant: 'secondary', size: 'sm' })}>Tampilkan</button>
       </form>
-      <Alert>Orang yang lupa absen lebih dari {min} kali dalam periode ini (yang penjelasannya disetujui). Lupa masuk, lupa pulang, dan lupa Masuk Kembali dihitung terpisah.</Alert>
+      <Alert>Orang yang lupa absen lebih dari {min} kali dalam periode ini (yang penjelasannya disetujui). Lupa masuk, lupa pulang, dan lupa Selesai Istirahat dihitung terpisah.</Alert>
       {!rows.length ? <EmptyState title="Tidak ada" /> : (
         <div className="overflow-x-auto rounded-card border border-line bg-surface">
           <table className="w-full text-sm">
             <thead className="bg-canvas text-left text-ink-muted">
               <tr>
                 <th className="px-3 py-2">Nama</th><th className="px-3 py-2">Cabang</th><th className="px-3 py-2 text-right">Lupa masuk</th>
-                <th className="px-3 py-2 text-right">Lupa pulang</th><th className="px-3 py-2 text-right">Lupa Masuk Kembali</th>
+                <th className="px-3 py-2 text-right">Lupa pulang</th><th className="px-3 py-2 text-right">Lupa Selesai Istirahat</th>
                 <th className="px-3 py-2 text-right">Penjelasan ditolak</th>
               </tr>
             </thead>

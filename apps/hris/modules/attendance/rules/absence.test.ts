@@ -68,7 +68,7 @@ describe('L3f aturan izin, sakit, dan cuti', () => {
     expect(leaveBalance(10, [{ kind: 'EXPIRE', days: 10 }])).toBe(0);
   });
 
-  it('KEH-51, 143: surat menyusul paling lambat 3 hari sesudah masuk kembali', () => {
+  it('KEH-51, 143: surat menyusul paling lambat 3 hari sesudah selesai istirahat', () => {
     expect(letterDaysLeft(null, '2026-11-20', 3)).toBe(3);
     expect(letterDaysLeft('2026-11-16', '2026-11-18', 3)).toBe(1);
     expect(letterDaysLeft('2026-11-16', '2026-11-19', 3)).toBe(0);

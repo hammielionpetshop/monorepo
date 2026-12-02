@@ -4,7 +4,7 @@ import { addDays, type IsoDate } from './schedule';
 export const ATTENDANCE_KINDS = ['IN', 'BREAK', 'RETURN', 'OUT'] as const;
 export type AttendanceKind = (typeof ATTENDANCE_KINDS)[number];
 
-export const KIND_LABELS: Record<AttendanceKind, string> = { IN: 'Masuk', BREAK: 'Istirahat', RETURN: 'Masuk Kembali', OUT: 'Pulang' };
+export const KIND_LABELS: Record<AttendanceKind, string> = { IN: 'Masuk', BREAK: 'Istirahat', RETURN: 'Selesai Istirahat', OUT: 'Pulang' };
 
 const WIB_OFFSET_MS = 7 * 3_600_000;
 const MINUTE_MS = 60_000;
@@ -113,7 +113,11 @@ export function screenState(input: ScreenInput): ScreenState {
     { status, buttons, opensAt, outLocked }
   );
   if (times.OUT) return state('OUT');
-  if (times.BREAK && !times.RETURN) return state('ON_BREAK', ['RETURN']);
+  if (times.BREAK && !times.RETURN) {
+    // Lupa Selesai Istirahat tidak menjebak: Pulang tetap bisa, lalu muncul di Perlu Dijelaskan (owner 2 Des 2026).
+    const opens = times.IN ? earliestOut(times.IN, input.minOutMinutes) : now;
+    return state('ON_BREAK', ['RETURN', 'OUT'], now < opens ? wibClock(opens) : null, now < opens);
+  }
   if (times.IN) {
     const buttons: AttendanceKind[] = [];
     const canBreak = input.breakRequired && !times.BREAK && hours?.breakMinutes != null && hours.breakStartFrom && hours.breakStartUntil

@@ -100,6 +100,8 @@ async function dayOffGate(employeeId: number, on: IsoDate, executor: Executor = 
 }
 
 const DAY_OFF_TEXT = 'Hari ini jadwal libur Anda.';
+/** Kata peringatan pilihan owner (2 Des 2026) untuk lupa absen dan istirahat lewat batas. */
+const TEGURAN = 'Anda berpotensi terkena teguran.';
 
 async function branchPoint(branchId: number, executor: Executor = db): Promise<{ latitude: number; longitude: number } | null> {
   const rows = await executor.execute<{ latitude: number | null; longitude: number | null }>(
@@ -213,10 +215,18 @@ export async function attendanceScreen(actor: Actor, now: Date = new Date()) {
     now, workDate, times, hours, breakRequired: yes(breakRequired), closed, hasPoint: Boolean(point), earliestInMinutes, minOutMinutes,
     dayOff: gate.dayOff && gate.requestId == null,
   });
+  const breakApplies = yes(breakRequired) && hours?.breakMinutes != null;
+  const breakEndsAt = times.BREAK && hours?.breakMinutes != null ? new Date(times.BREAK.getTime() + hours.breakMinutes * 60_000) : null;
   return {
     tracked: true as const,
     workDate,
     branchName: await branchName(branchId),
+    breakApplies,
+    breakWindow: breakApplies && hours?.breakStartFrom && hours.breakStartUntil
+      ? { from: clockOf(hours.breakStartFrom)!, until: clockOf(hours.breakStartUntil)! } : null,
+    breakEndsAt: breakEndsAt?.toISOString() ?? null,
+    breakOverMinutes: day?.breakOverMinutes ?? null,
+    missedOutDate: await missedOutBefore(person.employeeId, workDate),
     shiftName,
     hours: hours ? `${clockOf(hours.startTime)}–${clockOf(hours.endTime)}` : null,
     state,
@@ -226,6 +236,14 @@ export async function attendanceScreen(actor: Actor, now: Date = new Date()) {
     requestedToWork: gate.dayOff && gate.requestId != null,
     absenceNote,
   };
+}
+
+/** Hari kerja kemarin yang punya Masuk tetapi belum Pulang, untuk pita peringatan di layar Absen (owner 2 Des 2026). */
+async function missedOutBefore(employeeId: number, workDate: IsoDate): Promise<IsoDate | null> {
+  const previous = (await latestDays(employeeId)).find((row) => row.workDate === addDays(workDate, -1));
+  if (!previous) return null;
+  const records = await dayTimes(previous.id);
+  return records.IN && !records.OUT ? previous.workDate : null;
 }
 
 // ---- Langkah 1: pindai QR ----
@@ -395,7 +413,7 @@ export type FindResult =
 
 /**
  * Langkah 1 tanpa QR. Masuk: dalam radius cabang asal, atau di luar semua cabang = cabang asal tanpa pertanyaan;
- * hanya dalam radius cabang lain = tanya perbantuan. Masuk Kembali dan Pulang selalu di cabang tempat masuk.
+ * hanya dalam radius cabang lain = tanya perbantuan. Selesai Istirahat dan Pulang selalu di cabang tempat masuk.
  * Cabang yang wajib QR menjawab mode QR: layar beralih ke pindai.
  */
 export async function findBranch(actor: Actor, input: Point & { kind: AttendanceKind }, now: Date = new Date()): Promise<ServiceResult<FindResult>> {
@@ -474,10 +492,10 @@ const successText = (kind: AttendanceKind, clock: string, name: string) => `Abse
 export type SubmitInput = { attemptId: number; kind: AttendanceKind; photo: File | null };
 
 /**
- * Mencatat Masuk, Masuk Kembali, atau Pulang. Semua diperiksa ulang di server; jam = jam server saat foto diterima (KEH-16).
+ * Mencatat Masuk, Selesai Istirahat, atau Pulang. Semua diperiksa ulang di server; jam = jam server saat foto diterima (KEH-16).
  * Tekan dua kali tercatat sekali (no 32).
  */
-export async function submitAttendance(actor: Actor, input: SubmitInput, now: Date = new Date()): Promise<ServiceResult<{ message: string; recordId: number }>> {
+export async function submitAttendance(actor: Actor, input: SubmitInput, now: Date = new Date()): Promise<ServiceResult<{ message: string; recordId: number; warning?: string }>> {
   if (input.kind === 'BREAK') return fail(400, 'Istirahat tidak memakai foto.');
   const { workDate, day } = await activeWorkDay(actor.personId, now);
   const person = await qrPerson(actor, workDate);
@@ -512,6 +530,7 @@ export async function submitAttendance(actor: Actor, input: SubmitInput, now: Da
   };
   const name = await branchName(branchId);
   let notifyChosen: { shift: string } | null = null;
+  let warning: string | null = null;
   const outcome = await db.transaction(async (tx): Promise<ServiceResult<{ recordId: number; at: Date }>> => {
     await lockPerson(tx, person.employeeId);
     const fresh = await activeWorkDay(person.employeeId, now, tx);
@@ -564,12 +583,15 @@ export async function submitAttendance(actor: Actor, input: SubmitInput, now: Da
       const hours = await versionOfDay(current, tx);
       const [record] = await tx.insert(attendanceRecords).values({ dayId: current.id, kind: 'RETURN', branchId, recordedAt: now, ...point }).returning({ id: attendanceRecords.id });
       if (hours?.breakMinutes != null) {
-        await tx.update(attendanceDays).set({ breakOverMinutes: breakOverMinutes(records.BREAK.recordedAt, now, hours.breakMinutes) }).where(eq(attendanceDays.id, current.id));
+        const over = breakOverMinutes(records.BREAK.recordedAt, now, hours.breakMinutes);
+        await tx.update(attendanceDays).set({ breakOverMinutes: over }).where(eq(attendanceDays.id, current.id));
+        if (over > 0) warning = `Istirahat Anda lewat batas ${over} menit. ${TEGURAN}`;
       }
       return { ok: true, data: { recordId: record.id, at: now } };
     }
     // Pulang
-    if (records.BREAK && !records.RETURN) return fail(409, 'Anda masih istirahat. Absen Masuk Kembali dulu.');
+    // Lupa Selesai Istirahat: Pulang tetap dicatat; besoknya muncul di Perlu Dijelaskan (lupa Selesai Istirahat).
+    const missedReturn = Boolean(records.BREAK && !records.RETURN);
     // Pulang ditolak selama perjalanan antar sendiri masih berjalan (LOG-110, spec LT1 §15.2).
     const selfTrip = await runningSelfTripNumber(person.employeeId, tx);
     if (selfTrip) return fail(409, `Perjalanan antar ${selfTrip} masih berjalan. Ambil Foto 3 (kembali di cabang) dulu.`);
@@ -584,11 +606,13 @@ export async function submitAttendance(actor: Actor, input: SubmitInput, now: Da
     if (hours) {
       await tx.update(attendanceDays).set({ earlyLeaveMinutes: earlyLeaveMinutes(current.workDate, hours.startTime, hours.endTime, now) }).where(eq(attendanceDays.id, current.id));
     }
+    if (missedReturn) warning = `Anda pulang tanpa absen Selesai Istirahat. ${TEGURAN} Jelaskan di menu Perlu Dijelaskan.`;
     return { ok: true, data: { recordId: record.id, at: now } };
   });
   if (!outcome.ok) return outcome;
   if (notifyChosen) await notifyTargetHeads(person, branchId, name, (notifyChosen as { shift: string }).shift);
-  return { ok: true, data: { recordId: outcome.data.recordId, message: successText(input.kind, wibClock(outcome.data.at), name) } };
+  const message = successText(input.kind, wibClock(outcome.data.at), name);
+  return { ok: true, data: { recordId: outcome.data.recordId, message, ...(warning ? { warning } : {}) } };
 }
 
 async function versionOfDay(day: Day, executor: Executor) {
