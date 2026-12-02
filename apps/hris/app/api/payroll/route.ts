@@ -35,7 +35,7 @@ const bodySchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('cancel_change'), id, reason }),
   z.object({ kind: z.literal('component_save'), id: id.optional(), name: z.string().max(100), sortOrder: z.number().int() }),
   z.object({ kind: z.literal('component_active'), id, active: z.boolean() }),
-  z.object({ kind: z.literal('standard_save'), standardKind: z.enum(['TRAINING', 'EMPLOYEE']), effectiveFrom: z.string().max(10), lines, reason }),
+  z.object({ kind: z.literal('standard_save'), standardKind: z.enum(['TRAINING', 'EMPLOYEE']), branchId: z.number().int().positive().nullable().optional(), effectiveFrom: z.string().max(10), lines, reason }),
   z.object({ kind: z.literal('waive'), employeeId: id, waiverKind: z.enum(['LATE', 'FINE']), fineKind: z.string().max(20).nullable(), workDate: z.string().max(10), reason }),
   z.object({ kind: z.literal('waive_cancel'), id, reason }),
   z.object({ kind: z.literal('pay_rules_save'), values: z.record(z.string(), z.unknown()), effectiveFrom: z.string().max(10), reason, announcement: announcementChoiceSchema.optional() }),
@@ -134,7 +134,7 @@ export async function POST(req: Request) {
     case 'cancel_change': return respond(await cancelSalaryChange(actor, body.id, body.reason, announceToOwners));
     case 'component_save': return respond(await saveComponentType(actor, body));
     case 'component_active': return respond(await setComponentTypeActive(actor, body.id, body.active));
-    case 'standard_save': return respond(await saveStandard(actor, { kind: body.standardKind, effectiveFrom: body.effectiveFrom, lines: body.lines, reason: body.reason }));
+    case 'standard_save': return respond(await saveStandard(actor, { kind: body.standardKind, branchId: body.branchId, effectiveFrom: body.effectiveFrom, lines: body.lines, reason: body.reason }));
     // L4b: Tiadakan Potongan dan Potongan & Lembur (spec L4b §3.1, §3.4).
     case 'waive': return respond(await waiveDeduction(actor, { employeeId: body.employeeId, kind: body.waiverKind, fineKind: body.fineKind, workDate: body.workDate, reason: body.reason }, announceToOwners));
     case 'waive_cancel': return respond(await cancelWaiver(actor, body.id, body.reason, announceToOwners));

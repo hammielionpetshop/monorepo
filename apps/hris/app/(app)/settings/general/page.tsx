@@ -2,6 +2,7 @@ import { PageHeader } from '@/components/ui/surface';
 import { requirePageAction } from '@/lib/authz';
 import { NoAccess } from '@/modules/access';
 import { SettingsScreen, getSettingsScreen } from '@/modules/settings';
+import { SettingsGuideButton } from '@/modules/guides';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,6 +16,7 @@ export default async function SettingsPage() {
       <PageHeader
         title="Pengaturan"
         description="Angka aturan HRIS. Tiap perubahan bertanggal berlaku: nilai lama tetap dipakai untuk tanggal lama, dan semuanya tercatat."
+        actions={<SettingsGuideButton guideKey="/settings/general" />}
       />
       <SettingsScreen data={data} />
     </>

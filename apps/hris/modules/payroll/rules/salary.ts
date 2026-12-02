@@ -95,6 +95,17 @@ export function packageOn<T extends Pick<SalaryPackage, 'effectiveFrom' | 'cance
   return found;
 }
 
+/**
+ * Paket bercabang (Gaji Standar, owner 3 Des 2026): paket khusus cabang itu yang berlaku pada tanggal itu bila ada,
+ * selain itu paket bawaan (`branchId` kosong). Tanpa `branchId`: hanya bawaan.
+ */
+export function branchPackageOn<T extends Pick<SalaryPackage, 'effectiveFrom' | 'cancelled'> & { branchId: number | null }>(
+  packages: readonly T[], date: IsoDate, branchId: number | null,
+): T | null {
+  const own = branchId == null ? null : packageOn(packages.filter((p) => p.branchId === branchId), date);
+  return own ?? packageOn(packages.filter((p) => p.branchId == null), date);
+}
+
 /** Paket terjadwal sesudah tanggal X (belum berlaku), terdekat lebih dulu. */
 export function scheduledAfter<T extends Pick<SalaryPackage, 'effectiveFrom' | 'cancelled'>>(packages: readonly T[], date: IsoDate): T[] {
   return packages.filter((p) => !p.cancelled && p.effectiveFrom > date).sort((a, b) => (a.effectiveFrom < b.effectiveFrom ? -1 : 1));

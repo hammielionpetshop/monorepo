@@ -2,6 +2,7 @@ import { PageHeader } from '@/components/ui/surface';
 import { getRequestActor } from '@/lib/authz';
 import { NoAccess } from '@/modules/access';
 import { MeasuresView, measuresScreen } from '@/modules/performance';
+import { SettingsGuideButton } from '@/modules/guides';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,7 +13,7 @@ export default async function MeasuresPage() {
   if (!measures) return <NoAccess />;
   return (
     <>
-      <PageHeader title="Daftar Ukuran" description="Ukuran yang bisa dipakai kriteria rapor dan rumus persennya." />
+      <PageHeader title="Daftar Ukuran" description="Ukuran yang bisa dipakai kriteria rapor dan rumus persennya." actions={<SettingsGuideButton guideKey="/settings/performance/measures" />} />
       <MeasuresView measures={measures} />
     </>
   );

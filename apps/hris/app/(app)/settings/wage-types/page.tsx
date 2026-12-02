@@ -3,6 +3,7 @@ import { PageHeader } from '@/components/ui/surface';
 import { requirePageAction } from '@/lib/authz';
 import { NoAccess } from '@/modules/access';
 import { WageKindsScreen, wageKindsScreen } from '@/modules/payroll';
+import { SettingsGuideButton } from '@/modules/guides';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,7 +15,7 @@ export default async function WageKindsPage() {
   if (!data) return <NoAccess />;
   return (
     <>
-      <PageHeader title="Jenis Upah" description="Daftar jenis upah, cara menghitungnya, dan jalur bayarnya." actions={<NewBadge feature="/settings/wage-types" />} />
+      <PageHeader title="Jenis Upah" description="Daftar jenis upah, cara menghitungnya, dan jalur bayarnya." actions={<><NewBadge feature="/settings/wage-types" /><SettingsGuideButton guideKey="/settings/wage-types" /></>} />
       <WageKindsScreen {...data} />
     </>
   );

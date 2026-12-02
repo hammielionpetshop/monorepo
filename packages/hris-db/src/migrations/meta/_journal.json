@@ -554,6 +554,13 @@
       "when": 1796210332086,
       "tag": "0078_attendance_qr_optional",
       "breakpoints": true
+    },
+    {
+      "idx": 79,
+      "version": "7",
+      "when": 1796237929927,
+      "tag": "0079_salary_standard_branch_guide_views",
+      "breakpoints": true
     }
   ]
 }
