@@ -40,6 +40,8 @@ export const ACTIONS = {
   'login_history.view_own': { label: 'Lihat riwayat masuk sendiri', group: OWN, selfOnly: true },
 
   'employee.create': { label: 'Tambah karyawan', group: EMPLOYEE, ownerOnly: true },
+  'onboarding.decide': { label: 'Setujui formulir data karyawan & email login baru', group: EMPLOYEE, ownerOnly: true, selfForbidden: true },
+  'onboarding.correct': { label: 'Perbaiki formulir data karyawan yang ditandai salah', group: EMPLOYEE },
   'employee.list': { label: 'Lihat daftar karyawan', group: EMPLOYEE },
   'employee.directory': { label: 'Lihat daftar karyawan terbatas (nama, cabang, jabatan, izin)', group: EMPLOYEE },
   'employee.update': { label: 'Ubah data orang', group: EMPLOYEE, selfForbidden: true },
@@ -66,6 +68,7 @@ export const ACTIONS = {
   'account.reset_password': { label: 'Reset password orang lain', group: SESSION, ownerOnly: true, selfForbidden: true },
   'backoffice_access.manage': { label: 'Beri, ubah, dan cabut akses kasir', group: SESSION, ownerOnly: true, selfForbidden: true },
   'login_history.view_all': { label: 'Lihat riwayat masuk semua orang', group: SESSION, ownerOnly: true },
+  'login_policy.manage': { label: 'Sakelar matikan login dengan username/email lama', group: SESSION, ownerOnly: true },
   view_as: { label: 'Lihat sebagai', group: SESSION, ownerOnly: true },
 
   'position_settings.propose': { label: 'Usulkan Pengaturan Jabatan / pengecualian', group: SETTINGS },

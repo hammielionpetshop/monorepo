@@ -9,6 +9,9 @@
  *   rilis produksi di branch rilis.
  */
 export const NEW_FEATURES: Record<string, string> = {
+  // Formulir data karyawan wajib + email login @hammielion.com (tanggal = tayang staging; diganti tanggal rilis produksi)
+  '/employees/onboarding': '2026-12-02',
+  '/accounts/login-policy': '2026-12-02',
   // F3-5b Panduan Karyawan (tayang staging 2026-11-29)
   '/guides': '2026-12-02',
   'fitur/ubah-panduan': '2026-12-02', // kartu Panduan Karyawan di Kantor › Pengumuman

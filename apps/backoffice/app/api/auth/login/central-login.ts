@@ -91,8 +91,17 @@ export async function centralLogin(req: Request, input: LoginInput): Promise<Res
     const password = input.mode === 'email_password' ? input.password : (input as { credential: string }).credential;
     // Peran dibutuhkan lebih dulu karena pengecualian OWNER ada di kebijakan akses. Pemeriksaan
     // silang setelah login memastikan akun yang masuk memang user yang peran-nya dipakai.
-    const [candidate] = await db.select({ id: users.id, roleId: users.roleId }).from(users)
+    let [candidate] = await db.select({ id: users.id, roleId: users.roleId }).from(users)
       .where(or(sql`lower(${users.email}) = ${identifier}`, sql`lower(${users.username}) = ${identifier}`)).limit(1);
+    // Email login baru @hammielion.com hanya ada di akun pusat: cari user kasir lewat tautan backoffice-nya.
+    if (!candidate) {
+      const [linked] = await sqlClient`select l.local_user_id from auth.accounts a join auth.account_links l
+        on l.account_id = a.id and l.app_code = 'backoffice' and l.revoked_at is null where a.login_email = ${identifier}`;
+      if (linked) {
+        [candidate] = await db.select({ id: users.id, roleId: users.roleId }).from(users)
+          .where(eq(users.id, Number(linked.local_user_id))).limit(1);
+      }
+    }
     const result = await passwordLogin(sqlClient, {
       appCode: 'backoffice',
       identifier,

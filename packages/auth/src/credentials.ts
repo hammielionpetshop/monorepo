@@ -34,7 +34,7 @@ async function authorizeActor(tx: TransactionSql, accountId: number, actor: Acto
 
 export async function changePassword(sql: Sql, input: {
   token: string; currentPassword: string; newPassword: string; revokeOtherSessions: boolean;
-}): Promise<AuthResult<{ token: string }>> {
+}): Promise<AuthResult<{ token: string; accountId: number }>> {
   validateNewPassword(input.newPassword);
   if (typeof input.revokeOtherSessions !== 'boolean') throw new Error('Kebijakan pencabutan sesi lain wajib diisi.');
   if (typeof input.currentPassword !== 'string' || input.currentPassword.length > 1024) return failure();
@@ -67,7 +67,7 @@ export async function changePassword(sql: Sql, input: {
       beforeMustChangePassword: account.must_change_password, afterMustChangePassword: false,
       otherSessionsRevoked: revokeOtherSessions, sessionId: row.id,
     }, 'Password diganti dan token sesi dirotasi.');
-    return { ok: true, token };
+    return { ok: true, token, accountId: account.id as number };
   });
 }
 

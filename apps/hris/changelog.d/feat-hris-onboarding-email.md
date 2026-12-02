@@ -1,0 +1,8 @@
+<!-- tayang: 2026-12-02 18:00 -->
+### Added
+- **Formulir data karyawan wajib.** Karyawan yang belum punya data di HRIS langsung diminta mengisi formulir begitu masuk ke HRIS: data diri, kontak darurat, rekening gaji (tanpa foto buku tabungan), cabang penempatan, dan foto wajah (boleh dari galeri HP). Semua isian wajib. HRIS baru terbuka setelah formulir disetujui; kasir tetap bisa dipakai seperti biasa selama menunggu.
+  - Nama dirapikan otomatis (tidak huruf besar semua, Huruf Besar Di Awal Kata).
+  - NIK atau nomor HP yang sudah terdaftar ditolak, supaya satu orang tidak terdaftar dua kali.
+- **Email login baru @hammielion.com.** Dibuat otomatis dari dua kata pertama nama lengkap, tanpa titik (contoh: Budi Santoso Hilman → budisantoso@hammielion.com). Kalau sudah dipakai, ditambah angka (budisantoso2@…). Alamat ini hanya untuk masuk ke sistem, bukan kotak email. Pop-up email login muncul saat formulir dikirim dan sesudah disetujui; tombol tutup aktif setelah 10 detik.
+- **Karyawan › Formulir Data Karyawan.** Owner/GM memeriksa data, foto, dan email usulan di satu halaman, lalu menekan **Setuju** (sambil mengisi jabatan, status kerja, dan tanggal masuk) atau **Tandai salah**. Formulir yang ditandai salah diperbaiki HR, lalu kembali ke antrean. Setelah disetujui, email baru berlaku dan karyawan bisa masuk HRIS tanpa login ulang.
+- **Sistem › Login Email Lama.** Sakelar khusus Pemilik dan GM untuk mematikan login dengan username/email lama di semua aplikasi. Sebelum menyalakan, tampil daftar akun aktif yang belum punya email login baru (mereka tidak akan bisa masuk dengan password). Bisa dikembalikan kapan saja. Login PIN kasir tidak terpengaruh; akun yang dikecualikan owner tetap boleh login lama.

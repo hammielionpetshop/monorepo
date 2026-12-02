@@ -36,6 +36,13 @@
       "when": 1793543609646,
       "tag": "0004_recovery",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796198365282,
+      "tag": "0005_login_email",
+      "breakpoints": true
     }
   ]
 }

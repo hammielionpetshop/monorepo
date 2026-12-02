@@ -1,8 +1,9 @@
 import { sql } from 'drizzle-orm';
 import {
-  boolean, check, date, index, integer, jsonb, serial, text, timestamp, uniqueIndex,
+  boolean, check, date, index, integer, jsonb, serial, text, timestamp, uniqueIndex, uuid,
 } from 'drizzle-orm/pg-core';
 import { branches, positions } from './access';
+import { files } from './files';
 import { hrisSchema } from './shared';
 
 // Modul karyawan (spec L2c §2). Tidak ada hapus (trigger); riwayat hanya bertambah.
@@ -47,6 +48,8 @@ export const employees = hrisSchema.table(
     source: employeeSource('source').notNull().default('HRIS'),
     // Kode karyawan sistem lama (EMP-xxx) untuk rujukan; diisi sekali saat dimuat, lalu tidak bisa diubah (L9c).
     legacyCode: text('legacy_code'),
+    // Foto wajah karyawan (formulir data karyawan, 2026-12-02); berkas di hris.files.
+    photoFileId: uuid('photo_file_id').references(() => files.id),
     createdByAccountId: integer('created_by_account_id'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
@@ -198,5 +201,62 @@ export const casualWorkers = hrisSchema.table(
     uniqueIndex('casual_workers_phone_unique').on(t.phone),
     check('casual_workers_name_not_blank', sql`btrim(${t.name}) <> ''`),
     check('casual_workers_phone_digits', sql`${t.phone} ~ '^[0-9]{8,15}$'`),
+  ],
+);
+
+// Formulir data karyawan wajib + email login baru (keputusan owner 2026-12-02). Satu formulir per akun pusat.
+// Karyawan mengisi; Owner/GM menyetujui (data karyawan + tautan HRIS + email login dibuat saat itu) atau
+// menandai salah (NEEDS_FIX) supaya HR memperbaiki lalu mengembalikannya ke antrean.
+export const onboardingStatus = hrisSchema.enum('onboarding_status', ['PENDING', 'NEEDS_FIX', 'APPROVED']);
+
+export const onboardingSubmissions = hrisSchema.table(
+  'onboarding_submissions',
+  {
+    id: serial('id').primaryKey(),
+    accountId: integer('account_id').notNull(),
+    status: onboardingStatus('status').notNull().default('PENDING'),
+    name: text('name').notNull(),
+    birthPlace: text('birth_place').notNull(),
+    birthDate: date('birth_date').notNull(),
+    gender: gender('gender').notNull(),
+    religion: text('religion').notNull(),
+    maritalStatus: text('marital_status').notNull(),
+    dependents: integer('dependents').notNull(),
+    education: text('education').notNull(),
+    nationalId: text('national_id').notNull(),
+    phone: text('phone').notNull(),
+    address: text('address').notNull(),
+    emergencyContactName: text('emergency_contact_name').notNull(),
+    emergencyContactPhone: text('emergency_contact_phone').notNull(),
+    emergencyContactRelation: text('emergency_contact_relation').notNull(),
+    bankName: text('bank_name').notNull(),
+    bankAccountNumber: text('bank_account_number').notNull(),
+    bankAccountHolder: text('bank_account_holder').notNull(),
+    // Cabang pilihan karyawan (butir ke-15); penyetuju boleh menggantinya, sesudahnya lewat pindah cabang biasa.
+    branchId: integer('branch_id').notNull().references(() => branches.id),
+    photoFileId: uuid('photo_file_id').notNull().references(() => files.id),
+    // Usulan dari nama (2 kata pertama, tanpa titik); hanya nama login, tidak pernah dikirimi email.
+    proposedLoginEmail: text('proposed_login_email').notNull(),
+    fixNote: text('fix_note'),
+    submittedAt: timestamp('submitted_at', { withTimezone: true }).notNull().defaultNow(),
+    // Pop-up "email login Anda sekarang …" sesudah disetujui; null = belum dibaca.
+    approvedNoticeSeenAt: timestamp('approved_notice_seen_at', { withTimezone: true }),
+    decidedByAccountId: integer('decided_by_account_id'),
+    decidedAt: timestamp('decided_at', { withTimezone: true }),
+    employeeId: integer('employee_id').references(() => employees.id),
+    updatedByAccountId: integer('updated_by_account_id'),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('onboarding_submissions_account_unique').on(t.accountId),
+    uniqueIndex('onboarding_submissions_national_id_unique').on(t.nationalId),
+    uniqueIndex('onboarding_submissions_phone_unique').on(t.phone),
+    uniqueIndex('onboarding_submissions_login_email_unique').on(t.proposedLoginEmail),
+    uniqueIndex('onboarding_submissions_employee_unique').on(t.employeeId).where(sql`${t.employeeId} is not null`),
+    check('onboarding_submissions_national_id_format', sql`${t.nationalId} ~ '^[0-9]{16}$'`),
+    check('onboarding_submissions_dependents_range', sql`${t.dependents} between 0 and 50`),
+    check('onboarding_submissions_login_email_format', sql`${t.proposedLoginEmail} ~ '^[a-z]{2,40}[0-9]*@hammielion[.]com$'`),
+    check('onboarding_submissions_approved_complete',
+      sql`(${t.status} = 'APPROVED') = (${t.employeeId} is not null and ${t.decidedByAccountId} is not null and ${t.decidedAt} is not null)`),
   ],
 );
