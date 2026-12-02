@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { PromoGift, PromoRule } from '@/lib/promo/promo-engine'
 import { ONGKIR_KIND } from '@/lib/ongkir'
 import type { CartItem } from './cart-store'
-import { cartGiftLines, cartPromoAwards, cartPromoGrandTotal, cartPromoResult, cartPromoTotal, promoLineSubtotal } from './promo-cart'
+import { cartGiftLines, cartPromoAwards, cartPromoGrandTotal, cartPromoResult, cartPromoTotal, promoLineSubtotal, promoPartialNote } from './promo-cart'
 
 const barang = (productId: number, unitPrice: string, qty: number, extra: Partial<CartItem> = {}): CartItem => ({
   productId,
@@ -150,5 +150,52 @@ describe('promo-cart — hitung promo keranjang di layar', () => {
   it('cartGiftLines tanpa rewardInfo tetap aman (nama cadangan)', () => {
     const gifts: PromoGift[] = [{ promoId: 20, promoName: 'X', productId: 2, uomId: 1, unitPrice: 10000, qty: 1, amount: 10000 }]
     expect(cartGiftLines(gifts, new Map())[0]).toMatchObject({ productName: 'Barang hadiah', uomCode: '' })
+  })
+})
+
+// S4 promo slot: Paket Harga Spesial — 1 Dry rasa apa saja (harga jadi 40.000) + 1 Pouch rasa apa
+// saja (harga jadi 10.000). Layar kasir memakai mesin yang sama dengan server.
+describe('promo-cart — Paket Harga Spesial (slot)', () => {
+  const dry = [11, 12]
+  const pouch = [21, 22]
+  const paket: PromoRule = {
+    ...promoPotongan,
+    id: 30,
+    name: 'Paket Markotop',
+    kind: 'BUNDLING',
+    conditions: [
+      ...dry.map((productId) => ({ productId, uomId: 1, minQty: 1, groupNo: 1 })),
+      ...pouch.map((productId) => ({ productId, uomId: 1, minQty: 1, groupNo: 2 })),
+    ],
+    rewards: [
+      ...dry.map((productId) => ({ productId, uomId: 1, type: 'HARGA_JADI' as const, value: 40000, qty: 1, groupNo: 1 })),
+      ...pouch.map((productId) => ({ productId, uomId: 1, type: 'HARGA_JADI' as const, value: 10000, qty: 1, groupNo: 2 })),
+    ],
+  }
+  const input = { ...base, rules: [paket] }
+
+  it('1 Dry + 3 Pouch: satu paket — hanya 1 Pouch dipotong, baris lain harga normal', () => {
+    const items = [barang(11, '45000', 1), barang(21, '12000', 2), barang(22, '12000', 1)]
+    const awards = cartPromoAwards(items, 'RETAIL', false, input)
+    expect(awards.map((a) => a && [a.units, a.amount])).toEqual([[1, 5000], [1, 2000], null])
+    expect(cartPromoTotal(awards)).toBe('7000')
+    expect(cartPromoGrandTotal(items, awards)).toBe(String(45000 + 24000 + 12000 - 7000))
+    expect(promoLineSubtotal(items[1]!, awards[1]!)).toBe('22000')
+    expect(promoPartialNote(items[1]!, awards[1]!)).toBe(' · 1 dari 2 PCS')
+    expect(promoPartialNote(items[0]!, awards[0]!)).toBe('')
+    expect(promoPartialNote(items[2]!, awards[2]!)).toBe('')
+  })
+
+  it('kelipatan: 2 Dry + 2 Pouch = 2 paket; tanpa Pouch tidak ada paket', () => {
+    const items = [barang(11, '45000', 1), barang(12, '48000', 1), barang(21, '12000', 1), barang(22, '12000', 1)]
+    expect(cartPromoTotal(cartPromoAwards(items, 'RETAIL', false, input))).toBe(String(5000 + 8000 + 2000 + 2000))
+    expect(cartPromoAwards([barang(11, '45000', 2)], 'RETAIL', false, input)).toEqual([null])
+  })
+
+  it('kelebihan rasa: rasa berpotongan terbesar masuk paket; Reseller tidak kena', () => {
+    const items = [barang(11, '45000', 1), barang(12, '48000', 1), barang(21, '12000', 1)]
+    const awards = cartPromoAwards(items, 'RETAIL', false, input)
+    expect(awards.map((a) => a?.amount ?? null)).toEqual([null, 8000, 2000])
+    expect(cartPromoAwards(items, 'RESELLER', false, input).every((a) => a === null)).toBe(true)
   })
 })

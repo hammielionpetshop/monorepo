@@ -119,7 +119,7 @@ export async function loadPromoRules(branchId: number, now: Date, executor: Exec
     isActive: p.isActive,
     conditions: conditionRows.filter((c) => c.promoId === p.id).map((c) => ({ productId: c.productId, uomId: c.uomId, minQty: c.minQty, groupNo: c.groupNo })),
     rewards: rewardRows.filter((r) => r.promoId === p.id).map((r) => ({
-      productId: r.productId, uomId: r.uomId, type: r.rewardType as PromoRule['rewards'][number]['type'], value: r.value, qty: r.qty,
+      productId: r.productId, uomId: r.uomId, type: r.rewardType as PromoRule['rewards'][number]['type'], value: r.value, qty: r.qty, groupNo: r.groupNo,
     })),
   }))
 }
@@ -237,7 +237,7 @@ export async function createPromo(
     await tx.insert(promoBranches).values(rule.branchIds.map((branchId) => ({ promoId: promo.id, branchId })))
     await tx.insert(promoConditions).values(rule.conditions.map((c) => ({ promoId: promo.id, productId: c.productId, uomId: c.uomId, minQty: c.minQty, groupNo: c.groupNo ?? null })))
     await tx.insert(promoRewards).values(rule.rewards.map((r) => ({
-      promoId: promo.id, productId: r.productId, uomId: r.uomId, rewardType: r.type, value: r.value, qty: r.qty,
+      promoId: promo.id, productId: r.productId, uomId: r.uomId, rewardType: r.type, value: r.value, qty: r.qty, groupNo: r.groupNo ?? null,
     })))
     await tx.insert(auditLogs).values({
       branchId: actor.branchId, userId: actor.userId, action: 'PROMO_CREATE', tableName: 'promos',
@@ -424,7 +424,7 @@ export async function listPromos(opts: { branchId?: number; now?: Date } = {}, e
       })),
       rewards: rewardRows.filter((r) => r.row.promoId === promo.id).map((r) => ({
         productId: r.row.productId, uomId: r.row.uomId, type: r.row.rewardType as PromoRule['rewards'][number]['type'],
-        value: r.row.value, qty: r.row.qty, productName: r.productName, uomCode: r.uomCode,
+        value: r.row.value, qty: r.row.qty, groupNo: r.row.groupNo, productName: r.productName, uomCode: r.uomCode,
       })),
       createdByName,
       createdAt: promo.createdAt,

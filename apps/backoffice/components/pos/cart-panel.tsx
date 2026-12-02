@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react'
 import Big from 'big.js'
 import Link from 'next/link'
 import { useCartStore, formatRupiah, isServiceLine } from './cart-store'
-import { usePromoCart, promoLineSubtotal, cartPromoGrandTotal, cartPromoTotal } from './promo-cart'
+import { usePromoCart, promoLineSubtotal, promoPartialNote, cartPromoGrandTotal, cartPromoTotal } from './promo-cart'
 import LineDiscountDialog from './line-discount-dialog'
 import { manualDiscountReasonLabel } from '@/lib/manual-discount'
 import { isOngkirItem } from '@/lib/ongkir'
@@ -250,7 +250,7 @@ export default function CartPanel({ onCheckout, onOpenCustomerSearch, onHold, on
                   </span>
                   {award ? (
                     <span className="block text-xs font-medium text-green-600">
-                      🎁 {award.promoName} −{formatRupiah(String(award.amount))}
+                      🎁 {award.promoName} −{formatRupiah(String(award.amount))}{promoPartialNote(item, award)}
                     </span>
                   ) : item.manualDiscount && (
                     <span className="block text-xs font-medium text-orange-600">
@@ -355,7 +355,7 @@ export default function CartPanel({ onCheckout, onOpenCustomerSearch, onHold, on
                     className="self-start inline-flex items-center gap-1.5 min-h-[36px] px-2.5 rounded-lg border border-green-300 dark:border-green-800 bg-green-50 dark:bg-green-900/20 text-xs font-semibold text-green-700 dark:text-green-400"
                     title="Promo otomatis — tidak bisa digabung diskon manual"
                   >
-                    🎁 {award.promoName} −{formatRupiah(String(award.amount))}
+                    🎁 {award.promoName} −{formatRupiah(String(award.amount))}{promoPartialNote(item, award)}
                     {index === firstPromoIndex && <NewBadge feature="fitur/promo-kasir" />}
                   </span>
                 ) : canDiscount(item, index) && (
