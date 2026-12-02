@@ -4,5 +4,7 @@ export {
   BATCH_KIND_LABELS, autoSplit, guardOfProducts, guardScreen, hasGuardScreen, moveProducts, myProducts, runProductGuardsDaily, setGuardMode,
   settleBranchNow, type GuardMode, type GuardScreen, type MyProducts, type SplitPreview,
 } from './server/guards';
+export { countProgress, currentCountPeriod, myCountScreen, openCountPeriod, submitCount, type CountScreen } from './server/counts';
 export { GuardsView } from './ui/guards-screen';
+export { CountView } from './ui/count-screen';
 export { MyProductsView } from './ui/my-products-screen';

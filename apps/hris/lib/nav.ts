@@ -58,6 +58,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: '/my-performance', label: 'Kinerja Saya', icon: 'table', action: 'performance.self.view' },
       { href: '/promo-reports', label: 'Laporan Promo', icon: 'check', action: 'promo.report', mobile: true },
       { href: '/my-products', label: 'Produk Saya', icon: 'list' },
+      { href: '/stock/count', label: 'Hitung SO', icon: 'check' },
       { href: '/meeting-notes', label: 'Catatan Rapat', icon: 'list', action: 'meeting.read' },
       { href: '/earnings', label: 'Pendapatan Saya', icon: 'table', action: 'profile.view' },
       { href: '/advances', label: 'Kasbon Saya', icon: 'inbox', action: 'profile.view' },

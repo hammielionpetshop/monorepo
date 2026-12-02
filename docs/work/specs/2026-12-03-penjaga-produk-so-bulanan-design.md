@@ -163,3 +163,28 @@ Tidak ada yang dihapus: setiap penjagaan punya tanggal mulai dan tanggal selesai
 - Belum dibuat di SO-1: pemberitahuan lonceng ke kantor saat penjaga keluar (layar menampilkan peringatan "lakukan SO
   serah terima"); SO serah terima sendiri datang bersama layar hitung (SO-2).
 - Tes: aturan 10 + integrasi DB 7 (`modules/stock`) lulus di Postgres lokal; typecheck HRIS dan lint modul lulus.
+
+## 8. SO-2 Hitung buta — rincian dan catatan implementasi (2026-12-04, belum diuji owner)
+
+Dua branch sesuai aturan (bagian kasir dan HRIS dipisah):
+
+- **Kasir** `feat/so-monthly-count` (migrasi petshop `0075`, hanya menambah kolom): SO Bulanan = SO Besar (`type FULL`)
+  dengan `stock_opnames.period_start` (unik per cabang + periode), nomor `SOB-<tahun><bulan akhir>-<cabang>`, `method
+  MONTHLY`. Dikecualikan dari aturan "satu SO aktif per cabang", dari Hitung Ulang SO lama, dari layar SO Besar POS, dan
+  kasir tidak bisa menambah item lewat POS. Item mencatat penghitung HRIS (`counted_by_hris_employee_id`,
+  `counted_by_name`, `counted_at`). Pintu internal: `so-monthly/open` (hak kasir `stock_opname.create`, pelaku kantor),
+  `so-monthly/count` dan `so-monthly/progress` (pelaku cukup bersesi HRIS — karyawan tanpa akun kasir; pagar
+  `authorizeInternalHrisAccount`). Stok dibaca saat hitungan diterima; stok berubah hanya saat kantor menyetujui per
+  barang di Back Office (delta, jalur SO Besar yang ada). Jawaban pintu tidak memuat angka stok/selisih.
+- **HRIS** `feat/hris-so-count` (di atas SO-1, migrasi hris `0081`): `stock_count_periods`, `stock_counts`, view
+  `pos_product_unit_ratios`. Kantor menekan **Buka SO Bulanan** di Penjaga Produk (periode berjalan). Karyawan membuka
+  Saya › **Hitung SO**: barang jagaan per cabang, isi per satuan → satuan dasar, jendela konfirmasi wajib pilih, kirim
+  per barang. Hanya penjaga aktif barang itu; terkirim = final (perubahan lewat Hitung Ulang SO-3); gagal kirim tersimpan
+  dan bisa dikirim ulang.
+- Keputusan Claude yang perlu owner ketahui: SO Bulanan dibuka **manual oleh kantor** tiap periode (bukan otomatis),
+  karena dokumen SO di kasir butuh pelaku kantor berakun kasir. Pertanyaan T3 (mulai periode mana) jadi terjawab dengan
+  sendirinya: periode pertama = saat kantor pertama kali menekan tombol itu.
+- Belum di SO-2: SO serah terima karyawan keluar, peringatan kiriman belum diterima (SO-3), laporan barang rusak
+  menunggu (SO-6).
+- Tes: kasir integrasi 5 (DB lokal worktree) + HRIS aturan 13 + integrasi 8 (pintu kasir di-mock) lulus; typecheck
+  backoffice dan HRIS lulus.

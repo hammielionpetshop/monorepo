@@ -2,8 +2,21 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Actor } from '@/modules/access';
+
+// Pintu kasir (backoffice) tidak berjalan di tes: catat panggilan dan jawab seperti kasir.
+const calls: { path: string; body: Record<string, unknown> }[] = [];
+let failNext = false;
+vi.mock('@/modules/accounts', async (original) => ({
+  ...(await original<typeof import('@/modules/accounts')>()),
+  callBackofficeInternal: async (path: string, body: Record<string, unknown>) => {
+    calls.push({ path, body });
+    if (failNext) { failNext = false; return { ok: false, error: 'Kasir tidak dapat dihubungi.' }; }
+    if (path.endsWith('/open')) return { ok: true, data: { soId: 501, soNumber: 'SOB-TES-3' } };
+    return { ok: true, data: { itemId: 900 + calls.length } };
+  },
+}));
 
 // SO-1 Penjaga Produk (spec Penjaga Produk §5.8) pada DB sintetis. Jalan bila ROLES_TEST_ADMIN_URL diisi.
 const ADMIN_URL = process.env.ROLES_TEST_ADMIN_URL;
@@ -182,5 +195,36 @@ describe.skipIf(!ADMIN_URL)('SO-1: penjaga produk', () => {
     const mine = await svc.myProducts(await actorOf(ids.a));
     expect(mine?.branches[0].products).toHaveLength(13);
     expect(Object.keys(mine!.branches[0].products[0]).sort()).toEqual(['category', 'name', 'productId', 'sku']);
+  });
+
+  it('SO-2: hitung buta — belum dibuka ditolak; kantor membuka; hanya penjaga; satuan dikonversi; gagal kirim bisa diulang', async () => {
+    await sql`insert into petshop.units_of_measure (id, code, name, is_base) values (2, 'DUS', 'Dus', false)`;
+    await sql`insert into petshop.product_uom_conversions (product_id, uom_id, ratio) values (1, 2, 12)`;
+    const ani = await actorOf(ids.a);
+    const lines = [{ uomId: 2, qty: 2 }, { uomId: 1, qty: 3 }];
+    expect(await svc.submitCount(ani, { branchId, productId: 1, lines })).toMatchObject({ ok: false, status: 409 });
+    expect((await svc.openCountPeriod(ani, { branchId })).ok).toBe(false);
+    expect((await svc.openCountPeriod(await actorOf(ids.hr), { branchId })).ok).toBe(true);
+    expect((await svc.openCountPeriod(await actorOf(ids.hr), { branchId })).ok).toBe(true);
+    expect(calls.filter((c) => c.path.endsWith('/open'))).toHaveLength(1);
+
+    const screen = await svc.myCountScreen(ani);
+    const product = screen?.branches[0].products.find((p) => p.productId === 1);
+    expect(product?.units.map((u) => [u.name, u.ratio])).toEqual([['Dus', 12], ['Pcs', 1]]);
+    expect(JSON.stringify(screen)).not.toMatch(/stock|sales_30d|weight/i);
+
+    expect(await svc.submitCount(await actorOf(ids.c), { branchId, productId: 1, lines })).toMatchObject({ ok: false, status: 403 });
+    failNext = true;
+    expect(await svc.submitCount(ani, { branchId, productId: 1, lines })).toMatchObject({ ok: false, status: 502 });
+    expect((await svc.myCountScreen(ani))?.branches[0].products.find((p) => p.productId === 1)?.status).toBe('FAILED');
+    expect((await svc.submitCount(ani, { branchId, productId: 1, lines })).ok).toBe(true);
+    const sent = calls.filter((c) => c.path.endsWith('/count')).at(-1)!.body;
+    expect(sent).toMatchObject({ branchId: 3, productId: 1, physicalBaseQty: 27, employeeId: ids.a, employeeName: 'Ani' });
+    expect(await svc.submitCount(ani, { branchId, productId: 1, lines })).toMatchObject({ ok: false, status: 409 });
+    await expect(sql`update hris.stock_counts set qty_base = 1 where pos_product_id = 1`).rejects.toThrow();
+
+    const office = await svc.guardScreen(await actorOf(ids.hr), { branchId });
+    expect(office?.count).toMatchObject({ open: true, soNumber: 'SOB-TES-3' });
+    expect(office?.count.byKeeper[ids.a]).toEqual({ sent: 1, failed: 0 });
   });
 });

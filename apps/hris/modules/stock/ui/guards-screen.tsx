@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { NewBadge } from '@/components/ui/new-badge';
 import { Dialog } from '@/components/ui/dialog';
 import { Field, Input, Select, Textarea } from '@/components/ui/field';
 import { Alert, Badge, Card, EmptyState } from '@/components/ui/surface';
@@ -169,6 +170,15 @@ export function GuardsView({ screen }: { screen: GuardScreen }) {
   });
   const limited = shown.slice(0, 300);
 
+  async function openCount() {
+    setBusy(true);
+    const res = await postJson('/api/stock/counts', { kind: 'open', branchId: screen.branchId });
+    setBusy(false);
+    if (!res.ok) return toast(res.error ?? 'Gagal membuka SO Bulanan.', 'danger');
+    toast(`SO Bulanan dibuka (${String(res.data?.soNumber ?? '')}). Penjaga bisa mulai menghitung di menu Hitung SO.`, 'ok');
+    router.refresh();
+  }
+
   async function settle(joinersNow: boolean) {
     setBusy(true);
     const res = await postJson(API, { kind: 'settle', branchId: screen.branchId, joinersNow });
@@ -208,6 +218,22 @@ export function GuardsView({ screen }: { screen: GuardScreen }) {
         )}
       </Card>
 
+      {screen.initialized && (
+        <Card>
+          <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+            <span className="flex items-center gap-2">
+              SO Bulanan periode mulai {screen.count.periodStart}:{' '}
+              {screen.count.open ? <b>dibuka ({screen.count.soNumber})</b> : <b>belum dibuka</b>}
+              <NewBadge feature="fitur/buka-so-bulanan" />
+            </span>
+            {!screen.count.open && screen.can.manage && <Button size="sm" loading={busy} onClick={openCount}>Buka SO Bulanan</Button>}
+          </div>
+          {screen.count.open && (
+            <p className="mt-1 text-xs text-ink-muted">Kemajuan per penjaga tampil di kartu di bawah. Selisih diperiksa dan disetujui per barang di Back Office › Stock Opname ({screen.count.soNumber}).</p>
+          )}
+        </Card>
+      )}
+
       <Card>
         <p className="mb-2 font-medium">Penjaga ({screen.keepers.length} orang)</p>
         {screen.keepers.length === 0 ? <p className="text-sm text-ink-muted">Tidak ada karyawan aktif di cabang ini.</p> : (
@@ -218,6 +244,11 @@ export function GuardsView({ screen }: { screen: GuardScreen }) {
                 <div className="flex items-center justify-between gap-1"><b>{k.name}</b>{k.training && <Badge tone="warn">Training</Badge>}</div>
                 <div className="text-ink-muted">{k.position}</div>
                 <div>{k.count} barang · {k.percent}% beban</div>
+                {screen.count.open && (
+                  <div className={screen.count.byKeeper[k.employeeId]?.failed ? 'text-danger' : 'text-ink-muted'}>
+                    SO: {screen.count.byKeeper[k.employeeId]?.sent ?? 0} terkirim{screen.count.byKeeper[k.employeeId]?.failed ? ` · ${screen.count.byKeeper[k.employeeId].failed} gagal kirim` : ''}
+                  </div>
+                )}
                 {k.joinerDueOn && <div className="text-warn">Karyawan baru — dapat bagian {dueText(k.joinerDueOn)}</div>}
               </button>
             ))}

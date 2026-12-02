@@ -7,6 +7,7 @@ import {
   byCode, giveToLightest, joinerDueOn, joinerHandover, loadPercent, loadsOf, snakeSplit,
   type IsoDate, type Keeper, type Move, type WeightedProduct,
 } from '../rules/guards';
+import { countProgress } from './counts';
 
 // Penjaga Produk (spec docs/work/specs/2026-12-03-penjaga-produk-so-bulanan-design.md §5, SO-1).
 // Data barang dibaca dari view `hris.pos_branch_products` (tanpa jumlah stok); penjagaan di tabel HRIS sendiri.
@@ -128,6 +129,8 @@ export type GuardScreen = {
   products: ProductView[];
   candidates: { id: number; name: string; branch: string }[];
   history: { id: number; at: string; kind: BatchKind; kindLabel: string; reason: string; count: number }[];
+  /** SO Bulanan periode berjalan (SO-2): sudah dibuka atau belum, dan barang terkirim per penjaga. */
+  count: { open: boolean; soNumber: string | null; periodStart: string; byKeeper: Record<number, { sent: number; failed: number }> };
 };
 
 function visibleBranch(actor: Actor, branchId: number): boolean {
@@ -145,12 +148,16 @@ export async function guardScreen(actor: Actor | null, input: { branchId: number
   const branch = branches.find((b) => b.id === input.branchId) ?? branches[0] ?? null;
   const base = { branches: branches.map((b) => ({ id: b.id, name: b.name })), can: { manage: false, split: false } };
   if (!branch) {
-    return { ...base, branchId: null, initialized: false, mode: { mode: 'ALL_STAFF', employeeId: null, employeeName: null }, keepers: [], leavers: [], products: [], candidates: [], history: [] };
+    return {
+      ...base, branchId: null, initialized: false, mode: { mode: 'ALL_STAFF', employeeId: null, employeeName: null }, keepers: [], leavers: [], products: [], candidates: [], history: [],
+      count: { open: false, soNumber: null, periodStart: '', byKeeper: {} },
+    };
   }
   const today = todayWib();
-  const [people, products, guards, mode, batches] = await Promise.all([
+  const [people, products, guards, mode, batches, progress] = await Promise.all([
     listPeopleForModules(), branchProducts(branch.kasirBranchId), activeGuards(branch.id), currentMode(branch.id),
     db.select().from(productGuardBatches).where(eq(productGuardBatches.branchId, branch.id)).orderBy(desc(productGuardBatches.id)).limit(30),
+    countProgress(branch.id),
   ]);
   const nameOf = new Map(people.map((p) => [p.id, p.name]));
   const weights = new Map(products.map((p) => [p.productId, p.weight]));
@@ -186,6 +193,7 @@ export async function guardScreen(actor: Actor | null, input: { branchId: number
     history: batches.map((b) => ({
       id: b.id, at: b.createdAt.toISOString(), kind: b.kind as BatchKind, kindLabel: BATCH_KIND_LABELS[b.kind as BatchKind] ?? b.kind, reason: b.reason, count: b.productCount,
     })),
+    count: { open: progress.open, soNumber: progress.soNumber, periodStart: progress.periodStart, byKeeper: Object.fromEntries(progress.byKeeper) },
   };
 }
 
