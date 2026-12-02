@@ -10,6 +10,7 @@
 export const NEW_BADGE_DAYS = 7
 
 export const NEW_FEATURES: Record<string, string> = {
+  'fitur/pindah-web': '2026-12-02', // tombol Pindah web F2-7a (hanya mode central; rilis produksi 1.107.142)
   'fitur/po-filter-periode': '2026-10-31',
   'fitur/transaksi-filter-kasir': '2026-10-31',
   'fitur/piutang-filter-periode': '2026-10-31',
@@ -29,6 +30,8 @@ export const NEW_FEATURES: Record<string, string> = {
   'fitur/dibayar-dari-supplier': '2026-11-09', // isian Dibayar dari (Tempat Uang) di form bayar supplier, F2-4a
   'fitur/ganti-satuan-dasar': '2026-11-02', // Migrasi Satuan Stok jadi Ganti Satuan Dasar 1 klik (samakan dengan tanggal rilis saat merge)
   'fitur/riwayat-satuan': '2026-11-19', // tab Riwayat Satuan di detail produk (samakan dengan tanggal rilis saat merge)
+  'fitur/po-diskon': '2026-11-25', // kolom Diskon (Rp) di Buat/Edit PO & Cocokkan Harga Faktur (rilis produksi 1.107.140)
+  'fitur/po-total-diterima': '2026-11-25', // Total Diterima + penjelasan Total Diterima vs Total pesanan di detail PO (rilis produksi 1.107.141)
   // Back Office — menu samping
   '/purchase-orders': '2026-10-10', // alur PO baru (tahap PO, harga menyusul)
   '/purchase-orders/supplier-payables': '2026-10-11', // Hutang Supplier (10 Okt) + foto bukti transfer (11 Okt)

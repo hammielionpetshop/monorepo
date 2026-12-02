@@ -2,7 +2,8 @@
 
 Project Docker `hammielion-staging` memakai database `petshop_staging` dan jaringan
 `hammielion_default` yang sudah ada. Tidak membuat Postgres/Caddy kedua dan tidak membuka port
-aplikasi ke host. Gerbang Caddy bersama memakai Basic Auth serta menolak pintu job dari luar.
+aplikasi ke host. Gerbang Caddy bersama menolak pintu job/internal dari luar dan menandai staging `noindex`; tanpa Basic Auth
+(dihapus atas permintaan owner 2026-11-14), akses cukup lewat login aplikasi.
 
 ## Berkas server
 
@@ -34,7 +35,7 @@ Urutan ini dikerjakan setelah owner menyetujui aktivasi/push perubahan staging:
    `PUBLIC`, atas izin owner jalankan `REVOKE CONNECT ON DATABASE petshop_db FROM PUBLIC` dan
    pastikan admin/pengguna produksi yang sah tetap bisa masuk. Jangan mengubah password atau
    menjalankan migrasi skema produksi hanya untuk menutup akses tersebut.
-3. Pasang berkas staging dan isi env dengan password role, kunci sesi/job, serta Basic Auth baru.
+3. Pasang berkas staging dan isi env dengan password role, dan kunci sesi/job.
    Jangan menyalin berkas env produksi. Pastikan semua nama target tetap `petshop_staging`.
 4. Dari `/srv/hammielion-staging`, jalankan `bash refresh-db.sh --bootstrap`. Ini hanya boleh
    saat database staging **belum ada**: dump sumber divalidasi, database staging dibuat dan diisi,
@@ -45,12 +46,20 @@ Urutan ini dikerjakan setelah owner menyetujui aktivasi/push perubahan staging:
    dimulai ulang. Konfigurasi gateway staging baru dipasang sesudah health gate deployment.
 6. Setelah izin push owner, dorong branch `staging` untuk membangun image dan menjalankan workflow.
    Migrator memeriksa URL, menerapkan migrasi/role staging, lalu aplikasi dan cron dinyalakan.
-   Gerbang Basic Auth dipasang terakhir. Verifikasi role `stg_*` ditolak saat mencoba database produksi.
+   Gerbang Caddy dipasang terakhir. Verifikasi role `stg_*` ditolak saat mencoba database produksi.
 
 Bootstrap yang gagal setelah membuat database meninggalkan staging belum siap; jangan menimpa
 database tersebut secara otomatis. Periksa error dan selesaikan pemulihannya sebelum deploy.
 Sesudah aktivasi pertama, gunakan refresh biasa di bawah ini; `--check` memerlukan image migrator
 staging yang sudah dibangun/ditarik.
+
+## Web Finance (F2-6)
+
+`finance-staging` di `https://finance.staginghml.my.id` (spec
+[F2-6](../../docs/work/specs/2026-11-12-f2-6-modul-finance-design.md) §3): hanya membaca, hanya Owner/GM, tidak ada
+di produksi. Sebelum deploy pertama, tambahkan di `.env` `STAGING_FINANCE_DATABASE_URL` (role `stg_finance_app`) dan
+`DOMAIN_STAGING_FINANCE`, serta `STG_FINANCE_APP_DB_PASSWORD` yang sama di `migrator.env`; role & hak SELECT-nya dibuat
+`db-roles` saat migrasi. Login memakai sesi auth pusat Back Office (`STAGING_BO_AUTH_MODE=central`), tanpa rahasia sendiri.
 
 ## Deploy
 
@@ -90,3 +99,28 @@ bash -n infra/staging/deploy.sh infra/staging/refresh-db.sh
 ```
 
 Tes refresh memakai Docker palsu di folder sementara: tidak menyambung ke server atau database.
+
+## Web gateway (F2-7a)
+
+`gateway-staging` di `https://app.staginghml.my.id` (spec
+[F2-7a](../../docs/work/specs/2026-11-14-f2-7a-halaman-awal-pindah-web-design.md)): React + Vite, berkas statis tanpa DB
+atau rahasia. Caddy bersama meneruskan `/api/gateway/*` ke `bo-staging` (login, daftar web, buka web, keluar) dan
+sisanya ke `gateway-staging:80`, jadi cookie sesi & CSRF tetap satu alamat. Hanya berguna bila
+`STAGING_BO_AUTH_MODE=central`. Tambahkan di `.env` (cadangkan dulu):
+
+- `DOMAIN_STAGING_GATEWAY=app.staginghml.my.id` — tanpa ini situs gateway tidak dipasang (deploy tetap jalan).
+- `STAGING_GATEWAY_ORIGIN=https://app.staginghml.my.id` — origin tepercaya `/api/gateway/*` dan tujuan tombol
+  Pindah web di HRIS/Finance.
+- `STAGING_FINANCE_ORIGIN=https://finance.staginghml.my.id` — alamat Finance di daftar web; kosong = Finance tidak
+  tampil.
+
+## Web Logistik (F2-7b)
+
+`https://logistik.staginghml.my.id` dijalankan container `hris-staging` yang sama (spec
+[F2-7b](../../docs/work/specs/2026-11-14-f2-7b-pisah-logistik-design.md) §3): alamat menentukan isi, layar Logistik
+di HRIS dialihkan ke sini dan sebaliknya. Hak kotak Logistik di gateway ditanyakan `bo-staging` ke pintu internal
+`hris-staging:3000/api/internal/web-access` (kunci `STAGING_HRIS_INTERNAL_KEY`; Caddy menolak `/api/internal` dari
+luar). Tambahkan di `.env` (cadangkan dulu):
+
+- `DOMAIN_STAGING_LOGISTICS=logistik.staginghml.my.id` — tanpa ini situs Logistik tidak dipasang.
+- `STAGING_LOGISTICS_ORIGIN=https://logistik.staginghml.my.id` — kosong = tidak ada pemisahan (Logistik tetap di HRIS).

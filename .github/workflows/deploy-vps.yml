@@ -11,6 +11,8 @@ on:
       - 'apps/backoffice/**'
       - 'apps/order-web/**'
       - 'apps/hris/**'
+      - 'apps/finance/**'
+      - 'apps/gateway/**'
       - 'packages/**'
       - 'infra/apps/**'
       - 'pnpm-lock.yaml'
@@ -45,6 +47,12 @@ jobs:
           - image: hris
             target: runner
             app_name: hris
+          - image: finance
+            target: runner
+            app_name: finance
+          - image: gateway
+            target: runner
+            app_name: gateway
           # Stage migrator tidak memakai APP_NAME, tapi ARG-nya tetap dikirim supaya
           # baris build-args di bawah seragam untuk semua entri.
           - image: migrator
@@ -169,7 +177,13 @@ jobs:
             # Gerbang sehat, diperiksa dari dalam VPS lewat HEALTHCHECK container.
             # Lebih dapat diandalkan daripada mengetuk domain publik: hasilnya tidak
             # bergantung pada DNS, cache, maupun sertifikat.
-            for svc in backoffice order-web; do
+            # hris/finance/gateway hanya diperiksa bila memang menyala (profile `hris`
+            # aktif lewat COMPOSE_PROFILES=hris di .env server).
+            svcs="backoffice order-web"
+            for extra in hris finance gateway; do
+              if [ -n "$(docker compose ps -q "$extra")" ]; then svcs="$svcs $extra"; fi
+            done
+            for svc in $svcs; do
               cid="$(docker compose ps -q "$svc")"
               ok=""
               for _ in $(seq 1 40); do
@@ -196,7 +210,7 @@ jobs:
             # disentuh); `docker rmi` tanpa -f, jadi image yang dipakai container ditolak
             # Docker; dan dijalankan SETELAH gerbang sehat dengan `|| true`, sehingga
             # kegagalan bersih-bersih tidak pernah menggagalkan deploy yang sudah sehat.
-            for repo in backoffice order-web hris migrator; do
+            for repo in backoffice order-web hris finance gateway migrator; do
               keep="$(docker images --filter "reference=ghcr.io/*/$repo" --format '{{.ID}} {{.Tag}}' | awk '$2 !~ /^staging-/ && !seen[$1]++ { print $1 }' | head -n 6 || true)"
               docker images --filter "reference=ghcr.io/*/$repo" --format '{{.ID}} {{.Repository}}:{{.Tag}}' \
                 | awk '$2 !~ /:staging-/' | while read -r id ref; do

@@ -8,6 +8,531 @@
       "when": 1793243953925,
       "tag": "0000_init",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1793473750946,
+      "tag": "0001_access",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1793478334433,
+      "tag": "0002_employees",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1793537162201,
+      "tag": "0003_settings",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1793539019496,
+      "tag": "0004_new_badge_days",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1793541107835,
+      "tag": "0005_requests",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1793543610808,
+      "tag": "0006_position_proposals",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1793546572353,
+      "tag": "0007_unassigned_position",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1793548456000,
+      "tag": "0008_schedule",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1793551229465,
+      "tag": "0009_attendance",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1793553918684,
+      "tag": "0010_review",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1793556225147,
+      "tag": "0011_end_of_day",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1793558215602,
+      "tag": "0012_days_off",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1793580560696,
+      "tag": "0013_absence",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1793583410466,
+      "tag": "0014_clarification",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1793587642020,
+      "tag": "0015_overtime",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1793637493687,
+      "tag": "0016_salary_components",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1793641366798,
+      "tag": "0017_pay_waivers",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1793642811114,
+      "tag": "0018_l4c1_losses",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1793644101656,
+      "tag": "0019_l4c2_other_deductions",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1793678900811,
+      "tag": "0020_l4d1_bonus",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1793680516913,
+      "tag": "0021_l4d2_funds",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1793686371154,
+      "tag": "0022_l4e1_payslip",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1793689092560,
+      "tag": "0023_l4e2_reopen",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1793693947480,
+      "tag": "0024_l4f1_pay",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1793695317896,
+      "tag": "0025_l4f2_off_slip",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1793697436299,
+      "tag": "0026_l4g1_self_pay",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1793700875104,
+      "tag": "0027_l4g2_objection",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1793703994180,
+      "tag": "0028_l4g3_former_totals",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1793706205409,
+      "tag": "0029_l5a_advances",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1793708423904,
+      "tag": "0030_l5b_advances",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1793711141189,
+      "tag": "0031_l6_logistics",
+      "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1793713525139,
+      "tag": "0032_l7a_trip_wages",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1793721990235,
+      "tag": "0033_l7b_weekly_slip",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1793724175906,
+      "tag": "0034_l7b2_weekly_advances",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1793725572122,
+      "tag": "0035_l7c_driver_fines",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1793727708720,
+      "tag": "0036_l8a_unloading",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1793739856615,
+      "tag": "0037_l8b_unloading_pay",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1793749690084,
+      "tag": "0038_l9a_legacy",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1793753674999,
+      "tag": "0039_l9b_comparison",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1793763417952,
+      "tag": "0040_l9c_legacy_code",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1793778229279,
+      "tag": "0041_lt1a_delivery_notes",
+      "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1793807896387,
+      "tag": "0042_lt1b2a_driver_trip",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1793810473871,
+      "tag": "0043_lt1b2b_store_points",
+      "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1793811450875,
+      "tag": "0044_lt1b3_store_payments",
+      "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1793838180965,
+      "tag": "0045_lt2a_returned_goods",
+      "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1793840127268,
+      "tag": "0046_lt2b_note_cuts",
+      "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1793844093721,
+      "tag": "0047_lt3a_load_reports",
+      "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1793845924634,
+      "tag": "0048_lt3b_self_delivery",
+      "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1793858879384,
+      "tag": "0049_lt3c_self_delivery_office",
+      "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1793894337534,
+      "tag": "0050_lt4a_money_check",
+      "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1793896434747,
+      "tag": "0051_lt5a_fuel_dashboard",
+      "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1793898331199,
+      "tag": "0052_lt5b_logistics_report",
+      "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1793930789310,
+      "tag": "0053_unloading_po",
+      "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1794078817028,
+      "tag": "0054_b3_short_handover",
+      "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1794080684443,
+      "tag": "0055_a2_return_pickup",
+      "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1794123919854,
+      "tag": "0056_f2_1b_money_places",
+      "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1794414277503,
+      "tag": "0057_f2_5b_vehicle_rental",
+      "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1794704460942,
+      "tag": "0058_f3_1_queue",
+      "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1794742242609,
+      "tag": "0059_f3_2_announcements",
+      "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1794747656864,
+      "tag": "0060_f3_3a_rule_board",
+      "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1794794103088,
+      "tag": "0061_f3_3b_must_announce",
+      "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1795883538078,
+      "tag": "0062_f3_4c_once_queue",
+      "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1795884706751,
+      "tag": "0063_f3_5a_report_guides",
+      "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1795915885693,
+      "tag": "0064_f3_5b_guide_pages",
+      "breakpoints": true
+    },
+    {
+      "idx": 65,
+      "version": "7",
+      "when": 1795940023853,
+      "tag": "0065_f4_1a_tasks",
+      "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "7",
+      "when": 1795942988196,
+      "tag": "0066_f4_1b_once_tasks",
+      "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1795946861939,
+      "tag": "0067_f4_2a_racks",
+      "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1795948458957,
+      "tag": "0068_f4_2b_report_guard",
+      "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1795952725519,
+      "tag": "0069_f4_3a_report_estimate",
+      "breakpoints": true
+    },
+    {
+      "idx": 70,
+      "version": "7",
+      "when": 1795954430200,
+      "tag": "0070_f4_3b_report_finalize",
+      "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1795956566886,
+      "tag": "0071_f4_4a_measured_bonus_rules",
+      "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1795958925002,
+      "tag": "0072_f4_4b_measured_bonus_award",
+      "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1795965873987,
+      "tag": "0073_f4_5a_promo_reports",
+      "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1795967739848,
+      "tag": "0074_f4_5b_promo_bonus",
+      "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1795999096829,
+      "tag": "0075_f4_6_meeting_notes",
+      "breakpoints": true
     }
   ]
 }

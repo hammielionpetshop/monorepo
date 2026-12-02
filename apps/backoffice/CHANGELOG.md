@@ -2,6 +2,39 @@
 
 # Changelog
 
+## [1.107.142] - 2026-12-02
+
+### Added
+- Tombol **Pindah web** di pojok atas Back Office untuk berpindah ke HRIS atau Finance tanpa masuk ulang. Daftarnya hanya berisi web yang boleh dibuka (Finance khusus Owner/GM). Tombol hanya tampil bila login memakai akun pusat.
+- Pintu masuk untuk web gateway (`app.hammielion.com`): masuk sekali dengan password, lalu memilih web sesuai hak, termasuk karyawan yang hanya memakai HRIS. Login kasir dengan PIN tidak berubah.
+- Halaman Awal dan tombol Pindah web menampilkan web **Logistik** bagi yang berhak (hak Logistik di jabatan HRIS, atau driver/kenek). Hanya aktif bila alamat web Logistik sudah diatur.
+- Pintu internal akses kasir untuk HRIS (`/api/internal/hris/backoffice-access`): Owner/GM di HRIS bisa memberi, mengubah, dan mencabut akses kasir (role, cabang utama, cabang tugas) untuk karyawan yang punya akun. Pengguna kasir baru memakai kode karyawan sebagai nomor staf dan wajib mengganti PIN saat pertama masuk.
+
+### Changed
+- Pintu internal HRIS kini menerima pelaku yang sedang masuk HRIS (tidak harus membuka backoffice), selama akunnya tertaut ke pengguna backoffice aktif ber-role Owner/GM.
+
+## [1.107.141] - 2026-11-25
+
+### Changed
+- Detail PO: setelah barang diterima, angka besar di kanan atas kini **Total Diterima** (nilai barang yang benar-benar masuk, sama dengan dasar tagihan supplier) dengan total pesanan sebagai keterangan kecil; kolom Subtotal ikut dihitung dari qty diterima. Barang yang kurang datang tidak lagi tampak seperti ikut ditagih penuh.
+- Detail PO: kotak **Cara membaca angka di PO ini** menjelaskan Total Diterima vs Total pesanan dengan bahasa sederhana, dan barang yang datang kurang ditandai "kurang N" di kolom Qty Terima.
+
+## [1.107.140] - 2026-11-25
+
+### Added
+- **Diskon PO (Rp):** form Buat PO dan Ubah Isi PO kini punya kolom Diskon dalam rupiah di bawah total — misalnya total Rp 1.000.000 diskon Rp 200.000, Total PO menjadi Rp 800.000. Diskon juga bisa disesuaikan di Cocokkan Harga Faktur bila diskon di faktur supplier berbeda.
+- Diskon dibagi rata persentasenya ke semua barang: modal barang ikut turun, hutang supplier dihitung dari barang bagus yang datang sesudah diskon (barang datang separuh → diskon ikut separuh), dan harga klaim Retur ke Supplier memakai harga sesudah diskon.
+- Detail PO menampilkan besar diskon, dan dokumen PO yang dicetak dengan harga menampilkan Subtotal, Diskon, dan Total.
+
+## [1.107.139] - 2026-11-24
+
+### Changed
+- **PO Internal: selisih terima kini jelas terlihat.** Saat cabang penerima mengoreksi qty (dikirim 10, diterima 0), staf toko sebelumnya mengira koreksinya tidak tersimpan, padahal sistem sudah mengembalikan selisihnya ke stok cabang pengirim. Sekarang di detail PO Internal (kasir dan Back Office):
+  - status **"Diterima Sebagian"** diganti **"Diterima – Ada Selisih"** (juga di daftar PO Internal dan Penerimaan), supaya tidak terkesan masih menunggu sisa barang;
+  - qty terima **0 ditulis "0"** (bukan "-"), ada kolom baru **Selisih** (-10 / ✓), dan baris yang selisih diwarnai;
+  - kasir melihat **Nilai Dikirim, Nilai Diterima (yang ditagih), dan Tidak Diterima (tidak ditagih)** menggantikan "Est. Nilai Transfer" setelah barang diterima;
+  - kotak keterangan: *"Barangnya sudah dikembalikan otomatis ke stok [cabang pengirim] (Retur RTN-…) dan tidak ditagih. Tidak perlu tindakan apa-apa."* — di Back Office nomor retur bisa diklik ke nota Bulk Sale-nya.
+
 ## [1.107.138] - 2026-11-19
 
 ### Added
