@@ -38,7 +38,6 @@ pengambil = sudah dipetakan, belum dikerjakan.
 
 | Branch | Siapa | Domain | Path utama | Mulai |
 |---|---|---|---|---|
-| `feat/hris-menu-cari` | Claude (owner) | HRIS menu samping: kotak Cari menu + kelompok bisa dilipat (tertutup bawaan) | `apps/hris/components/nav-links.tsx`, `apps/hris/lib/nav.ts`, `apps/hris/lib/new-features.ts`, `apps/hris/app/(app)/layout.tsx` (bila perlu) | 2026-12-02 |
 | `feat/promo-slot-mesin` → `-server` → `-layar-bo` → `-layar-kasir` → `-periksa` (S1–S5, bertumpuk, satu rilis) | Claude (owner) | Promo & diskon + POS & transaksi: promo berbasis slot + Paket Harga Spesial (spec `docs/work/specs/2026-12-02-promo-slot-paket-design.md`) | `packages/db/src/schema/promos.ts` + migrasi petshop (`promo_rewards.group_no`), `apps/backoffice/lib/promo/**`, `lib/services/{promo-service,promo-sale-service}.ts`, `app/(dashboard)/promos/**`, `api/bo/promos/**`, `api/pos/{promos,transactions}`, `components/pos/{promo-cart,promo-store,checkout-payload,cart-panel,checkout-modal}.ts(x)`, `lib/new-features.ts` | 2026-12-02 |
 
 
