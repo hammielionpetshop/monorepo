@@ -22,9 +22,9 @@ klaimnya mengikuti integrasi aturan ke `staging`, tanpa update langsung ke `main
 | Aliran | Pemegang |
 |---|---|
 | `petshop` | `feat/promo-slot-mesin` (Claude, 2026-12-02) |
-| `auth` | `feat/hris-onboarding-email` (Claude, 2026-12-02) |
+| `auth` | — |
 | `logistics` | — |
-| `hris` | `feat/hris-onboarding-email` (Claude, 2026-12-02) |
+| `hris` | — |
 
 Satu pemegang per aliran; branch HRIS terintegrasi ke `dev_hris`, lainnya ke `staging`.
 Pembaruan pemegang dilakukan melalui batch koordinasi lokal ke `staging`.
@@ -38,7 +38,6 @@ pengambil = sudah dipetakan, belum dikerjakan.
 
 | Branch | Siapa | Domain | Path utama | Mulai |
 |---|---|---|---|---|
-| `feat/hris-onboarding-email` | Claude (owner) | HRIS formulir data wajib + email login @hammielion.com + sakelar login lama | `apps/hris/modules/onboarding/**`, `apps/hris/app/(onboarding)/**`, `packages/auth/src/{sessions,login-email}.ts` + schema/migrasi auth, `packages/hris-db/src/schema/onboarding.ts` + migrasi hris, `apps/hris/lib/{nav,new-features}.ts`, `apps/backoffice/lib/central-adapter.ts` (bila perlu) | 2026-12-02 |
 | `feat/promo-slot-mesin` → `-server` → `-layar-bo` → `-layar-kasir` → `-periksa` (S1–S5, bertumpuk, satu rilis) | Claude (owner) | Promo & diskon + POS & transaksi: promo berbasis slot + Paket Harga Spesial (spec `docs/work/specs/2026-12-02-promo-slot-paket-design.md`) | `packages/db/src/schema/promos.ts` + migrasi petshop (`promo_rewards.group_no`), `apps/backoffice/lib/promo/**`, `lib/services/{promo-service,promo-sale-service}.ts`, `app/(dashboard)/promos/**`, `api/bo/promos/**`, `api/pos/{promos,transactions}`, `components/pos/{promo-cart,promo-store,checkout-payload,cart-panel,checkout-modal}.ts(x)`, `lib/new-features.ts` | 2026-12-02 |
 
 
