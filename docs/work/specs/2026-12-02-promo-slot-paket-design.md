@@ -63,11 +63,10 @@ dan tetap jalan untuk promo yang sudah dibuat.
 - **Barang lebih dari isi paket:** sisanya harga normal (2 Dry + 1 Pouch → 1 paket + 1 Dry normal).
 - **Pilihan rasa yang masuk paket** bila ada kelebihan dan harga rasanya berbeda: bawaan
   **paling menguntungkan pelanggan** (rasa dengan potongan terbesar masuk paket dulu) — sejalan
-  dengan aturan lama "satu barang cocok dua promo → yang termurah untuk pelanggan". *(Perlu konfirmasi
-  owner, lihat pertanyaan.)*
+  dengan aturan lama "satu barang cocok dua promo → yang termurah untuk pelanggan". *(Disetujui owner.)*
 - **Satu barang satu promo** (tetap): barang yang sudah dipakai di satu paket tidak dipakai promo lain.
-- **Hadiah gratis dari slot berisi banyak rasa:** baris gratis ditambahkan otomatis — rasa mana yang
-  ditambahkan perlu diputuskan (lihat pertanyaan).
+- **Hadiah gratis:** barangnya (rasa) dipilih manajemen saat membuat promo — slot Gratis = barang
+  tetap; baris gratis ditambahkan otomatis seperti sekarang.
 - Nota: baris dalam satu paket diberi `promo_package_no` yang sama (sudah ada sejak P4) →
   **retur satu paket utuh** dan Koreksi mengunci baris promo tetap berlaku tanpa perubahan.
 
@@ -105,18 +104,22 @@ dan tetap jalan untuk promo yang sudah dibuat.
 | S1 | migrasi + mesin slot + tes mesin (tanpa perubahan perilaku untuk promo lama) | sedang |
 | S2 | server hakim + nomor paket + tes DB | tinggi (uang kasir) |
 | S3 | layar Promo: kartu slot + pratinjau harga per rasa | sedang |
-| S4 | layar kasir + struk (+ pilihan rasa hadiah bila diputuskan) | tinggi |
+| S4 | layar kasir + struk | tinggi |
 | S5 | pemeriksaan menyeluruh, typecheck, integrasi staging → **uji owner di staging** → PR rilis | — |
 
 Klaim path + kunci migrasi `petshop` dipublikasikan lewat batch koordinasi staging sebelum S1.
 Backup DB sebelum rilis. Pembatalan: kembalikan kode ke rilis sebelumnya; kolom baru hanya
 tambahan; saklar darurat promo tetap ada.
 
-## Pertanyaan untuk owner (sebelum S1)
+## Jawaban owner 2026-12-02 (lanjutan; jangan tanya ulang)
 
-1. Bila barang lebih dari isi paket dan harga rasanya beda, rasa yang masuk paket = yang **paling
-   menguntungkan pelanggan**? (bawaan: ya)
-2. Hadiah **gratis** dari slot berisi banyak rasa (mis. "gratis 1 Pouch rasa apa saja"): kasir
-   **memilih rasa** di popup, atau sistem otomatis memilih (mis. rasa yang stoknya paling banyak)?
-3. Promo yang **sudah berjalan** dibiarkan dengan bentuk lama sampai habis masa berlakunya, atau
-   perlu dipindah ke bentuk slot? (bawaan: dibiarkan — tetap jalan)
+7. Kelebihan barang dengan harga rasa berbeda → rasa yang **paling menguntungkan pelanggan** masuk
+   paket. **Setuju.**
+8. Hadiah **gratis**: **manajemen memilih rasanya saat membuat promo.** Slot "Gratis" berisi barang
+   tetap (bukan kelompok "rasa apa saja"); kasir tidak memilih dan sistem tidak menebak. Bila
+   manajemen mengisi lebih dari satu barang gratis, masing-masing ditambahkan sesuai jumlahnya
+   (perilaku P4). Kelompok campur hanya untuk slot syarat dan slot potong (Harga jadi / Potong Rp).
+9. Promo yang sudah berjalan **dibiarkan** dengan bentuk lama sampai habis; tidak dipindah.
+
+Tidak ada pertanyaan terbuka. Berikutnya: batch koordinasi (klaim path + kunci migrasi `petshop`)
+ke staging, lalu S1.
