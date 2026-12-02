@@ -3,6 +3,7 @@ import { PageHeader } from '@/components/ui/surface';
 import { requirePageAnyAction } from '@/lib/authz';
 import { NoAccess } from '@/modules/access';
 import { StandardsScreen, standardsScreen } from '@/modules/payroll';
+import { SettingsGuideButton } from '@/modules/guides';
 
 export const dynamic = 'force-dynamic';
 
@@ -13,7 +14,7 @@ export default async function StandardsPage() {
   if (!data) return <NoAccess />;
   return (
     <>
-      <PageHeader title="Gaji Standar" description="Paket acuan Training dan Karyawan untuk isian awal gaji." actions={<NewBadge feature="/settings/standard-pay" />} />
+      <PageHeader title="Gaji Standar" description="Paket acuan Training dan Karyawan untuk isian awal gaji." actions={<><NewBadge feature="/settings/standard-pay" /><SettingsGuideButton guideKey="/settings/standard-pay" /></>} />
       <StandardsScreen {...data} />
     </>
   );

@@ -6,31 +6,41 @@ import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Field, Input, Select, Textarea } from '@/components/ui/field';
 import { HoldButton } from '@/components/ui/hold-button';
+import { NewBadge } from '@/components/ui/new-badge';
 import { Alert, Badge, Card } from '@/components/ui/surface';
 import { useToast } from '@/components/ui/toast';
 import { postJson } from '@/lib/post-json';
 import { longDate, monthlyTotal, rupiah } from '../rules/salary';
 
 type Kind = 'TRAINING' | 'EMPLOYEE';
+type Summary = { from: string; total: number; lines: { componentTypeId: number; name: string; amount: number }[] };
 type Pkg = {
   kind: Kind; label: string;
-  current: { from: string; total: number; lines: { name: string; amount: number }[] } | null;
+  current: Summary | null;
+  fallback: Summary | null;
   history: {
     id: number; from: string; total: number; cancelled: boolean; cancelReason: string | null; reason: string; by: string; at: string; state: string;
     lines: { componentTypeId: number; name: string; amount: number }[];
   }[];
 };
+type Group = { branchId: number | null; name: string; peopleCount: number; packages: Pkg[] };
 
 const STATE: Record<string, { tone: 'ok' | 'info' | 'warn'; label: string } | undefined> = {
   ACTIVE: { tone: 'ok', label: 'Berlaku' }, SCHEDULED: { tone: 'info', label: 'Terjadwal' }, CANCELLED: { tone: 'warn', label: 'Diganti / dibatalkan' },
 };
 
-/** GAJ-L05 Gaji Standar: dua paket acuan. Mengubahnya tidak mengubah gaji siapa pun (GAJ-03, 64). */
-export function StandardsScreen({ packages, types, choices, canManage, peopleCount }: {
-  packages: Pkg[]; types: { id: number; name: string }[]; choices: { from: string; label: string }[]; canManage: boolean; peopleCount: number;
+/**
+ * GAJ-L05 Gaji Standar: paket acuan Training dan Karyawan, bawaan semua cabang + khusus per cabang (owner 3 Des 2026).
+ * Mengubahnya tidak mengubah gaji siapa pun (GAJ-03, 64).
+ */
+export function StandardsScreen({ groups, types, choices, canManage }: {
+  groups: Group[]; types: { id: number; name: string }[]; choices: { from: string; label: string }[]; canManage: boolean;
 }) {
   const router = useRouter();
   const toast = useToast();
+  const [groupKey, setGroupKey] = useState('all');
+  const group = groups.find((g) => String(g.branchId ?? 'all') === groupKey) ?? groups[0]!;
+  const { packages, peopleCount } = group;
   const [editing, setEditing] = useState<Kind | null>(null);
   const [step, setStep] = useState(1);
   const [from, setFrom] = useState('');
@@ -41,16 +51,18 @@ export function StandardsScreen({ packages, types, choices, canManage, peopleCou
 
   function open(pkg: Pkg) {
     const latest = pkg.history.find((h) => !h.cancelled);
-    setAmounts(Object.fromEntries((latest?.lines ?? []).map((l) => [l.componentTypeId, String(l.amount)])));
+    // Cabang yang belum punya paket sendiri: mulai dari angka bawaan, tinggal diubah.
+    setAmounts(Object.fromEntries((latest?.lines ?? pkg.fallback?.lines ?? []).map((l) => [l.componentTypeId, String(l.amount)])));
     setEditing(pkg.kind); setStep(1); setFrom(''); setReason(''); setError(null);
   }
 
   const lines = Object.entries(amounts).filter(([, v]) => v !== '' && Number(v) > 0).map(([id, v]) => ({ componentTypeId: Number(id), amount: Number(v) }));
-  const label = packages.find((p) => p.kind === editing)?.label ?? '';
+  const where = group.branchId == null ? 'bawaan semua cabang' : `cabang ${group.name}`;
+  const label = `${packages.find((p) => p.kind === editing)?.label ?? ''} · ${where}`;
 
   async function save() {
     setBusy(true);
-    const result = await postJson('/api/payroll', { kind: 'standard_save', standardKind: editing, effectiveFrom: from, lines, reason });
+    const result = await postJson('/api/payroll', { kind: 'standard_save', standardKind: editing, branchId: group.branchId, effectiveFrom: from, lines, reason });
     setBusy(false);
     if (!result.ok) return setError(result.error ?? 'Gagal menyimpan.');
     toast(`${label} mulai ${longDate(from)} tersimpan. Gaji orang yang sudah ada tidak berubah.`, 'ok');
@@ -60,7 +72,24 @@ export function StandardsScreen({ packages, types, choices, canManage, peopleCou
 
   return (
     <div className="space-y-4">
-      <Alert tone="info">Gaji Standar hanya isian awal untuk orang baru dan untuk Training yang naik menjadi Karyawan (dijadwalkan otomatis saat promosi disetujui). Mengubahnya tidak mengubah gaji siapa pun.</Alert>
+      <Alert tone="info">Gaji Standar hanya isian awal untuk orang baru dan untuk Training yang naik menjadi Karyawan (dijadwalkan otomatis saat promosi disetujui). Mengubahnya tidak mengubah gaji siapa pun. Gaji tiap orang tetap diatur di Gaji › orangnya › Ubah Gaji.</Alert>
+      <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Pilih cabang">
+        <NewBadge feature="fitur/gaji-standar-cabang" />
+        {groups.map((g) => {
+          const key = String(g.branchId ?? 'all');
+          const own = g.branchId != null && g.packages.some((p) => p.current);
+          return (
+            <Button key={key} size="sm" variant={key === groupKey ? 'primary' : 'secondary'} role="tab" aria-selected={key === groupKey} onClick={() => setGroupKey(key)}>
+              {g.name}{own ? ' •' : ''}
+            </Button>
+          );
+        })}
+      </div>
+      <p className="text-sm text-ink-muted">
+        {group.branchId == null
+          ? 'Paket bawaan dipakai oleh semua cabang yang belum punya paket sendiri. Tanda • pada nama cabang = cabang itu punya paket sendiri.'
+          : `Paket khusus ${group.name}. Bila belum diisi, ${group.name} memakai paket bawaan semua cabang.`}
+      </p>
       <div className="grid gap-4 lg:grid-cols-2">
         {packages.map((pkg) => (
           <Card key={pkg.kind} className="space-y-3">
@@ -74,6 +103,11 @@ export function StandardsScreen({ packages, types, choices, canManage, peopleCou
                 <div className="flex justify-between border-t border-line pt-1 font-medium"><dt>Jumlah</dt><dd className="tabular-nums">{rupiah(pkg.current.total)}</dd></div>
                 <p className="text-ink-muted">Berlaku sejak {longDate(pkg.current.from)}</p>
               </dl>
+            ) : pkg.fallback ? (
+              <Alert tone="info" title="Memakai bawaan semua cabang">
+                {pkg.fallback.lines.map((l) => `${l.name} ${rupiah(l.amount)}`).join(' · ')} · Jumlah {rupiah(pkg.fallback.total)}
+                {canManage && <> Tekan <b>Ubah</b> bila cabang ini berbeda.</>}
+              </Alert>
             ) : <Alert tone="warn" title="Belum diisi">Paket ini belum punya isi yang berlaku.</Alert>}
             {pkg.history.length > 0 && (
               <details className="text-sm">

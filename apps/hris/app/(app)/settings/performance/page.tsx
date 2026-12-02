@@ -2,6 +2,7 @@ import { PageHeader } from '@/components/ui/surface';
 import { getRequestActor } from '@/lib/authz';
 import { NoAccess } from '@/modules/access';
 import { CriteriaView, criteriaScreen } from '@/modules/performance';
+import { SettingsGuideButton } from '@/modules/guides';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,7 +13,7 @@ export default async function CriteriaPage() {
   if (!screen) return <NoAccess />;
   return (
     <>
-      <PageHeader title="Kriteria Rapor" description="Ukuran dan bobot rapor per jabatan per cabang." />
+      <PageHeader title="Kriteria Rapor" description="Ukuran dan bobot rapor per jabatan per cabang." actions={<SettingsGuideButton guideKey="/settings/performance" />} />
       <CriteriaView screen={screen} />
     </>
   );

@@ -187,6 +187,23 @@ describe.skipIf(!ADMIN_URL)('L4a: Komponen Gaji', () => {
     expect(amounts.map((a) => [Number(a.component_type_id), a.amount])).toEqual([[types.pokok, 2_400_000], [types.jabatan, 150_000], [types.tetap, 100_000]]);
   });
 
+  it('Gaji Standar per cabang: paket cabang menang atas bawaan, bawaan tidak tersentuh (owner 3 Des 2026)', async () => {
+    const owner = await actorOf(ids.owner);
+    const [{ id: pusat }] = await sql`select id from hris.branches where name = 'Toko Pusat'`;
+    const save = (branchId: unknown, amount: number) => write.saveStandard(owner, { kind: 'EMPLOYEE', branchId, effectiveFrom: choices[2], lines: lines(amount), reason: REASON });
+    expect(await save(999_999, 2_900_000)).toMatchObject({ ok: false, status: 400 });
+    expect((await save(Number(pusat), 2_800_000)).ok).toBe(true);
+    expect((await save(Number(pusat), 2_900_000)).ok).toBe(true);
+    const data = await import('./data');
+    const standards = await data.loadStandards();
+    const pokok = (row: { lines: { componentTypeId: number; amount: number }[] } | null) => row?.lines.find((l) => l.componentTypeId === types.pokok)?.amount;
+    expect(pokok(data.standardOn(standards, 'EMPLOYEE', choices[2], Number(pusat)))).toBe(2_900_000);
+    expect(pokok(data.standardOn(standards, 'EMPLOYEE', choices[2]))).toBe(2_400_000);
+    expect(pokok(data.standardOn(standards, 'EMPLOYEE', choices[1], Number(pusat)))).toBe(2_400_000);
+    const live = await sql`select count(*)::int as n from hris.salary_standards where branch_id = ${pusat} and cancelled_at is null`;
+    expect(live[0].n).toBe(1);
+  });
+
   it('usulan lewat batas menjadi Hangus lewat mesin (spec L4a §6)', async () => {
     const sent = await propose(ids.hr, ids.ani, choices[2], lines(2_700_000));
     expect(sent.ok).toBe(true);

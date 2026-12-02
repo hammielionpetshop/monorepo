@@ -3,6 +3,7 @@ import { PageHeader } from '@/components/ui/surface';
 import { requirePageAnyAction } from '@/lib/authz';
 import { NoAccess } from '@/modules/access';
 import { LossSettingsScreen, lossSettingsScreen } from '@/modules/payroll';
+import { SettingsGuideButton } from '@/modules/guides';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,7 +15,7 @@ export default async function LossSettingsPage() {
   if (!data) return <NoAccess />;
   return (
     <>
-      <PageHeader title="Tanggungan Kehilangan" description="Persen kantor per cabang, dan jabatan yang ikut menanggung beserta bobotnya." actions={<NewBadge feature="/settings/loss-liabilities" />} />
+      <PageHeader title="Tanggungan Kehilangan" description="Persen kantor per cabang, dan jabatan yang ikut menanggung beserta bobotnya." actions={<><NewBadge feature="/settings/loss-liabilities" /><SettingsGuideButton guideKey="/settings/loss-liabilities" /></>} />
       <LossSettingsScreen {...data} />
     </>
   );

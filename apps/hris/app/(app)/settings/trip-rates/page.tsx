@@ -3,6 +3,7 @@ import { PageHeader } from '@/components/ui/surface';
 import { requirePageAction } from '@/lib/authz';
 import { NoAccess } from '@/modules/access';
 import { RatesScreen, ratesScreen } from '@/modules/logistics';
+import { SettingsGuideButton } from '@/modules/guides';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,7 +15,7 @@ export default async function RatesPage() {
   if (!data) return <NoAccess />;
   return (
     <>
-      <PageHeader title="Tarif Ritase" description="Upah ritase dan upah belanja per pasangan mobil dan rute, bertanggal berlaku." actions={<NewBadge feature="/settings/trip-rates" />} />
+      <PageHeader title="Tarif Ritase" description="Upah ritase dan upah belanja per pasangan mobil dan rute, bertanggal berlaku." actions={<><NewBadge feature="/settings/trip-rates" /><SettingsGuideButton guideKey="/settings/trip-rates" /></>} />
       <RatesScreen {...data} />
     </>
   );

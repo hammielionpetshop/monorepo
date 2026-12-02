@@ -3,6 +3,7 @@ import { PageHeader } from '@/components/ui/surface';
 import { requirePageAnyAction } from '@/lib/authz';
 import { NoAccess } from '@/modules/access';
 import { ComponentTypesScreen, componentTypesScreen } from '@/modules/payroll';
+import { SettingsGuideButton } from '@/modules/guides';
 
 export const dynamic = 'force-dynamic';
 
@@ -13,7 +14,7 @@ export default async function ComponentTypesPage() {
   if (!data) return <NoAccess />;
   return (
     <>
-      <PageHeader title="Jenis Komponen Gaji" description="Daftar komponen yang bisa dipakai di gaji tiap orang." actions={<NewBadge feature="/settings/salary-components" />} />
+      <PageHeader title="Jenis Komponen Gaji" description="Daftar komponen yang bisa dipakai di gaji tiap orang." actions={<><NewBadge feature="/settings/salary-components" /><SettingsGuideButton guideKey="/settings/salary-components" /></>} />
       <ComponentTypesScreen {...data} />
     </>
   );

@@ -3,6 +3,7 @@ import { Badge, Card, PageHeader } from '@/components/ui/surface';
 import { requirePageAnyAction } from '@/lib/authz';
 import { readinessScreen } from '@/lib/readiness';
 import { NoAccess } from '@/modules/access';
+import { SettingsGuideButton } from '@/modules/guides';
 
 export const dynamic = 'force-dynamic';
 
@@ -18,6 +19,7 @@ export default async function ReadinessPage() {
       <PageHeader
         title="Siap Pindah"
         description={open ? `${open} hal belum siap. Hari pindah boleh dijalankan bila semua butir hijau.` : 'Semua butir siap untuk hari pindah.'}
+        actions={<SettingsGuideButton guideKey="/settings/go-live-readiness" />}
       />
       <div className="space-y-3">
         {data.items.map((item) => (

@@ -1,4 +1,4 @@
-import { can, hasAction, type Actor } from '@/modules/access';
+import { can, getOrgLookup, hasAction, type Actor } from '@/modules/access';
 import { todayWib } from '@/modules/employees';
 import {
   classifyChange, dailyRateLabel, effectiveChoices, longDate, monthlyTotal, packageOn, periodName, periodStartOf, scheduledAfter,
@@ -6,7 +6,7 @@ import {
 } from '../rules/salary';
 import {
   accountNames, canSeeSalary, dailyDivisor, directChangeProblem, loadPackages, loadPayrollPeople, loadStandards, loadTypes,
-  pendingProposals, standardOn, type PackageRow, type StandardKind,
+  pendingProposals, standardOn, type PackageRow, type StandardKind, type StandardRow,
 } from './data';
 import { componentUsers } from './write';
 
@@ -106,7 +106,7 @@ export async function salaryPersonScreen(actor: Actor | null, employeeId: number
     };
   });
   return {
-    person: { id: person.id, name: person.name, code: person.code, positionName: person.positionName, branchName: person.branchName, workStatus: person.workStatus },
+    person: { id: person.id, name: person.name, code: person.code, positionName: person.positionName, branchId: person.branchId, branchName: person.branchName, workStatus: person.workStatus },
     current: current ? { from: current.effectiveFrom, total: monthlyTotal(current.lines), daily: dailyRateLabel(current.lines, divisor), lines: named(current.lines) } : null,
     scheduled: history.filter((h) => h.state === 'SCHEDULED').reverse(),
     history,
@@ -127,7 +127,7 @@ export async function salaryEditScreen(actor: Actor | null, employeeId: number, 
     return { from, label: `${longDate(from)} (${periodName(from)}${index === 0 ? ', periode berjalan' : ''})`, current: index === 0, before: before ? before.lines : null };
   });
   const kind: StandardKind = base.person.workStatus === 'TRAINING' ? 'TRAINING' : 'EMPLOYEE';
-  const standard = standardOn(standards, kind, today);
+  const standard = standardOn(standards, kind, today, base.person.branchId);
   const latest = list.filter((p) => !p.cancelled).at(-1);
   const startLines = useStandard && standard ? standard.lines : (latest?.lines ?? (standard?.lines ?? []));
   return {
@@ -135,7 +135,10 @@ export async function salaryEditScreen(actor: Actor | null, employeeId: number, 
     choices,
     types: types.filter((t) => t.active).map((t) => ({ id: t.id, name: t.name })),
     startLines,
-    standard: standard ? { kind, label: kind === 'TRAINING' ? 'Gaji Standar Training' : 'Gaji Standar Karyawan', lines: standard.lines } : null,
+    standard: standard ? {
+      kind, lines: standard.lines,
+      label: `${kind === 'TRAINING' ? 'Gaji Standar Training' : 'Gaji Standar Karyawan'} ${standard.branchId != null ? `cabang ${base.person.branchName}` : '(bawaan semua cabang)'}`,
+    } : null,
     usedStandard: useStandard && !!standard,
   };
 }
@@ -161,20 +164,25 @@ export async function componentTypesScreen(actor: Actor | null) {
   };
 }
 
-/** GAJ-L05 Gaji Standar: dua paket, berlaku sekarang, terjadwal, riwayat. */
+/** GAJ-L05 Gaji Standar: dua paket (Training, Karyawan) bawaan semua cabang + paket khusus per cabang (owner 3 Des 2026). */
 export async function standardsScreen(actor: Actor | null) {
   const canManage = can(actor, 'salary_standard.manage');
   if (!canManage && !hasAction(actor, 'salary.view')) return null;
   const today = todayWib();
-  const [standards, types, names, people] = await Promise.all([loadStandards(), loadTypes(), accountNames(), loadPayrollPeople(today)]);
+  const [standards, types, names, people, org] = await Promise.all([loadStandards(), loadTypes(), accountNames(), loadPayrollPeople(today), getOrgLookup()]);
   const typeName = new Map(types.map((t) => [t.id, t.name]));
-  const packages = (kind: StandardKind) => {
-    const list = standards.filter((s) => s.kind === kind);
+  const summary = (pkg: StandardRow | null) => pkg
+    ? { from: pkg.effectiveFrom, total: monthlyTotal(pkg.lines), lines: pkg.lines.map((l) => ({ componentTypeId: l.componentTypeId, name: typeName.get(l.componentTypeId) ?? '', amount: l.amount })) }
+    : null;
+  const packages = (kind: StandardKind, branchId: number | null) => {
+    const list = standards.filter((s) => s.kind === kind && s.branchId === branchId);
     const current = packageOn(list, today);
     return {
       kind,
       label: kind === 'TRAINING' ? 'Gaji Standar Training' : 'Gaji Standar Karyawan',
-      current: current ? { from: current.effectiveFrom, total: monthlyTotal(current.lines), lines: current.lines.map((l) => ({ name: typeName.get(l.componentTypeId) ?? '', amount: l.amount })) } : null,
+      current: summary(current),
+      // Cabang tanpa paket sendiri memakai bawaan semua cabang.
+      fallback: branchId != null && !current ? summary(standardOn(standards, kind, today)) : null,
       history: [...list].reverse().map((s) => ({
         id: s.id, from: s.effectiveFrom, total: monthlyTotal(s.lines), cancelled: s.cancelled, cancelReason: s.cancelReason, reason: s.reason,
         by: names.get(s.createdByAccountId) ?? '—', at: at(s.createdAt),
@@ -183,11 +191,15 @@ export async function standardsScreen(actor: Actor | null) {
       })),
     };
   };
+  const group = (branchId: number | null, name: string) => ({
+    branchId, name,
+    peopleCount: branchId == null ? people.length : people.filter((p) => p.branchId === branchId).length,
+    packages: [packages('TRAINING', branchId), packages('EMPLOYEE', branchId)],
+  });
   return {
     canManage,
-    packages: [packages('TRAINING'), packages('EMPLOYEE')],
+    groups: [group(null, 'Bawaan semua cabang'), ...org.branches.filter((b) => b.active).map((b) => group(b.id, b.name))],
     types: types.filter((t) => t.active).map((t) => ({ id: t.id, name: t.name })),
     choices: effectiveChoices(today).map((from, index) => ({ from, label: `${longDate(from)}${index === 0 ? ' (periode berjalan)' : ''}` })),
-    peopleCount: people.length,
   };
 }

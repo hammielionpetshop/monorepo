@@ -23,3 +23,7 @@ export { GuideEditScreen } from './ui/guide-edit-screen';
 export { GuideListScreen as GuideListView } from './ui/guide-list-screen';
 export { GuidesManageScreen } from './ui/guides-manage-screen';
 export { GuidePageScreen } from './ui/guide-page-screen';
+// Buku Panduan menu Pengaturan (owner 3 Des 2026).
+export { SETTINGS_GUIDES, settingsGuide, type SettingsGuide } from './rules/settings-guides';
+export { guideSeen, markGuideSeen } from './server/guide-views';
+export { SettingsGuideButton } from './ui/settings-guide';

@@ -3,6 +3,7 @@ import { PageHeader } from '@/components/ui/surface';
 import { requirePageAnyAction } from '@/lib/authz';
 import { NoAccess } from '@/modules/access';
 import { PayRulesScreen, payRulesScreen } from '@/modules/payroll';
+import { SettingsGuideButton } from '@/modules/guides';
 
 export const dynamic = 'force-dynamic';
 
@@ -13,7 +14,7 @@ export default async function PayRulesPage() {
   if (!data) return <NoAccess />;
   return (
     <>
-      <PageHeader title="Potongan & Lembur" description="Angka potongan izin, sakit, alpha, telat, denda, dan tarif lembur." actions={<NewBadge feature="/settings/deductions-overtime" />} />
+      <PageHeader title="Potongan & Lembur" description="Angka potongan izin, sakit, alpha, telat, denda, dan tarif lembur." actions={<><NewBadge feature="/settings/deductions-overtime" /><SettingsGuideButton guideKey="/settings/deductions-overtime" /></>} />
       <PayRulesScreen {...data} />
     </>
   );

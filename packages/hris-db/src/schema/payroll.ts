@@ -94,6 +94,8 @@ export const salaryStandards = hrisSchema.table(
   {
     id: serial('id').primaryKey(),
     kind: salaryStandardKind('kind').notNull(),
+    /** Kosong = bawaan semua cabang; terisi = khusus cabang itu, menang atas bawaan (owner 3 Des 2026). */
+    branchId: integer('branch_id').references(() => branches.id),
     effectiveFrom: date('effective_from', { mode: 'string' }).notNull(),
     reason: text('reason').notNull(),
     createdByAccountId: integer('created_by_account_id').notNull(),
@@ -103,7 +105,8 @@ export const salaryStandards = hrisSchema.table(
     cancelReason: text('cancel_reason'),
   },
   (t) => [
-    uniqueIndex('salary_standards_one_per_date').on(t.kind, t.effectiveFrom).where(sql`${t.cancelledAt} is null`),
+    uniqueIndex('salary_standards_one_per_date').on(t.kind, t.effectiveFrom).where(sql`${t.cancelledAt} is null and ${t.branchId} is null`),
+    uniqueIndex('salary_standards_branch_one_per_date').on(t.kind, t.branchId, t.effectiveFrom).where(sql`${t.cancelledAt} is null and ${t.branchId} is not null`),
     check('salary_standards_period_start', sql`extract(day from ${t.effectiveFrom}) = 26`),
     check('salary_standards_reason_not_blank', sql`btrim(${t.reason}) <> ''`),
     check('salary_standards_cancel_complete', sql`(${t.cancelledAt} is null) = (${t.cancelReason} is null)`),
