@@ -2,6 +2,19 @@
 
 # Changelog
 
+## [1.107.144] - 2026-12-03
+
+### Added
+- **Bentuk promo baru "Paket Harga Spesial (bundling)".** Contoh: 1 Markotop Dry rasa apa saja + 1 Pouch rasa apa saja → tiap slot diberi Harga jadi atau Potong Rp sendiri. Semua slot wajib ada di keranjang; kelipatan bisa dinyalakan/dimatikan.
+- **Pratinjau wajib sebelum promo disimpan.** Tabel harga akhir per rasa tiap slot, tanda "tidak dipotong" untuk rasa yang harga normalnya sudah di bawah harga jadi, dan contoh harga satu paket (termurah–termahal). Peringatan jual rugi tetap muncul sesudahnya.
+- Mesin promo mengenal kelompok barang yang dipotong (slot): beberapa rasa berbagi satu jatah per paket, mis. "1 Pouch rasa apa saja". Bila barangnya lebih, rasa dengan potongan terbesar masuk paket. Dasar untuk Paket Harga Spesial; belum ada perubahan di layar.
+- Server menerima nomor kelompok barang yang dipotong saat promo disimpan (sebelumnya nomor itu terbuang diam-diam sehingga tiap rasa akan terpotong sendiri-sendiri). Batas barang yang dipotong per promo naik dari 20 menjadi 100 supaya satu slot bisa berisi banyak rasa. Server hakim nota memeriksa paket berkelompok: kelipatan, klaim potongan berlebih ditolak, dan retur paket harus utuh.
+
+### Changed
+- **Form Promo memakai kartu slot untuk semua bentuk.** Satu slot = satu atau banyak barang (rasa dicampur, dihitung bersama) + jumlah + peran/cara potong. Potongan harga & harga khusus mulai N pcs kini bisa untuk banyak rasa sekaligus; "Beli A, B lebih murah" bisa memotong "1 pcs dari beberapa rasa". Slot Gratis tetap satu barang per slot (manajemen memilih rasanya).
+- **"Salin jadi promo baru" untuk bundling lama** menyalin ke bentuk Paket; barang yang dipotong menjadi slot wajib dan layar memberi tahu. Promo lama yang sedang berjalan tidak berubah.
+- **Keranjang kasir menyebut berapa pcs yang masuk promo bila hanya sebagian.** Contoh paket "1 Pouch rasa apa saja" dengan 2 Pouch Tuna di satu baris: label promo tampil "🎁 Paket … −Rp 2.000 · 1 dari 2 PCS", jadi kasir bisa menjelaskan ke pelanggan kenapa hanya satu yang lebih murah. Hitungan dan struk tidak berubah — struk tetap mencetak nama promo dan potongannya per baris (struk pertama = cetak ulang).
+
 ## [1.107.143] - 2026-12-02
 
 ### Added

@@ -41,6 +41,9 @@ function toErrorResponse(error: unknown): NextResponse | null {
   if (error.code === 'NOT_FOUND') {
     return NextResponse.json({ error: 'Pengeluaran tidak ditemukan' }, { status: 404 })
   }
+  if (error.code === 'CATEGORY_NOT_ALLOWED') {
+    return NextResponse.json({ error: error.detail ?? 'Kategori ini tidak bisa dipakai di cabang ini' }, { status: 400 })
+  }
   if (error.code === 'OUT_OF_SCOPE') {
     return NextResponse.json({ error: 'Pengeluaran ini bukan milik cabang Anda' }, { status: 403 })
   }
