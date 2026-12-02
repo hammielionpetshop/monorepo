@@ -53,6 +53,7 @@ jobs:
           - image: gateway
             target: runner
             app_name: gateway
+            file: apps/gateway/Dockerfile
           # Stage migrator tidak memakai APP_NAME, tapi ARG-nya tetap dikirim supaya
           # baris build-args di bawah seragam untuk semua entri.
           - image: migrator
@@ -78,7 +79,7 @@ jobs:
         with:
           # Context wajib root repo: Next menelusuri berkas sampai ke packages/.
           context: .
-          file: infra/apps/Dockerfile
+          file: ${{ matrix.file || 'infra/apps/Dockerfile' }}
           target: ${{ matrix.target }}
           build-args: APP_NAME=${{ matrix.app_name }}
           push: true
