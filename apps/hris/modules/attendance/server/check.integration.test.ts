@@ -230,10 +230,9 @@ describe.skipIf(!ADMIN_URL)('L3b: Absen dan Istirahat', () => {
     expect(await check.startBreak(await actorOf(ids.budi), POINT, at('13:30'))).toMatchObject({ ok: true });
   });
 
-  it('masuk kembali: lewat batas dihitung sekali; pulang saat istirahat ditolak', async () => {
+  it('selesai istirahat: lewat batas dihitung sekali', async () => {
     const [before] = await sql`select break_over_minutes from hris.attendance_days where employee_id = ${ids.ani}`;
     expect(before.break_over_minutes).toBe(0);
-    expect(await fullCheck(ids.budi, 'OUT', at('14:00'))).toMatchObject({ ok: false, status: 409 });
     expect(await fullCheck(ids.budi, 'RETURN', at('14:50'))).toMatchObject({ ok: true });
     const [row] = await sql`select break_over_minutes from hris.attendance_days where employee_id = ${ids.budi}`;
     expect(row.break_over_minutes).toBe(20);

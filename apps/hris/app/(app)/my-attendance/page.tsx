@@ -14,7 +14,7 @@ export default async function MyAttendancePage({ searchParams }: { searchParams:
   return (
     <>
       <PageHeader title="Kehadiran Saya" description="Kehadiran Anda per periode 26 sampai 25." />
-      {data.tracked ? <MyAttendanceScreen {...data} /> : <EmptyState title="Jabatan Anda tidak diabsen lewat QR." />}
+      {data.tracked ? <MyAttendanceScreen {...data} /> : <EmptyState title="Jabatan Anda tidak diabsen di cabang." />}
     </>
   );
 }

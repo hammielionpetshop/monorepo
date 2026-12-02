@@ -293,7 +293,7 @@ async function eligibility(actor: Actor, today: IsoDate, executor: Executor = db
   const subject = await subjectOn(actor.personId, today, executor);
   if (!subject) return 'Data karyawan tidak ditemukan atau tidak aktif.';
   if (subject.fullAccess) return 'Pemilik dan GM tidak memakai Perlu Dijelaskan.';
-  if (subject.mode !== 'QR') return 'Jabatan ini tidak diabsen lewat QR, jadi tidak memakai Perlu Dijelaskan.';
+  if (subject.mode !== 'QR') return 'Jabatan ini tidak diabsen di cabang, jadi tidak memakai Perlu Dijelaskan.';
   if (!can(actor, 'attendance.self.check', { personId: actor.personId })) return FORBIDDEN;
   return null;
 }
@@ -329,7 +329,7 @@ const clock = (at: Date | null) => (at ? wibClock(at) : '-');
 function filledText(row: Pick<ClarificationRow, 'inAt' | 'outAt' | 'returnAt'>, kind: EventKind): string | null {
   if (kind === 'ALPHA' && row.inAt) return `Masuk ${clock(row.inAt)}, pulang ${row.outAt ? clock(row.outAt) : 'kosong'}`;
   if (kind === 'FORGOT_OUT') return `Pulang ${clock(row.outAt)}`;
-  if (kind === 'FORGOT_RETURN') return `Masuk Kembali ${clock(row.returnAt)}`;
+  if (kind === 'FORGOT_RETURN') return `Selesai Istirahat ${clock(row.returnAt)}`;
   return null;
 }
 
@@ -410,9 +410,9 @@ export const clarificationHandler = {
       const info = (await loadDayInfos([actor.personId], date, date, tx, now)).get(key(actor.personId, date));
       const breakAt = info?.records.BREAK?.recordedAt ?? null;
       if (!breakAt) return fail(409, 'Hari itu tidak punya catatan Istirahat. Muat ulang.');
-      if (!draft.returnAt) return fail(400, 'Isi jam Masuk Kembali yang benar.');
+      if (!draft.returnAt) return fail(400, 'Isi jam Selesai Istirahat yang benar.');
       const problemText = draft.returnAt > now ? 'Jam itu belum terjadi.'
-        : !withinOutCutoff(date, draft.returnAt, rules.cutoff) ? `Jam Masuk Kembali harus di hari kerja ${date}.`
+        : !withinOutCutoff(date, draft.returnAt, rules.cutoff) ? `Jam Selesai Istirahat harus di hari kerja ${date}.`
           : returnProblem(breakAt, draft.returnAt, info?.effective.state.outAt ?? null);
       if (problemText) return fail(400, problemText);
       returnAt = draft.returnAt;
@@ -478,7 +478,7 @@ export const clarificationHandler = {
       effect = `${shortDate(date)} tercatat Hadir dengan jam yang diisi (diisi lewat klarifikasi). ${nthText(forgot, nth)}.`;
     } else if (kind === 'FORGOT_RETURN') {
       const nth = await predictedNth(row.employeeId, events[0].id, date, 'RETURN', tx);
-      effect = `Masuk Kembali ${shortDate(date)} tercatat ${clock(row.returnAt)} lewat penjelasan. ${nthText('RETURN', nth)}.`;
+      effect = `Selesai Istirahat ${shortDate(date)} tercatat ${clock(row.returnAt)} lewat penjelasan. ${nthText('RETURN', nth)}.`;
     } else {
       effect = `${eventTitle(kind, events[0].minutes)} ${shortDate(date)} ditandai sudah dijelaskan.${kind === 'LATE' ? ' Potongan telatnya ditiadakan; menitnya tetap tampil.' : ''}`;
     }
@@ -547,7 +547,7 @@ export const clarificationHandler = {
     if ((kind === 'ALPHA' && row.cause === 'FORGOT') || kind === 'FORGOT_OUT') {
       return 'Jam yang diisi ditulis sebagai koreksi absen bertanda "Diisi lewat klarifikasi". Lupa absen dikenai denda lupa absen. Penyetuju tidak mengubah jamnya; bila salah, tolak dengan alasan.';
     }
-    if (kind === 'FORGOT_RETURN') return 'Jam Masuk Kembali yang diisi dicatat. Lupa absen dikenai denda lupa absen.';
+    if (kind === 'FORGOT_RETURN') return 'Jam Selesai Istirahat yang diisi dicatat. Lupa absen dikenai denda lupa absen.';
     return kind === 'LATE' ? 'Telat ini ditandai sudah dijelaskan; potongan telatnya ditiadakan, menitnya tetap tampil.' : 'Pulang cepat ini ditandai sudah dijelaskan.';
   },
 
@@ -584,7 +584,7 @@ export const clarificationHandler = {
     }
     if (kind === 'FORGOT_RETURN' && row.returnAt && info?.records.BREAK) {
       const minutes = Math.round((row.returnAt.getTime() - info.records.BREAK.recordedAt.getTime()) / 60_000);
-      if (minutes > 180) rows.push({ label: 'Perlu dicermati', before: null, after: `Istirahat ${clock(info.records.BREAK.recordedAt)}, Masuk Kembali diisi ${clock(row.returnAt)} (${minutes} menit)` });
+      if (minutes > 180) rows.push({ label: 'Perlu dicermati', before: null, after: `Istirahat ${clock(info.records.BREAK.recordedAt)}, Selesai Istirahat diisi ${clock(row.returnAt)} (${minutes} menit)` });
     }
     const forgot = forgotKindOf(kind, row.cause as Cause);
     if (forgot) rows.push({ label: 'Hitungan lupa absen', before: null, after: nthText(forgot, await predictedNth(row.employeeId, events[0].id, date, forgot)) });

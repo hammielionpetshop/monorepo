@@ -72,7 +72,7 @@ export function ExplainFormScreen(props: Props) {
   function validateDetails(): string | null {
     if (isAlpha && forgotCause && !form.inAt) return 'Isi jam masuk.';
     if (event.kind === 'FORGOT_OUT' && !form.outAt) return 'Isi jam pulang yang benar.';
-    if (event.kind === 'FORGOT_RETURN' && !form.returnAt) return 'Isi jam Masuk Kembali yang benar.';
+    if (event.kind === 'FORGOT_RETURN' && !form.returnAt) return 'Isi jam Selesai Istirahat yang benar.';
     if (needsAttachment && !photo) return 'Lampirkan foto surat dokter atau pilih Surat menyusul.';
     if (form.reason.trim().length < 5) return 'Isi alasan.';
     if (event.late && form.lateReason.trim().length < 5) return 'Isi alasan kenapa terlambat mengajukan.';
@@ -82,7 +82,7 @@ export function ExplainFormScreen(props: Props) {
   function next() {
     if (current === 'Sebab' && !form.cause) return setError('Pilih sebabnya.');
     if (current === 'Jam' && event.kind === 'FORGOT_OUT' && !form.outAt) return setError('Isi jam pulang yang benar.');
-    if (current === 'Jam' && event.kind === 'FORGOT_RETURN' && !form.returnAt) return setError('Isi jam Masuk Kembali yang benar.');
+    if (current === 'Jam' && event.kind === 'FORGOT_RETURN' && !form.returnAt) return setError('Isi jam Selesai Istirahat yang benar.');
     if (current === 'Isian' || current === 'Alasan') {
       const problem = validateDetails();
       if (problem) return setError(problem);
@@ -161,7 +161,7 @@ export function ExplainFormScreen(props: Props) {
   const evidence = (
     <p className="text-xs text-ink-muted">
       Tercatat server: shift {props.evidence.shift ?? '-'}; Masuk {props.evidence.in ?? '-'}; Istirahat {props.evidence.break ?? '-'};
-      {' '}Masuk Kembali {props.evidence.return ?? '-'}; foto Pulang {props.evidence.out ?? '-'}.
+      {' '}Selesai Istirahat {props.evidence.return ?? '-'}; foto Pulang {props.evidence.out ?? '-'}.
     </p>
   );
 
@@ -192,7 +192,7 @@ export function ExplainFormScreen(props: Props) {
               >
                 <span className="block text-base font-semibold">{cause.label}</span>
                 {cause.value === 'SICK' && <span className="mt-1 block text-xs text-ink-muted">Paling lama {props.rules.sickNoLetterMaxDays} hari kerja berturut-turut.</span>}
-                {cause.value === 'SICK_LETTER' && <span className="mt-1 block text-xs text-ink-muted">Foto surat, atau menyusul paling lambat {props.rules.letterGraceDays} hari sesudah masuk kembali.</span>}
+                {cause.value === 'SICK_LETTER' && <span className="mt-1 block text-xs text-ink-muted">Foto surat, atau menyusul paling lambat {props.rules.letterGraceDays} hari sesudah selesai istirahat.</span>}
                 {cause.value === 'FORGOT' && <span className="mt-1 block text-xs text-ink-muted">Isi jam masuk dan pulang Anda. Dikenai denda lupa absen.</span>}
               </button>
             ))}
@@ -235,12 +235,12 @@ export function ExplainFormScreen(props: Props) {
               </>
             )}
             {current === 'Jam' && event.kind === 'FORGOT_OUT' && timeField('cl-out', 'Jam pulang yang benar', form.outAt, (v) => setForm({ ...form, outAt: v }), 'Sesudah jam masuk, paling lambat 04.00 keesokan hari.')}
-            {current === 'Jam' && event.kind === 'FORGOT_RETURN' && timeField('cl-ret', 'Jam Masuk Kembali yang benar', form.returnAt, (v) => setForm({ ...form, returnAt: v }), 'Sesudah jam Istirahat dan sebelum Pulang.')}
+            {current === 'Jam' && event.kind === 'FORGOT_RETURN' && timeField('cl-ret', 'Jam Selesai Istirahat yang benar', form.returnAt, (v) => setForm({ ...form, returnAt: v }), 'Sesudah jam Istirahat dan sebelum Pulang.')}
             {form.cause === 'SICK_LETTER' && current === 'Isian' && (
               <div className="space-y-2">
                 <label className="flex items-center gap-2 text-sm">
                   <input type="checkbox" checked={form.letterPending} onChange={(e) => setForm({ ...form, letterPending: e.target.checked })} />
-                  Surat menyusul (paling lambat {props.rules.letterGraceDays} hari sesudah Anda masuk kembali)
+                  Surat menyusul (paling lambat {props.rules.letterGraceDays} hari sesudah Anda selesai istirahat)
                 </label>
                 {!form.letterPending && (
                   <Field id="cl-photo" label="Foto surat dokter" hint="Kamera atau galeri. JPG, PNG, atau WebP, paling besar 10 MB.">
@@ -271,7 +271,7 @@ export function ExplainFormScreen(props: Props) {
               {form.cause && <div><dt className="inline text-ink-muted">Sebab: </dt><dd className="inline">{props.causes.find((c) => c.value === form.cause)?.label}</dd></div>}
               {isAlpha && forgotCause && <div><dt className="inline text-ink-muted">Jam: </dt><dd className="inline">{form.inAt.slice(11)} – {form.outAt ? form.outAt.slice(11) : 'kosong'}</dd></div>}
               {event.kind === 'FORGOT_OUT' && <div><dt className="inline text-ink-muted">Jam pulang: </dt><dd className="inline">{form.outAt.replace('T', ' ')}</dd></div>}
-              {event.kind === 'FORGOT_RETURN' && <div><dt className="inline text-ink-muted">Masuk Kembali: </dt><dd className="inline">{form.returnAt.replace('T', ' ')}</dd></div>}
+              {event.kind === 'FORGOT_RETURN' && <div><dt className="inline text-ink-muted">Selesai Istirahat: </dt><dd className="inline">{form.returnAt.replace('T', ' ')}</dd></div>}
               {form.cause === 'SICK_LETTER' && <div><dt className="inline text-ink-muted">Surat dokter: </dt><dd className="inline">{form.letterPending ? 'Menyusul' : 'Terlampir'}</dd></div>}
               <div><dt className="inline text-ink-muted">Alasan: </dt><dd className="inline">{form.reason}</dd></div>
             </dl>

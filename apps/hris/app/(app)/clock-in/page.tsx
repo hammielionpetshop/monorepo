@@ -7,7 +7,7 @@ import { AttendanceScreen, EndOfDayPanel, attendanceScreen, endOfDayScreen, qrSt
 export const dynamic = 'force-dynamic';
 
 // KEH-L06 s.d. L09 Absen, ditambah Laporan Pulang, jendela serah terima, dan Sudah Pindah Cabang (spec L3d §4).
-// QR cetakan membuka alamat ini dengan kode: langkah pindai terlewati.
+// QR cetakan membuka alamat ini dengan kode: langkah pindai terlewati. Tanpa kode, cabang dikenali dari GPS (owner 2 Des 2026).
 export default async function AttendancePage({ searchParams }: { searchParams: Promise<{ c?: string; laporan?: string }> }) {
   const actor = await requirePageAnyAction(['attendance.self.check']);
   if (!actor) return <NoAccess />;
@@ -17,7 +17,7 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
     return (
       <>
         <PageHeader title="Absen" />
-        <EmptyState title="Jabatan Anda tidak absen lewat QR.">Tidak ada yang perlu dilakukan di sini.</EmptyState>
+        <EmptyState title="Jabatan Anda tidak absen di cabang.">Tidak ada yang perlu dilakukan di sini.</EmptyState>
       </>
     );
   }
@@ -33,6 +33,12 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
       {data.requestedToWork && data.state.status === 'NOT_IN' && (
         <Alert tone="info">Hari ini jadwal libur Anda, tetapi Anda diminta masuk. Tombol Masuk aktif; sesudah masuk, pilih libur pengganti di Pilih Libur.</Alert>
       )}
+      {data.missedOutDate && (
+        <Alert tone="danger">
+          Kemarin ({data.missedOutDate}) Anda belum absen pulang. Anda berpotensi terkena teguran. Jelaskan di{' '}
+          <Link className="underline" href="/clarifications">Perlu Dijelaskan</Link>.
+        </Alert>
+      )}
       {data.absenceNote && data.state.status === 'NOT_IN' && <Alert tone="info">{data.absenceNote}</Alert>}
       {data.state.status === 'DAY_OFF' && (
         <Alert tone="info">Hari ini jadwal libur Anda. Lihat <Link className="underline" href="/days-off">Pilih Libur</Link>.</Alert>
@@ -45,7 +51,8 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
         {!(laporan === '1' && extra.pending) && (
           <AttendanceScreen
             branchName={data.branchName} shiftName={data.shiftName} hours={data.hours} state={data.state} times={data.times}
-            breakUntil={data.breakUntil} aloneNoBreak={data.aloneNoBreak} presetCode={status === 'ALIVE' ? c! : null}
+            breakUntil={data.breakUntil} aloneNoBreak={data.aloneNoBreak} breakApplies={data.breakApplies}
+            breakWindow={data.breakWindow} breakEndsAt={data.breakEndsAt} breakOverMinutes={data.breakOverMinutes} presetCode={status === 'ALIVE' ? c! : null}
           />
         )}
       </div>

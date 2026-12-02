@@ -7,7 +7,7 @@ export {
   saveInitialGroups, saveShiftVersion, setShiftActive,
 } from './server/write';
 export {
-  assistsScreen, attendanceScreen, checkLocation, openAttendancePhoto, photosScreen, purgeAttendancePhotos, reportWrongScan, scanQr,
+  assistsScreen, attendanceScreen, checkLocation, checkLocationAtBranch, findBranch, openAttendancePhoto, photosScreen, purgeAttendancePhotos, reportWrongScan, scanQr,
   plannedShiftHours, startBreak, submitAttendance, tracksAttendance,
 } from './server/check';
 export {

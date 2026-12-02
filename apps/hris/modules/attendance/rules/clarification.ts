@@ -16,7 +16,7 @@ export type Cause = (typeof CAUSES)[number];
 export const CLARIFY_MARKS_FROM: IsoDate = '2026-11-02';
 
 export const EVENT_KIND_LABELS: Record<EventKind, string> = {
-  ALPHA: 'Alpha', FORGOT_OUT: 'Lupa absen pulang', FORGOT_RETURN: 'Lupa Masuk Kembali', LATE: 'Telat', EARLY_LEAVE: 'Pulang cepat',
+  ALPHA: 'Alpha', FORGOT_OUT: 'Lupa absen pulang', FORGOT_RETURN: 'Lupa Selesai Istirahat', LATE: 'Telat', EARLY_LEAVE: 'Pulang cepat',
 };
 
 export const CAUSE_LABELS: Record<Cause, string> = {
@@ -47,7 +47,7 @@ export function consequenceText(kind: EventKind): string {
   switch (kind) {
     case 'ALPHA': return 'Kalau tidak dijelaskan, hari ini tetap dihitung alpha.';
     case 'FORGOT_OUT': return 'Kalau tidak dijelaskan, jam pulang hari ini kosong. Lupa absen dikenai denda lupa absen.';
-    case 'FORGOT_RETURN': return 'Kalau tidak dijelaskan, istirahat Anda tercatat tanpa Masuk Kembali. Lupa absen dikenai denda lupa absen.';
+    case 'FORGOT_RETURN': return 'Kalau tidak dijelaskan, istirahat Anda tercatat tanpa Selesai Istirahat. Lupa absen dikenai denda lupa absen.';
     case 'LATE': return 'Kalau tidak dijelaskan, potongan telat tetap berlaku.';
     case 'EARLY_LEAVE': return 'Kalau tidak dijelaskan, HR melihatnya sebagai pulang cepat yang belum dijelaskan.';
   }
@@ -141,7 +141,7 @@ export function causesFor(kind: EventKind): Cause[] {
 
 export type ForgotKind = 'IN' | 'OUT' | 'RETURN';
 
-export const FORGOT_KIND_LABELS: Record<ForgotKind, string> = { IN: 'lupa absen masuk', OUT: 'lupa absen pulang', RETURN: 'lupa Masuk Kembali' };
+export const FORGOT_KIND_LABELS: Record<ForgotKind, string> = { IN: 'lupa absen masuk', OUT: 'lupa absen pulang', RETURN: 'lupa Selesai Istirahat' };
 
 /** Jenis lupa absen untuk denda (KEH-154): tiga jenis terpisah. Selain itu null. */
 export function forgotKindOf(kind: EventKind, cause: Cause): ForgotKind | null {
@@ -229,9 +229,9 @@ export function earliestInProblem(workDate: IsoDate, startTime: string | null, i
   return null;
 }
 
-/** Masuk Kembali sesudah Istirahat dan sebelum Pulang. */
+/** Selesai Istirahat sesudah Istirahat dan sebelum Pulang. */
 export function returnProblem(breakAt: Date, returnAt: Date, outAt: Date | null): string | null {
-  if (returnAt <= breakAt) return 'Jam Masuk Kembali harus sesudah jam Istirahat.';
-  if (outAt && returnAt >= outAt) return 'Jam Masuk Kembali harus sebelum jam Pulang.';
+  if (returnAt <= breakAt) return 'Jam Selesai Istirahat harus sesudah jam Istirahat.';
+  if (outAt && returnAt >= outAt) return 'Jam Selesai Istirahat harus sebelum jam Pulang.';
   return null;
 }

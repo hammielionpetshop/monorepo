@@ -102,7 +102,7 @@ export const LINE_LABELS: Record<LineKey, string> = {
 };
 
 export const FINE_LABELS: Record<FineKind, string> = {
-  IN: 'Lupa absen masuk', OUT: 'Lupa absen pulang', RETURN: 'Lupa Masuk Kembali', DAY_OFF_MISSING: 'Tidak memilih libur',
+  IN: 'Lupa absen masuk', OUT: 'Lupa absen pulang', RETURN: 'Lupa Selesai Istirahat', DAY_OFF_MISSING: 'Tidak memilih libur',
 };
 
 export const waiverKey = (kind: 'LATE' | 'FINE', workDate: IsoDate, fineKind: FineKind | null = null) =>

@@ -101,7 +101,7 @@ export const WEEKDAY_OPTIONS = [
 ] as const;
 
 export const ATTENDANCE_MODE_OPTIONS = [
-  { value: 'QR', label: 'QR + GPS' },
+  { value: 'QR', label: 'Di cabang (GPS + foto)' },
   { value: 'TRIP', label: 'Lewat trip' },
   { value: 'NONE', label: 'Tidak diabsen' },
 ] as const;
@@ -357,7 +357,7 @@ export const SETTINGS = {
   'position.attendance_mode': {
     label: 'Cara absen',
     module: 'position',
-    explain: 'QR + GPS: masuk jadwal dan absen di cabang. Lewat trip: absen per ritase, tanpa shift. Tidak diabsen: tidak punya jadwal.',
+    explain: 'Di cabang: masuk jadwal dan absen di cabang dengan GPS + foto (QR bila cabangnya mewajibkan). Lewat trip: absen per ritase, tanpa shift. Tidak diabsen: tidak punya jadwal.',
     type: { kind: 'choice', options: ATTENDANCE_MODE_OPTIONS },
     targets: ['ALL', 'POSITION'],
     affectsMoney: true, mustAnnounce: true, exemptible: false,
@@ -371,6 +371,15 @@ export const SETTINGS = {
     unit: 'meter',
     targets: ['ALL', 'BRANCH'],
     affectsMoney: true, mustAnnounce: true, exemptible: false,
+    viewAction: 'attendance.location.view', editAction: 'attendance.radius.update', review: 'OWNER_DIRECT',
+  },
+  'attendance.qr_required': {
+    label: 'Wajib pindai QR',
+    module: 'attendance',
+    explain: 'Ya: absen di cabang ini harus memindai QR yang ditempel. Tidak: cukup lokasi GPS dan foto diri; cabang dikenali dari lokasi.',
+    type: { kind: 'choice', options: YES_NO },
+    targets: ['ALL', 'BRANCH'],
+    affectsMoney: false, mustAnnounce: false, exemptible: false,
     viewAction: 'attendance.location.view', editAction: 'attendance.radius.update', review: 'OWNER_DIRECT',
   },
   'attendance.earliest_in_minutes': {
@@ -921,9 +930,9 @@ export const SETTINGS = {
     viewAction: 'settings.view', editAction: 'settings.manage', review: 'OWNER_DIRECT',
   },
   'payroll.fine_forgot_return': {
-    label: 'Denda lupa Masuk Kembali',
+    label: 'Denda lupa Selesai Istirahat',
     module: 'payroll',
-    explain: 'Per kejadian lupa Masuk Kembali yang penjelasannya disetujui (KEH-154).',
+    explain: 'Per kejadian lupa Selesai Istirahat yang penjelasannya disetujui (KEH-154).',
     type: { kind: 'integer', min: 0, max: 1000000 },
     unit: 'rupiah',
     targets: ['ALL'],

@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQueueClockInSent } from '@/components/queue';
 import { Button } from '@/components/ui/button';
+import { Dialog } from '@/components/ui/dialog';
 import { Field, Select } from '@/components/ui/field';
 import { Alert, Badge, Card } from '@/components/ui/surface';
 import { postJson } from '@/lib/post-json';
@@ -13,15 +14,74 @@ type Props = {
   branchName: string; shiftName: string | null; hours: string | null; state: ScreenState;
   times: Partial<Record<AttendanceKind, string>>; breakUntil: string | null; aloneNoBreak: boolean;
   presetCode: string | null;
+  /** Jabatan wajib absen istirahat dan shiftnya punya istirahat; selain itu dua baris istirahat disembunyikan. */
+  breakApplies: boolean; breakWindow: { from: string; until: string } | null;
+  breakEndsAt: string | null; breakOverMinutes: number | null;
 };
+
+const TEGURAN = 'Anda berpotensi terkena teguran.';
+
+type Row = { kind: AttendanceKind; done: string | null; active: boolean; locked?: boolean; note: string | null; tone: 'danger' | 'muted' };
+
+/** Empat langkah hari ini selalu tampil berurutan; yang belum bisa diberi alasan (owner 2 Des 2026). */
+function dayRows(props: Pick<Props, 'state' | 'times' | 'breakApplies' | 'breakWindow' | 'aloneNoBreak'>): Row[] {
+  const { state, times, breakApplies, breakWindow } = props;
+  const can = (kind: AttendanceKind) => state.buttons.includes(kind);
+  const notIn = (): string => {
+    switch (state.status) {
+      case 'TOO_EARLY': return `Dibuka mulai ${state.opensAt}`;
+      case 'CLOSED': return 'Hari ini cabang tutup';
+      case 'DAY_OFF': return 'Hari ini jadwal libur Anda';
+      case 'NO_POINT': return 'Absen di cabang ini belum bisa dipakai. Hubungi HR';
+      default: return 'Anda belum absen masuk';
+    }
+  };
+  const rows: Row[] = [{
+    kind: 'IN', done: times.IN ?? null, active: can('IN'),
+    note: times.IN ? null : notIn(), tone: !times.IN && can('IN') ? 'danger' : 'muted',
+  }];
+  if (breakApplies) {
+    const window = breakWindow ? `Waktu istirahat ${breakWindow.from}–${breakWindow.until}` : null;
+    let breakNote: string | null = window;
+    if (props.aloneNoBreak) breakNote = 'Hari ini tidak istirahat karena sendiri';
+    else if (!times.IN) breakNote = 'Masuk dulu';
+    else if (times.OUT) breakNote = 'Tidak absen istirahat';
+    else if (!can('BREAK') && !window) breakNote = 'Belum waktunya istirahat';
+    rows.push({ kind: 'BREAK', done: times.BREAK ?? null, active: can('BREAK'), note: times.BREAK ? null : breakNote, tone: 'muted' });
+    let returnNote = 'Istirahat dulu';
+    if (times.BREAK && times.OUT) returnNote = `Terlewat. ${TEGURAN}`;
+    else if (times.BREAK) returnNote = 'Tekan setelah selesai istirahat';
+    rows.push({
+      kind: 'RETURN', done: times.RETURN ?? null, active: can('RETURN'), note: times.RETURN ? null : returnNote,
+      tone: times.BREAK && !times.RETURN ? 'danger' : 'muted',
+    });
+  }
+  let outNote: string | null = null;
+  if (!times.IN) outNote = 'Masuk dulu';
+  else if (state.outLocked) outNote = `Bisa mulai ${state.opensAt}`;
+  rows.push({
+    kind: 'OUT', done: times.OUT ?? null, active: can('OUT'), locked: can('OUT') && state.outLocked,
+    note: times.OUT ? null : outNote, tone: 'muted',
+  });
+  return rows;
+}
+
 
 type ScanData = {
   branchId: number; branchName: string; needsAssist: boolean; matchedShift: string | null;
   shiftOptions: { id: number; name: string; hours: string }[];
 };
 
-type Step = 'idle' | 'scan' | 'assist' | 'locate' | 'photo' | 'confirm' | 'done';
+type Step = 'idle' | 'find' | 'ask' | 'scan' | 'assist' | 'locate' | 'photo' | 'confirm' | 'done';
 type Located = { attemptId: number; distanceM: number; inside: boolean; branchName: string };
+type Coords = { latitude: number | null; longitude: number | null; accuracy: number | null };
+type Choice = ScanData & { distanceM: number; qrRequired: boolean };
+type Found =
+  | { mode: 'QR'; branchName: string }
+  | { mode: 'GO'; branchId: number; branchName: string }
+  | { mode: 'ASK'; homeBranchId: number; homeName: string; choices: Choice[] };
+/** Absen tanpa QR: cabang yang dituju dan jawaban perbantuan, dibawa ke "Coba lagi". */
+type Target = { branchId: number; assist: boolean; shiftId: number | null };
 
 const STATUS_TEXT = (state: ScreenState, times: Props['times'], breakUntil: string | null): string => {
   switch (state.status) {
@@ -135,6 +195,10 @@ function SelfieCamera({ onPhoto, onError }: { onPhoto: (photo: Blob) => void; on
   );
 }
 
+function coordsOf(found: GeolocationCoordinates | null): Coords {
+  return { latitude: found?.latitude ?? null, longitude: found?.longitude ?? null, accuracy: found?.accuracy ?? null };
+}
+
 function readLocation(): Promise<GeolocationCoordinates | null> {
   return new Promise((resolve) => {
     if (!navigator.geolocation) return resolve(null);
@@ -144,7 +208,8 @@ function readLocation(): Promise<GeolocationCoordinates | null> {
   });
 }
 
-export function AttendanceScreen({ branchName, shiftName, hours, state, times, breakUntil, aloneNoBreak, presetCode }: Props) {
+export function AttendanceScreen(props: Props) {
+  const { branchName, shiftName, hours, state, times, breakUntil, presetCode, breakEndsAt, breakOverMinutes } = props;
   const router = useRouter();
   const queueAfterClockIn = useQueueClockInSent();
   const [step, setStep] = useState<Step>('idle');
@@ -153,11 +218,28 @@ export function AttendanceScreen({ branchName, shiftName, hours, state, times, b
   const [scan, setScan] = useState<ScanData | null>(null);
   const [shiftId, setShiftId] = useState('');
   const [located, setLocated] = useState<Located | null>(null);
+  const [coords, setCoords] = useState<Coords | null>(null);
+  const [found, setFound] = useState<Found | null>(null);
+  const [choiceId, setChoiceId] = useState<number | null>(null);
+  const [target, setTarget] = useState<Target | null>(null);
+  const [qrNote, setQrNote] = useState<string | null>(null);
   const [photo, setPhoto] = useState<Blob | null>(null);
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [warning, setWarning] = useState<string | null>(null);
+  const [confirmOut, setConfirmOut] = useState(false);
+  // Istirahat lewat batas: cukup peringatan, absen tetap jalan (owner 2 Des 2026). Diperiksa tiap 30 detik.
+  const [breakLate, setBreakLate] = useState(false);
+  useEffect(() => {
+    if (state.status !== 'ON_BREAK' || !breakEndsAt) return setBreakLate(false);
+    const ends = new Date(breakEndsAt).getTime();
+    const tick = () => setBreakLate(Date.now() > ends);
+    tick();
+    const timer = window.setInterval(tick, 30_000);
+    return () => window.clearInterval(timer);
+  }, [state.status, breakEndsAt]);
 
   useEffect(() => {
     if (!photo) return setPhotoUrl(null);
@@ -168,12 +250,14 @@ export function AttendanceScreen({ branchName, shiftName, hours, state, times, b
 
   const reset = useCallback(() => {
     setStep('idle'); setScan(null); setShiftId(''); setLocated(null); setPhoto(null);
+    setCoords(null); setFound(null); setChoiceId(null); setTarget(null); setQrNote(null);
   }, []);
 
-  const finish = useCallback((text: string, wasOut = false) => {
+  const finish = useCallback((text: string, wasOut = false, warn: string | null = null) => {
     reset();
     setCode(null);
     setMessage(text);
+    setWarning(warn);
     // Absen terkirim: antrean berantai boleh muncul (TAM-22 butir 2). Sesudah Pulang masih ada Laporan Pulang,
     // jadi antrean menunggu sampai layar Absen ditinggalkan.
     if (!wasOut) queueAfterClockIn();
@@ -214,12 +298,76 @@ export function AttendanceScreen({ branchName, shiftName, hours, state, times, b
     await locate(useCode, useKind, null, false);
   }
 
+  /** Tanpa QR, langkah 2: lokasi yang sama dipakai lagi; server menghitung jarak ke cabang yang dipilih. */
+  async function locateBranch(next: Target, useKind: AttendanceKind, here: Coords) {
+    setTarget(next);
+    setStep('locate');
+    setError(null);
+    setLocated(null);
+    setBusy(true);
+    const result = await postJson('/api/attendance/check', { action: 'locate_branch', kind: useKind, ...next, ...here });
+    setBusy(false);
+    if (!result.ok) return setError(result.error ?? 'Belum terkirim. Coba lagi.');
+    setLocated(result.data as unknown as Located);
+  }
+
+  function toQr(note: string | null) {
+    setQrNote(note);
+    setStep('scan');
+  }
+
+  /** Tanpa QR, langkah 1: GPS menentukan cabang. QR hanya bila cabangnya wajib QR. */
+  async function findBranch(useKind: AttendanceKind) {
+    setStep('find');
+    setError(null);
+    setBusy(true);
+    const here = coordsOf(await readLocation());
+    setCoords(here);
+    const result = await postJson('/api/attendance/check', { action: 'find', kind: useKind, ...here });
+    setBusy(false);
+    if (!result.ok) return setError(result.error ?? 'Belum terkirim. Coba lagi.');
+    const data = result.data as unknown as Found;
+    setFound(data);
+    if (data.mode === 'QR') return toQr(`${data.branchName} wajib pindai QR.`);
+    if (data.mode === 'GO') return void locateBranch({ branchId: data.branchId, assist: false, shiftId: null }, useKind, here);
+    setChoiceId(data.choices.length === 1 ? data.choices[0].branchId : null);
+    setStep('ask');
+  }
+
   function begin(nextKind: AttendanceKind) {
     setKind(nextKind);
     setError(null);
     setMessage(null);
+    setWarning(null);
     if (code) return void afterScan(code, nextKind);
-    setStep('scan');
+    void findBranch(nextKind);
+  }
+
+  const choice = found?.mode === 'ASK' ? found.choices.find((row) => row.branchId === choiceId) ?? null : null;
+  const needsShift = Boolean(choice && !choice.matchedShift && choice.shiftOptions.length > 0);
+
+  function confirmAssist() {
+    if (!choice || !coords) return;
+    if (choice.qrRequired) return toQr(`${choice.branchName} wajib pindai QR.`);
+    void locateBranch({ branchId: choice.branchId, assist: true, shiftId: shiftId ? Number(shiftId) : null }, kind, coords);
+  }
+
+  function notAssist() {
+    if (found?.mode !== 'ASK' || !coords) return;
+    void locateBranch({ branchId: found.homeBranchId, assist: false, shiftId: null }, kind, coords);
+  }
+
+  function retryLocate() {
+    if (target) {
+      // Lokasi dibaca ulang: barangkali tadi belum akurat.
+      void (async () => {
+        const here = coordsOf(await readLocation());
+        setCoords(here);
+        await locateBranch(target, kind, here);
+      })();
+      return;
+    }
+    void locate(code!, kind, shiftId ? Number(shiftId) : null, Boolean(scan?.needsAssist));
   }
 
   async function takeBreak() {
@@ -257,19 +405,67 @@ export function AttendanceScreen({ branchName, shiftName, hours, state, times, b
       const text = result.error ?? '';
       return setError(text.includes('jaringan') ? 'Belum terkirim. Coba lagi.' : text);
     }
-    finish(String(result.data?.message ?? 'Absen tercatat.'), kind === 'OUT');
+    finish(String(result.data?.message ?? 'Absen tercatat.'), kind === 'OUT', result.data?.warning ? String(result.data.warning) : null);
   }
 
   if (step !== 'idle') {
-    const stepNumber = step === 'scan' || step === 'assist' ? 1 : step === 'locate' ? 2 : step === 'photo' ? 3 : 4;
+    const stepNumber = step === 'find' || step === 'ask' || step === 'scan' || step === 'assist' ? 1 : step === 'locate' ? 2 : step === 'photo' ? 3 : 4;
     return (
       <div className="mx-auto max-w-md space-y-4">
         <p className="text-sm text-ink-muted">{KIND_LABELS[kind]} · Langkah {stepNumber} dari 4</p>
         {error && <Alert tone="danger">{error}</Alert>}
 
+        {step === 'find' && (
+          <Card className="space-y-3">
+            <h2 className="font-semibold">Mencari cabang</h2>
+            {busy && <p className="text-sm text-ink-muted">Sedang membaca lokasi Anda…</p>}
+            {!busy && error && <Button block className="min-h-12" onClick={() => void findBranch(kind)}>Coba lagi</Button>}
+          </Card>
+        )}
+
+        {step === 'ask' && found?.mode === 'ASK' && (
+          <Card className="space-y-3">
+            {found.choices.length === 1 ? (
+              <h2 className="font-semibold">Anda di {found.choices[0].branchName}, sedang perbantuan?</h2>
+            ) : (
+              <>
+                <h2 className="font-semibold">Anda dekat beberapa cabang. Sedang perbantuan di mana?</h2>
+                <div className="space-y-2">
+                  {found.choices.map((row) => (
+                    <Button
+                      key={row.branchId} block variant={row.branchId === choiceId ? 'primary' : 'secondary'}
+                      onClick={() => { setChoiceId(row.branchId); setShiftId(''); }}
+                    >
+                      {row.branchName} ({row.distanceM} m)
+                    </Button>
+                  ))}
+                </div>
+              </>
+            )}
+            <p className="text-sm text-ink-muted">Cabang Anda: {found.homeName}.</p>
+            {choice && needsShift && (
+              <Field id="assist-shift-gps" label={`Shift di ${choice.branchName}`}>
+                <Select id="assist-shift-gps" value={shiftId} onChange={(event) => setShiftId(event.target.value)}>
+                  <option value="">Pilih shift</option>
+                  {choice.shiftOptions.map((shift) => <option key={shift.id} value={shift.id}>{shift.name} ({shift.hours})</option>)}
+                </Select>
+              </Field>
+            )}
+            {choice?.matchedShift && <p className="text-sm">Shift yang dipakai: {choice.matchedShift}</p>}
+            <Button block className="min-h-12" disabled={busy || !choice || (needsShift && !shiftId)} onClick={confirmAssist}>
+              {choice ? `Ya, perbantuan di ${choice.branchName}` : 'Pilih cabang dulu'}
+            </Button>
+            <Button block variant="secondary" className="min-h-12" disabled={busy} onClick={notAssist}>
+              Bukan, saya tidak perbantuan
+            </Button>
+            <p className="text-xs text-ink-muted">Bukan perbantuan: absen dicatat di {found.homeName} dan ditandai untuk diperiksa HR.</p>
+          </Card>
+        )}
+
         {step === 'scan' && (
           <Card className="space-y-3">
             <h2 className="font-semibold">Pindai QR cabang</h2>
+            {qrNote && <p className="text-sm text-ink-muted">{qrNote}</p>}
             <QrScanner onCode={(found) => void afterScan(found, kind)} onError={setError} />
           </Card>
         )}
@@ -307,7 +503,7 @@ export function AttendanceScreen({ branchName, shiftName, hours, state, times, b
               <Alert tone="warn">Anda di luar titik absen ({located.distanceM} m). Absen tetap dicatat dan akan ditinjau HR.</Alert>
             )}
             {located && <Button block className="min-h-12" onClick={() => setStep('photo')}>Lanjut ke foto</Button>}
-            {!busy && !located && <Button block className="min-h-12" onClick={() => void locate(code!, kind, shiftId ? Number(shiftId) : null, Boolean(scan?.needsAssist))}>Coba lagi</Button>}
+            {!busy && !located && <Button block className="min-h-12" onClick={retryLocate}>Coba lagi</Button>}
           </Card>
         )}
 
@@ -344,26 +540,61 @@ export function AttendanceScreen({ branchName, shiftName, hours, state, times, b
     );
   }
 
+  const rows = dayRows(props);
+  const overText = breakOverMinutes != null && breakOverMinutes > 0 ? `Istirahat Anda tadi lewat batas ${breakOverMinutes} menit. ${TEGURAN}` : null;
   return (
     <div className="mx-auto max-w-md space-y-4">
       {message && <Alert tone="ok">{message}</Alert>}
+      {warning && <Alert tone="danger">{warning}</Alert>}
       {error && <Alert tone="danger">{error}</Alert>}
+      {breakLate && (
+        <Alert tone="danger">Istirahat Anda sudah lewat batas{breakUntil ? ` (sampai ${breakUntil})` : ''}. {TEGURAN} Segera tekan Selesai Istirahat.</Alert>
+      )}
+      {!warning && overText && <Alert tone="warn">{overText}</Alert>}
       <Card className="space-y-2">
         <p className="font-semibold">{branchName}</p>
         <p className="text-sm text-ink-muted">{shiftName ? `${shiftName}${hours ? ` · ${hours}` : ''}` : 'Shift belum ditentukan'}</p>
         <p className="text-sm"><Badge tone={state.status === 'NOT_IN' || state.status === 'IN' || state.status === 'OUT' ? 'info' : 'warn'}>{STATUS_TEXT(state, times, breakUntil)}</Badge></p>
-        {aloneNoBreak && <p className="text-sm text-ink-muted">Hari ini tidak istirahat karena sendiri.</p>}
       </Card>
-      {state.buttons.map((button) => (
-        button === 'BREAK' ? (
-          <Button key={button} block variant="secondary" className="min-h-12" loading={busy} onClick={() => void takeBreak()}>Istirahat</Button>
-        ) : (
-          <div key={button}>
-            <Button block className="min-h-12" disabled={busy || (button === 'OUT' && state.outLocked)} onClick={() => begin(button)}>{KIND_LABELS[button]}</Button>
-            {button === 'OUT' && state.outLocked && <p className="mt-1 text-center text-sm text-ink-muted">Bisa mulai {state.opensAt}</p>}
+      <Card className="space-y-3">
+        {rows.map((row) => (
+          <div key={row.kind} className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="font-medium">{row.done ? '✅ ' : ''}{KIND_LABELS[row.kind]}</p>
+              {row.done && <p className="text-sm text-ink-muted">Tercatat {row.done}</p>}
+              {!row.done && row.note && <p className={row.tone === 'danger' ? 'text-sm font-medium text-danger-fg' : 'text-sm text-ink-muted'}>{row.note}</p>}
+            </div>
+            {row.active && (
+              <Button
+                className="min-h-12 shrink-0" variant={row.kind === 'OUT' && state.status === 'ON_BREAK' ? 'secondary' : 'primary'}
+                loading={busy && row.kind === 'BREAK'} disabled={busy || row.locked}
+                onClick={() => {
+                  if (row.kind === 'BREAK') return void takeBreak();
+                  if (row.kind === 'OUT' && state.status === 'ON_BREAK') return setConfirmOut(true);
+                  begin(row.kind);
+                }}
+              >
+                {KIND_LABELS[row.kind]}
+              </Button>
+            )}
           </div>
-        )
-      ))}
+        ))}
+      </Card>
+      <Dialog
+        open={confirmOut}
+        onClose={() => setConfirmOut(false)}
+        title="Belum Selesai Istirahat"
+        footer={(
+          <>
+            <Button variant="secondary" onClick={() => setConfirmOut(false)}>Kembali</Button>
+            <Button variant="danger" onClick={() => { setConfirmOut(false); begin('OUT'); }}>Tetap pulang</Button>
+          </>
+        )}
+      >
+        <p className="text-sm">
+          Anda belum absen Selesai Istirahat. Bila tetap pulang, besok muncul di Perlu Dijelaskan sebagai lupa Selesai Istirahat. {TEGURAN}
+        </p>
+      </Dialog>
     </div>
   );
 }
