@@ -11,13 +11,15 @@ import { postJson } from '@/lib/post-json';
 import { formatLongDate } from '../rules/dates';
 import { GENDER_LABELS } from '../rules/fields';
 import { WORK_STATUSES, WORK_STATUS_LABELS, type WorkStatus } from '../rules/history';
-import { ONBOARDING_FIELD_LABELS, ONBOARDING_REQUIRED_FIELDS, ONBOARDING_STATUS_LABELS, type OnboardingStatus } from '../rules/onboarding';
+import {
+  ONBOARDING_FIELD_LABELS, ONBOARDING_REQUIRED_FIELDS, ONBOARDING_STATUS_LABELS, REGISTRATION_BADGE, type OnboardingStatus,
+} from '../rules/onboarding';
 import { OnboardingFields, payloadOf, type BranchOption, type OnboardingValues } from './onboarding-screen';
 
 export type ReviewRow = {
   id: number; status: OnboardingStatus; values: Record<string, string>; branchId: number; branchName: string; photoFileId: string;
   proposedLoginEmail: string; oldLogin: string; fixNote: string | null; submittedAt: string; decidedAt: string | null;
-  needsCompletion: boolean;
+  needsCompletion: boolean; viaRegistration: boolean;
 };
 type PositionOption = { id: number; name: string };
 
@@ -26,7 +28,7 @@ const TONE: Record<OnboardingStatus, 'info' | 'warn' | 'ok'> = { PENDING: 'info'
 function shown(field: string, value: string): string {
   if (!value) return '—';
   if (field === 'gender') return GENDER_LABELS[value as keyof typeof GENDER_LABELS] ?? value;
-  if (field === 'birthDate') return formatLongDate(value.slice(0, 10));
+  if (field === 'birthDate' || field === 'joinedOn') return formatLongDate(value.slice(0, 10));
   return value;
 }
 
@@ -63,10 +65,13 @@ function ReviewCard({ row, branches, positions, today, canDecide, canCorrect }: 
 }) {
   const router = useRouter();
   const toast = useToast();
-  const [mode, setMode] = useState<'view' | 'approve' | 'fix' | 'correct'>('view');
+  const [mode, setMode] = useState<'view' | 'approve' | 'fix' | 'correct' | 'reject'>('view');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [approval, setApproval] = useState({ branchId: String(row.branchId), positionId: '', workStatus: '' as WorkStatus | '', joinedOn: '' });
+  // Tanggal mulai bekerja diisi karyawan di formulir; penyetuju boleh membetulkan.
+  const [approval, setApproval] = useState({
+    branchId: String(row.branchId), positionId: '', workStatus: '' as WorkStatus | '', joinedOn: row.values.joinedOn ?? '',
+  });
   const [note, setNote] = useState('');
   const [form, setForm] = useState<OnboardingValues>({ ...(row.values as OnboardingValues), branchId: String(row.branchId) });
   const [photo, setPhoto] = useState<File | null>(null);
@@ -120,6 +125,7 @@ function ReviewCard({ row, branches, positions, today, canDecide, canCorrect }: 
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-lg font-semibold">{row.values.name}</h2>
               <Badge tone={TONE[row.status]}>{ONBOARDING_STATUS_LABELS[row.status]}</Badge>
+              {row.viaRegistration && <Badge tone="warn">{REGISTRATION_BADGE}</Badge>}
             </div>
             <p className="text-sm text-ink-muted">Login lama: {row.oldLogin}</p>
             <p className="text-sm">
@@ -160,6 +166,9 @@ function ReviewCard({ row, branches, positions, today, canDecide, canCorrect }: 
                 <Button variant="secondary" onClick={() => { setError(null); setMode('fix'); }}>Tandai salah</Button>
                 <Button onClick={() => { setError(null); setMode('approve'); }}>Setuju…</Button>
               </>
+            )}
+            {row.viaRegistration && row.status !== 'APPROVED' && canDecide && (
+              <Button variant="danger" onClick={() => { setError(null); setMode('reject'); }}>Tolak pendaftaran</Button>
             )}
             {row.status !== 'APPROVED' && (canCorrect || canDecide) && (
               <Button variant="secondary" onClick={() => { setError(null); setMode('correct'); }}>Perbaiki data</Button>
@@ -210,11 +219,36 @@ function ReviewCard({ row, branches, positions, today, canDecide, canCorrect }: 
               {WORK_STATUSES.map((s) => <option key={s} value={s}>{WORK_STATUS_LABELS[s]}</option>)}
             </Select>
           </Field>
-          <Field id={`ap-joined-${row.id}`} label="Tanggal masuk">
+          <Field id={`ap-joined-${row.id}`} label="Tanggal masuk" hint={row.values.joinedOn ? 'Diisi karyawan; betulkan bila salah.' : undefined}>
             <Input
               id={`ap-joined-${row.id}`} type="date" max={today} value={approval.joinedOn}
               onChange={(e) => setApproval({ ...approval, joinedOn: e.target.value })}
             />
+          </Field>
+          {error && <Alert tone="danger">{error}</Alert>}
+        </div>
+      </Dialog>
+
+      <Dialog
+        open={mode === 'reject'}
+        onClose={() => setMode('view')}
+        title="Tolak pendaftaran"
+        footer={(
+          <>
+            <Button variant="ghost" onClick={() => setMode('view')}>Batal</Button>
+            <Button variant="danger" onClick={() => send({ kind: 'reject', id: row.id, reason: note }, 'Pendaftaran ditolak dan dihapus.')} loading={busy}>
+              Tolak & hapus
+            </Button>
+          </>
+        )}
+      >
+        <div className="space-y-3">
+          <p>
+            Pendaftaran ini dihapus dan orangnya tidak pernah mendapat akun. Pakai untuk pendaftar yang bukan karyawan atau daftar ganda.
+            Bila hanya ada data yang salah, pakai <span className="font-semibold">Tandai salah</span>.
+          </p>
+          <Field id={`reject-note-${row.id}`} label="Alasan">
+            <Textarea id={`reject-note-${row.id}`} value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} />
           </Field>
           {error && <Alert tone="danger">{error}</Alert>}
         </div>

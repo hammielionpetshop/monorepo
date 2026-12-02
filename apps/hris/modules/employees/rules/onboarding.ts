@@ -64,11 +64,14 @@ export const ONBOARDING_STATUS_LABELS: Record<OnboardingStatus, string> = {
   APPROVED: 'Disetujui',
 };
 
-/** Isian formulir yang WAJIB diisi karyawan (14 butir + cabang); kode, tanggal masuk, jabatan, status kerja diisi penyetuju. */
+/**
+ * Isian formulir yang WAJIB diisi karyawan (14 butir + tanggal mulai bekerja + cabang). Tanggal mulai bekerja diisi
+ * karyawan (keputusan owner 2026-12-02), penyetuju boleh membetulkan; kode, jabatan, status kerja diisi penyetuju.
+ */
 export const ONBOARDING_REQUIRED_FIELDS = [
   'name', 'birthPlace', 'birthDate', 'gender', 'religion', 'maritalStatus', 'dependents', 'education', 'nationalId', 'phone',
   'address', 'emergencyContactName', 'emergencyContactPhone', 'emergencyContactRelation', 'bankName', 'bankAccountNumber',
-  'bankAccountHolder',
+  'bankAccountHolder', 'joinedOn',
 ] as const;
 export type OnboardingField = (typeof ONBOARDING_REQUIRED_FIELDS)[number];
 
@@ -90,6 +93,7 @@ export const ONBOARDING_FIELD_LABELS: Record<OnboardingField, string> = {
   bankName: 'Nama bank',
   bankAccountNumber: 'Nomor rekening',
   bankAccountHolder: 'Nama pemilik rekening',
+  joinedOn: 'Tanggal mulai bekerja',
 };
 
 /** Kolom pertama yang masih kosong (untuk pesan "X wajib diisi"); null = lengkap. */
@@ -99,6 +103,29 @@ export function firstMissingField(values: Partial<Record<OnboardingField, unknow
     if (value == null || (typeof value === 'string' && value.trim() === '')) return field;
   }
   return null;
+}
+
+/** Status di layar; NEW = pendaftar lewat link (belum punya akun) — label tambahan, bukan status database. */
+export const REGISTRATION_BADGE = 'Pendaftar baru (tanpa akun kasir)';
+
+/** Password pilihan pendaftar: aturan sama dengan password akun pusat (8–1024 karakter). */
+export function validRegistrationPassword(value: unknown): value is string {
+  return typeof value === 'string' && value.length >= 8 && value.length <= 1024;
+}
+
+/** Huruf kode link pendaftaran: tanpa huruf/angka yang mudah tertukar (0/O, 1/l/I). */
+const CODE_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
+export const REGISTRATION_CODE_LENGTH = 12;
+
+/** Kode link pendaftaran dari byte acak (pemanggil menyediakan byte kriptografis). */
+export function registrationCodeFrom(bytes: Uint8Array): string {
+  let code = '';
+  for (let i = 0; i < REGISTRATION_CODE_LENGTH; i += 1) code += CODE_ALPHABET[bytes[i] % CODE_ALPHABET.length];
+  return code;
+}
+
+export function isRegistrationCode(value: unknown): value is string {
+  return typeof value === 'string' && new RegExp(`^[${CODE_ALPHABET}]{${REGISTRATION_CODE_LENGTH}}$`).test(value);
 }
 
 /** Jeda tombol tutup pop-up email login (owner: 10 detik supaya sempat dibaca). */

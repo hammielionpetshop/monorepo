@@ -45,6 +45,20 @@ tidak baku, sebagian orang punya dua akun, dan data karyawan HRIS masih kosong. 
 - **Backoffice:** login password dengan email baru mencari user kasir lewat tautan backoffice akun pusat supaya
   peran/TTL benar. Mode `BO_AUTH_MODE=legacy` tidak mengenal email baru maupun sakelar (fallback rollback).
 
+## Lanjutan 2026-12-02: link pendaftaran + tanggal mulai bekerja (branch `feat/hris-pendaftaran`)
+
+Keputusan owner: karyawan yang tidak memakai POS mendaftar sendiri lewat link (tidak dibuatkan akun oleh owner); semua
+tetap disetujui Owner/GM. Tanggal mulai bekerja diisi karyawan di formulir, penyetuju boleh membetulkan.
+
+- **Migrasi `hris` 0077:** `hris.registration_link` (satu baris: menyala/mati + kode 12 huruf), `onboarding_submissions`
+  `account_id` boleh kosong + `via_registration` + `registration_password_hash` (argon2, dihapus saat disetujui) + `joined_on`;
+  `files.uploaded_by_account_id` boleh kosong (foto pendaftar tanpa akun).
+- **Alur:** `/register?code=…` (tanpa masuk) → formulir sama + password → antrean yang sama bertanda pendaftar baru.
+  Setuju: `createRegistrantAccount` membuat akun pusat tanpa username/email/tautan (belum bisa dipakai masuk), id disimpan,
+  lalu alur persetujuan biasa memasang email login + tautan HRIS. Tolak: baris dihapus, isi di riwayat (rekening disamarkan).
+- **Pengaman:** kode acak 12 huruf (ganti kode = link lama mati), pembanding waktu-tetap, batas 10 kiriman/jam per
+  alamat jaringan + perangkat (di memori), antrean pendaftar terbuka maks. 40. Hak `registration_link.manage` (ownerOnly).
+
 ## Dampak ke aturan lama
 
 - KAR-80 (foto buku tabungan/ATM saat ganti rekening) tetap berlaku untuk pengajuan ubah data; formulir pertama

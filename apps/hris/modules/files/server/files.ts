@@ -32,6 +32,11 @@ export async function saveOnboardingPhoto(accountId: number, file: File | null):
   return store(accountId, file, detectImageMime, { noun: 'foto', kinds: 'foto (JPG, PNG, atau WebP)' });
 }
 
+/** Foto wajah pendaftar lewat link pendaftaran: belum punya akun, jadi pengunggah kosong. */
+export async function saveRegistrationPhoto(file: File | null): Promise<ServiceResult<{ id: string }>> {
+  return store(null, file, detectImageMime, { noun: 'foto', kinds: 'foto (JPG, PNG, atau WebP)' });
+}
+
 /** Simpan satu foto atau PDF. Hanya untuk lampiran Catatan Rapat (spec F4-6 §9 no.8). */
 export async function saveDocument(actor: Actor | null, file: File | null): Promise<ServiceResult<{ id: string }>> {
   if (!actor || actor.positionId == null) return fail(403, 'Anda tidak berhak mengunggah berkas.');
@@ -39,7 +44,7 @@ export async function saveDocument(actor: Actor | null, file: File | null): Prom
 }
 
 async function store(
-  uploaderAccountId: number, file: File | null, detect: (bytes: Uint8Array) => string | null, words: { noun: string; kinds: string },
+  uploaderAccountId: number | null, file: File | null, detect: (bytes: Uint8Array) => string | null, words: { noun: string; kinds: string },
 ): Promise<ServiceResult<{ id: string }>> {
   if (!file || file.size === 0) return fail(400, `Pilih ${words.noun} yang akan diunggah.`);
   if (file.size > MAX_UPLOAD_BYTES) return fail(400, `${words.noun === 'foto' ? 'Foto' : 'Berkas'} terlalu besar. Paling besar 10 MB.`);

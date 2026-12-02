@@ -20,5 +20,6 @@ export type { RecoveryAccount, RecoveryGate } from './recovery';
 export {
   accountsWithoutLoginEmail, approveLoginEmail, getLoginPolicy, legacyLoginDisabled, legacyLoginExemptAccounts, loginIdentities, loginIdentity,
   setLegacyLoginDisabled, takenLoginIdentities,
+  createRegistrantAccount, hashRegistrationPassword,
 } from './login-email';
 export type { LoginIdentity, LoginPolicy, NotReadyAccount } from './login-email';

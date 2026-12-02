@@ -15,6 +15,7 @@ const requireAuth = createRequire(new URL('auth/package.json', root));
 let admin: postgres.Sql;
 let sql: postgres.Sql;
 let onboarding: typeof import('./onboarding');
+let registration: typeof import('./registration');
 let actorOf: (employeeId: number) => Promise<Actor>;
 let ids: { gm: number; hr: number; gmAccount: number; branch: number; kasirPosition: number };
 
@@ -25,7 +26,7 @@ const form = (over: Record<string, unknown> = {}) => ({
   name: 'BUDI SANTOSO HILMAN', birthPlace: 'Bekasi', birthDate: '1999-05-06', gender: 'MALE', religion: 'Islam',
   maritalStatus: 'Belum menikah', dependents: 0, education: 'SMA/SMK', nationalId: '3201000000000001', phone: '081200000001',
   address: 'Jl. Contoh No. 1', emergencyContactName: 'Ibu Budi', emergencyContactPhone: '081200000002', emergencyContactRelation: 'Ibu',
-  bankName: 'BCA', bankAccountNumber: '1234567890', bankAccountHolder: 'Budi Santoso', branchId: ids.branch, ...over,
+  bankName: 'BCA', bankAccountNumber: '1234567890', bankAccountHolder: 'Budi Santoso', branchId: ids.branch, joinedOn: '2026-10-01', ...over,
 });
 
 async function cashierAccount(username: string, extra: Record<string, unknown> = {}) {
@@ -80,6 +81,7 @@ describe.skipIf(!ADMIN_URL)('formulir data karyawan & email login baru', () => {
       UPLOAD_DIR: fileURLToPath(new URL(`./.tmp-${databaseName}/`, import.meta.url)),
     });
     onboarding = await import('./onboarding');
+    registration = await import('./registration');
     const { loadActor } = await import('@/modules/access');
     const accounts = new Map([[gm.employee, gm.account], [hr.employee, hr.account]]);
     actorOf = (employeeId) => loadActor(accounts.get(employeeId)!, employeeId) as Promise<Actor>;
@@ -99,6 +101,9 @@ describe.skipIf(!ADMIN_URL)('formulir data karyawan & email login baru', () => {
     const account = await cashierAccount('kasirbudi');
     expect(await onboarding.submitOnboarding(account, form({ address: '' }), photo())).toMatchObject({ ok: false, error: 'Alamat wajib diisi.' });
     expect(await onboarding.submitOnboarding(account, form(), null)).toMatchObject({ ok: false, status: 400 });
+    expect(await onboarding.submitOnboarding(account, form({ joinedOn: '' }), photo()))
+      .toMatchObject({ ok: false, error: 'Tanggal mulai bekerja wajib diisi.' });
+    expect(await onboarding.submitOnboarding(account, form({ joinedOn: '2999-01-01' }), photo())).toMatchObject({ ok: false, status: 400 });
     const sent = await onboarding.submitOnboarding(account, form(), photo());
     expect(sent).toMatchObject({ ok: true, data: { name: 'Budi Santoso Hilman', proposedLoginEmail: 'budisantoso2@hammielion.com' } });
     expect(await onboarding.ownOnboarding(account)).toMatchObject({ status: 'PENDING' });
@@ -143,9 +148,9 @@ describe.skipIf(!ADMIN_URL)('formulir data karyawan & email login baru', () => {
     const [account] = await sql`select a.login_email, l.local_user_id from auth.accounts a
       join auth.account_links l on l.account_id = a.id and l.app_code = 'hris' where a.id = ${target.accountId}`;
     expect(account).toMatchObject({ login_email: 'budisantoso2@hammielion.com', local_user_id: approved.data.employeeId });
-    expect(await onboarding.approvedEmailNotice(target.accountId)).toBe('budisantoso2@hammielion.com');
-    await onboarding.markEmailNoticeSeen(target.accountId);
-    expect(await onboarding.approvedEmailNotice(target.accountId)).toBeNull();
+    expect(await onboarding.approvedEmailNotice(target.accountId!)).toBe('budisantoso2@hammielion.com');
+    await onboarding.markEmailNoticeSeen(target.accountId!);
+    expect(await onboarding.approvedEmailNotice(target.accountId!)).toBeNull();
     expect(await onboarding.approveOnboarding(gm, target.id, input)).toMatchObject({ ok: false, status: 409 });
   });
 
@@ -164,5 +169,101 @@ describe.skipIf(!ADMIN_URL)('formulir data karyawan & email login baru', () => {
     expect(after).toBe(before);
     const [row] = await sql`select status from hris.onboarding_submissions where id = ${target.id}`;
     expect(row.status).toBe('PENDING');
+  });
+
+  describe('link pendaftaran (karyawan tanpa akun kasir)', () => {
+    const regForm = (n: number, over: Record<string, unknown> = {}) => form({
+      name: `Sari Wulandari Putri`, nationalId: `32010000000009${String(n).padStart(2, '0')}`, phone: `0812999900${String(n).padStart(2, '0')}`,
+      joinedOn: '2025-02-03', ...over,
+    });
+    const send = (code: unknown, data: Record<string, unknown>, password: unknown = 'rahasia-panjang', key = 'hp-1') =>
+      registration.submitRegistration({ code, data, password, photo: photo(), clientKey: key });
+    let code = '';
+
+    it('mati bawaan; hanya jabatan berhak penuh yang menyalakan; kode salah/lama ditolak', async () => {
+      const gm = await actorOf(ids.gm);
+      const hr = await actorOf(ids.hr);
+      expect(await registration.registrationLinkState(gm)).toMatchObject({ ok: true, data: { enabled: false, code: null } });
+      expect(await registration.changeRegistrationLink(hr, 'enable')).toMatchObject({ ok: false, status: 403 });
+      const on = await registration.changeRegistrationLink(gm, 'enable');
+      if (!on.ok) throw new Error(on.error);
+      expect(on.data.code).toMatch(/^[a-z2-9]{12}$/);
+      const old = on.data.code!;
+      expect(await send('salahsalah12', regForm(1))).toMatchObject({ ok: false, status: 404 });
+      const again = await registration.changeRegistrationLink(gm, 'regenerate');
+      if (!again.ok) throw new Error(again.error);
+      expect(again.data.code).not.toBe(old);
+      expect(await registration.registrationOpen(old)).toBe(false);
+      code = again.data.code!;
+      expect(await registration.registrationOpen(code)).toBe(true);
+    });
+
+    it('kirim: tanpa akun, password di-hash, tanggal mulai bekerja tersimpan; password pendek ditolak', async () => {
+      registration.resetRegistrationThrottle();
+      expect(await send(code, regForm(1), 'pendek')).toMatchObject({ ok: false, status: 400 });
+      const sent = await send(code, regForm(1));
+      expect(sent).toMatchObject({ ok: true, data: { name: 'Sari Wulandari Putri', proposedLoginEmail: 'sariwulandari@hammielion.com' } });
+      const [row] = await sql`select account_id, via_registration, registration_password_hash, joined_on::text
+        from hris.onboarding_submissions where proposed_login_email = 'sariwulandari@hammielion.com'`;
+      expect(row).toMatchObject({ account_id: null, via_registration: true, joined_on: '2025-02-03' });
+      expect(String(row.registration_password_hash)).toMatch(/^\$argon2/);
+      const [file] = await sql`select f.uploaded_by_account_id from hris.files f
+        join hris.onboarding_submissions o on o.photo_file_id = f.id where o.proposed_login_email = 'sariwulandari@hammielion.com'`;
+      expect(file.uploaded_by_account_id).toBeNull();
+      const list = await onboarding.listOnboarding(await actorOf(ids.gm));
+      if (!list.ok) throw new Error(list.error);
+      const shown = list.data.find((r) => r.proposedLoginEmail === 'sariwulandari@hammielion.com')!;
+      expect(shown).toMatchObject({ viaRegistration: true, identity: null });
+      expect('registrationPasswordHash' in shown).toBe(false);
+    });
+
+    it('setuju: akun pusat baru dengan email login + password pilihan pendaftar; salinan hash dihapus', async () => {
+      const gm = await actorOf(ids.gm);
+      const list = await onboarding.listOnboarding(gm);
+      if (!list.ok) throw new Error(list.error);
+      const target = list.data.find((r) => r.proposedLoginEmail === 'sariwulandari@hammielion.com')!;
+      const approved = await onboarding.approveOnboarding(gm, target.id, {
+        positionId: ids.kasirPosition, workStatus: 'TRAINING', joinedOn: '2025-02-03', branchId: ids.branch,
+      });
+      if (!approved.ok) throw new Error(approved.error);
+      const [row] = await sql`select account_id, registration_password_hash from hris.onboarding_submissions where id = ${target.id}`;
+      expect(row.registration_password_hash).toBeNull();
+      const [account] = await sql`select a.username, a.email, a.login_email, a.must_change_password, a.is_active, l.local_user_id
+        from auth.accounts a join auth.account_links l on l.account_id = a.id and l.app_code = 'hris' where a.id = ${row.account_id}`;
+      expect(account).toMatchObject({
+        username: null, email: null, login_email: 'sariwulandari@hammielion.com', must_change_password: false, is_active: true,
+        local_user_id: approved.data.employeeId,
+      });
+      const { passwordLogin } = await import('@petshop/auth');
+      const { getAuthSql } = await import('@/lib/auth');
+      const login = await passwordLogin(getAuthSql(), {
+        appCode: 'hris', identifier: 'sariwulandari@hammielion.com', password: 'rahasia-panjang', deviceLabel: 'tes',
+      });
+      expect(login).toMatchObject({ ok: true });
+    });
+
+    it('NIK ganda ditolak; tolak pendaftaran menghapusnya; formulir akun kasir tidak bisa ditolak', async () => {
+      registration.resetRegistrationThrottle();
+      expect(await send(code, regForm(1, { phone: '081299990099' }))).toMatchObject({ ok: false, status: 409 });
+      const sent = await send(code, regForm(2, { name: 'Orang Asing' }));
+      if (!sent.ok) throw new Error(sent.error);
+      const gm = await actorOf(ids.gm);
+      const [row] = await sql`select id from hris.onboarding_submissions where proposed_login_email = ${sent.data.proposedLoginEmail}`;
+      expect(await onboarding.rejectRegistration(await actorOf(ids.hr), row.id, 'bukan karyawan kami')).toMatchObject({ ok: false, status: 403 });
+      expect(await onboarding.rejectRegistration(gm, row.id, 'bukan karyawan kami')).toMatchObject({ ok: true });
+      expect(await sql`select 1 from hris.onboarding_submissions where id = ${row.id}`).toHaveLength(0);
+      const [pos] = await sql`select id from hris.onboarding_submissions where not via_registration limit 1`;
+      expect(await onboarding.rejectRegistration(gm, pos.id, 'coba tolak')).toMatchObject({ ok: false, status: 409 });
+    });
+
+    it('batas percobaan per perangkat; link dimatikan = tidak bisa mendaftar', async () => {
+      registration.resetRegistrationThrottle();
+      for (let i = 0; i < 10; i += 1) await send(code, regForm(3, { address: '' }), 'rahasia-panjang', 'hp-banjir');
+      expect(await send(code, regForm(3), 'rahasia-panjang', 'hp-banjir'))
+        .toMatchObject({ ok: false, error: expect.stringContaining('Terlalu banyak percobaan') });
+      expect(await send(code, regForm(3), 'rahasia-panjang', 'hp-lain')).toMatchObject({ ok: true });
+      await registration.changeRegistrationLink(await actorOf(ids.gm), 'disable');
+      expect(await send(code, regForm(4), 'rahasia-panjang', 'hp-lain3')).toMatchObject({ ok: false, status: 404 });
+    });
   });
 });

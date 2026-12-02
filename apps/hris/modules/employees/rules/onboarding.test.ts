@@ -54,7 +54,7 @@ describe('kelengkapan formulir', () => {
       name: 'A B', birthPlace: 'X', birthDate: '2000-01-01', gender: 'MALE', religion: 'Islam', maritalStatus: 'Belum menikah',
       dependents: 0, education: 'SMA', nationalId: '1234567890123456', phone: '081234567890', address: 'Jl. X',
       emergencyContactName: 'C', emergencyContactPhone: '081234567891', emergencyContactRelation: 'Ibu', bankName: 'BCA',
-      bankAccountNumber: '1234567', bankAccountHolder: 'A B',
+      bankAccountNumber: '1234567', bankAccountHolder: 'A B', joinedOn: '2025-01-01',
     };
     expect(firstMissingField(full)).toBeNull();
     expect(firstMissingField({ ...full, address: '  ' })).toBe('address');

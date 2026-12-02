@@ -1,10 +1,10 @@
-import { and, asc, eq, inArray, ne, or, sql } from 'drizzle-orm';
-import { approveLoginEmail, loginIdentities, takenLoginIdentities, type LoginIdentity } from '@petshop/auth';
+import { and, asc, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm';
+import { approveLoginEmail, createRegistrantAccount, loginIdentities, takenLoginIdentities, type LoginIdentity } from '@petshop/auth';
 import { employees, onboardingSubmissions, placements } from '@petshop/hris-db/schema/employees';
 import { getAuthSql } from '@/lib/auth';
 import { db } from '@/lib/db';
 import { can, getOrgLookup, recordAudit, type Actor, type ServiceResult } from '@/modules/access';
-import { saveOnboardingPhoto } from '@/modules/files';
+import { saveOnboardingPhoto, saveRegistrationPhoto } from '@/modules/files';
 import { isIsoDate, todayWib } from '../rules/dates';
 import { cleanPersonFields, type PersonField } from '../rules/fields';
 import { WORK_STATUSES, type WorkStatus } from '../rules/history';
@@ -21,6 +21,13 @@ import { isUniqueViolation } from './employees';
 
 const fail = (status: 400 | 403 | 404 | 409, error: string) => ({ ok: false as const, status, error });
 
+/** Baris formulir tanpa hash password pendaftar (untuk layar dan riwayat). */
+function withoutHash<T extends { registrationPasswordHash: string | null }>(row: T): Omit<T, 'registrationPasswordHash'> {
+  const copy: Partial<T> = { ...row };
+  delete copy.registrationPasswordHash;
+  return copy as Omit<T, 'registrationPasswordHash'>;
+}
+
 const PERSON_PART: readonly PersonField[] = [
   'birthPlace', 'birthDate', 'gender', 'religion', 'maritalStatus', 'dependents', 'education', 'nationalId', 'phone', 'address',
   'emergencyContactName', 'emergencyContactPhone', 'emergencyContactRelation', 'bankName', 'bankAccountNumber', 'bankAccountHolder',
@@ -36,9 +43,15 @@ async function cleanSubmission(input: Record<string, unknown>): Promise<{ ok: tr
   const fields = cleanPersonFields({ ...input, dependents }, PERSON_PART);
   if (!fields.ok) return fields;
   const values = { name, ...fields.values } as Record<string, unknown>;
-  const missing = firstMissingField(values as Partial<Record<OnboardingField, unknown>>);
+  // Tanggal mulai bekerja diperiksa tersendiri di bawah (format tanggal), jadi dilewati di sini.
+  const missing = firstMissingField({ ...values, joinedOn: 'diperiksa-di-bawah' } as Partial<Record<OnboardingField, unknown>>);
   if (missing) return { ok: false, error: `${ONBOARDING_FIELD_LABELS[missing]} wajib diisi.` };
   if (String(values.birthDate) >= todayWib()) return { ok: false, error: 'Tanggal lahir tidak valid.' };
+  const joinedOn = typeof input.joinedOn === 'string' ? input.joinedOn.trim() : '';
+  if (!isIsoDate(joinedOn)) return { ok: false, error: `${ONBOARDING_FIELD_LABELS.joinedOn} wajib diisi.` };
+  if (joinedOn > todayWib()) return { ok: false, error: 'Tanggal mulai bekerja tidak boleh di masa depan.' };
+  if (joinedOn <= String(values.birthDate)) return { ok: false, error: 'Tanggal mulai bekerja harus sesudah tanggal lahir.' };
+  values.joinedOn = joinedOn;
   const branchId = Number(input.branchId);
   const org = await getOrgLookup();
   if (!org.branches.some((b) => b.id === branchId && b.active)) return { ok: false, error: 'Pilih cabang penempatan.' };
@@ -98,18 +111,44 @@ export async function submitOnboarding(accountId: number, input: Record<string, 
   if (!photo) return fail(400, 'Foto karyawan (wajah) wajib dilampirkan.');
   const saved = await saveOnboardingPhoto(accountId, photo);
   if (!saved.ok) return saved;
+  return await insertSubmission({ accountId, passwordHash: null, photoFileId: saved.data.id, values: cleaned.values });
+}
+
+/**
+ * Pendaftaran lewat link (karyawan tanpa akun kasir). Pemanggil sudah memeriksa link berlaku dan batas percobaan.
+ * Akun pusat BELUM dibuat: password di-hash dan disimpan sampai Owner/GM menyetujui.
+ */
+export async function submitRegistrationForm(input: Record<string, unknown>, passwordHash: string, photo: File | null)
+  : Promise<ServiceResult<{ proposedLoginEmail: string; name: string }>> {
+  const cleaned = await cleanSubmission(input);
+  if (!cleaned.ok) return fail(400, cleaned.error);
+  const duplicate = await duplicateProblem(cleaned.values, null);
+  if (duplicate) return fail(409, duplicate);
+  if (!photo) return fail(400, 'Foto karyawan (wajah) wajib dilampirkan.');
+  const saved = await saveRegistrationPhoto(photo);
+  if (!saved.ok) return saved;
+  return await insertSubmission({ accountId: null, passwordHash, photoFileId: saved.data.id, values: cleaned.values });
+}
+
+async function insertSubmission(input: { accountId: number | null; passwordHash: string | null; photoFileId: string; values: CleanValues })
+  : Promise<ServiceResult<{ proposedLoginEmail: string; name: string }>> {
   // Dua kali coba: bila dua orang bernama sama mengirim bersamaan, yang kedua mendapat angka berikutnya.
   for (let attempt = 0; attempt < 2; attempt += 1) {
-    const email = await proposalFor(String(cleaned.values.name), null);
+    const email = await proposalFor(String(input.values.name), null);
     if (!email) return fail(400, 'Nama harus berisi huruf supaya email login bisa dibuat.');
     try {
       return await db.transaction(async (tx) => {
         const [row] = await tx.insert(onboardingSubmissions).values({
-          ...valuesForRow(cleaned.values), accountId, photoFileId: saved.data.id, proposedLoginEmail: email, updatedByAccountId: accountId,
+          ...valuesForRow(input.values), accountId: input.accountId, viaRegistration: input.accountId == null,
+          registrationPasswordHash: input.passwordHash, photoFileId: input.photoFileId, proposedLoginEmail: email,
+          updatedByAccountId: input.accountId,
         }).returning();
+        const shown = withoutHash(row);
         await recordAudit(tx, {
-          actorAccountId: accountId, entity: 'onboarding', entityId: row.id, action: 'submit',
-          after: { ...row, bankAccountNumber: '(disamarkan)' },
+          // Pendaftar lewat link belum punya akun: dicatat sebagai proses "pendaftaran-publik".
+          actorAccountId: input.accountId, jobName: input.accountId == null ? 'pendaftaran-publik' : undefined,
+          entity: 'onboarding', entityId: row.id, action: input.accountId == null ? 'register' : 'submit',
+          after: { ...shown, bankAccountNumber: '(disamarkan)' },
         });
         return { ok: true as const, data: { proposedLoginEmail: email, name: row.name } };
       });
@@ -132,11 +171,11 @@ function valuesForRow(values: CleanValues) {
     phone: String(values.phone), address: String(values.address), emergencyContactName: String(values.emergencyContactName),
     emergencyContactPhone: String(values.emergencyContactPhone), emergencyContactRelation: String(values.emergencyContactRelation),
     bankName: String(values.bankName), bankAccountNumber: String(values.bankAccountNumber),
-    bankAccountHolder: String(values.bankAccountHolder), branchId: values.branchId,
+    bankAccountHolder: String(values.bankAccountHolder), branchId: values.branchId, joinedOn: String(values.joinedOn),
   };
 }
 
-export type OnboardingRow = typeof onboardingSubmissions.$inferSelect & {
+export type OnboardingRow = Omit<typeof onboardingSubmissions.$inferSelect, 'registrationPasswordHash'> & {
   branchName: string; identity: LoginIdentity | null;
   /** Disetujui tetapi tautan/email di akun pusat belum lengkap (gagal di tengah) → tombol "Selesaikan". */
   needsCompletion: boolean;
@@ -149,12 +188,13 @@ export async function listOnboarding(actor: Actor | null): Promise<ServiceResult
   if (!mayReview(actor)) return fail(403, 'Anda tidak berhak melihat formulir data karyawan.');
   const rows = await db.select().from(onboardingSubmissions).orderBy(asc(onboardingSubmissions.submittedAt));
   const org = await getOrgLookup();
-  const identities = await loginIdentities(getAuthSql(), rows.map((r) => r.accountId));
+  const identities = await loginIdentities(getAuthSql(), rows.flatMap((r) => (r.accountId == null ? [] : [r.accountId])));
   const order: Record<OnboardingStatus, number> = { PENDING: 0, NEEDS_FIX: 1, APPROVED: 2 };
   return {
     ok: true,
-    data: rows.map((row) => {
-      const identity = identities.get(row.accountId) ?? null;
+    data: rows.map((full) => {
+      const row = withoutHash(full);
+      const identity = row.accountId == null ? null : identities.get(row.accountId) ?? null;
       return {
         ...row,
         branchName: org.branches.find((b) => b.id === row.branchId)?.name ?? '—',
@@ -182,10 +222,26 @@ export async function approveOnboarding(actor: Actor | null, id: number, input: 
   if (!branch?.active) return fail(400, 'Pilih cabang yang aktif.');
   if (!position?.active) return fail(400, 'Pilih jabatan.');
   const auth = getAuthSql();
+  // Pendaftar lewat link: akun pusat dibuat dulu (belum bisa dipakai masuk), id-nya disimpan supaya dipakai ulang
+  // bila langkah berikutnya gagal. Email login + tautan HRIS dipasang di transaksi di bawah.
+  const [pending] = await db.select().from(onboardingSubmissions).where(eq(onboardingSubmissions.id, id));
+  if (!pending) return fail(404, 'Formulir tidak ditemukan.');
+  if (pending.status !== 'PENDING') {
+    return fail(409, pending.status === 'APPROVED' ? 'Formulir sudah disetujui.' : 'Formulir sedang diperbaiki HR.');
+  }
+  if (pending.accountId == null) {
+    if (!pending.registrationPasswordHash) return fail(409, 'Data pendaftar tidak lengkap. Tolak pendaftaran ini dan minta daftar ulang.');
+    const made = await createRegistrantAccount(auth, { passwordHash: pending.registrationPasswordHash, actorAccountId: actor.accountId });
+    if (!made.ok) return fail(409, `Akun pusat menolak: ${made.error}`);
+    await db.update(onboardingSubmissions).set({ accountId: made.accountId })
+      .where(and(eq(onboardingSubmissions.id, id), isNull(onboardingSubmissions.accountId)));
+  }
   try {
     return await db.transaction(async (tx) => {
       const [row] = await tx.select().from(onboardingSubmissions).where(eq(onboardingSubmissions.id, id)).for('update');
       if (!row) return fail(404, 'Formulir tidak ditemukan.');
+      if (row.accountId == null) return fail(409, 'Akun pendaftar belum siap, coba setujui lagi.');
+      const accountId = row.accountId;
       if (row.accountId === actor.accountId) return fail(403, 'Formulir sendiri tidak bisa disetujui sendiri.');
       if (row.status !== 'PENDING') return fail(409, row.status === 'APPROVED' ? 'Formulir sudah disetujui.' : 'Formulir sedang diperbaiki HR.');
       const [created] = await tx.insert(employees).values({
@@ -208,7 +264,7 @@ export async function approveOnboarding(actor: Actor | null, id: number, input: 
       }).where(eq(onboardingSubmissions.id, id));
       await recordAudit(tx, {
         actorAccountId: actor.accountId, entity: 'onboarding', entityId: id, action: 'approve',
-        after: { employeeId: created.id, code: created.code, placement, loginEmail: row.proposedLoginEmail },
+        after: { employeeId: created.id, code: created.code, placement, loginEmail: row.proposedLoginEmail, viaRegistration: row.viaRegistration },
       });
       await recordAudit(tx, {
         actorAccountId: actor.accountId, entity: 'employee', entityId: created.id, action: 'create',
@@ -216,9 +272,13 @@ export async function approveOnboarding(actor: Actor | null, id: number, input: 
       });
       // Langkah akun pusat di akhir: gagal (mis. email keburu dipakai) → lempar supaya data karyawan ikut batal.
       const linked = await approveLoginEmail(auth, {
-        accountId: row.accountId, employeeId: created.id, loginEmail: row.proposedLoginEmail, actorAccountId: actor.accountId,
+        accountId, employeeId: created.id, loginEmail: row.proposedLoginEmail, actorAccountId: actor.accountId,
       });
       if (!linked.ok) throw new ApprovalAuthError(linked.code, linked.error);
+      // Password sudah ada di akun pusat: salinan hash di HRIS tidak diperlukan lagi.
+      if (row.registrationPasswordHash) {
+        await tx.update(onboardingSubmissions).set({ registrationPasswordHash: null }).where(eq(onboardingSubmissions.id, id));
+      }
       return { ok: true as const, data: { employeeId: created.id, loginEmail: row.proposedLoginEmail } };
     });
   } catch (error) {
@@ -244,12 +304,35 @@ class ApprovalAuthError extends Error {
 export async function completeOnboarding(actor: Actor | null, id: number): Promise<ServiceResult<{ loginEmail: string }>> {
   if (!actor || !can(actor, 'onboarding.decide')) return fail(403, 'Hanya Owner/GM yang bisa menyelesaikan persetujuan.');
   const [row] = await db.select().from(onboardingSubmissions).where(eq(onboardingSubmissions.id, id));
-  if (!row || row.status !== 'APPROVED' || !row.employeeId) return fail(404, 'Formulir disetujui tidak ditemukan.');
+  if (!row || row.status !== 'APPROVED' || !row.employeeId || row.accountId == null) return fail(404, 'Formulir disetujui tidak ditemukan.');
   const linked = await approveLoginEmail(getAuthSql(), {
     accountId: row.accountId, employeeId: row.employeeId, loginEmail: row.proposedLoginEmail, actorAccountId: actor.accountId,
   });
   if (!linked.ok) return fail(409, linked.error);
   return { ok: true, data: { loginEmail: row.proposedLoginEmail } };
+}
+
+/**
+ * Tolak pendaftaran lewat link (mis. bukan karyawan, daftar ganda). Hanya pendaftar yang belum disetujui; datanya dihapus,
+ * isinya tetap tersimpan di riwayat (rekening disamarkan). Formulir dari akun kasir tidak ditolak, cukup "Tandai salah".
+ */
+export async function rejectRegistration(actor: Actor | null, id: number, reason: unknown): Promise<ServiceResult<{ id: number }>> {
+  if (!actor || !can(actor, 'onboarding.decide')) return fail(403, 'Hanya Owner/GM yang bisa menolak pendaftaran.');
+  const text = typeof reason === 'string' ? reason.trim().replace(/\s+/g, ' ').slice(0, 500) : '';
+  if (text.length < 5) return fail(400, 'Tulis alasan penolakan (paling sedikit 5 huruf).');
+  return await db.transaction(async (tx) => {
+    const [row] = await tx.select().from(onboardingSubmissions).where(eq(onboardingSubmissions.id, id)).for('update');
+    if (!row) return fail(404, 'Pendaftaran tidak ditemukan.');
+    if (!row.viaRegistration) return fail(409, 'Formulir dari akun kasir tidak bisa ditolak; gunakan "Tandai salah".');
+    if (row.status === 'APPROVED') return fail(409, 'Pendaftaran sudah disetujui.');
+    await tx.delete(onboardingSubmissions).where(eq(onboardingSubmissions.id, id));
+    const shown = withoutHash(row);
+    await recordAudit(tx, {
+      actorAccountId: actor.accountId, entity: 'onboarding', entityId: id, action: 'reject_registration', reason: text,
+      before: { ...shown, bankAccountNumber: '(disamarkan)' },
+    });
+    return { ok: true as const, data: { id } };
+  });
 }
 
 /** "Salah" → HR yang memperbaiki (keputusan owner). Catatan wajib supaya HR tahu apa yang salah. */
@@ -302,7 +385,8 @@ export async function correctOnboarding(actor: Actor | null, id: number, input: 
       }).where(eq(onboardingSubmissions.id, id)).returning();
       await recordAudit(tx, {
         actorAccountId: actor.accountId, entity: 'onboarding', entityId: id, action: 'correct',
-        before: { ...locked, bankAccountNumber: '(disamarkan)' }, after: { ...after, bankAccountNumber: '(disamarkan)' },
+        before: { ...locked, registrationPasswordHash: undefined, bankAccountNumber: '(disamarkan)' },
+        after: { ...after, registrationPasswordHash: undefined, bankAccountNumber: '(disamarkan)' },
       });
       return { ok: true as const, data: { proposedLoginEmail: email } };
     });

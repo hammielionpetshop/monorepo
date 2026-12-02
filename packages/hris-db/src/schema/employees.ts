@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import {
-  boolean, check, date, index, integer, jsonb, serial, text, timestamp, uniqueIndex, uuid,
+  boolean, check, date, index, integer, jsonb, serial, smallint, text, timestamp, uniqueIndex, uuid,
 } from 'drizzle-orm/pg-core';
 import { branches, positions } from './access';
 import { files } from './files';
@@ -213,8 +213,15 @@ export const onboardingSubmissions = hrisSchema.table(
   'onboarding_submissions',
   {
     id: serial('id').primaryKey(),
-    accountId: integer('account_id').notNull(),
+    // Null = pendaftar lewat link pendaftaran yang belum disetujui (belum punya akun pusat).
+    accountId: integer('account_id'),
     status: onboardingStatus('status').notNull().default('PENDING'),
+    // Lewat link pendaftaran (karyawan tanpa akun kasir); akun pusat dibuat saat disetujui (keputusan owner 2026-12-02).
+    viaRegistration: boolean('via_registration').notNull().default(false),
+    // Hash argon2 password pilihan pendaftar; dihapus begitu akunnya dibuat.
+    registrationPasswordHash: text('registration_password_hash'),
+    // Tanggal mulai bekerja diisi karyawan; null hanya pada formulir sebelum kolom ini ada (penyetuju mengisi).
+    joinedOn: date('joined_on'),
     name: text('name').notNull(),
     birthPlace: text('birth_place').notNull(),
     birthDate: date('birth_date').notNull(),
@@ -256,7 +263,29 @@ export const onboardingSubmissions = hrisSchema.table(
     check('onboarding_submissions_national_id_format', sql`${t.nationalId} ~ '^[0-9]{16}$'`),
     check('onboarding_submissions_dependents_range', sql`${t.dependents} between 0 and 50`),
     check('onboarding_submissions_login_email_format', sql`${t.proposedLoginEmail} ~ '^[a-z]{2,40}[0-9]*@hammielion[.]com$'`),
+    check('onboarding_submissions_has_owner',
+      sql`${t.accountId} is not null or (${t.viaRegistration} and ${t.registrationPasswordHash} is not null)`),
+    check('onboarding_submissions_approved_has_account', sql`${t.status} <> 'APPROVED' or ${t.accountId} is not null`),
     check('onboarding_submissions_approved_complete',
       sql`(${t.status} = 'APPROVED') = (${t.employeeId} is not null and ${t.decidedByAccountId} is not null and ${t.decidedAt} is not null)`),
+  ],
+);
+
+/**
+ * Link pendaftaran karyawan tanpa akun kasir (satu baris). Kode dibagikan owner; ganti kode = link lama mati.
+ * Hanya jabatan berhak penuh yang melihat/mengubahnya.
+ */
+export const registrationLink = hrisSchema.table(
+  'registration_link',
+  {
+    id: smallint('id').primaryKey(),
+    enabled: boolean('enabled').notNull().default(false),
+    code: text('code'),
+    updatedByAccountId: integer('updated_by_account_id'),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check('registration_link_single_row', sql`${t.id} = 1`),
+    check('registration_link_enabled_has_code', sql`not ${t.enabled} or ${t.code} is not null`),
   ],
 );

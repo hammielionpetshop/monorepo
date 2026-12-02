@@ -1,3 +1,4 @@
+import * as argon2 from 'argon2';
 import type { Sql } from 'postgres';
 import { attachHrisLink } from './hris-accounts';
 import { audit, databaseNow, failure, lockAccounts } from './sessions';
@@ -99,6 +100,35 @@ export async function approveLoginEmail(sql: Sql, input: {
         'Akun ditautkan ke karyawan HRIS saat formulir data karyawan disetujui.');
     }
     return { ok: true, changed: emailChanged || link.changed };
+  });
+}
+
+/**
+ * Link pendaftaran (keputusan owner 2026-12-02): password pilihan pendaftar di-hash di sini, disimpan HRIS sampai
+ * disetujui. Null = password tidak memenuhi aturan (8–1024 karakter).
+ */
+export async function hashRegistrationPassword(password: unknown): Promise<string | null> {
+  if (typeof password !== 'string' || password.length < 8 || password.length > 1024) return null;
+  return await argon2.hash(password);
+}
+
+/**
+ * Persetujuan pendaftar lewat link: akun pusat baru dibuat TANPA username/email/tautan (belum bisa dipakai masuk),
+ * dengan password pilihan pendaftar. Langkah berikutnya `approveLoginEmail` memasang email login + tautan HRIS.
+ * Dipisah supaya akun yang sudah dibuat dipakai ulang bila persetujuan gagal di tengah (HRIS menyimpan id-nya).
+ */
+export async function createRegistrantAccount(sql: Sql, input: {
+  passwordHash: string; actorAccountId: number;
+}): Promise<AuthResult<{ accountId: number }>> {
+  if (!positiveId(input.actorAccountId) || typeof input.passwordHash !== 'string' || !input.passwordHash.startsWith('$argon2')) {
+    return failure('INVALID_REQUEST');
+  }
+  return await sql.begin(async (tx) => {
+    const [account] = await tx`insert into auth.accounts (password_hash, is_active, must_change_password)
+      values (${input.passwordHash}, true, false) returning id`;
+    await audit(tx, account.id, input.actorAccountId, 'ACCOUNT_REGISTERED', { source: 'hris_registration_link' },
+      'Akun pusat dibuat dari link pendaftaran HRIS yang disetujui; password dipilih pendaftar.');
+    return { ok: true, accountId: Number(account.id) };
   });
 }
 
