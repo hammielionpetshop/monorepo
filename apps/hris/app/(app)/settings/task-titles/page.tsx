@@ -2,6 +2,7 @@ import { PageHeader } from '@/components/ui/surface';
 import { getRequestActor } from '@/lib/authz';
 import { NoAccess } from '@/modules/access';
 import { TitlesView, titlesScreen } from '@/modules/tasks';
+import { SettingsGuideButton } from '@/modules/guides';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,7 +13,7 @@ export default async function TaskTitlesPage() {
   if (!screen) return <NoAccess />;
   return (
     <>
-      <PageHeader title="Judul Tugas" description="Master Judul tugas dan kebutuhan foto bawaannya." />
+      <PageHeader title="Judul Tugas" description="Master Judul tugas dan kebutuhan foto bawaannya." actions={<SettingsGuideButton guideKey="/settings/task-titles" />} />
       <TitlesView screen={screen} />
     </>
   );

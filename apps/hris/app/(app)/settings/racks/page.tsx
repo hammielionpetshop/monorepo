@@ -2,6 +2,7 @@ import { PageHeader } from '@/components/ui/surface';
 import { getRequestActor } from '@/lib/authz';
 import { NoAccess } from '@/modules/access';
 import { RacksView, racksScreen } from '@/modules/tasks';
+import { SettingsGuideButton } from '@/modules/guides';
 
 export const dynamic = 'force-dynamic';
 
@@ -13,7 +14,7 @@ export default async function RacksPage({ searchParams }: { searchParams: Promis
   if (!screen) return <NoAccess />;
   return (
     <>
-      <PageHeader title="Daftar Rak" description="Rak per cabang, penanggung jawab, dan jadwal kerapiannya." />
+      <PageHeader title="Daftar Rak" description="Rak per cabang, penanggung jawab, dan jadwal kerapiannya." actions={<SettingsGuideButton guideKey="/settings/racks" />} />
       <RacksView screen={screen} />
     </>
   );

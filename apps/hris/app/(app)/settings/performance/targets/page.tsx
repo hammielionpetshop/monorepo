@@ -2,6 +2,7 @@ import { PageHeader } from '@/components/ui/surface';
 import { getRequestActor } from '@/lib/authz';
 import { NoAccess } from '@/modules/access';
 import { TargetsView, targetsScreen } from '@/modules/performance';
+import { SettingsGuideButton } from '@/modules/guides';
 
 export const dynamic = 'force-dynamic';
 
@@ -13,7 +14,7 @@ export default async function TargetsPage({ searchParams }: { searchParams: Prom
   if (!screen) return <NoAccess />;
   return (
     <>
-      <PageHeader title="Target Omzet Cabang" description="Target omzet per cabang per periode 26–25 untuk ukuran Target omzet." />
+      <PageHeader title="Target Omzet Cabang" description="Target omzet per cabang per periode 26–25 untuk ukuran Target omzet." actions={<SettingsGuideButton guideKey="/settings/performance/targets" />} />
       <TargetsView screen={screen} />
     </>
   );

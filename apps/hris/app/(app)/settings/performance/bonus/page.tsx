@@ -2,6 +2,7 @@ import { PageHeader } from '@/components/ui/surface';
 import { getRequestActor } from '@/lib/authz';
 import { NoAccess } from '@/modules/access';
 import { BonusRulesView, rulesScreen } from '@/modules/performance';
+import { SettingsGuideButton } from '@/modules/guides';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,7 +13,7 @@ export default async function BonusRulesPage() {
   if (!screen) return <NoAccess />;
   return (
     <>
-      <PageHeader title="Bonus Terukur" description="Aturan bonus yang dinilai mesin dari data: angka, syarat, rentang, nominal, penerima, dan sumber dana." />
+      <PageHeader title="Bonus Terukur" description="Aturan bonus yang dinilai mesin dari data: angka, syarat, rentang, nominal, penerima, dan sumber dana." actions={<SettingsGuideButton guideKey="/settings/performance/bonus" />} />
       <BonusRulesView screen={screen} />
     </>
   );

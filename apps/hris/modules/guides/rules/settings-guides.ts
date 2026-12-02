@@ -1,0 +1,406 @@
+// Buku Panduan menu Pengaturan (permintaan owner 3 Des 2026): tiap halaman Pengaturan punya tombol "Buku Panduan"
+// berisi cara pakai dalam bahasa paling sederhana, analogi, contoh, langkah, dan kesalahan umum. Angka contoh
+// sengaja karangan (repo publik): bukan angka toko yang sebenarnya.
+
+export type SettingsGuide = {
+  /** Judul halaman, sama dengan judul di layar. */
+  title: string;
+  /** Untuk apa menu ini, 1–2 kalimat. */
+  purpose: string;
+  /** Perumpamaan sehari-hari. */
+  analogy: string;
+  /** Contoh kejadian dengan angka karangan. */
+  example: string;
+  /** Langkah pakai, urut. */
+  steps: string[];
+  /** Kesalahan yang sering terjadi / hal yang perlu diingat. */
+  mistakes: string[];
+};
+
+const PERIOD_NOTE = 'Perubahan angka gaji hanya bisa berlaku mulai tanggal 26 (awal periode gaji 26 s.d. 25), supaya satu slip memakai satu set angka.';
+
+export const SETTINGS_GUIDES: Record<string, SettingsGuide> = {
+  '/settings/work-hours': {
+    title: 'Jam Kerja Cabang',
+    purpose: 'Mengatur jam masuk, jam pulang, dan jam istirahat tiap cabang (disebut "shift"). Jam ini dipakai untuk menghitung telat dan lembur saat karyawan absen.',
+    analogy: 'Seperti papan "Jam Buka" di pintu toko. Kalau papannya bilang buka jam 08.00, yang datang 08.10 dianggap telat.',
+    example: 'Toko A punya shift "Pagi" 08.00–17.00 dengan istirahat 60 menit. Budi absen masuk 08.12 → tercatat telat 12 menit. Kalau mulai bulan depan toko buka 07.30, buat jam baru yang berlaku mulai tanggal itu; absen sebelum tanggal itu tetap memakai jam lama.',
+    steps: [
+      'Pilih cabang yang mau diatur.',
+      'Tekan "Tambah shift" untuk shift baru, atau tekan shift yang sudah ada untuk mengubah jamnya.',
+      'Isi jam masuk dan jam pulang. Bila jam pulang lebih kecil dari jam masuk, artinya pulang keesokan harinya (shift malam).',
+      'Isi lama istirahat dan rentang jam boleh mulai istirahat. Kosongkan semua bila shift itu tanpa istirahat.',
+      'Pilih tanggal mulai berlaku (paling cepat besok, kecuali shift baru), tulis alasan, lalu simpan.',
+    ],
+    mistakes: [
+      'Mengubah jam tidak mengubah absen yang sudah lewat. Yang lama tetap memakai jam lama.',
+      'Setiap cabang aktif wajib punya paling sedikit satu shift aktif.',
+      'Di cabang yang memakai giliran mingguan otomatis (2 shift), jangan menambah shift ke-3.',
+    ],
+  },
+  '/settings/organization': {
+    title: 'Cabang & Jabatan',
+    purpose: 'Daftar induk perusahaan: cabang (lokasi kerja), departemen (kelompok tim), dan jabatan. Semua menu lain mengambil nama dari sini.',
+    analogy: 'Seperti denah dan papan nama kantor: lantai mana (cabang), ruangan apa (departemen), dan kursi siapa (jabatan).',
+    example: 'Buka cabang baru "Toko C": tambahkan cabangnya, isi titik lokasi (lintang, bujur) supaya absen GPS mengenali tempatnya, lalu tautkan ke cabang yang sama di aplikasi kasir.',
+    steps: [
+      'Pilih bagian yang mau diatur: Cabang, Departemen, atau Jabatan.',
+      'Tekan "Tambah" untuk membuat baru, atau tekan barisnya untuk mengubah.',
+      'Untuk cabang: isi nama, titik lokasi GPS, dan tautan ke cabang kasir bila ada.',
+      'Untuk jabatan: pilih departemennya. Jabatan baru lahir TANPA hak apa pun; beri haknya di menu "Hak Akses Jabatan".',
+      'Simpan.',
+    ],
+    mistakes: [
+      'Data tidak dihapus, hanya dinonaktifkan, supaya riwayat lama tetap terbaca.',
+      'Titik lokasi yang salah membuat absen dianggap "di luar lokasi". Salin titik dari Google Maps dengan teliti.',
+      'Lupa memberi hak pada jabatan baru → orangnya bisa login tapi menunya kosong.',
+    ],
+  },
+  '/settings/access-rights': {
+    title: 'Hak Akses Jabatan',
+    purpose: 'Menentukan menu dan tombol apa saja yang boleh dipakai oleh tiap jabatan.',
+    analogy: 'Seperti membagi kunci ruangan. Kasir dapat kunci laci kasir, tidak dapat kunci brankas. Kepala Toko dapat kunci lebih banyak.',
+    example: 'HR perlu melihat gaji tapi tidak boleh mengubahnya: pilih jabatan HR, centang "lihat gaji", biarkan "ubah gaji" tidak dicentang, lalu simpan.',
+    steps: [
+      'Pilih jabatan di daftar sebelah kiri.',
+      'Ketik di kotak "Cari tindakan" untuk menemukan hak yang dicari, misalnya "gaji".',
+      'Centang hak yang boleh, hilangkan centang yang tidak boleh.',
+      'Tekan "Periksa perubahan", baca ringkasannya, lalu tahan tombol "Simpan".',
+    ],
+    mistakes: [
+      'Jabatan yang sedang Anda pegang tidak bisa Anda ubah sendiri. Minta Pemilik atau GM lain.',
+      'Hak terlalu banyak = orang bisa melihat atau mengubah hal sensitif (gaji, uang). Beri secukupnya.',
+      'Pemilik dan GM selalu punya hak penuh; tidak perlu diatur.',
+    ],
+  },
+  '/settings/positions': {
+    title: 'Pengaturan Jabatan',
+    purpose: 'Aturan yang menempel pada jabatan, misalnya gaji bulanan atau mingguan, kena telat atau tidak, boleh lembur atau tidak, dan ikut menanggung kehilangan barang atau tidak.',
+    analogy: 'Seperti "kontrak kerja" per kursi: semua orang yang duduk di kursi Kasir mengikuti aturan yang sama.',
+    example: 'Kepala Gudang diputuskan tidak kena potongan telat: ubah nilai "kena telat" untuk jabatan Kepala Gudang menjadi Tidak. Semua orang berjabatan Kepala Gudang ikut aturan itu.',
+    steps: [
+      'Cari baris aturan yang mau diubah.',
+      'Pilih jabatannya (atau "Semua jabatan (bawaan)" untuk nilai umum).',
+      'Isi nilai baru, tanggal mulai berlaku, dan alasan.',
+      'Kirim. Bila Anda bukan Pemilik/GM, usulan masuk kotak Persetujuan; nilai lama tetap berlaku sampai disetujui.',
+    ],
+    mistakes: [
+      'Nilai bawaan berlaku untuk jabatan yang belum punya nilai sendiri. Jabatan dengan nilai sendiri tidak ikut berubah saat bawaan diubah.',
+      'Aturan yang menyangkut gaji berlaku mulai tanggal 26.',
+    ],
+  },
+  '/settings/general': {
+    title: 'Pengaturan',
+    purpose: 'Kumpulan sakelar dan angka yang berlaku untuk semua karyawan, misalnya radius absen GPS, wajib pindai QR atau tidak, dan tanggal gajian.',
+    analogy: 'Seperti panel saklar listrik utama di rumah: satu saklar mempengaruhi seluruh rumah.',
+    example: 'Radius absen 100 meter artinya karyawan harus berada dalam 100 meter dari titik cabang supaya absennya dianggap "di lokasi". Bila sinyal GPS di toko sering meleset, radius bisa diperbesar, misalnya ke 150 meter.',
+    steps: [
+      'Ketik di kotak "Cari pengaturan" untuk menemukan yang dicari.',
+      'Baca penjelasan di bawah nama pengaturan. Tanda "Menyangkut hitungan" berarti mempengaruhi gaji atau absen.',
+      'Tekan pengaturannya, isi nilai baru, tanggal berlaku, dan alasan.',
+      'Simpan. Perubahan tercatat (siapa, kapan, alasan).',
+    ],
+    mistakes: [
+      'Ubah satu per satu dan catat alasannya, supaya bila ada masalah mudah dicari penyebabnya.',
+      'Pengaturan bertanda "Berlaku untuk semua" langsung mengenai semua karyawan aktif.',
+    ],
+  },
+  '/settings/go-live-readiness': {
+    title: 'Siap Pindah',
+    purpose: 'Daftar periksa sebelum hari pindah dari sistem lama ke HRIS. Setiap butir harus hijau (siap).',
+    analogy: 'Seperti daftar cek sebelum pesawat terbang: pilot tidak boleh berangkat sebelum semua lampu hijau.',
+    example: 'Butir "Gaji tiap orang sudah diisi" masih merah karena 3 orang belum punya gaji. Isi gaji ketiga orang itu, lalu buka halaman ini lagi: butirnya menjadi hijau.',
+    steps: [
+      'Buka halaman ini dan baca butir yang belum siap.',
+      'Tekan butirnya untuk menuju menu tempat memperbaikinya.',
+      'Perbaiki, lalu kembali ke halaman ini untuk memastikan butirnya hijau.',
+    ],
+    mistakes: [
+      'Halaman ini hanya memeriksa, tidak mengubah apa pun.',
+      'Jangan menjalankan hari pindah sebelum semua butir hijau.',
+    ],
+  },
+  '/settings/request-types': {
+    title: 'Jenis Pengajuan',
+    purpose: 'Daftar jenis pengajuan (cuti, izin, lembur, kasbon, dan lainnya) beserta siapa yang menyetujui dan aturannya.',
+    analogy: 'Seperti daftar formulir di meja resepsionis: tiap formulir punya alamat tujuan (siapa yang tanda tangan).',
+    example: 'Karyawan mengajukan cuti. Jenis "Cuti" di sini menunjukkan penyetujunya Kepala Toko lalu HR. Maka pengajuannya masuk ke kotak Persetujuan Kepala Toko dulu.',
+    steps: [
+      'Cari jenis pengajuan di daftar.',
+      'Baca penyetuju dan aturannya.',
+      'Bila perlu, ubah penyetuju lewat tombol yang tersedia (sesuai hak Anda).',
+    ],
+    mistakes: [
+      'Menambah jenis pengajuan baru adalah pekerjaan pembangunan sistem, tidak bisa dari layar ini.',
+      'Penyetuju yang tidak aktif membuat pengajuan menggantung. Periksa setelah ada pergantian jabatan.',
+    ],
+  },
+  '/settings/report-guides': {
+    title: 'Pedoman Lapor',
+    purpose: 'Tabel "kalau terjadi kasus X, lapor ke siapa". Karyawan membacanya supaya tahu harus menghubungi siapa.',
+    analogy: 'Seperti daftar nomor darurat di dinding: kebakaran → pemadam, sakit → ambulans.',
+    example: 'Kasus "Mobil mogok di jalan" → lapor ke Kepala Gudang. Kasus "Uang kas kurang" → lapor ke Kepala Toko dan Finance.',
+    steps: [
+      'Tekan "Tambah" untuk kasus baru, atau tekan barisnya untuk mengubah.',
+      'Isi jenis kasus dan siapa yang harus dihubungi.',
+      'Simpan. Baris lama tidak dihapus, cukup dinonaktifkan bila tidak dipakai.',
+    ],
+    mistakes: [
+      'Pedoman ini hanya untuk dibaca. Ia tidak mengubah siapa penyetuju pengajuan; itu diatur di "Jenis Pengajuan".',
+    ],
+  },
+  '/settings/task-titles': {
+    title: 'Judul Tugas',
+    purpose: 'Daftar judul tugas yang bisa dipilih saat memberi tugas, beserta apakah tugas itu wajib disertai foto.',
+    analogy: 'Seperti menu tetap di warung: pelayan tinggal memilih, tidak perlu menulis ulang setiap kali.',
+    example: 'Judul "Rapikan rak makanan kucing" dengan wajib foto. Saat Kepala Toko memberi tugas ini, karyawan harus mengirim foto rak yang sudah rapi sebagai bukti.',
+    steps: [
+      'Tekan "Tambah" untuk judul baru.',
+      'Tulis judul yang jelas dan pendek.',
+      'Pilih apakah tugas ini wajib foto.',
+      'Simpan.',
+    ],
+    mistakes: [
+      'Judul yang mirip-mirip membuat laporan tugas berantakan. Pakai satu judul untuk satu jenis pekerjaan.',
+    ],
+  },
+  '/settings/racks': {
+    title: 'Daftar Rak',
+    purpose: 'Daftar rak di tiap cabang, siapa penanggung jawabnya, dan jadwal pemeriksaan kerapiannya.',
+    analogy: 'Seperti jadwal piket kelas: setiap rak punya "petugas piket" yang bertanggung jawab.',
+    example: 'Rak "A1 - Pasir kucing" di Toko A, penanggung jawab Sari, dicek kerapiannya tiap Senin.',
+    steps: [
+      'Pilih cabang.',
+      'Tekan "Tambah" untuk rak baru, atau tekan rak untuk mengubah.',
+      'Isi nama rak, penanggung jawab, dan jadwalnya.',
+      'Simpan.',
+    ],
+    mistakes: [
+      'Saat karyawan pindah cabang atau berhenti, ganti penanggung jawab raknya.',
+    ],
+  },
+  '/settings/performance': {
+    title: 'Kriteria Rapor',
+    purpose: 'Mengatur nilai rapor tiap jabatan per cabang: ukuran apa yang dinilai dan berapa bobotnya. Jumlah bobot harus 100%.',
+    analogy: 'Seperti rapor sekolah: Matematika 40%, Bahasa 30%, Olahraga 30%. Nilai akhir dihitung dari bobot itu.',
+    example: 'Kasir di Toko A dinilai dari "Ketepatan kas" 50%, "Kehadiran" 30%, "Kerapian rak" 20% = 100%.',
+    steps: [
+      'Tekan "Kriteria baru" atau "Ubah" pada jabatan yang ada.',
+      'Langkah 1: pilih jabatan dan cabang.',
+      'Langkah 2: pilih ukuran dan isi bobotnya sampai jumlahnya tepat 100%.',
+      'Langkah 3: pilih periode mulai berlaku, lalu simpan.',
+      'Bila perlu, umumkan perubahannya lewat draf pengumuman yang disiapkan.',
+    ],
+    mistakes: [
+      'Bobot kurang atau lebih dari 100% tidak bisa disimpan.',
+      'Jabatan + cabang yang sudah punya kriteria hanya bisa diubah mulai periode berikutnya.',
+      'Daftar ukuran diatur di "Daftar Ukuran"; target omzet di "Target Omzet Cabang".',
+    ],
+  },
+  '/settings/performance/measures': {
+    title: 'Daftar Ukuran',
+    purpose: 'Daftar "mata pelajaran" rapor: hal-hal yang bisa diukur dan rumus persennya.',
+    analogy: 'Seperti daftar mata pelajaran yang tersedia di sekolah, sebelum dipilih untuk masing-masing kelas.',
+    example: 'Ukuran "Kehadiran" dihitung dari hari masuk dibagi hari kerja. Masuk 24 dari 25 hari = 96%.',
+    steps: [
+      'Baca daftar ukuran dan cara hitungnya.',
+      'Aktifkan atau nonaktifkan ukuran sesuai kebutuhan (sesuai hak Anda).',
+    ],
+    mistakes: [
+      'Ukuran yang dinonaktifkan tidak bisa dipilih di Kriteria Rapor baru.',
+    ],
+  },
+  '/settings/performance/targets': {
+    title: 'Target Omzet Cabang',
+    purpose: 'Target penjualan per cabang per periode (26 s.d. 25). Dipakai ukuran rapor "Target omzet".',
+    analogy: 'Seperti target tabungan bulanan: kalau target Rp1 juta dan terkumpul Rp900 ribu, pencapaiannya 90%.',
+    example: 'Toko A target periode ini Rp100.000.000. Penjualan Rp95.000.000 → pencapaian 95%.',
+    steps: [
+      'Pilih periode.',
+      'Isi target tiap cabang.',
+      'Simpan sebelum periode berjalan jauh, supaya nilai rapor terhitung benar.',
+    ],
+    mistakes: [
+      'Target yang lupa diisi membuat ukuran "Target omzet" tidak bisa dinilai.',
+    ],
+  },
+  '/settings/performance/bonus': {
+    title: 'Bonus Terukur',
+    purpose: 'Aturan bonus yang dinilai otomatis oleh sistem dari data: angka apa yang dilihat, syaratnya, nominalnya, siapa penerimanya, dan sumber dananya.',
+    analogy: 'Seperti janji "kalau nilai rapormu di atas 90, ayah kasih hadiah Rp50 ribu". Sistem yang mengecek nilainya, bukan orang.',
+    example: 'Aturan: bila pencapaian target omzet cabang ≥ 100%, setiap kasir cabang itu dapat bonus Rp100.000. Bila periode ini Toko A tembus 102%, bonus otomatis muncul untuk kasir Toko A.',
+    steps: [
+      'Tekan "Aturan Bonus Terukur baru" atau "Ubah" pada aturan yang ada.',
+      'Langkah 1: nama aturan dan angka yang dinilai.',
+      'Langkah 2: syarat dan rentang (misalnya ≥ 100%).',
+      'Lanjutkan isi nominal, penerima, sumber dana, dan tanggal berlaku, lalu simpan.',
+      'Umumkan perubahannya bila perlu.',
+    ],
+    mistakes: [
+      'Perubahan yang merugikan karyawan (bonus turun) paling cepat berlaku 7 hari lagi.',
+      'Aturan tidak dihapus; gunakan "Hentikan mulai…".',
+    ],
+  },
+  '/settings/salary-components': {
+    title: 'Jenis Komponen Gaji',
+    purpose: 'Daftar "potongan kue" penyusun gaji tetap, misalnya Gaji Pokok, Tunjangan Jabatan, Tunjangan Makan.',
+    analogy: 'Seperti daftar bahan kue. Gaji tiap orang = kue yang disusun dari bahan-bahan ini dengan takaran berbeda-beda.',
+    example: 'Komponen: Gaji Pokok, Tunjangan Jabatan, Uang Makan. Kepala Toko: Pokok Rp3.000.000 + Jabatan Rp500.000 + Makan Rp300.000. Kasir: Pokok Rp2.500.000 + Makan Rp300.000 (tanpa Tunjangan Jabatan).',
+    steps: [
+      'Tekan "Tambah" untuk komponen baru, atau tekan komponen untuk mengganti nama / urutan tampil di slip.',
+      'Simpan.',
+      'Isi angkanya untuk tiap orang di menu Gaji › nama orang › Ubah Gaji.',
+    ],
+    mistakes: [
+      'Semua komponen dijumlah menjadi gaji tetap sebulan, dan ikut dihitung untuk gaji harian dan prorata.',
+      'Mengganti nama komponen tidak mengubah slip yang sudah ditutup.',
+    ],
+  },
+  '/settings/standard-pay': {
+    title: 'Gaji Standar',
+    purpose: 'Contekan angka gaji untuk orang baru (Training) dan untuk Training yang naik menjadi Karyawan. Bisa dibuat berbeda per cabang. Ini BUKAN gaji yang dibayar: gaji yang dibayar tersimpan per orang.',
+    analogy: 'Seperti formulir yang sudah diisi pensil. Saat mengisi gaji orang baru, angkanya sudah terisi; Anda tinggal menghapus dan mengganti bila orang itu berbeda.',
+    example: 'Bawaan semua cabang: Training Rp1.500.000, Karyawan Rp2.500.000. Toko B lebih ramai, jadi dibuat paket khusus Toko B: Training Rp1.700.000, Karyawan Rp2.800.000. Saat Rina (Training di Toko B) naik menjadi Karyawan, sistem menjadwalkan gajinya memakai Rp2.800.000. Toko A yang tidak punya paket khusus tetap memakai bawaan.',
+    steps: [
+      'Pilih cabang di deretan tombol atas. "Bawaan semua cabang" = untuk cabang yang tidak punya paket sendiri.',
+      'Tekan "Ubah" pada kartu Training atau Karyawan.',
+      'Pilih mulai berlaku (selalu tanggal 26), isi angka tiap komponen. Kosongkan komponen yang tidak termasuk.',
+      'Tulis alasan, periksa ringkasannya, lalu tahan tombol "Simpan".',
+      'Ingin gaji satu orang berbeda dari standar? Atur langsung di Gaji › nama orang › Ubah Gaji.',
+    ],
+    mistakes: [
+      'Mengubah Gaji Standar TIDAK mengubah gaji orang yang sudah ada. Untuk menaikkan gaji orang yang sudah bekerja, pakai Ubah Gaji per orang.',
+      'Cabang bertanda • sudah punya paket sendiri; perubahan pada "Bawaan" tidak mengenai cabang itu.',
+      PERIOD_NOTE,
+    ],
+  },
+  '/settings/deductions-overtime': {
+    title: 'Potongan & Lembur',
+    purpose: 'Angka-angka yang dipakai menghitung slip: tarif lembur, potongan telat, potongan izin/sakit/alpha, potongan Training, kompensasi masuk di hari libur, denda lupa absen, dan pembagi gaji harian.',
+    analogy: 'Seperti daftar tarif di tempat parkir: per jam sekian, lewat batas sekian. Kasir parkir tinggal menghitung pakai tabel itu.',
+    example: 'Gaji tetap Rp2.600.000, pembagi gaji harian 26 → gaji harian Rp100.000. Alpha hari ke-1 dipotong 1 × gaji harian = Rp100.000. Telat 10 menit dengan tarif Rp1.000/menit = Rp10.000. Lembur 2 jam dengan tarif Rp15.000/jam = Rp30.000.',
+    steps: [
+      'Tekan "Ubah".',
+      'Isi angka yang mau diubah. Kolom "× gaji harian" artinya kelipatan gaji harian (1 = sehari penuh, 0,5 = setengah hari).',
+      'Untuk potongan berjenjang: isi hari ke-1, kenaikan tiap hari, dan batas tertinggi.',
+      'Pilih tanggal berlaku (tanggal 26), tulis alasan, periksa, lalu simpan. Bisa sekalian dibuat pengumuman.',
+    ],
+    mistakes: [
+      'Berlaku untuk semua orang bergaji bulanan sekaligus.',
+      'Angka terjadwal bisa dibatalkan sebelum tanggal berlakunya tiba.',
+      PERIOD_NOTE,
+    ],
+  },
+  '/settings/loss-liabilities': {
+    title: 'Tanggungan Kehilangan',
+    purpose: 'Mengatur siapa yang ikut mengganti bila ada barang hilang di cabang (misalnya ketahuan saat stock opname), dan berapa bagiannya.',
+    analogy: 'Seperti gelas kos yang pecah tanpa ada yang mengaku: ibu kos menanggung sebagian, sisanya dibayar patungan oleh penghuni. Penghuni kamar besar membayar lebih banyak.',
+    example: 'Barang Rp100.000 hilang di Toko A. Persen kantor Toko A 50% → kantor menanggung Rp50.000. Sisa Rp50.000 dibagi ke jabatan yang ikut menanggung menurut bobot: Kepala Toko bobot 2, dua Kasir masing-masing bobot 1 (jumlah bobot 4). Kepala Toko Rp25.000, tiap Kasir Rp12.500. Kasir yang baru masuk tengah periode membayar lebih sedikit sesuai hari kerjanya; selisihnya ditanggung kantor.',
+    steps: [
+      'Tab "Persen kantor per cabang": pilih cabang, tekan Ubah, isi persen (0–100), tanggal berlaku, dan alasan.',
+      'Tab "Tanda & bobot per jabatan": lihat jabatan mana yang ikut menanggung dan bobotnya.',
+      'Untuk mengubah tanda atau bobot jabatan, buka menu "Pengaturan Jabatan" (kolom "Ikut menanggung kehilangan barang" dan "Bobot tanggungan kehilangan").',
+      'Kehilangannya sendiri dicatat di menu Potongan › Kehilangan Barang, bukan di sini.',
+    ],
+    mistakes: [
+      'Persen kantor 100% = karyawan tidak menanggung apa pun. 0% = semua ditanggung karyawan.',
+      'Pemilik dan GM tidak pernah ikut menanggung.',
+      PERIOD_NOTE,
+    ],
+  },
+  '/settings/other-deduction-types': {
+    title: 'Jenis Potongan Lain',
+    purpose: 'Daftar NAMA kategori ganti rugi, misalnya "Barang rusak karena lalai", "Seragam hilang", "Kurang setor uang". Menu ini tidak memotong gaji siapa pun; ia hanya menyediakan pilihan.',
+    analogy: 'Seperti label pada map arsip. Anda menyiapkan labelnya sekali; nanti setiap kasus tinggal dimasukkan ke map yang sesuai.',
+    example: 'Budi tidak sengaja memecahkan botol parfum kucing Rp60.000. HR membuka Potongan Lain, memilih orang Budi, jenis "Barang rusak karena lalai", nilai Rp60.000, dicicil 2 kali. Budi dipotong Rp30.000 di dua slip berikutnya, dan Budi bisa mengajukan keberatan dalam 3 hari.',
+    steps: [
+      'Tekan "Tambah", tulis nama jenis yang jelas, simpan.',
+      'Jenis yang tidak dipakai lagi: nonaktifkan (tidak dihapus).',
+      'Untuk benar-benar memotong gaji seseorang: buka menu Potongan › Potongan Lain, lalu pilih jenis dari daftar ini.',
+    ],
+    mistakes: [
+      'Mengira menu ini memotong gaji. Tidak: menu ini hanya daftar nama.',
+      'Nama yang terlalu umum ("Lain-lain") membuat laporan sulit dibaca.',
+    ],
+  },
+  '/settings/bonus-types': {
+    title: 'Jenis Bonus',
+    purpose: 'Daftar jenis bonus, persennya (untuk bonus grooming / ongkir), jabatan penerimanya, dan sumber dana bawaannya.',
+    analogy: 'Seperti daftar "hadiah" yang disediakan perusahaan, lengkap dengan siapa yang berhak dan dari kantong mana uangnya.',
+    example: 'Bonus grooming 10%: groomer yang mengerjakan grooming Rp100.000 mendapat bonus Rp10.000. Bonus Bebas: Pemilik mengetik bonus Rp50.000 untuk Sari karena membantu stock opname, lalu disahkan.',
+    steps: [
+      'Tekan "Tambah jenis bonus" atau "Ubah" pada jenis yang ada.',
+      'Isi nama, sumber dana bawaan, dan apakah aktif.',
+      'Untuk persen bonus: isi persen baru dan tanggal berlaku. Penerimanya diberi tahu.',
+      'Simpan.',
+    ],
+    mistakes: [
+      'Penerima bonus grooming / ongkir diatur di "Pengaturan Jabatan".',
+      'Jadwal perubahan persen bisa dibatalkan sebelum berlaku.',
+      PERIOD_NOTE,
+    ],
+  },
+  '/settings/money-sources': {
+    title: 'Sumber Uang',
+    purpose: 'Pilihan "uang diambil dari mana" saat membayar sesuatu di HRIS (misalnya gaji atau kasbon). Daftarnya diambil dari Back Office › Pengaturan › Tempat Uang.',
+    analogy: 'Seperti memilih dompet mana yang dipakai membayar: dompet kantor, rekening bank, atau kas kecil.',
+    example: 'Membayar kasbon Rp200.000 ke Budi: pilih sumber "Rekening bank kantor". Tercatat bahwa uang Rp200.000 itu keluar dari rekening tersebut.',
+    steps: [
+      'Lihat daftar sumber uang yang tersedia.',
+      'Untuk menambah atau mengubah, tekan "Atur di Back Office".',
+    ],
+    mistakes: [
+      'Laci kasir tidak bisa dipilih untuk membayar di HRIS, karena isinya dihitung oleh shift kasir.',
+    ],
+  },
+  '/settings/trip-rates': {
+    title: 'Tarif Ritase',
+    purpose: 'Upah per perjalanan (ritase) untuk driver dan kenek, per pasangan mobil + rute. Juga upah belanja untuk rute belanja.',
+    analogy: 'Seperti tarif ojek per tujuan: ke daerah A sekian, ke daerah B sekian, dan tarifnya beda kalau bawa kenek.',
+    example: 'Mobil Box ke Rute Kota: driver (ada kenek) Rp30.000, kenek Rp20.000, driver (tanpa kenek) Rp40.000. Driver yang 3 kali jalan berkenek minggu ini mendapat 3 × Rp30.000 = Rp90.000 di slip mingguannya.',
+    steps: [
+      'Pilih mobil dan rute.',
+      'Isi tiga angka: driver bila berkenek, kenek, driver bila tanpa kenek.',
+      'Pilih tanggal berlaku. Angka sama atau naik: paling cepat besok. Ada angka yang turun: paling cepat 7 hari lagi.',
+      'Simpan, dan umumkan bila perlu.',
+    ],
+    mistakes: [
+      'Tarif tidak dihapus dan tidak berlaku mundur.',
+      'Salah ketik? Pakai "Betulkan salah ketik tarif" dan lihat dulu akibatnya sebelum menyimpan.',
+    ],
+  },
+  '/settings/wage-types': {
+    title: 'Jenis Upah',
+    purpose: 'Daftar jenis upah di luar gaji bulanan (misalnya ritase, upah belanja, bongkaran), cara menghitungnya, dan jalur bayarnya (slip mingguan atau lainnya).',
+    analogy: 'Seperti daftar jenis "uang jalan" yang ada di perusahaan, beserta keterangan dibayar lewat mana.',
+    example: 'Jenis "Ritase driver dan kenek": dihitung per trip dari Tarif Ritase, dicatat di modul Logistik, dibayar lewat slip mingguan.',
+    steps: [
+      'Halaman ini hanya untuk dibaca: lihat jenis upah, satuannya, sumber angkanya, dan jalur bayarnya.',
+      'Untuk mengubah angkanya, buka menu sumbernya (misalnya Tarif Ritase).',
+    ],
+    mistakes: [
+      'Jenis upah baru ditambahkan lewat pembangunan sistem, bukan dari layar ini.',
+    ],
+  },
+  '/settings/fine-types': {
+    title: 'Jenis Denda',
+    purpose: 'Daftar denda untuk driver dan kenek per kejadian, misalnya terlambat berangkat atau tidak mengisi laporan trip, beserta nominalnya.',
+    analogy: 'Seperti daftar tilang: melanggar lampu merah dendanya sekian, tidak pakai helm sekian.',
+    example: 'Jenis "Tidak mengirim foto bukti kirim", nominal Rp10.000 per kejadian. Kenek lupa 2 kali dalam seminggu → denda Rp20.000 di slip mingguannya.',
+    steps: [
+      'Tekan "Tambah jenis denda" atau "Ubah" pada jenis yang ada.',
+      'Isi nama, contoh perbuatan, nominal per kejadian, dan aktif/tidak.',
+      'Pilih tanggal berlaku dan tulis alasan (paling sedikit 15 huruf bila nominal atau status aktif berubah).',
+      'Simpan.',
+    ],
+    mistakes: [
+      'Nama dan contoh langsung berganti. Nominal naik / aktif lagi paling cepat 7 hari lagi; turun / nonaktif paling cepat besok.',
+      'Jenis denda tidak dihapus, hanya dinonaktifkan.',
+    ],
+  },
+};
+
+/** Panduan untuk satu halaman, atau null bila belum ditulis. */
+export function settingsGuide(key: string): SettingsGuide | null {
+  return SETTINGS_GUIDES[key] ?? null;
+}

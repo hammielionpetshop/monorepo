@@ -3,6 +3,7 @@ import { PageHeader } from '@/components/ui/surface';
 import { requirePageAnyAction } from '@/lib/authz';
 import { NoAccess } from '@/modules/access';
 import { FineKindsScreen, fineKindsScreen } from '@/modules/payroll';
+import { SettingsGuideButton } from '@/modules/guides';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,7 +15,7 @@ export default async function FineKindsPage() {
   if (!data) return <NoAccess />;
   return (
     <>
-      <PageHeader title="Jenis Denda" description="Denda driver & kenek per kejadian. Nominal bertanggal; jenis tidak dihapus, hanya dinonaktifkan." actions={<NewBadge feature="/settings/fine-types" />} />
+      <PageHeader title="Jenis Denda" description="Denda driver & kenek per kejadian. Nominal bertanggal; jenis tidak dihapus, hanya dinonaktifkan." actions={<><NewBadge feature="/settings/fine-types" /><SettingsGuideButton guideKey="/settings/fine-types" /></>} />
       <FineKindsScreen {...data} />
     </>
   );

@@ -4,7 +4,7 @@ import {
 } from '@petshop/hris-db/schema/payroll';
 import { db } from '@/lib/db';
 import {
-  can, listEmployeesWithAnyAction, recordAudit, type Actor, type ChangeAnnounce, type ServiceResult, type Tx,
+  can, getOrgLookup, listEmployeesWithAnyAction, recordAudit, type Actor, type ChangeAnnounce, type ServiceResult, type Tx,
 } from '@/modules/access';
 import { activeHrisAccounts } from '@/modules/accounts';
 import { todayWib } from '@/modules/employees';
@@ -364,11 +364,19 @@ export async function componentUsers(componentTypeId: number): Promise<string[]>
 
 // ---------- Gaji Standar (GAJ-L05) ----------
 
-export async function saveStandard(actor: Actor | null, input: { kind: unknown; effectiveFrom: unknown; lines: unknown; reason: unknown })
+export async function saveStandard(actor: Actor | null, input: { kind: unknown; branchId?: unknown; effectiveFrom: unknown; lines: unknown; reason: unknown })
   : Promise<ServiceResult<{ id: number }>> {
   if (!can(actor, 'salary_standard.manage')) return fail(403, 'Hanya Pemilik atau GM yang bisa mengubah Gaji Standar.');
   if (input.kind !== 'TRAINING' && input.kind !== 'EMPLOYEE') return fail(400, 'Paket Gaji Standar tidak dikenal.');
   const kind: StandardKind = input.kind;
+  // Kosong = bawaan semua cabang; selain itu harus cabang yang aktif (owner 3 Des 2026).
+  let branchId: number | null = null;
+  if (input.branchId != null && input.branchId !== '') {
+    const id = Number(input.branchId);
+    const org = await getOrgLookup();
+    if (!Number.isInteger(id) || !org.branches.some((b) => b.id === id && b.active)) return fail(400, 'Cabang tidak dikenal atau tidak aktif.');
+    branchId = id;
+  }
   const types = await loadTypes();
   const problem = linesProblem(input.lines, new Set(types.filter((t) => t.active).map((t) => t.id)));
   if (problem) return fail(400, problem);
@@ -381,17 +389,20 @@ export async function saveStandard(actor: Actor | null, input: { kind: unknown; 
   const reason = await checkReason(input.reason);
   if (!reason.ok) return fail(400, reason.error);
   return db.transaction(async (tx) => {
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`salary_standard:${kind}`}))`);
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`salary_standard:${kind}:${branchId ?? 'all'}`}))`);
     const replaced = await tx.update(salaryStandards).set({
       cancelledAt: new Date(), cancelledByAccountId: actor!.accountId, cancelReason: 'Diganti paket baru di tanggal yang sama.',
-    }).where(and(eq(salaryStandards.kind, kind), eq(salaryStandards.effectiveFrom, effectiveFrom), isNull(salaryStandards.cancelledAt)))
+    }).where(and(
+      eq(salaryStandards.kind, kind), eq(salaryStandards.effectiveFrom, effectiveFrom), isNull(salaryStandards.cancelledAt),
+      branchId == null ? isNull(salaryStandards.branchId) : eq(salaryStandards.branchId, branchId),
+    ))
       .returning({ id: salaryStandards.id });
-    const [row] = await tx.insert(salaryStandards).values({ kind, effectiveFrom, reason: reason.reason, createdByAccountId: actor!.accountId })
+    const [row] = await tx.insert(salaryStandards).values({ kind, branchId, effectiveFrom, reason: reason.reason, createdByAccountId: actor!.accountId })
       .returning({ id: salaryStandards.id });
     await tx.insert(salaryStandardLines).values(lines.map((line) => ({ standardId: row.id, ...line })));
     await recordAudit(tx, {
       actorAccountId: actor!.accountId, entity: 'salary_standard', entityId: row.id, action: 'save',
-      before: replaced.length ? { replaced: replaced.map((r) => r.id) } : null, after: { kind, effectiveFrom, lines }, reason: reason.reason,
+      before: replaced.length ? { replaced: replaced.map((r) => r.id) } : null, after: { kind, branchId, effectiveFrom, lines }, reason: reason.reason,
     });
     return { ok: true as const, data: { id: row.id } };
   });
@@ -406,7 +417,7 @@ export async function schedulePromotionSalary(tx: Tx, event: { employeeId: numbe
   const person = people.find((p) => p.id === event.employeeId);
   if (!person) return;
   await lockPerson(tx, person.id);
-  const standard = standardOn(await loadStandards(tx), 'EMPLOYEE', event.effectiveOn);
+  const standard = standardOn(await loadStandards(tx), 'EMPLOYEE', event.effectiveOn, person.branchId);
   const { current } = await packageAt(tx, person.id, event.effectiveOn);
   if (!standard || !current) {
     const hr = await activeHrisAccounts(await listEmployeesWithAnyAction(['salary.view']));

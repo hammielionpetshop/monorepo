@@ -4,6 +4,7 @@ import { REQUEST_HANDLERS } from '@/lib/request-handlers';
 import { NoAccess } from '@/modules/access';
 import { resubmitSource } from '@/modules/requests';
 import { PositionSettingsScreen, getPositionSettingsScreen, type PositionResubmit } from '@/modules/settings';
+import { SettingsGuideButton } from '@/modules/guides';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,6 +23,7 @@ export default async function PositionSettingsPage({ searchParams }: { searchPar
       <PageHeader
         title="Pengaturan Jabatan"
         description="Tanda per jabatan, bertanggal berlaku. Jabatan tanpa nilai sendiri ikut baris bawaan."
+        actions={<SettingsGuideButton guideKey="/settings/positions" />}
       />
       <PositionSettingsScreen data={data} resubmit={resubmit} />
     </>

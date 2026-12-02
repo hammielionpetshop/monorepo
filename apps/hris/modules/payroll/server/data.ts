@@ -7,7 +7,7 @@ import { can, getOrgLookup, type Actor, type Tx } from '@/modules/access';
 import { activeHrisAccounts } from '@/modules/accounts';
 import { listPeopleForModules, todayWib, type PersonForModules } from '@/modules/employees';
 import { settingOn } from '@/modules/settings';
-import { packageOn, periodStartOf, type IsoDate, type SalaryLine } from '../rules/salary';
+import { branchPackageOn, periodStartOf, type IsoDate, type SalaryLine } from '../rules/salary';
 
 export type Executor = typeof db | Tx;
 
@@ -55,7 +55,7 @@ export async function loadPackages(employeeIds: number[], executor: Executor = d
 
 export type StandardKind = 'TRAINING' | 'EMPLOYEE';
 export type StandardRow = {
-  id: number; kind: StandardKind; effectiveFrom: IsoDate; cancelled: boolean; reason: string; createdByAccountId: number;
+  id: number; kind: StandardKind; branchId: number | null; effectiveFrom: IsoDate; cancelled: boolean; reason: string; createdByAccountId: number;
   createdAt: Date; cancelReason: string | null; lines: SalaryLine[];
 };
 
@@ -65,15 +65,18 @@ export async function loadStandards(executor: Executor = db): Promise<StandardRo
     ? await executor.select().from(salaryStandardLines).where(inArray(salaryStandardLines.standardId, rows.map((r) => r.id)))
     : [];
   return rows.map((row) => ({
-    id: row.id, kind: row.kind, effectiveFrom: row.effectiveFrom, cancelled: row.cancelledAt != null, reason: row.reason,
+    id: row.id, kind: row.kind, branchId: row.branchId, effectiveFrom: row.effectiveFrom, cancelled: row.cancelledAt != null, reason: row.reason,
     createdByAccountId: row.createdByAccountId, createdAt: row.createdAt, cancelReason: row.cancelReason,
     lines: lines.filter((l) => l.standardId === row.id).map((l) => ({ componentTypeId: l.componentTypeId, amount: l.amount })),
   }));
 }
 
-/** Gaji Standar yang berlaku pada tanggal itu, atau null bila belum diisi. */
-export function standardOn(standards: readonly StandardRow[], kind: StandardKind, date: IsoDate): StandardRow | null {
-  return packageOn(standards.filter((s) => s.kind === kind), date);
+/**
+ * Gaji Standar yang berlaku pada tanggal itu, atau null bila belum diisi. Dengan `branchId`: paket khusus cabang itu
+ * bila ada, selain itu paket bawaan semua cabang (owner 3 Des 2026). Tanpa `branchId`: hanya paket bawaan.
+ */
+export function standardOn(standards: readonly StandardRow[], kind: StandardKind, date: IsoDate, branchId: number | null = null): StandardRow | null {
+  return branchPackageOn(standards.filter((s) => s.kind === kind), date, branchId);
 }
 
 export type PendingProposal = { requestId: number; employeeId: number; effectiveFrom: IsoDate; submittedByAccountId: number; deadlineOn: IsoDate };

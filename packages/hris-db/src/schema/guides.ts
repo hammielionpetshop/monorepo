@@ -77,3 +77,15 @@ export const guideImages = hrisSchema.table('guide_images', {
   uploadedByAccountId: integer('uploaded_by_account_id').notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
+
+// Buku Panduan menu Pengaturan (owner 3 Des 2026): akun yang sudah menutup pop-up "pertama kali buka" per halaman,
+// supaya pop-up tidak muncul lagi di perangkat mana pun. Bukan data uang; boleh tumbuh, tidak pernah diubah.
+export const guideViews = hrisSchema.table(
+  'guide_views',
+  {
+    accountId: integer('account_id').notNull(),
+    guideKey: text('guide_key').notNull(),
+    seenAt: timestamp('seen_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('guide_views_account_key').on(t.accountId, t.guideKey)],
+);

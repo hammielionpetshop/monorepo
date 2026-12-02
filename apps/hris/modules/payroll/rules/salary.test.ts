@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  addPeriods, classifyChange, dailyRate, effectiveChoices, effectiveDateProblem, linesProblem, monthlyTotal, packageOn, periodEndOf,
+  addPeriods, branchPackageOn, classifyChange, dailyRate, effectiveChoices, effectiveDateProblem, linesProblem, monthlyTotal, packageOn, periodEndOf,
   periodName, periodStartOf, promotionLines, proposalDeadline, scheduledAfter,
 } from './salary';
 
@@ -97,5 +97,27 @@ describe('usulan dan promosi', () => {
   it('Gaji Standar Karyawan menggantikan komponen paket, komponen lain dibawa (GAJ-64)', () => {
     expect(promotionLines([pokok(1_800_000), { componentTypeId: 3, amount: 100_000 }], [pokok(2_400_000), tunjangan(200_000)]))
       .toEqual([pokok(2_400_000), tunjangan(200_000), { componentTypeId: 3, amount: 100_000 }]);
+  });
+});
+
+describe('branchPackageOn (Gaji Standar per cabang)', () => {
+  const pkg = (id: number, branchId: number | null, effectiveFrom: string, cancelled = false) => ({ id, branchId, effectiveFrom, cancelled });
+  const list = [pkg(1, null, '2026-10-26'), pkg(2, 7, '2026-11-26'), pkg(3, null, '2026-12-26'), pkg(4, 8, '2026-11-26', true)];
+
+  it('cabang dengan paket sendiri memakai paketnya, walau bawaan lebih baru', () => {
+    expect(branchPackageOn(list, '2027-01-05', 7)?.id).toBe(2);
+  });
+  it('sebelum paket cabang berlaku, cabang memakai bawaan', () => {
+    expect(branchPackageOn(list, '2026-11-10', 7)?.id).toBe(1);
+  });
+  it('cabang tanpa paket (atau paketnya dibatalkan) memakai bawaan yang berlaku', () => {
+    expect(branchPackageOn(list, '2027-01-05', 8)?.id).toBe(3);
+    expect(branchPackageOn(list, '2026-12-01', 9)?.id).toBe(1);
+  });
+  it('tanpa cabang hanya melihat bawaan', () => {
+    expect(branchPackageOn(list, '2026-12-01', null)?.id).toBe(1);
+  });
+  it('belum ada apa pun → null', () => {
+    expect(branchPackageOn(list, '2026-10-01', 7)).toBeNull();
   });
 });

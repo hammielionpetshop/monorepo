@@ -3,6 +3,7 @@ import { PageHeader } from '@/components/ui/surface';
 import { requirePageAnyAction } from '@/lib/authz';
 import { NoAccess } from '@/modules/access';
 import { PaymentSourcesScreen, paymentSourcesScreen } from '@/modules/payroll';
+import { SettingsGuideButton } from '@/modules/guides';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,7 +15,7 @@ export default async function PaymentSourcesPage() {
   if (!data) return <NoAccess />;
   return (
     <>
-      <PageHeader title="Sumber Uang" description="Pilihan sumber uang saat membayar di HRIS, diambil dari Tempat Uang Back Office." actions={<NewBadge feature="/settings/money-sources" />} />
+      <PageHeader title="Sumber Uang" description="Pilihan sumber uang saat membayar di HRIS, diambil dari Tempat Uang Back Office." actions={<><NewBadge feature="/settings/money-sources" /><SettingsGuideButton guideKey="/settings/money-sources" /></>} />
       <PaymentSourcesScreen {...data} />
     </>
   );
