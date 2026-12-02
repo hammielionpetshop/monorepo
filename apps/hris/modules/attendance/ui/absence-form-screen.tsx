@@ -223,7 +223,7 @@ export function AbsenceFormScreen(props: Props) {
               <div className="space-y-2">
                 <label className="flex items-center gap-2 text-sm">
                   <input type="checkbox" checked={form.letterPending} onChange={(e) => setForm({ ...form, letterPending: e.target.checked })} />
-                  Surat menyusul (paling lambat {props.rules.letterGraceDays} hari sesudah Anda masuk kembali)
+                  Surat menyusul (paling lambat {props.rules.letterGraceDays} hari sesudah Anda selesai istirahat)
                 </label>
                 {!form.letterPending && (
                   <Field id="ab-photo" label="Foto surat dokter" hint="Kamera atau galeri. JPG, PNG, atau WebP, paling besar 10 MB.">

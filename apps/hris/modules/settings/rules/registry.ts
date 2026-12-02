@@ -930,9 +930,9 @@ export const SETTINGS = {
     viewAction: 'settings.view', editAction: 'settings.manage', review: 'OWNER_DIRECT',
   },
   'payroll.fine_forgot_return': {
-    label: 'Denda lupa Masuk Kembali',
+    label: 'Denda lupa Selesai Istirahat',
     module: 'payroll',
-    explain: 'Per kejadian lupa Masuk Kembali yang penjelasannya disetujui (KEH-154).',
+    explain: 'Per kejadian lupa Selesai Istirahat yang penjelasannya disetujui (KEH-154).',
     type: { kind: 'integer', min: 0, max: 1000000 },
     unit: 'rupiah',
     targets: ['ALL'],

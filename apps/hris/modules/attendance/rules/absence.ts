@@ -73,7 +73,7 @@ export function deadlineLabel(kind: AbsenceKind, rules: AbsenceRules): string {
     case 'SICK':
       return `Paling lama ${rules.sickNoLetterMaxDays} hari kerja. Diajukan paling lambat ${rules.lateSubmitDays} hari sesudah hari pertama.`;
     case 'SICK_LETTER':
-      return `Surat boleh menyusul, paling lambat ${rules.letterGraceDays} hari sesudah masuk kembali. Diajukan paling lambat ${rules.lateSubmitDays} hari sesudah hari pertama.`;
+      return `Surat boleh menyusul, paling lambat ${rules.letterGraceDays} hari sesudah selesai istirahat. Diajukan paling lambat ${rules.lateSubmitDays} hari sesudah hari pertama.`;
     case 'BEREAVEMENT':
       return `Ayah, ibu, suami, istri, atau anak: ${rules.bereavementDays} hari kerja dibayar. Diajukan paling lambat ${rules.lateSubmitDays} hari sesudah hari pertama.`;
   }
@@ -184,7 +184,7 @@ export function letterDeadline(returnedOn: IsoDate, graceDays: number): IsoDate 
   return addDays(returnedOn, graceDays);
 }
 
-/** "Tinggal 2 hari lagi" atau null bila batas sudah lewat. Sebelum masuk kembali batasnya belum berjalan. */
+/** "Tinggal 2 hari lagi" atau null bila batas sudah lewat. Sebelum selesai istirahat batasnya belum berjalan. */
 export function letterDaysLeft(returnedOn: IsoDate | null, today: IsoDate, graceDays: number): number | null {
   if (!returnedOn) return graceDays;
   const left = daysBetween(today, letterDeadline(returnedOn, graceDays));

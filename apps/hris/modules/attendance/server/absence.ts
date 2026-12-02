@@ -578,7 +578,7 @@ export async function logAbsenceAttachmentView(actor: Actor, requestId: number, 
 
 // ---- Surat dokter menyusul (KEH-L32) ----
 
-/** Absen masuk pertama sesudah sakit = masuk kembali (KEH-51). */
+/** Absen masuk pertama sesudah sakit = selesai istirahat (KEH-51). */
 async function returnedOn(employeeId: number, after: IsoDate, executor: Executor = db): Promise<IsoDate | null> {
   const rows = await executor.execute<{ d: string | null }>(sql`
     select min(work_date)::text as d from hris.attendance_days where employee_id = ${employeeId} and work_date > ${after}::date`);

@@ -37,3 +37,20 @@ foto + GPS. QR tidak dihapus; menjadi sakelar per cabang.
 - `apps/hris/modules/attendance/ui/attendance-screen.tsx`: langkah "Mencari cabang" dan pertanyaan perbantuan; QR
   dipakai bila cabang wajib QR atau halaman dibuka dari QR cetakan.
 - Tes: `check-gps.integration.test.ts` (9 kasus).
+
+## Lanjutan: empat langkah + peringatan (owner 2 Des 2026)
+
+Permintaan owner: layar Absen menampilkan pilihan Masuk, Istirahat, Selesai Istirahat, Pulang supaya karyawan
+tidak bingung dan langsung tahu bila ada yang terlupa. Keputusan (jawaban per nomor):
+
+1. Jabatan yang tidak wajib absen istirahat: dua baris istirahat **disembunyikan**.
+2. Lupa Selesai Istirahat lalu mau Pulang: **boleh Pulang**; jendela peringatan "Anda berpotensi terkena teguran"
+   sebelum lanjut. Penandanya memakai mekanisme lama Perlu Dijelaskan (`FORGOT_RETURN`, denda lupa absen bila
+   penjelasan disetujui), bukan tanda tinjau lokasi.
+3. Pita "Kemarin belum absen pulang" + peringatan teguran, tautan ke Perlu Dijelaskan.
+4. Digabung satu rilis dengan absen tanpa QR.
+5. Istirahat lewat batas: **cukup peringatan** (tidak memblokir). `break_over_minutes` tetap dicatat seperti dulu;
+   tidak ada potongan otomatis dari angka itu.
+
+Urutan tetap dijaga server (`screenState`); yang berubah: saat istirahat tombolnya `RETURN` + `OUT`.
+Label `RETURN` "Masuk Kembali" diganti "Selesai Istirahat" di semua teks HRIS.
