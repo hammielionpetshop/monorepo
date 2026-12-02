@@ -180,3 +180,28 @@ ditolak, tanpa klaim harga normal tanpa nomor paket; retur Pouch saja ditolak, p
 
 **Catatan untuk S3 (layar Promo):** kirim `groupNo` hadiah; `formFromRule` (Salin jadi promo baru)
 membawa kelompok hadiah; `describePromo` meringkas "1 PCS dari Pouch Tuna/Ayam/…".
+
+## Pelaksanaan S3 — layar Promo: kartu slot + pratinjau (2026-12-02)
+
+Branch `feat/promo-slot-layar-bo` (dari `feat/promo-slot-server`). Tanpa migrasi.
+
+- **Form** (`lib/promo/promo-form.ts`): isian `target/minQty/conditions/conditionGroups/rewards/cutType/
+  cutValue` diganti satu daftar `slots` (`role` SYARAT / HARGA_JADI / POTONG_PER_PCS / GRATIS, `members`,
+  `qty`, `value`). Bentuk menentukan peran yang boleh (`slotRolesFor`) dan ke daftar mana slot masuk
+  (`slotLists`): bentuk satu slot (Potongan / Mulai N / Flash sale) = syarat sekaligus dipotong semua pcs;
+  Beli A-B & Beli-Gratis = slot syarat → `promo_conditions`, slot potong/gratis → `promo_rewards`;
+  **Paket** (kind `BUNDLING`) = slot potong masuk ke DUA-duanya dengan nomor kelompok yang sama, slot
+  "Syarat saja" hanya syarat. Slot ≥ 2 barang mendapat nomor kelompok berurutan.
+- **Bentuk "Bundling" di form diganti "Paket Harga Spesial (bundling)"**. Bundling lama tetap berjalan
+  (keputusan owner butir 9); `describePromo` membacanya dengan cara lama. "Salin jadi promo baru" dari
+  bundling lama → bentuk Paket, barang dipotongnya menjadi slot wajib, layar memberi tahu
+  (`copiedFromOldBundling`).
+- **Pratinjau wajib** (`previewPromoForm`): popup wajib pilih sebelum kirim — harga akhir per rasa,
+  "tidak dipotong" bila harga normal ≤ harga jadi, contoh harga satu paket termurah–termahal (harga
+  Retail cabang yang dibuka). Peringatan jual rugi dari server tetap sesudahnya.
+- Slot Gratis hanya satu barang (butir 8); barang tidak boleh ada di dua slot yang masuk daftar sama.
+- Komponen `slot-card.tsx` menggantikan `condition-group-editor.tsx`. Tanda Baru `fitur/promo-paket`.
+
+**Tes:** `promo-form.test.ts` ditulis ulang ke model slot (33 tes: semua bentuk lama tetap menghasilkan
+kiriman yang sama, Paket, pratinjau, ganti bentuk, salin bolak-balik, bundling lama). 110 tes `lib/promo`
+lulus; typecheck ✓, eslint ✓.
