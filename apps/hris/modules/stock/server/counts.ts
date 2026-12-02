@@ -1,5 +1,5 @@
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
-import { productGuards, stockCountPeriods, stockCounts } from '@petshop/hris-db/schema/stock';
+import { productGuards, stockCountPeriods, stockCounts, stockRecounts } from '@petshop/hris-db/schema/stock';
 import { db } from '@/lib/db';
 import { can, recordAudit, type Actor, type ServiceResult } from '@/modules/access';
 import { callBackofficeInternal } from '@/modules/accounts';
@@ -59,8 +59,14 @@ export type CountProduct = {
   status: 'NONE' | 'SENDING' | 'SENT' | 'FAILED'; error: string | null;
   /** Isian yang sudah dikirim (angka hitungan orang itu sendiri, bukan stok sistem). */
   lines: CountLine[] | null;
+  /** Hitung Ulang yang diminta kantor (SO-3). WANTED = diminta, belum dikirim. Null = tidak diminta. */
+  recount: { status: 'WANTED' | 'SENDING' | 'SENT' | 'FAILED'; dueOn: string | null; note: string | null; error: string | null } | null;
 };
-export type CountBranch = { branchId: number; branch: string; open: boolean; soNumber: string | null; products: CountProduct[] };
+export type CountBranch = {
+  branchId: number; branch: string; open: boolean; soNumber: string | null; products: CountProduct[];
+  /** Permintaan hitung ulang tidak bisa dibaca dari kasir (sambungan gagal) — tampilkan peringatan. */
+  recountUnknown: boolean;
+};
 export type CountScreen = { periodStart: string; deadline: string; branches: CountBranch[] };
 
 async function unitsOf(productIds: number[]): Promise<Map<number, CountUnit[]>> {
@@ -72,6 +78,19 @@ async function unitsOf(productIds: number[]): Promise<Map<number, CountUnit[]>> 
   for (const r of rows) {
     out.set(Number(r.product_id), [...(out.get(Number(r.product_id)) ?? []), { uomId: Number(r.uom_id), name: r.uom_name, ratio: Number(r.ratio) }]);
   }
+  return out;
+}
+
+type RecountWanted = Map<number, { dueOn: string | null; note: string | null }>;
+
+/** Barang yang diminta Hitung Ulang oleh kantor (dibaca dari kasir; tanpa angka stok). Null bila kasir tidak bisa dihubungi. */
+async function recountWanted(kasirBranchId: number, periodStart: string): Promise<RecountWanted | null> {
+  const called = await callBackofficeInternal<{ open: boolean; items?: { productId: number; recountWanted: boolean; recountDueOn: string | null; recountNote: string | null }[] }>(
+    '/api/internal/hris/so-monthly/progress', { branchId: kasirBranchId, periodStart }, `so-progress-${kasirBranchId}-${periodStart}-${Date.now()}`,
+  );
+  if (!called.ok) return null;
+  const out: RecountWanted = new Map();
+  for (const i of called.data.items ?? []) if (i.recountWanted) out.set(i.productId, { dueOn: i.recountDueOn, note: i.recountNote });
   return out;
 }
 
@@ -97,14 +116,25 @@ export async function myCountScreen(actor: Actor | null): Promise<CountScreen | 
       period ? db.select().from(stockCounts).where(and(eq(stockCounts.periodId, period.id), inArray(stockCounts.posProductId, ids))) : Promise.resolve([]),
     ]);
     const countOf = new Map(counts.map((c) => [c.posProductId, c]));
+    const sentIds = counts.filter((c) => c.status === 'SENT').map((c) => c.id);
+    const recounts = sentIds.length ? await db.select().from(stockRecounts).where(inArray(stockRecounts.countId, sentIds)) : [];
+    const recountOf = new Map(recounts.map((r) => [r.countId, r]));
+    // Kasir hanya ditanya bila ada hitungan terkirim yang mungkin diminta ulang.
+    const wanted = period && sentIds.length ? await recountWanted(branch.kasirBranchId, periodStart) : new Map() as RecountWanted;
     branches.push({
-      branchId, branch: branch.name, open: !!period, soNumber: period?.soNumber ?? null,
+      branchId, branch: branch.name, open: !!period, soNumber: period?.soNumber ?? null, recountUnknown: wanted === null,
       products: rows.map((r) => {
         const c = countOf.get(Number(r.id));
+        const rc = c ? recountOf.get(c.id) : undefined;
+        const want = wanted?.get(Number(r.id));
+        const recount: CountProduct['recount'] = rc
+          ? { status: rc.status as 'SENDING' | 'SENT' | 'FAILED', dueOn: want?.dueOn ?? null, note: want?.note ?? null, error: rc.error }
+          : want ? { status: 'WANTED', dueOn: want.dueOn, note: want.note, error: null } : null;
         return {
           productId: Number(r.id), sku: r.sku, name: r.name, category: r.category, units: units.get(Number(r.id)) ?? [],
           status: (c?.status as CountProduct['status']) ?? 'NONE', error: c?.error ?? null,
           lines: c && c.employeeId === actor.personId ? (c.lines as CountLine[]) : null,
+          recount,
         };
       }),
     });
@@ -152,6 +182,50 @@ export async function submitCount(actor: Actor | null, input: { branchId: number
     await recordAudit(tx, { actorAccountId: actor.accountId, entity: 'stock_count', entityId: countId, action: 'SENT', after: { productId: input.productId, qtyBase: computed.qtyBase } });
   });
   return { ok: true, data: { message: 'Hitungan terkirim.' } };
+}
+
+/**
+ * Kirim hitungan ke-2 (Hitung Ulang diminta kantor, SO-3/K7): penjaga aktif barang itu, hitungan pertama sudah terkirim,
+ * belum pernah dihitung ulang. Kasir yang memastikan kantor memang memintanya; hitungan ke-2 adalah yang terakhir.
+ */
+export async function submitRecount(actor: Actor | null, input: { branchId: number; productId: number; lines: { uomId: number; qty: number }[] }): Promise<ServiceResult<{ message: string }>> {
+  if (!actor) return fail(403, 'Anda tidak berhak.');
+  const branch = await kasirBranch(input.branchId);
+  if (!branch) return fail(404, 'Cabang tidak ditemukan.');
+  const periodStart = currentCountPeriod();
+  const period = await periodRow(branch.id, periodStart);
+  if (!period) return fail(409, 'SO Bulanan periode ini belum dibuka kantor.');
+  const [guard] = await db.select({ id: productGuards.id }).from(productGuards)
+    .where(and(eq(productGuards.branchId, branch.id), eq(productGuards.posProductId, input.productId), eq(productGuards.employeeId, actor.personId), isNull(productGuards.endedAt)));
+  if (!guard) return fail(403, 'Anda bukan penjaga barang ini.');
+  const [count] = await db.select().from(stockCounts).where(and(eq(stockCounts.periodId, period.id), eq(stockCounts.posProductId, input.productId)));
+  if (count?.status !== 'SENT') return fail(409, 'Barang ini belum punya hitungan pertama yang terkirim.');
+  const units = (await unitsOf([input.productId])).get(input.productId) ?? [];
+  const computed = baseQtyOf(input.lines, units);
+  if (!computed.ok) return fail(400, computed.error);
+
+  const [existing] = await db.select().from(stockRecounts).where(eq(stockRecounts.countId, count.id));
+  if (existing?.status === 'SENT') return fail(409, 'Hitungan ulang barang ini sudah terkirim. Hitungan ke-2 adalah yang terakhir.');
+  if (existing?.status === 'SENDING') return fail(409, 'Hitungan ulang sedang dikirim. Tunggu sebentar lalu buka lagi.');
+  const values = { employeeId: actor.personId, lines: computed.lines, qtyBase: computed.qtyBase, status: 'SENDING', error: null };
+  const recountId = existing
+    ? (await db.update(stockRecounts).set(values).where(eq(stockRecounts.id, existing.id)).returning({ id: stockRecounts.id }))[0].id
+    : (await db.insert(stockRecounts).values({ countId: count.id, ...values }).returning({ id: stockRecounts.id }))[0].id;
+
+  const people = await listPeopleForModules();
+  const name = people.find((p) => p.id === actor.personId)?.name ?? `Karyawan #${actor.personId}`;
+  const called = await callBackofficeInternal<{ itemId: number }>('/api/internal/hris/so-monthly/recount', {
+    branchId: branch.kasirBranchId, periodStart, productId: input.productId, physicalBaseQty: computed.qtyBase, employeeId: actor.personId, employeeName: name,
+  }, `so-recount-${recountId}-${computed.qtyBase}`);
+  if (!called.ok) {
+    await db.update(stockRecounts).set({ status: 'FAILED', error: called.error.slice(0, 500) }).where(eq(stockRecounts.id, recountId));
+    return fail(502, `Hitungan ulang tersimpan tetapi gagal dikirim ke kasir: ${called.error} Tekan Kirim lagi.`);
+  }
+  await db.transaction(async (tx) => {
+    await tx.update(stockRecounts).set({ status: 'SENT', error: null, sentAt: new Date() }).where(eq(stockRecounts.id, recountId));
+    await recordAudit(tx, { actorAccountId: actor.accountId, entity: 'stock_recount', entityId: recountId, action: 'SENT', after: { productId: input.productId, qtyBase: computed.qtyBase } });
+  });
+  return { ok: true, data: { message: 'Hitungan ulang terkirim.' } };
 }
 
 export type CountProgress = { open: boolean; soNumber: string | null; periodStart: string; byKeeper: Map<number, { sent: number; failed: number }> };

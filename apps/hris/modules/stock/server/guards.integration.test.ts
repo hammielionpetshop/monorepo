@@ -8,12 +8,17 @@ import type { Actor } from '@/modules/access';
 // Pintu kasir (backoffice) tidak berjalan di tes: catat panggilan dan jawab seperti kasir.
 const calls: { path: string; body: Record<string, unknown> }[] = [];
 let failNext = false;
+// Barang yang kantor minta dihitung ulang (jawaban pintu progress kasir, SO-3).
+const wanted = new Set<number>();
 vi.mock('@/modules/accounts', async (original) => ({
   ...(await original<typeof import('@/modules/accounts')>()),
   callBackofficeInternal: async (path: string, body: Record<string, unknown>) => {
     calls.push({ path, body });
     if (failNext) { failNext = false; return { ok: false, error: 'Kasir tidak dapat dihubungi.' }; }
     if (path.endsWith('/open')) return { ok: true, data: { soId: 501, soNumber: 'SOB-TES-3' } };
+    if (path.endsWith('/progress')) {
+      return { ok: true, data: { open: true, items: [...wanted].map((productId) => ({ productId, recountWanted: true, recountDueOn: '2027-01-13', recountNote: 'selisih besar' })) } };
+    }
     return { ok: true, data: { itemId: 900 + calls.length } };
   },
 }));
@@ -226,5 +231,31 @@ describe.skipIf(!ADMIN_URL)('SO-1: penjaga produk', () => {
     const office = await svc.guardScreen(await actorOf(ids.hr), { branchId });
     expect(office?.count).toMatchObject({ open: true, soNumber: 'SOB-TES-3' });
     expect(office?.count.byKeeper[ids.a]).toEqual({ sent: 1, failed: 0 });
+  });
+
+  it('SO-3: hitung ulang — hanya bila diminta kantor, buta (isian lama tidak ditampilkan), sekali saja', async () => {
+    const ani = await actorOf(ids.a);
+    const lines = [{ uomId: 1, qty: 25 }];
+    const before = (await svc.myCountScreen(ani))?.branches[0].products.find((p) => p.productId === 1);
+    expect(before?.recount).toBeNull();
+    expect(await svc.submitRecount(ani, { branchId, productId: 2, lines })).toMatchObject({ ok: false, status: 409 });
+
+    wanted.add(1);
+    const screen = await svc.myCountScreen(ani);
+    expect(screen?.branches[0].recountUnknown).toBe(false);
+    expect(screen?.branches[0].products.find((p) => p.productId === 1)?.recount).toMatchObject({ status: 'WANTED', dueOn: '2027-01-13', note: 'selisih besar' });
+    expect(await svc.submitRecount(await actorOf(ids.c), { branchId, productId: 1, lines })).toMatchObject({ ok: false, status: 403 });
+
+    failNext = true;
+    expect(await svc.submitRecount(ani, { branchId, productId: 1, lines })).toMatchObject({ ok: false, status: 502 });
+    expect((await svc.myCountScreen(ani))?.branches[0].products.find((p) => p.productId === 1)?.recount?.status).toBe('FAILED');
+    expect((await svc.submitRecount(ani, { branchId, productId: 1, lines })).ok).toBe(true);
+    const sent = calls.filter((c) => c.path.endsWith('/recount')).at(-1)!.body;
+    expect(sent).toMatchObject({ branchId: 3, productId: 1, physicalBaseQty: 25, employeeId: ids.a });
+    wanted.delete(1);
+    expect((await svc.myCountScreen(ani))?.branches[0].products.find((p) => p.productId === 1)?.recount?.status).toBe('SENT');
+    expect(await svc.submitRecount(ani, { branchId, productId: 1, lines })).toMatchObject({ ok: false, status: 409 });
+    await expect(sql`update hris.stock_recounts set qty_base = 1`).rejects.toThrow();
+    await expect(sql`delete from hris.stock_recounts`).rejects.toThrow();
   });
 });

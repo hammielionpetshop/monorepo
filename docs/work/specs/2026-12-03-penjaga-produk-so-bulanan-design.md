@@ -188,3 +188,21 @@ Dua branch sesuai aturan (bagian kasir dan HRIS dipisah):
   menunggu (SO-6).
 - Tes: kasir integrasi 5 (DB lokal worktree) + HRIS aturan 13 + integrasi 8 (pintu kasir di-mock) lulus; typecheck
   backoffice dan HRIS lulus.
+
+## 9. SO-3 Periksa kantor + Hitung Ulang — catatan implementasi (2026-12-04, belum diuji owner)
+
+- **Kasir** `feat/so-monthly-review` (di atas `feat/so-monthly-count`, migrasi petshop `0076`, hanya tambah kolom): halaman
+  Back Office › Stock Opname › tanda "SO Bulanan" → `/inventory/stock-opname/monthly/[id]`. Per barang: angka sistem,
+  hitungan 1, hitungan 2, selisih akhir, nilai, penghitung, peringatan (K15: kiriman antar cabang `IN_TRANSIT` ke cabang
+  ini; penjualan dalam 2 jam sebelum hitungan dikirim; laporan barang rusak `PENDING`, K12 hanya diperingatkan — belum
+  ditahan). Aksi **Setujui** (jendela wajib pilih, stok dikoreksi lewat jalur SO Besar yang ada) atau **Hitung Ulang**
+  (alasan wajib, sekali saja, tenggat 3 hari dan tidak lewat tanggal 25). SO Bulanan tidak memakai Tolak, angka fisik
+  tidak bisa diubah kantor, dan barang yang menunggu hitung ulang tidak bisa disetujui. Pintu internal baru
+  `so-monthly/recount`; `so-monthly/progress` sekarang memuat permintaan hitung ulang (tanpa angka).
+- **HRIS** `feat/hris-so-recount` (di atas `feat/hris-so-count`, migrasi hris `0082`, tabel `stock_recounts`): Hitung SO
+  menandai barang yang diminta hitung ulang (dibaca dari kasir saat layar dibuka), isian dibuka kosong (tetap buta),
+  kirim sekali; terkirim = final.
+- Belum di SO-3: notifikasi lonceng ke penjaga saat hitung ulang diminta (penjaga melihatnya saat membuka Hitung SO);
+  penutupan SO Bulanan (tombol Selesai SO Besar yang ada dipakai apa adanya); tenggat lewat belum memblokir kirim.
+- Tes: kasir integrasi 7 + tes rute SO lama 143 lulus (mock tes rute SO diperbaiki di branch SO-2); HRIS 22 lulus;
+  typecheck kedua app lulus.

@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { checkMutation, currentHrisSession } from '@/lib/auth';
 import { actorForSession } from '@/lib/authz';
 import type { ServiceResult } from '@/modules/access';
-import { openCountPeriod, submitCount } from '@/modules/stock';
+import { openCountPeriod, submitCount, submitRecount } from '@/modules/stock';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,6 +11,7 @@ const id = z.number().int().positive();
 const bodySchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('open'), branchId: id }),
   z.object({ kind: z.literal('submit'), branchId: id, productId: id, lines: z.array(z.object({ uomId: id, qty: z.number().int().min(0) })).min(1).max(10) }),
+  z.object({ kind: z.literal('recount'), branchId: id, productId: id, lines: z.array(z.object({ uomId: id, qty: z.number().int().min(0) })).min(1).max(10) }),
 ]);
 
 function respond<T>(result: ServiceResult<T>) {
@@ -30,5 +31,6 @@ export async function POST(req: Request) {
   switch (body.kind) {
     case 'open': return respond(await openCountPeriod(actor, { branchId: body.branchId }));
     case 'submit': return respond(await submitCount(actor, { branchId: body.branchId, productId: body.productId, lines: body.lines }));
+    case 'recount': return respond(await submitRecount(actor, { branchId: body.branchId, productId: body.productId, lines: body.lines }));
   }
 }

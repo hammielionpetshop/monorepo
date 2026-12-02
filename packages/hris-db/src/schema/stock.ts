@@ -120,3 +120,29 @@ export const stockCounts = hrisSchema.table(
     check('stock_counts_sent', sql`(${t.status} = 'SENT') = (${t.sentAt} is not null)`),
   ],
 );
+
+/**
+ * Hitungan ke-2 satu barang SO Bulanan (Penjaga Produk SO-3, K7): hanya bila kantor meminta Hitung Ulang di Back Office.
+ * Maksimal satu per hitungan pertama — hitungan ke-2 adalah yang terakhir. Pola kirim sama dengan `stock_counts`.
+ */
+export const stockRecounts = hrisSchema.table(
+  'stock_recounts',
+  {
+    id: serial('id').primaryKey(),
+    countId: integer('count_id').notNull().references(() => stockCounts.id),
+    employeeId: integer('employee_id').notNull().references(() => employees.id),
+    lines: jsonb('lines').notNull(),
+    qtyBase: integer('qty_base').notNull(),
+    /** SENDING / SENT / FAILED. */
+    status: text('status').notNull(),
+    error: text('error'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    sentAt: timestamp('sent_at', { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex('stock_recounts_count_uq').on(t.countId),
+    check('stock_recounts_status', sql`${t.status} in ('SENDING', 'SENT', 'FAILED')`),
+    check('stock_recounts_qty', sql`${t.qtyBase} >= 0`),
+    check('stock_recounts_sent', sql`(${t.status} = 'SENT') = (${t.sentAt} is not null)`),
+  ],
+);
