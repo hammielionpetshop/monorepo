@@ -79,6 +79,9 @@ export const promoRewards = petshop.table('promo_rewards', {
   value: integer('value').notNull(), // rupiah per pcs (potongan atau harga jadi); 0 untuk GRATIS
   // Sekian pcs per satu kali pakai promo; kosong = semua pcs barang itu di nota.
   qty: integer('qty'),
+  // Kelompok barang dipotong (migrasi 0074): barang dengan group_no sama berbagi satu jatah `qty`
+  // per satu kali pakai (mis. 1 Pouch rasa apa saja). NULL = jatah per barang (perilaku lama).
+  groupNo: integer('group_no'),
 }, (t) => [
   unique('uq_promo_rewards_item').on(t.promoId, t.productId, t.uomId),
 ]);
