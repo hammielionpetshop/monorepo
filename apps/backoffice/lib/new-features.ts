@@ -45,6 +45,7 @@ export const NEW_FEATURES: Record<string, string> = {
   '/settings/groomers': '2026-10-12', // daftar groomer (jasa grooming)
   '/settings/money-places': '2026-11-08', // Tempat Uang + tautan metode bayar per cabang, F2-1a (rilis 1.107.118)
   '/deposits': '2026-11-08', // menu Setoran, F2-2 (samakan dengan tanggal rilis saat merge)
+  '/warehouse-loans': '2026-12-03', // Pinjaman Gudang & Barter Cash PG-1 (samakan dengan tanggal rilis saat merge)
   '/master-data/uom-check': '2026-11-19', // Pemeriksaan Satuan (samakan dengan tanggal rilis saat merge)
   // POS
   '/pos/cash-deposits': '2026-11-08', // POS › Setor Tunai, F2-2 (samakan dengan tanggal rilis saat merge)
