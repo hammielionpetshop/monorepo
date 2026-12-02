@@ -107,6 +107,15 @@ export function cartGiftLines(
   })
 }
 
+/**
+ * Keterangan bila hanya sebagian pcs baris ini yang kena promo (mis. paket "1 Pouch rasa apa
+ * saja" sementara baris berisi 2 Pouch Tuna): " · 1 dari 2 PCS". Kosong bila semua pcs kena.
+ */
+export function promoPartialNote(item: Pick<CartItem, 'qty' | 'uomCode'>, award: PromoLineResult | null): string {
+  if (!award || award.units >= item.qty) return ''
+  return ` · ${award.units} dari ${item.qty} ${item.uomCode || 'pcs'}`
+}
+
 /** Tagihan satu baris sesudah promo (rupiah, string). Baris tanpa promo = subtotalnya apa adanya. */
 export function promoLineSubtotal(item: CartItem, award: PromoLineResult | null): string {
   if (!award) return item.subtotal

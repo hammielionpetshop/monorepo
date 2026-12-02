@@ -9,6 +9,9 @@ import { TransactionService } from './transaction-service'
 import { PromoSaleError } from './promo-sale-service'
 import { ReturService, ReturError } from './retur-service'
 import { createPromo, loadPromoRules, setPromoEnabled, PROMO_SWITCH_SETTING_KEY } from './promo-service'
+import { buildPromoPayload, emptyPromoForm, type PromoFormState } from '../promo/promo-form'
+import { cartPromoResult } from '@/components/pos/promo-cart'
+import type { CartItem } from '@/components/pos/cart-store'
 
 // Slot barang yang dipotong (migrasi 0074): Paket Markotop = 1 Dry rasa apa saja (harga jadi 40.000)
 // + 1 Pouch rasa apa saja (harga jadi 10.000). Disimpan & dibaca ulang dengan nomor kelompok, dan
@@ -196,5 +199,48 @@ describe('promo slot di server: kelipatan, catatan potongan, retur paket utuh (D
       reason: 'retur paket utuh', items: [{ transactionItemId: dryRow.id, qty: '1' }, { transactionItemId: pouchRow.id, qty: '1' }],
       dryRun: true,
     })
+  })
+})
+
+// S3 + S4: promo dibuat lewat isian form Paket (kartu slot) → dihitung layar kasir → diterima server.
+describe('promo slot: form Paket → layar kasir → server (DB lokal)', () => {
+  it('isian slot tersimpan, layar kasir memotong 1 Pouch dari 2, server menerima nota itu', async () => {
+    const product = async (name: string, price: number) => {
+      const id = (await db.insert(products).values({ name: `${name} ${run}`, baseUomId: pcs, defaultCostPrice: 1000 }).returning())[0].id
+      await db.transaction((tx) => StockService.addStock(tx, toko, id, pcs, '50', '1000'))
+      await db.insert(productUomCosts).values({ productId: id, branchId: toko, uomId: pcs, costPrice: 1000 })
+      await db.insert(productPrices).values({ productId: id, branchId: toko, uomId: pcs, tierType: 'RETAIL', price })
+      return id
+    }
+    const kering = [await product('Form Dry A', 50000), await product('Form Dry B', 52000)]
+    const basah = [await product('Form Pouch A', 13000), await product('Form Pouch B', 13000)]
+    const form: PromoFormState = {
+      ...emptyPromoForm('2026-12-02', [toko]),
+      shape: 'PAKET', name: `Paket Form ${run}`, isMultiple: true,
+      startDate: hours(-1).slice(0, 10), startTime: '00:00', endDate: hours(48).slice(0, 10), endTime: '23:59',
+      slots: [
+        { role: 'HARGA_JADI', members: kering.map((productId) => ({ productId, uomId: pcs })), qty: '1', value: '45.000' },
+        { role: 'POTONG_PER_PCS', members: basah.map((productId) => ({ productId, uomId: pcs })), qty: '1', value: '1.000' },
+      ],
+    }
+    const built = buildPromoPayload(form)
+    if ('error' in built) throw new Error(built.error)
+    const created = await createPromo(built.payload, actor(), { acceptLoss: true })
+
+    const rules = (await loadPromoRules(toko, new Date())).filter((r) => r.id === created.id)
+    const cart: CartItem[] = [
+      { productId: kering[1]!, productName: 'Dry B', uomId: pcs, uomCode: 'PCS', qty: 1, unitPrice: '52000', priceTier: 'RETAIL', discountAmount: '0', subtotal: '52000', tierPrices: {} },
+      { productId: basah[0]!, productName: 'Pouch A', uomId: pcs, uomCode: 'PCS', qty: 2, unitPrice: '13000', priceTier: 'RETAIL', discountAmount: '0', subtotal: '26000', tierPrices: {} },
+    ]
+    const { awards } = cartPromoResult(cart, 'RETAIL', false, { enabled: true, rules, branchId: toko, nowMs: Date.now() })
+    expect(awards.map((a) => a && [a.units, a.amount])).toEqual([[1, 7000], [1, 1000]])
+
+    const trx = await sale(cart.map((item, i) => ({
+      productId: item.productId, qty: item.qty, unitPrice: Number(item.unitPrice),
+      ...(awards[i] ? { promo: { promoId: awards[i]!.promoId, amount: awards[i]!.amount } } : {}),
+    })))
+    const rows = await db.select().from(transactionItems).where(eq(transactionItems.transactionId, trx.id))
+    expect(rows.map((r) => Number(r.totalPrice)).sort((a, b) => a - b)).toEqual([25000, 45000])
+    expect(new Set(rows.map((r) => r.promoPackageNo)).size).toBe(1)
   })
 })

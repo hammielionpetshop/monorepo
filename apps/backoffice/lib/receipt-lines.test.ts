@@ -249,3 +249,18 @@ describe('penjaga mesin baris struk', () => {
     expect(text).not.toMatch(/discountAmount\s*>\s*0/)
   })
 })
+
+describe('struk — Paket Harga Spesial (promo slot S4)', () => {
+  // 1 Dry (45.000 → harga jadi 40.000) + 2 Pouch Tuna di satu baris, hanya 1 yang masuk paket.
+  const dry: ReceiptLineLike = { qty: 1, unitPrice: 45000, discountAmount: 5000, subtotal: 40000, discountLabel: 'Paket Markotop' }
+  const pouch: ReceiptLineLike = { qty: 2, unitPrice: 12000, discountAmount: 2000, subtotal: 22000, discountLabel: 'Paket Markotop' }
+
+  it('tiap baris paket mencetak nama promo + potongannya; baris sebagian bukan hadiah gratis', () => {
+    expect(lineDiscountRows(dry)).toEqual([{ label: 'Paket Markotop', amount: -5000 }])
+    expect(lineDiscountRows(pouch)).toEqual([{ label: 'Paket Markotop', amount: -2000 }])
+    expect(isGiftLine(pouch)).toBe(false)
+    expect(lineGrossAmount(pouch)).toBe(24000)
+    expect(receiptSavings([dry, pouch]).total).toBe(7000)
+    expect(receiptNoteDiscount({ items: [dry, pouch], discountAmount: 7000, grandTotal: 62000 })).toBe(0)
+  })
+})

@@ -205,3 +205,22 @@ Branch `feat/promo-slot-layar-bo` (dari `feat/promo-slot-server`). Tanpa migrasi
 **Tes:** `promo-form.test.ts` ditulis ulang ke model slot (33 tes: semua bentuk lama tetap menghasilkan
 kiriman yang sama, Paket, pratinjau, ganti bentuk, salin bolak-balik, bundling lama). 110 tes `lib/promo`
 lulus; typecheck ✓, eslint ✓.
+
+## Pelaksanaan S4 — layar kasir + struk (2026-12-02)
+
+Branch `feat/promo-slot-layar-kasir` (dari `feat/promo-slot-layar-bo`, worktree yang sama
+`D:/wt-promo-slot-layar`). Tanpa migrasi.
+
+- **Layar kasir** sudah memakai mesin promo yang sama (`components/pos/promo-cart.ts` →
+  `applyPromos`), dan `/api/pos/promos` sudah mengirim `groupNo` (S1) → hitungan paket otomatis benar.
+  Tambahan satu-satunya: `promoPartialNote` — label promo di keranjang menyebut " · 1 dari 2 PCS" bila
+  hanya sebagian pcs baris yang masuk paket.
+- **Struk sengaja tidak diubah**: sudah mencetak nama promo + potongan per baris. Jumlah pcs yang masuk
+  paket TIDAK dicetak karena cetak ulang membaca baris nota dari database (tanpa jumlah pcs promo) dan
+  aturan struk: struk pertama = cetak ulang.
+
+**Tes:** `promo-cart.test.ts` +3 (1 Dry + 3 Pouch = 1 Pouch terpotong + catatan "1 dari 2 PCS",
+kelipatan 2 paket, rasa berpotongan terbesar masuk paket & Reseller tidak kena); `receipt-lines.test.ts`
++1 (baris paket sebagian bukan hadiah gratis, label nama promo); tes DB `promo-slot.integration.test.ts`
++1 ujung-ke-ujung (isian form Paket → `createPromo` → hitungan layar kasir → server menerima, satu nomor
+paket). Seluruh 8 berkas tes DB promo (54 tes) lulus di DB worktree.
