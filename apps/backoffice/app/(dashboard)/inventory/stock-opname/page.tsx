@@ -23,6 +23,8 @@ export interface SOListItem {
   itemCount: number
   // Terisi bila baris ini dokumen hitung ulang — nomor SO induknya.
   recountOfSoNumber: string | null
+  // Terisi bila SO Bulanan dari penjaga produk HRIS (diperiksa di halaman SO Bulanan).
+  periodStart: string | null
 }
 
 export interface SOReviewHeader {
@@ -112,6 +114,7 @@ export default async function StockOpnamePage({
         createdByName: sql<string>`COALESCE(${users.name}, 'User dihapus')`,
         createdAt: stockOpnames.createdAt,
         recountOfSoNumber: parentSo.soNumber,
+        periodStart: stockOpnames.periodStart,
       })
       .from(stockOpnames)
       .innerJoin(branches, eq(stockOpnames.branchId, branches.id))

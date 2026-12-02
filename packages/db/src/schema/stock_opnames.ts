@@ -83,6 +83,13 @@ export const stockOpnameItems = petshop.table('stock_opname_items', {
   countedByHrisEmployeeId: integer('counted_by_hris_employee_id'),
   countedByName: varchar('counted_by_name', { length: 150 }),
   countedAt: timestamp('counted_at'),
+  // SO Bulanan — Hitung Ulang dari kantor (SO-3, maksimal 2 kali hitung): permintaan, tenggat, dan penghitung ke-2.
+  recountRequestedAt: timestamp('recount_requested_at'),
+  recountRequestedById: integer('recount_requested_by_id').references(() => users.id),
+  recountRequestNote: text('recount_request_note'),
+  recountDueOn: date('recount_due_on', { mode: 'string' }),
+  recountedByHrisEmployeeId: integer('recounted_by_hris_employee_id'),
+  recountedByName: varchar('recounted_by_name', { length: 150 }),
 }, (t) => [
   // Antrean item selisih yang masih menunggu keputusan admin, dipakai review
   // per-item SO Besar dan badge "SO Besar ada pending" — lihat idx di

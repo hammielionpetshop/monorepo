@@ -113,6 +113,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
           branchId: stockOpnames.branchId,
           soNumber: stockOpnames.soNumber,
           type: stockOpnames.type,
+          periodStart: stockOpnames.periodStart,
         })
         .from(stockOpnames)
         .where(eq(stockOpnames.id, soId))
@@ -121,6 +122,8 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 
       if (soRows.length === 0) throw new Error('SO_NOT_FOUND')
       const so = soRows[0]
+      // SO Bulanan (Penjaga Produk SO-3): angka fisik hanya dari hitungan buta penjaga; kantor tidak mengetik ulang.
+      if (so.periodStart) throw new Error('MONTHLY_NO_EDIT')
 
       if (so.status !== 'DRAFT' && so.status !== 'PENDING') throw new Error('SO_LOCKED')
 
@@ -384,6 +387,12 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     if (error instanceof Error) {
       if (error.message === 'SO_NOT_FOUND') {
         return NextResponse.json({ error: 'Stock opname tidak ditemukan' }, { status: 404 })
+      }
+      if (error.message === 'MONTHLY_NO_EDIT') {
+        return NextResponse.json(
+          { error: 'Hitungan SO Bulanan tidak bisa diubah kantor. Minta Hitung Ulang bila ragu.' },
+          { status: 400 }
+        )
       }
       if (error.message === 'SO_LOCKED') {
         return NextResponse.json(

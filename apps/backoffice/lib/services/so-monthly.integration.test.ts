@@ -10,7 +10,11 @@ vi.mock('@/lib/authz', () => ({
 
 import { POST as createSoRoute } from '../../app/api/bo/stock-opnames/route'
 import { PATCH as decideRoute } from '../../app/api/bo/stock-opnames/[id]/items/decide/route'
-import { monthlyProgress, monthlySoNumber, openMonthlySo, recordMonthlyCount, SoMonthlyError } from './so-monthly'
+import { PATCH as editItemsRoute } from '../../app/api/bo/stock-opnames/[id]/items/route'
+import {
+  monthlyProgress, monthlyReview, monthlySoNumber, openMonthlySo, recordMonthlyCount, recordMonthlyRecount, recountDueOn, requestMonthlyRecount,
+  SoMonthlyError,
+} from './so-monthly'
 
 // SO Bulanan (Penjaga Produk SO-2): barang A stok 10 dihitung 8 (selisih −2), barang B stok 5 dihitung 5 (cocok).
 const run = randomUUID().slice(0, 8)
@@ -19,6 +23,7 @@ let branchId: number
 let userId: number
 let a: number
 let b: number
+let c: number
 
 const json = (body: unknown, method = 'POST') =>
   new Request('http://localhost', { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
@@ -32,10 +37,14 @@ beforeAll(async () => {
   const pcs = (await db.insert(unitsOfMeasure).values({ code: `P${run}`, name: 'PCS tes', isBase: true }).returning())[0].id
   a = (await db.insert(products).values({ name: `SB A ${run}`, baseUomId: pcs, defaultCostPrice: 1000 }).returning())[0].id
   b = (await db.insert(products).values({ name: `SB B ${run}`, baseUomId: pcs, defaultCostPrice: 1000 }).returning())[0].id
-  await db.insert(productStocks).values([{ productId: a, branchId, uomId: pcs, qty: 10 }, { productId: b, branchId, uomId: pcs, qty: 5 }])
+  c = (await db.insert(products).values({ name: `SB C ${run}`, baseUomId: pcs, defaultCostPrice: 1000 }).returning())[0].id
+  await db.insert(productStocks).values([
+    { productId: a, branchId, uomId: pcs, qty: 10 }, { productId: b, branchId, uomId: pcs, qty: 5 }, { productId: c, branchId, uomId: pcs, qty: 20 },
+  ])
   await db.insert(productStockBatches).values([
     { productId: a, branchId, uomId: pcs, qtyReceived: 10, qtyRemaining: 10, costPrice: 1000 },
     { productId: b, branchId, uomId: pcs, qtyReceived: 5, qtyRemaining: 5, costPrice: 1000 },
+    { productId: c, branchId, uomId: pcs, qtyReceived: 20, qtyRemaining: 20, costPrice: 1000 },
   ])
 })
 
@@ -83,5 +92,42 @@ describe('SO Bulanan (DB lokal)', () => {
     const res = await decideRoute(json({ decisions: [{ itemId: item.id, action: 'APPROVE' }] }, 'PATCH') as never, { params: Promise.resolve({ id: String(so.id) }) })
     expect(res.status).toBeLessThan(300)
     expect(await stockOf(a)).toBe(8)
+  })
+
+  it('SO-3: tenggat hitung ulang 3 hari, tidak lewat tanggal 25', () => {
+    expect(recountDueOn('2027-01-10', period)).toBe('2027-01-13')
+    expect(recountDueOn('2027-01-24', period)).toBe('2027-01-25')
+  })
+
+  it('SO-3: Hitung Ulang — tidak bisa disetujui/ditolak/diubah selagi menunggu; hitungan ke-2 terakhir lalu disetujui', async () => {
+    const [so] = await db.select().from(stockOpnames).where(and(eq(stockOpnames.branchId, branchId), eq(stockOpnames.periodStart, period)))
+    const ctx = { params: Promise.resolve({ id: String(so.id) }) }
+    const first = await recordMonthlyCount({ branchId, periodStart: period, productId: c, physicalBaseQty: 12, employeeId: 7, employeeName: 'Ani' })
+    await expect(recordMonthlyRecount({ branchId, periodStart: period, productId: c, physicalBaseQty: 18, employeeId: 7, employeeName: 'Ani' }))
+      .rejects.toMatchObject({ status: 409 })
+    await expect(requestMonthlyRecount({ soId: so.id, itemId: first.itemId, userId, note: 'x' })).rejects.toMatchObject({ status: 400 })
+    const req = await requestMonthlyRecount({ soId: so.id, itemId: first.itemId, userId, note: 'selisih terlalu besar', today: '2027-01-10' })
+    expect(req.dueOn).toBe('2027-01-13')
+    await expect(requestMonthlyRecount({ soId: so.id, itemId: first.itemId, userId, note: 'minta lagi dong' })).rejects.toMatchObject({ status: 409 })
+    const progress = await monthlyProgress({ branchId, periodStart: period })
+    expect(progress.open && progress.items.find((i) => i.productId === c)).toMatchObject({ recountWanted: true, recountDueOn: '2027-01-13' })
+
+    expect((await decideRoute(json({ decisions: [{ itemId: first.itemId, action: 'APPROVE' }] }, 'PATCH') as never, ctx)).status).toBe(409)
+    expect((await decideRoute(json({ decisions: [{ itemId: first.itemId, action: 'REJECT', note: 'tolak' }] }, 'PATCH') as never, ctx)).status).toBe(400)
+    expect((await editItemsRoute(json({ items: [{ id: first.itemId, physicalQty: 20 }] }, 'PATCH') as never, ctx)).status).toBe(400)
+
+    expect((await recordMonthlyRecount({ branchId, periodStart: period, productId: c, physicalBaseQty: 18, employeeId: 9, employeeName: 'Caca' })).repeated).toBe(false)
+    expect((await recordMonthlyRecount({ branchId, periodStart: period, productId: c, physicalBaseQty: 18, employeeId: 9, employeeName: 'Caca' })).repeated).toBe(true)
+    await expect(recordMonthlyRecount({ branchId, periodStart: period, productId: c, physicalBaseQty: 17, employeeId: 9, employeeName: 'Caca' }))
+      .rejects.toMatchObject({ status: 409 })
+    await expect(requestMonthlyRecount({ soId: so.id, itemId: first.itemId, userId, note: 'ketiga kalinya' })).rejects.toMatchObject({ status: 409 })
+
+    const review = await monthlyReview(so.id)
+    expect(review?.items.find((i) => i.productId === c)).toMatchObject({
+      physicalQty: 12, isRecounted: true, recountPhysicalQty: 18, recountVarianceQty: -2, varianceCostValue: 2000, recountedByName: 'Caca',
+    })
+    expect(await stockOf(c)).toBe(20)
+    expect((await decideRoute(json({ decisions: [{ itemId: first.itemId, action: 'APPROVE' }] }, 'PATCH') as never, ctx)).status).toBeLessThan(300)
+    expect(await stockOf(c)).toBe(18)
   })
 })

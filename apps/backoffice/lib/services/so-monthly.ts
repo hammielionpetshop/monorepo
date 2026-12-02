@@ -1,4 +1,6 @@
-import { db, stockOpnames, stockOpnameItems, products, branches, eq, and } from '@/lib/db'
+import {
+  db, sql, stockOpnames, stockOpnameItems, products, branches, unitsOfMeasure, auditLogs, eq, and, asc,
+} from '@/lib/db'
 import { lockProductStocks } from './stock-lock'
 import { computeItemVariance, readSystemQty, resolveItemStatus } from './stock-opname'
 import { isServiceKind } from '@/lib/product-kind'
@@ -127,11 +129,170 @@ export async function monthlyProgress(input: { branchId: number; periodStart: st
   checkPeriod(input.periodStart)
   const so = await findMonthly(db, input.branchId, input.periodStart)
   if (!so) return { open: false as const }
-  const items = await db.select({ productId: stockOpnameItems.productId, itemStatus: stockOpnameItems.itemStatus, countedBy: stockOpnameItems.countedByHrisEmployeeId })
-    .from(stockOpnameItems).where(eq(stockOpnameItems.soId, so.id))
+  const items = await db.select({
+    productId: stockOpnameItems.productId, itemStatus: stockOpnameItems.itemStatus, countedBy: stockOpnameItems.countedByHrisEmployeeId,
+    recountRequestedAt: stockOpnameItems.recountRequestedAt, recountDueOn: stockOpnameItems.recountDueOn,
+    recountNote: stockOpnameItems.recountRequestNote, isRecounted: stockOpnameItems.isRecounted,
+  }).from(stockOpnameItems).where(eq(stockOpnameItems.soId, so.id))
   return {
     open: true as const, soId: so.id, soNumber: so.soNumber, status: so.status,
     // MATCHED/APPROVED = selesai; PENDING = menunggu kantor; REJECTED = ditolak kantor. Selisih tidak dikirim.
-    items: items.map((i) => ({ productId: i.productId, done: i.itemStatus === 'MATCHED' || i.itemStatus === 'APPROVED', status: i.itemStatus, countedBy: i.countedBy })),
+    items: items.map((i) => ({
+      productId: i.productId, done: i.itemStatus === 'MATCHED' || i.itemStatus === 'APPROVED', status: i.itemStatus, countedBy: i.countedBy,
+      // Hitung Ulang diminta kantor dan belum dikirim (SO-3).
+      recountWanted: !!i.recountRequestedAt && !i.isRecounted && i.itemStatus === 'PENDING',
+      recountDueOn: i.recountDueOn, recountNote: i.recountNote, recounted: i.isRecounted,
+    })),
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// SO-3: kantor memeriksa per barang — Setujui (stok dikoreksi) atau Hitung Ulang (maksimal 2 kali hitung, K7).
+
+/** Tenggat hitung ulang: 3 hari sesudah diminta, tidak lewat tanggal 25 akhir periode (K7). */
+export function recountDueOn(today: string, periodStart: string): string {
+  const [y, m, d] = today.split('-').map(Number)
+  const plus3 = new Date(Date.UTC(y, m - 1, d + 3)).toISOString().slice(0, 10)
+  const [py, pm] = periodStart.split('-').map(Number)
+  const end = new Date(Date.UTC(py, pm, 25)).toISOString().slice(0, 10)
+  return plus3 < end ? plus3 : end
+}
+
+const todayWib = () => new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10)
+
+/** Kantor meminta Hitung Ulang satu barang SO Bulanan. Hanya sekali (hitungan ke-2 = terakhir). */
+export async function requestMonthlyRecount(input: { soId: number; itemId: number; userId: number; note: string; today?: string }) {
+  const note = input.note.trim()
+  if (note.length < 5) throw new SoMonthlyError(400, 'Tulis alasan hitung ulang (paling sedikit 5 huruf).')
+  return db.transaction(async (tx) => {
+    const [so] = await tx.select().from(stockOpnames).where(eq(stockOpnames.id, input.soId)).for('update').limit(1)
+    if (!so?.periodStart) throw new SoMonthlyError(404, 'SO Bulanan tidak ditemukan.')
+    if (so.status !== 'PENDING' && so.status !== 'DRAFT') throw new SoMonthlyError(409, 'SO Bulanan ini sudah ditutup.')
+    const [item] = await tx.select().from(stockOpnameItems).where(and(eq(stockOpnameItems.id, input.itemId), eq(stockOpnameItems.soId, so.id))).limit(1)
+    if (!item) throw new SoMonthlyError(404, 'Barang tidak ada di SO ini.')
+    if (item.itemStatus !== 'PENDING') throw new SoMonthlyError(409, 'Barang ini sudah diputuskan.')
+    if (item.isRecounted) throw new SoMonthlyError(409, 'Barang ini sudah dihitung 2 kali. Hitungan ke-2 adalah yang terakhir — pilih Setujui.')
+    if (item.recountRequestedAt) throw new SoMonthlyError(409, 'Hitung ulang barang ini sudah diminta.')
+    const due = recountDueOn(input.today ?? todayWib(), so.periodStart)
+    await tx.update(stockOpnameItems).set({
+      recountRequestedAt: new Date(), recountRequestedById: input.userId, recountRequestNote: note, recountDueOn: due,
+    }).where(eq(stockOpnameItems.id, item.id))
+    await tx.insert(auditLogs).values({
+      branchId: so.branchId, userId: input.userId, action: 'STOCK_OPNAME_ITEM_RECOUNT_REQUEST', tableName: 'stock_opname_items',
+      recordId: String(item.id), oldData: null, newData: JSON.stringify({ recountDueOn: due, note }),
+    })
+    return { dueOn: due }
+  })
+}
+
+/** Hitungan ke-2 dari HRIS (hitung buta lagi). Stok dibaca ulang saat diterima; keputusan tetap di kantor. */
+export async function recordMonthlyRecount(input: MonthlyCountInput): Promise<{ itemId: number; repeated: boolean }> {
+  checkPeriod(input.periodStart)
+  if (!Number.isInteger(input.physicalBaseQty) || input.physicalBaseQty < 0) throw new SoMonthlyError(400, 'Jumlah hitungan harus bilangan bulat 0 atau lebih.')
+  return db.transaction(async (tx) => {
+    const so = await findMonthly(tx, input.branchId, input.periodStart, true)
+    if (!so) throw new SoMonthlyError(404, 'SO Bulanan periode ini belum dibuka kantor.')
+    if (so.status !== 'DRAFT' && so.status !== 'PENDING') throw new SoMonthlyError(409, 'SO Bulanan periode ini sudah ditutup.')
+    const [item] = await tx.select().from(stockOpnameItems)
+      .where(and(eq(stockOpnameItems.soId, so.id), eq(stockOpnameItems.productId, input.productId))).limit(1)
+    if (!item) throw new SoMonthlyError(404, 'Barang ini belum pernah dihitung.')
+    if (item.isRecounted) {
+      if (item.recountedByHrisEmployeeId === input.employeeId && item.recountPhysicalQty === input.physicalBaseQty) return { itemId: item.id, repeated: true }
+      throw new SoMonthlyError(409, 'Hitungan ulang barang ini sudah dikirim.')
+    }
+    if (!item.recountRequestedAt || item.itemStatus !== 'PENDING') throw new SoMonthlyError(409, 'Kantor tidak meminta hitung ulang barang ini.')
+    await lockProductStocks(tx, so.branchId, [input.productId])
+    const { systemQty } = await readSystemQty(tx, so.branchId, input.productId, item.uomId)
+    const variance = await computeItemVariance(tx, so.branchId, {
+      productId: input.productId, uomId: item.uomId, physicalQty: input.physicalBaseQty, systemQtyOverride: systemQty,
+    })
+    await tx.update(stockOpnameItems).set({
+      isRecounted: true, recountSystemQty: variance.systemQty, recountPhysicalQty: variance.physicalQty, recountVarianceQty: variance.varianceQty,
+      // Nilai selisih mengikuti hitungan terakhir (yang dipakai saat disetujui).
+      varianceCostValue: variance.varianceCostValue,
+      recountedAt: new Date(), recountedByHrisEmployeeId: input.employeeId, recountedByName: input.employeeName.slice(0, 150),
+    }).where(eq(stockOpnameItems.id, item.id))
+    return { itemId: item.id, repeated: false }
+  })
+}
+
+export type MonthlyWarning = { kind: 'IN_TRANSIT' | 'SALES_NEAR_COUNT' | 'DAMAGED_PENDING'; text: string }
+
+/**
+ * Peringatan per barang (K15) untuk keputusan kantor: kiriman antar cabang ke cabang ini yang belum diterima (risiko
+ * plus dobel), penjualan dalam 2 jam sebelum hitungan dikirim (risiko plus palsu), laporan barang rusak menunggu (K12).
+ */
+async function monthlyWarnings(branchId: number, items: { productId: number; countedAt: Date | null; recountedAt: Date | null }[]) {
+  const out = new Map<number, MonthlyWarning[]>()
+  if (!items.length) return out
+  const list = sql.join(items.map((i) => sql`${i.productId}`), sql`, `)
+  const push = (productId: number, w: MonthlyWarning) => out.set(productId, [...(out.get(productId) ?? []), w])
+  const transit = await db.execute<{ product_id: number; numbers: string }>(sql`
+    select i.product_id, string_agg(distinct t.ibt_number, ', ') as numbers
+    from petshop.inter_branch_transfer_items i join petshop.inter_branch_transfers t on t.id = i.transfer_id
+    where t.destination_branch_id = ${branchId} and t.status = 'IN_TRANSIT' and i.product_id in (${list})
+    group by i.product_id`)
+  for (const r of transit) push(Number(r.product_id), { kind: 'IN_TRANSIT', text: `Kiriman belum diterima: ${r.numbers}. Bila barangnya sudah ikut terhitung, hasilnya bisa plus dobel.` })
+  const damaged = await db.execute<{ product_id: number; n: number }>(sql`
+    select i.product_id, count(*)::int as n
+    from petshop.damaged_goods_items i join petshop.damaged_goods d on d.id = i.damaged_goods_id
+    where d.branch_id = ${branchId} and d.status = 'PENDING' and i.product_id in (${list})
+    group by i.product_id`)
+  for (const r of damaged) push(Number(r.product_id), { kind: 'DAMAGED_PENDING', text: `${r.n} laporan barang rusak masih menunggu keputusan — putuskan dulu sebelum menyetujui.` })
+  for (const item of items) {
+    const at = item.recountedAt ?? item.countedAt
+    if (!at) continue
+    const rows = await db.execute<{ n: number }>(sql`
+      select count(*)::int as n from petshop.transaction_items ti join petshop.transactions t on t.id = ti.transaction_id
+      where t.branch_id = ${branchId} and t.status = 'COMPLETED' and ti.product_id = ${item.productId}
+        and t.created_at between ${new Date(at.getTime() - 2 * 3600_000).toISOString()}::timestamp and ${at.toISOString()}::timestamp`)
+    const n = Number(rows[0]?.n ?? 0)
+    if (n > 0) push(item.productId, { kind: 'SALES_NEAR_COUNT', text: `${n} penjualan dalam 2 jam sebelum hitungan dikirim — bisa membuat hitungan tampak lebih.` })
+  }
+  return out
+}
+
+export type MonthlyReviewItem = {
+  id: number; productId: number; productName: string; uomCode: string; itemStatus: string | null
+  countedByName: string | null; countedAt: string | null
+  systemQty: number; physicalQty: number; varianceQty: number; varianceCostValue: number | null
+  recountRequestedAt: string | null; recountRequestNote: string | null; recountDueOn: string | null
+  isRecounted: boolean; recountSystemQty: number | null; recountPhysicalQty: number | null; recountVarianceQty: number | null
+  recountedByName: string | null; decisionNote: string | null
+  warnings: MonthlyWarning[]
+}
+
+export type MonthlyReview = {
+  header: { id: number; soNumber: string; branchId: number; branchName: string; status: string; periodStart: string; periodEnd: string }
+  items: MonthlyReviewItem[]
+}
+
+/** Data halaman Back Office › SO Bulanan. Kantor boleh melihat angka stok; karyawan HRIS tidak. */
+export async function monthlyReview(soId: number): Promise<MonthlyReview | null> {
+  const [so] = await db.select({
+    id: stockOpnames.id, soNumber: stockOpnames.soNumber, branchId: stockOpnames.branchId, branchName: branches.name, status: stockOpnames.status,
+    periodStart: stockOpnames.periodStart,
+  }).from(stockOpnames).innerJoin(branches, eq(branches.id, stockOpnames.branchId)).where(eq(stockOpnames.id, soId)).limit(1)
+  if (!so?.periodStart) return null
+  const rows = await db.select({ item: stockOpnameItems, productName: products.name, uomCode: unitsOfMeasure.code })
+    .from(stockOpnameItems)
+    .innerJoin(products, eq(products.id, stockOpnameItems.productId))
+    .innerJoin(unitsOfMeasure, eq(unitsOfMeasure.id, stockOpnameItems.uomId))
+    .where(eq(stockOpnameItems.soId, so.id)).orderBy(asc(products.name))
+  const warnings = await monthlyWarnings(so.branchId, rows.filter((r) => r.item.itemStatus === 'PENDING')
+    .map((r) => ({ productId: r.item.productId, countedAt: r.item.countedAt, recountedAt: r.item.recountedAt })))
+  const iso = (d: Date | null) => (d ? d.toISOString() : null)
+  const [py, pm] = so.periodStart.split('-').map(Number)
+  return {
+    header: { ...so, periodStart: so.periodStart, periodEnd: new Date(Date.UTC(py, pm, 25)).toISOString().slice(0, 10) },
+    items: rows.map(({ item, productName, uomCode }): MonthlyReviewItem => ({
+      id: item.id, productId: item.productId, productName, uomCode, itemStatus: item.itemStatus,
+      countedByName: item.countedByName, countedAt: iso(item.countedAt),
+      systemQty: item.systemQty, physicalQty: item.physicalQty, varianceQty: item.varianceQty, varianceCostValue: item.varianceCostValue,
+      recountRequestedAt: iso(item.recountRequestedAt), recountRequestNote: item.recountRequestNote, recountDueOn: item.recountDueOn,
+      isRecounted: item.isRecounted, recountSystemQty: item.recountSystemQty, recountPhysicalQty: item.recountPhysicalQty,
+      recountVarianceQty: item.recountVarianceQty, recountedByName: item.recountedByName, decisionNote: item.decisionNote,
+      warnings: warnings.get(item.productId) ?? [],
+    })),
   }
 }
