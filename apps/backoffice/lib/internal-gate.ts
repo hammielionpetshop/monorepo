@@ -48,6 +48,27 @@ export async function authorizeInternalActor(req: Request): Promise<NextResponse
   return { accountId: session.accountId, localUserId, role: actor.role, branchId: actor.branchId };
 }
 
+/**
+ * Pagar pintu internal untuk pelaku yang cukup bersesi HRIS — termasuk karyawan tanpa akun kasir (SO Bulanan,
+ * spec Penjaga Produk §4 K6). Lapisan layanan sama dengan `authorizeInternalActor`; hak bisnis (mis. hanya penjaga
+ * barang itu yang boleh mengirim hitungan) diperiksa HRIS sebelum memanggil, dan rute tidak pernah mengembalikan
+ * angka stok.
+ */
+export async function authorizeInternalHrisAccount(req: Request): Promise<NextResponse | { accountId: number }> {
+  const hidden = () => new NextResponse(null, { status: 404 });
+  const key = process.env.HRIS_INTERNAL_KEY;
+  const hosts = (process.env.INTERNAL_ALLOWED_HOSTS ?? '').split(',').map((h) => h.trim().toLowerCase()).filter(Boolean);
+  if (getAuthMode() !== 'central' || !key || key.length < 32 || !hosts.length) return hidden();
+  if (!hosts.includes((req.headers.get('host') ?? '').toLowerCase())) return hidden();
+  if (req.headers.get('x-forwarded-for') || req.headers.get('x-forwarded-host')) return hidden();
+  if (!sameSecret(req.headers.get('x-internal-key'), key)) return hidden();
+  const actorToken = req.headers.get('x-actor-session');
+  if (!actorToken) return NextResponse.json({ error: 'Pelaku wajib disertakan.' }, { status: 403 });
+  const session = await validateSession(getAuthSql(), actorToken, 'hris');
+  if (!session.ok) return NextResponse.json({ error: 'Sesi pelaku tidak valid.' }, { status: 403 });
+  return { accountId: session.accountId };
+}
+
 /** Pagar pintu provisioning: hanya Owner/GM. */
 export async function authorizeInternalRequest(req: Request): Promise<NextResponse | Actor> {
   const actor = await authorizeInternalActor(req);

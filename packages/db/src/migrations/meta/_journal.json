@@ -526,6 +526,13 @@
       "when": 1794579200000,
       "tag": "0074_promo_reward_group",
       "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1796242193834,
+      "tag": "0075_so_monthly",
+      "breakpoints": true
     }
   ]
 }
