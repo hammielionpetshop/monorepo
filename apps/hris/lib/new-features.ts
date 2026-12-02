@@ -11,6 +11,7 @@
 export const NEW_FEATURES: Record<string, string> = {
   // Formulir data karyawan wajib + email login @hammielion.com (tanggal = tayang staging; diganti tanggal rilis produksi)
   '/employees/onboarding': '2026-12-02',
+  'fitur/link-pendaftaran': '2026-12-02', // kartu Link pendaftaran di Karyawan › Formulir Data Karyawan
   '/accounts/login-policy': '2026-12-02',
   // F3-5b Panduan Karyawan (tayang staging 2026-11-29)
   '/guides': '2026-12-02',

@@ -2,7 +2,9 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { checkMutation, currentHrisSession } from '@/lib/auth';
 import { actorForSession } from '@/lib/authz';
-import { WORK_STATUSES, approveOnboarding, completeOnboarding, correctOnboarding, markOnboardingNeedsFix } from '@/modules/employees';
+import {
+  WORK_STATUSES, approveOnboarding, completeOnboarding, correctOnboarding, markOnboardingNeedsFix, rejectRegistration,
+} from '@/modules/employees';
 
 export const dynamic = 'force-dynamic';
 
@@ -13,9 +15,10 @@ const jsonSchema = z.discriminatedUnion('kind', [
   }),
   z.object({ kind: z.literal('needs_fix'), id: z.number().int().positive(), note: z.string().max(500) }),
   z.object({ kind: z.literal('complete'), id: z.number().int().positive() }),
+  z.object({ kind: z.literal('reject'), id: z.number().int().positive(), reason: z.string().max(500) }),
 ]);
 
-// Halaman periksa formulir: Setuju / Tandai salah / Selesaikan (JSON), atau Perbaiki oleh HR (multipart).
+// Halaman periksa formulir: Setuju / Tandai salah / Tolak pendaftaran / Selesaikan (JSON), atau Perbaiki oleh HR (multipart).
 export async function POST(req: Request) {
   const rejected = await checkMutation(req);
   if (rejected) return NextResponse.json({ error: rejected }, { status: 403 });
@@ -45,6 +48,8 @@ export async function POST(req: Request) {
     ? await approveOnboarding(actor, body.id, body)
     : body.kind === 'needs_fix'
       ? await markOnboardingNeedsFix(actor, body.id, body.note)
-      : await completeOnboarding(actor, body.id);
+      : body.kind === 'reject'
+        ? await rejectRegistration(actor, body.id, body.reason)
+        : await completeOnboarding(actor, body.id);
   return result.ok ? NextResponse.json(result.data) : NextResponse.json({ error: result.error }, { status: result.status });
 }

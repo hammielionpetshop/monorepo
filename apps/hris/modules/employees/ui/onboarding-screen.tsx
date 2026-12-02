@@ -24,7 +24,7 @@ export type BranchOption = { id: number; name: string };
 export const emptyOnboarding = (): OnboardingValues => ({
   name: '', birthPlace: '', birthDate: '', gender: '', religion: '', maritalStatus: '', dependents: '', education: '',
   nationalId: '', phone: '', address: '', emergencyContactName: '', emergencyContactPhone: '', emergencyContactRelation: '',
-  bankName: '', bankAccountNumber: '', bankAccountHolder: '', branchId: '',
+  bankName: '', bankAccountNumber: '', bankAccountHolder: '', joinedOn: '', branchId: '',
 });
 
 function Choice({ id, value, options, onChange, labels }: {
@@ -113,6 +113,13 @@ export function OnboardingFields({ form, setForm, branches, photoRequired, onPho
 
       <section className="space-y-4">
         <h2 className="font-semibold">Penempatan & foto</h2>
+        <Field
+          id="ob-joinedOn"
+          label={ONBOARDING_FIELD_LABELS.joinedOn}
+          hint="Tanggal pertama kali Anda bekerja di Hammielion. Kalau lupa tanggal pastinya, isi perkiraan; Owner/GM bisa membetulkan."
+        >
+          <Input id="ob-joinedOn" type="date" value={form.joinedOn} onChange={(e) => set('joinedOn')(e.target.value)} required />
+        </Field>
         <Field id="ob-branch" label="Cabang penempatan" hint="Cabang tempat Anda bekerja sekarang. Owner/GM bisa memindahkannya nanti.">
           <Select id="ob-branch" value={form.branchId} onChange={(e) => set('branchId')(e.target.value)} required>
             <option value="">— pilih cabang —</option>
