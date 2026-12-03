@@ -1,0 +1,10 @@
+// Pintu modul `stock` (Penjaga Produk + SO Bulanan, spec docs/work/specs/2026-12-03-penjaga-produk-so-bulanan-design.md).
+// Modul lain dan app/ hanya mengimpor dari sini.
+export {
+  BATCH_KIND_LABELS, autoSplit, guardOfProducts, guardScreen, hasGuardScreen, moveProducts, myProducts, runProductGuardsDaily, setGuardMode,
+  settleBranchNow, type GuardMode, type GuardScreen, type MyProducts, type SplitPreview,
+} from './server/guards';
+export { countProgress, currentCountPeriod, myCountScreen, openCountPeriod, submitCount, submitRecount, type CountScreen } from './server/counts';
+export { GuardsView } from './ui/guards-screen';
+export { CountView } from './ui/count-screen';
+export { MyProductsView } from './ui/my-products-screen';

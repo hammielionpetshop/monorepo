@@ -257,6 +257,9 @@ export const ACTIONS = {
   'meeting.manage': { label: 'Catatan Rapat: tulis, terbitkan, ubah, dan tarik; membaca semua catatan', group: TASKS },
   'meeting.read': { label: 'Catatan Rapat: baca yang ditujukan kepada diri sendiri', group: TASKS, selfOnly: true },
   'promo.review': { label: 'Periksa laporan promo: Setujui, Koreksi jumlah, Tolak (bukan laporannya sendiri)', group: TASKS },
+  'product_guard.view': { label: 'Penjaga Produk: lihat pembagian barang dan penjaganya (lingkup = tim)', group: TASKS },
+  'product_guard.manage': { label: 'Penjaga Produk: pembagian pertama cabang dan pindahkan barang ke penjaga lain', group: TASKS },
+  'product_guard.split': { label: 'Penjaga Produk: bagi ulang seluruh cabang dan ubah mode cabang (gudang satu penanggung)', group: TASKS, ownerOnly: true },
 } as const satisfies Record<string, ActionDefinition>;
 
 export type ActionName = keyof typeof ACTIONS;
