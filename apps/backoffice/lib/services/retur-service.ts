@@ -877,7 +877,16 @@ export class ReturService {
         undefined,
         undefined,
         // Nota lama produk yang kini bertanda jasa dulu memotong stok → tetap dikembalikan.
-        { allowServiceProduct: true },
+        // Barang retur melunasi utang stok dulu — milik nota ini sendiri lebih dulu (satu aturan
+        // pelunasan, keputusan owner 2026-12-03), sisanya baru jadi batch.
+        {
+          allowServiceProduct: true,
+          settleShortfalls: true,
+          settleShortfallsReferenceType: 'CUSTOMER_RETURN',
+          // returns.id berupa UUID — referensi pelunasan memakai id nota yang diretur.
+          settleShortfallsReferenceId: payload.transactionId,
+          settleShortfallsPreferTransactionId: payload.transactionId,
+        },
       );
     }
 

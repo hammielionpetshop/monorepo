@@ -272,8 +272,9 @@ export async function performVoidWithinTx(
     const costPricePerUnit =
       baseQtyToReturn > 0 ? new Big(item.cogs ?? 0).div(baseQtyToReturn).toString() : '0'
 
-    // Barang yang kembali melunasi shortfall terbuka produk ini dulu (termasuk shortfall milik
-    // nota ini sendiri bila dulu oversell), baru sisanya jadi batch — lihat AddStockOptions.
+    // Barang yang kembali melunasi shortfall terbuka produk ini dulu — utang milik nota ini
+    // sendiri lebih dulu (keputusan owner 2026-12-03), baru utang lain yang tertua; sisanya
+    // jadi batch — lihat AddStockOptions.
     await StockService.addStock(
       tx,
       branchId,
@@ -285,7 +286,13 @@ export async function performVoidWithinTx(
       undefined,
       // allowServiceProduct: nota lama produk yang kini bertanda jasa dulu memotong stok, jadi
       // pembatalannya tetap mengembalikan stok itu (baris jasa baru sudah dilewati di atas).
-      { settleShortfalls: true, settleShortfallsReferenceType: 'VOID_REVERSAL', settleShortfallsReferenceId: txId, allowServiceProduct: true },
+      {
+        settleShortfalls: true,
+        settleShortfallsReferenceType: 'VOID_REVERSAL',
+        settleShortfallsReferenceId: txId,
+        settleShortfallsPreferTransactionId: txId,
+        allowServiceProduct: true,
+      },
     )
   }
 
