@@ -544,7 +544,14 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
                 '0',
                 undefined,
                 s.expiryDate ? new Date(s.expiryDate) : null,
-                { useDefaultUomCost: true, estimateCostWhenZero: true },
+                {
+                  useDefaultUomCost: true,
+                  estimateCostWhenZero: true,
+                  // Satu aturan pelunasan (2026-12-03): selisih yang kembali melunasi utang stok pengirim dulu.
+                  settleShortfalls: true,
+                  settleShortfallsReferenceType: 'TRANSFER_SHORTAGE',
+                  settleShortfallsReferenceId: transferId,
+                },
               )
             }
           }

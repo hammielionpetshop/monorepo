@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { requirePermission } from '@/lib/authz'
 import { db, users, ownerAssignments, eq, and } from '@/lib/db'
 import { ReturService } from '@/lib/services/retur-service'
+import { InsufficientStockError } from '@/lib/services/stock-service'
 
 export const dynamic = 'force-dynamic'
 
@@ -86,6 +87,15 @@ export async function POST(
 
     return NextResponse.json({ success: true, returnNumber: result.returnNumber })
   } catch (error: unknown) {
+    if (error instanceof InsufficientStockError) {
+      return NextResponse.json(
+        {
+          error:
+            'Pembatalan retur belum bisa: jumlah barang ini di sistem tidak cukup. Hitung barangnya di rak, lalu hubungi kantor.',
+        },
+        { status: 409 },
+      )
+    }
     const message = error instanceof Error ? error.message : 'Gagal membatalkan retur'
     return NextResponse.json({ error: message }, { status: 500 })
   }
