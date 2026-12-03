@@ -25,7 +25,7 @@ export default async function StockShortfallsPage({
         <div className="rounded-lg border border-border bg-card p-6">
           <h1 className="text-xl font-semibold text-foreground">Akses Ditolak</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Hanya Owner dan GM yang dapat mengelola utang stok (shortfall).
+            Hanya Owner dan GM yang dapat membuka daftar barang terjual melebihi stok.
           </p>
         </div>
       </div>
@@ -43,7 +43,7 @@ export default async function StockShortfallsPage({
   try {
     rows = await getOpenShortfalls({ branchId, search })
   } catch (e) {
-    error = e instanceof Error ? e.message : 'Gagal memuat daftar shortfall'
+    error = e instanceof Error ? e.message : 'Gagal memuat daftar'
   }
 
   const branchOptions = isGlobal
@@ -53,14 +53,19 @@ export default async function StockShortfallsPage({
   return (
     <div className="p-6">
       <div className="flex items-center justify-between mb-1">
-        <h1 className="text-xl font-semibold text-foreground">Utang Stok (Oversell)</h1>
+        <h1 className="text-xl font-semibold text-foreground">Utang Stok — Barang Terjual Melebihi Stok</h1>
       </div>
-      <p className="text-sm text-muted-foreground mb-4">
-        Daftar kekurangan stok akibat penjualan/koreksi nota yang melebihi stok tercatat, yang
-        masih belum lunas. Dilunasi otomatis (FIFO) oleh penerimaan PO supplier atau kiriman cabang
-        (PO Internal) produk yang sama di cabang ini, juga oleh Stock Opname —
-        tutup manual hanya untuk kasus barang terbukti hilang/rusak, bukan sekadar telat input.
-      </p>
+      <div className="mb-4 space-y-1 text-sm text-muted-foreground">
+        <p>
+          Barang di daftar ini dijual kasir padahal menurut sistem stoknya sudah habis — biasanya
+          karena barang yang datang belum diinput. Sistem mencatatnya sebagai &ldquo;utang stok&rdquo;.
+        </p>
+        <p>
+          Utang ini <span className="font-medium text-foreground">lunas sendiri</span> saat barang yang
+          sama masuk ke cabang ini: terima PO, terima kiriman cabang, retur pelanggan, atau hasil Stock
+          Opname. Untuk baris biasa <span className="font-medium text-foreground">tidak perlu melakukan apa-apa</span>.
+        </p>
+      </div>
 
       <StockShortfallFilter defaultBranchId={params.branchId} defaultSearch={params.q} branches={isGlobal ? branchOptions : undefined} />
 

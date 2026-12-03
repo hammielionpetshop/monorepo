@@ -1,10 +1,12 @@
 'use client'
 
 import { useState } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import type { ColumnDef } from '@tanstack/react-table'
 import { formatWIB } from '@petshop/shared'
 import { DataTable } from '@/components/ui/data-table'
+import { RequiredChoiceDialog } from '@/components/ui/required-choice-dialog'
 import type { StockShortfallListItem } from '@/lib/services/stock-shortfall-report'
 
 interface Props {
@@ -12,9 +14,16 @@ interface Props {
 }
 
 const SOURCE_LABELS: Record<string, string> = {
-  SALE: 'Penjualan',
-  TRX_EDIT: 'Koreksi Nota',
-  TRANSFER: 'Transfer Antar-cabang',
+  SALE: 'Nota penjualan',
+  TRX_EDIT: 'Koreksi nota',
+  TRANSFER: 'Kiriman antar-cabang',
+}
+
+function sourceHref(item: StockShortfallListItem): string | null {
+  if (item.sourceType === 'TRANSFER') {
+    return item.sourceTransferId ? `/purchase-orders/internal/${item.sourceTransferId}` : null
+  }
+  return item.trxNumber ? `/transactions?q=${encodeURIComponent(item.trxNumber)}` : null
 }
 
 function formatRupiah(value: number | null | undefined): string {
@@ -44,7 +53,7 @@ export default function StockShortfallListClient({ initialRows }: Props) {
   async function submitWriteOff() {
     if (!modalItem) return
     if (!reason.trim()) {
-      setModalError('Alasan wajib diisi')
+      setModalError('Tulis dulu alasannya')
       return
     }
 
@@ -58,12 +67,12 @@ export default function StockShortfallListClient({ initialRows }: Props) {
       })
       const data = await res.json()
       if (!res.ok) {
-        setModalError(data.error ?? `Gagal menutup shortfall (${res.status})`)
+        setModalError(data.error ?? `Gagal menyimpan (${res.status})`)
         return
       }
 
       setRows((prev) => prev.filter((r) => r.id !== modalItem.id))
-      setSuccessMsg(`Shortfall ${modalItem.productName} ditutup (write-off).`)
+      setSuccessMsg(`${modalItem.productName} dicatat hilang/rusak dan dikeluarkan dari daftar.`)
       closeModal()
       router.refresh()
     } catch {
@@ -76,7 +85,7 @@ export default function StockShortfallListClient({ initialRows }: Props) {
   const columns: ColumnDef<StockShortfallListItem, unknown>[] = [
     {
       accessorKey: 'productName',
-      header: 'Produk',
+      header: 'Barang',
       cell: ({ row }) => (
         <div>
           <p className="font-medium text-foreground">{row.original.productName}</p>
@@ -87,38 +96,58 @@ export default function StockShortfallListClient({ initialRows }: Props) {
     { accessorKey: 'branchName', header: 'Cabang' },
     {
       id: 'qty',
-      header: 'Qty Kurang / Sisa',
-      cell: ({ row }) => (
-        <span className="font-medium text-destructive">
-          {row.original.qtyRemaining} / {row.original.qtyShort} {row.original.uomCode}
-        </span>
-      ),
+      header: 'Belum tertutup',
+      cell: ({ row }) => {
+        const { qtyRemaining, qtyShort, uomCode } = row.original
+        return (
+          <div>
+            <p className="font-medium text-destructive">
+              {qtyRemaining} {uomCode}
+            </p>
+            {qtyRemaining !== qtyShort && (
+              <p className="text-xs text-muted-foreground">
+                dari {qtyShort} {uomCode} yang terjual lebih
+              </p>
+            )}
+          </div>
+        )
+      },
     },
     {
       accessorKey: 'costPricePerUnit',
-      header: 'Estimasi Nilai',
+      header: 'Nilai modal',
       cell: ({ row }) => formatRupiah(row.original.qtyRemaining * row.original.costPricePerUnit),
     },
     {
       id: 'sumber',
-      header: 'Sumber',
-      cell: ({ row }) => (
-        <div>
-          <p className="text-xs">{SOURCE_LABELS[row.original.sourceType] ?? row.original.sourceType}</p>
-          {row.original.trxNumber && <p className="text-xs text-muted-foreground font-mono">{row.original.trxNumber}</p>}
-        </div>
-      ),
+      header: 'Dari',
+      cell: ({ row }) => {
+        const href = sourceHref(row.original)
+        return (
+          <div>
+            <p className="text-xs">{SOURCE_LABELS[row.original.sourceType] ?? row.original.sourceType}</p>
+            {row.original.trxNumber &&
+              (href ? (
+                <Link href={href} className="text-xs font-mono text-primary hover:underline">
+                  {row.original.trxNumber}
+                </Link>
+              ) : (
+                <p className="text-xs text-muted-foreground font-mono">{row.original.trxNumber}</p>
+              ))}
+          </div>
+        )
+      },
     },
     {
       accessorKey: 'createdAt',
-      header: 'Terjadi',
+      header: 'Tanggal jual',
       cell: ({ row }) => (
         <div>
           <p className="text-xs text-muted-foreground">{formatWIB(row.original.createdAt)}</p>
           {row.original.isAging && (
-            <span className="inline-block mt-0.5 px-1.5 py-0.5 text-[10px] font-bold uppercase rounded bg-destructive/10 text-destructive">
-              {row.original.ageDays} hari — tinjau
-            </span>
+            <p className="mt-0.5 max-w-[11rem] text-[11px] leading-snug font-medium text-destructive">
+              Sudah {row.original.ageDays} hari. Cek apakah barangnya ada di rak.
+            </p>
           )}
         </div>
       ),
@@ -130,9 +159,10 @@ export default function StockShortfallListClient({ initialRows }: Props) {
         <button
           type="button"
           onClick={() => openModal(row.original)}
-          className="px-3 py-1.5 text-xs font-medium bg-primary text-primary-foreground rounded-md hover:bg-primary/90 transition-colors"
+          title="Hanya bila barangnya terbukti hilang atau rusak"
+          className="px-2.5 py-1 text-xs text-muted-foreground border border-border rounded-md hover:bg-muted hover:text-foreground transition-colors whitespace-nowrap"
         >
-          Tutup (Write-off)
+          Barang hilang/rusak
         </button>
       ),
     },
@@ -149,71 +179,58 @@ export default function StockShortfallListClient({ initialRows }: Props) {
       <DataTable
         data={rows}
         columns={columns}
-        emptyMessage="Tidak ada utang stok yang masih terbuka."
+        emptyMessage="Tidak ada barang yang terjual melebihi stok."
         pageSize={15}
         enableSorting
       />
 
       {modalItem && (
-        <>
-          <div className="fixed inset-0 z-40 bg-black/50" role="presentation" onClick={closeModal} />
-          <div className="fixed inset-x-4 top-8 bottom-8 z-50 mx-auto max-w-xl overflow-y-auto rounded-2xl bg-background shadow-xl p-6">
-            <div className="flex items-center justify-between mb-1">
-              <h2 className="text-lg font-semibold text-foreground">Tutup Shortfall (Write-off)</h2>
-              <button type="button" onClick={closeModal} className="text-muted-foreground hover:text-foreground">
-                ✕
-              </button>
+        <RequiredChoiceDialog
+          title="Catat barang hilang/rusak?"
+          tone="warning"
+          actions={[
+            { label: 'Batal', onClick: closeModal, variant: 'secondary', disabled: submitting },
+            {
+              label: submitting ? 'Menyimpan...' : 'Ya, catat hilang/rusak',
+              onClick: submitWriteOff,
+              variant: 'destructive',
+              disabled: submitting,
+            },
+          ]}
+        >
+          <p>
+            <span className="font-medium">{modalItem.productName}</span> &middot; {modalItem.branchName} &middot; belum
+            tertutup{' '}
+            <span className="text-destructive font-medium">
+              {modalItem.qtyRemaining} {modalItem.uomCode}
+            </span>
+          </p>
+          <p className="text-muted-foreground">
+            Pakai ini <span className="font-semibold text-foreground">hanya</span> kalau barangnya benar-benar hilang
+            atau rusak. Kalau barangnya cuma belum diinput (PO atau kiriman cabang belum diterima), jangan dipakai —
+            utangnya akan lunas sendiri.
+          </p>
+          <p className="text-muted-foreground">
+            Angka stok tidak berubah. Baris ini hanya dikeluarkan dari daftar, dan selisihnya baru beres setelah
+            barang dihitung lewat Stock Opname.
+          </p>
+          {modalError && (
+            <div className="bg-destructive/10 border border-destructive/20 text-destructive px-3 py-2 rounded-md">
+              {modalError}
             </div>
-            <p className="text-sm text-muted-foreground mb-4">
-              {modalItem.productName} &middot; {modalItem.branchName} &middot; sisa{' '}
-              <span className="text-destructive font-medium">
-                {modalItem.qtyRemaining} {modalItem.uomCode}
-              </span>
-            </p>
-            <p className="text-xs text-muted-foreground mb-4">
-              Gunakan ini HANYA kalau barangnya terbukti hilang/rusak (bukan sekadar telat input PO / terima kiriman)
-              — angka stok TIDAK akan berubah, ini cuma menghentikan pengharapan pelunasan &amp;
-              menghilangkannya dari daftar ini. Residual tetap tampil sebagai defisit write-off
-              pada Ringkasan Stok sampai hasil recount/opname disetujui.
-            </p>
-
-            {modalError && (
-              <div className="bg-destructive/10 border border-destructive/20 text-destructive px-3 py-2 rounded-md text-sm mb-3">
-                {modalError}
-              </div>
-            )}
-
-            <div>
-              <label className="block text-sm font-medium text-foreground mb-1">Alasan</label>
-              <textarea
-                value={reason}
-                onChange={(e) => setReason(e.target.value)}
-                rows={3}
-                maxLength={255}
-                placeholder="Jelaskan kenapa shortfall ini tidak akan pernah lunas dari PO atau kiriman..."
-                className="w-full border border-input rounded-md px-3 py-2 text-sm bg-background resize-none"
-              />
-            </div>
-
-            <div className="flex gap-3 mt-6">
-              <button
-                type="button"
-                onClick={submitWriteOff}
-                disabled={submitting}
-                className="px-4 py-2 text-sm font-medium bg-primary text-primary-foreground rounded-md hover:bg-primary/90 disabled:opacity-50 transition-colors"
-              >
-                {submitting ? 'Menyimpan...' : 'Tutup Shortfall'}
-              </button>
-              <button
-                type="button"
-                onClick={closeModal}
-                className="px-4 py-2 text-sm font-medium border border-border rounded-md hover:bg-accent transition-colors"
-              >
-                Batal
-              </button>
-            </div>
+          )}
+          <div>
+            <label className="block font-medium text-foreground mb-1">Alasan</label>
+            <textarea
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              rows={3}
+              maxLength={255}
+              placeholder="Contoh: barang pecah saat dibongkar, sudah dicek di rak tidak ada"
+              className="w-full border border-input rounded-md px-3 py-2 bg-background resize-none"
+            />
           </div>
-        </>
+        </RequiredChoiceDialog>
       )}
     </div>
   )
