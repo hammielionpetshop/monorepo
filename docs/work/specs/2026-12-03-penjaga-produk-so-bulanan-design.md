@@ -207,7 +207,7 @@ Dua branch sesuai aturan (bagian kasir dan HRIS dipisah):
 - Tes: kasir integrasi 7 + tes rute SO lama 143 lulus (mock tes rute SO diperbaiki di branch SO-2); HRIS 22 lulus;
   typecheck kedua app lulus.
 
-## 10. SO-4 Sambung gaji — rancangan (2026-12-04, menunggu persetujuan owner sebelum dikoding)
+## 10. SO-4 Sambung gaji — rancangan (2026-12-04; U1–U7 disetujui owner 2026-12-03, lihat §10.5)
 
 Tahap ini menyentuh **uang (slip gaji)** → risiko tinggi. Belum ada kode; owner membaca dan menjawab U1–U7 dulu.
 
@@ -272,3 +272,14 @@ Rp23.000. Bila porsi kantor 20% → potongan Rp18.400, kantor Rp4.600.
 - **Uji**: tes aturan + integrasi DB lokal; lalu staging dengan data SO percobaan; owner memeriksa satu slip contoh
   sebelum rilis. Cara membatalkan: matikan dengan mode/porsi kantor 100% di pengaturan, atau batalkan baris di slip
   terbuka; rilis tanpa mengubah data lama.
+
+### 10.5 Keputusan owner (2026-12-03, "ok saya setuju" atas semua saran)
+
+- **U1**: penjaga barang itu pada saat kantor menyetujui (`decided_at`, WIB) yang menanggung.
+- **U2**: mode bawaan **Per penjaga** semua cabang; bisa diganti per cabang lewat pengaturan bertanggal.
+- **U3**: porsi kantor = angka `payroll.loss_office_percent` cabang yang sudah ada (satu angka untuk kehilangan manual dan selisih SO).
+- **U4**: barang yang disetujui saat penjaganya berstatus Training tidak dihitung untuk orang itu (minus ke kantor, plus tidak mengurangi).
+  Catatan: Training → Karyawan lewat Promosi berlaku awal periode, jadi status dibaca pada tanggal disetujui.
+- **U5**: denda terlambat satu kali per orang per periode, nominal tetap `payroll.so_late_fine` (bawaan Rp0 = mati).
+- **U6**: selisih yang disetujui sesudah slip terakhir orang yang keluar ditutup = beban kantor.
+- **U7**: karyawan melihat daftar barang yang selisih (jumlah + nilai modal) di rincian slip, tanpa angka stok sistem.
