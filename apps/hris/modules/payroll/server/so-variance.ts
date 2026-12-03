@@ -226,7 +226,10 @@ export async function soVarianceScreen(actor: Actor | null, input: { period: str
 
 // ---- Pengaturan (tab Selisih SO Bulanan di Tanggungan Kehilangan) ----
 
-const SO_KEYS = ['payroll.so_loss_mode', 'payroll.so_late_fine'] as const;
+const SO_KEYS = ['payroll.so_loss_mode', 'payroll.so_late_fine', 'payroll.so_help_bonus', 'payroll.so_help_min_items'] as const;
+const SO_KEY_LABELS: Record<(typeof SO_KEYS)[number], string> = {
+  'payroll.so_loss_mode': 'Cara menanggung', 'payroll.so_late_fine': 'Denda terlambat', 'payroll.so_help_bonus': 'Bonus Hitung SO', 'payroll.so_help_min_items': 'Minimal barang per tugas',
+};
 
 /** Angka semua cabang yang berlaku hari ini dan yang terjadwal. */
 export async function soSettingsOf(today: IsoDate) {
@@ -234,22 +237,26 @@ export async function soSettingsOf(today: IsoDate) {
   const own = (key: (typeof SO_KEYS)[number]) => rows.filter((r) => r.key === key && r.targetKind === 'ALL');
   const mode = String(resolveSetting(own('payroll.so_loss_mode'), today)?.value ?? 'PER_GUARD') === 'SHARED' ? 'SHARED' : 'PER_GUARD';
   const fine = Number(resolveSetting(own('payroll.so_late_fine'), today)?.value ?? 0);
+  // Tugas Hitung Bantuan gudang (SO-5): bonus per tugas dan minimal barang.
+  const helpBonus = Number(resolveSetting(own('payroll.so_help_bonus'), today)?.value ?? 0);
+  const helpMin = Number(resolveSetting(own('payroll.so_help_min_items'), today)?.value ?? 20);
   const scheduled = SO_KEYS.flatMap((key) => upcomingRows(own(key), today, 'ALL', null).map((r) => ({
-    id: r.id, label: key === 'payroll.so_loss_mode' ? 'Cara menanggung' : 'Denda terlambat',
-    value: key === 'payroll.so_loss_mode' ? SO_MODE_LABELS[(r.value === 'SHARED' ? 'SHARED' : 'PER_GUARD') as SoLossMode] : rupiah(Number(r.value)),
+    id: r.id, label: SO_KEY_LABELS[key],
+    value: key === 'payroll.so_loss_mode' ? SO_MODE_LABELS[(r.value === 'SHARED' ? 'SHARED' : 'PER_GUARD') as SoLossMode]
+      : key === 'payroll.so_help_min_items' ? `${Number(r.value)} barang` : rupiah(Number(r.value)),
     effectiveFrom: r.effectiveFrom,
   })));
-  return { mode: mode as SoLossMode, fine, scheduled };
+  return { mode: mode as SoLossMode, fine, helpBonus, helpMin, scheduled };
 }
 
-/** Simpan cara menanggung + denda terlambat (semua cabang), berlaku tanggal 26; wajib diumumkan. */
+/** Simpan cara menanggung + denda terlambat + bonus/minimal Tugas Hitung Bantuan (semua cabang), berlaku tanggal 26; wajib diumumkan. */
 export async function saveSoSettings(
-  actor: Actor | null, input: { mode: unknown; fine: unknown; effectiveFrom: unknown; reason: unknown }, announce: ChangeAnnounce, announcement?: AnnounceChoice,
+  actor: Actor | null, input: { mode: unknown; fine: unknown; helpBonus: unknown; helpMin: unknown; effectiveFrom: unknown; reason: unknown }, announce: ChangeAnnounce, announcement?: AnnounceChoice,
 ) {
   const mode = input.mode === 'SHARED' ? 'SHARED' : input.mode === 'PER_GUARD' ? 'PER_GUARD' : null;
   if (!mode) return { ok: false as const, status: 400 as const, error: 'Pilih cara menanggung.' };
   return setSettingsBatch(actor, {
-    values: { 'payroll.so_loss_mode': mode, 'payroll.so_late_fine': Number(input.fine) },
+    values: { 'payroll.so_loss_mode': mode, 'payroll.so_late_fine': Number(input.fine), 'payroll.so_help_bonus': Number(input.helpBonus), 'payroll.so_help_min_items': Number(input.helpMin) },
     effectiveFrom: String(input.effectiveFrom ?? ''), reason: String(input.reason ?? ''),
   }, announce, announcement);
 }

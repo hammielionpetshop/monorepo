@@ -6,6 +6,7 @@ import { callBackofficeInternal } from '@/modules/accounts';
 import { listPeopleForModules, todayWib } from '@/modules/employees';
 import { periodStartOf } from '@/modules/payroll';
 import { baseQtyOf, countDeadline, type CountLine } from '../rules/counts';
+import { counterAllowed, helperAssignments, liveTaskItems } from './help';
 
 // SO Bulanan — hitung buta di HRIS (spec Penjaga Produk §3 tahap SO-2, K6). HRIS menyimpan hitungan lalu mengirimnya ke
 // kasir lewat pintu internal; stok sistem dan selisih TIDAK pernah dibaca atau ditampilkan di sini.
@@ -56,6 +57,8 @@ export async function openCountPeriod(actor: Actor | null, input: { branchId: nu
 export type CountUnit = { uomId: number; name: string; ratio: number };
 export type CountProduct = {
   productId: number; sku: string | null; name: string; category: string | null; units: CountUnit[];
+  /** Barang Tugas Hitung Bantuan (orang ini helper-nya, SO-5). */
+  help: boolean;
   status: 'NONE' | 'SENDING' | 'SENT' | 'FAILED'; error: string | null;
   /** Isian yang sudah dikirim (angka hitungan orang itu sendiri, bukan stok sistem). */
   lines: CountLine[] | null;
@@ -100,13 +103,22 @@ export async function myCountScreen(actor: Actor | null): Promise<CountScreen | 
   const periodStart = currentCountPeriod();
   const guards = await db.select({ branchId: productGuards.branchId, posProductId: productGuards.posProductId })
     .from(productGuards).where(and(eq(productGuards.employeeId, actor.personId), isNull(productGuards.endedAt)));
-  const branchIds = [...new Set(guards.map((g) => g.branchId))];
+  // Barang Tugas Hitung Bantuan yang dipegang orang ini sebagai helper (SO-5).
+  const helping = await helperAssignments(actor.personId);
+  const branchIds = [...new Set([...guards.map((g) => g.branchId), ...helping.keys()])];
   const branches: CountBranch[] = [];
   for (const branchId of branchIds) {
     const branch = await kasirBranch(branchId);
     if (!branch) continue;
     const period = await periodRow(branchId, periodStart);
-    const ids = guards.filter((g) => g.branchId === branchId).map((g) => g.posProductId);
+    // Barang jagaan yang sedang/sudah ditugaskan ke helper tidak dihitung penjaganya.
+    const tasked = period ? await liveTaskItems(period.id) : new Map();
+    const helpIds = new Set(helping.get(branchId) ?? []);
+    const ids = [...new Set([...guards.filter((g) => g.branchId === branchId && !tasked.has(g.posProductId)).map((g) => g.posProductId), ...helpIds])];
+    if (!ids.length) {
+      branches.push({ branchId, branch: branch.name, open: !!period, soNumber: period?.soNumber ?? null, recountUnknown: false, products: [] });
+      continue;
+    }
     const [rows, units, counts] = await Promise.all([
       db.execute<{ id: number; sku: string | null; name: string; category: string | null }>(sql`
         select p.id, p.sku, p.name, bp.category from hris.pos_products p
@@ -131,7 +143,7 @@ export async function myCountScreen(actor: Actor | null): Promise<CountScreen | 
           ? { status: rc.status as 'SENDING' | 'SENT' | 'FAILED', dueOn: want?.dueOn ?? null, note: want?.note ?? null, error: rc.error }
           : want ? { status: 'WANTED', dueOn: want.dueOn, note: want.note, error: null } : null;
         return {
-          productId: Number(r.id), sku: r.sku, name: r.name, category: r.category, units: units.get(Number(r.id)) ?? [],
+          productId: Number(r.id), sku: r.sku, name: r.name, category: r.category, units: units.get(Number(r.id)) ?? [], help: helpIds.has(Number(r.id)),
           status: (c?.status as CountProduct['status']) ?? 'NONE', error: c?.error ?? null,
           lines: c && c.employeeId === actor.personId ? (c.lines as CountLine[]) : null,
           recount,
@@ -143,7 +155,7 @@ export async function myCountScreen(actor: Actor | null): Promise<CountScreen | 
 }
 
 /**
- * Kirim hitungan satu barang (K6): hanya penjaga aktif barang itu, periode sudah dibuka, belum terkirim. Disimpan dulu
+ * Kirim hitungan satu barang (K6): hanya penjaga aktif barang itu (atau helper tugasnya, SO-5), periode sudah dibuka, belum terkirim. Disimpan dulu
  * (SENDING), lalu dikirim ke kasir; gagal → FAILED dan boleh dikirim ulang.
  */
 export async function submitCount(actor: Actor | null, input: { branchId: number; productId: number; lines: { uomId: number; qty: number }[] }): Promise<ServiceResult<{ message: string }>> {
@@ -153,9 +165,9 @@ export async function submitCount(actor: Actor | null, input: { branchId: number
   const periodStart = currentCountPeriod();
   const period = await periodRow(branch.id, periodStart);
   if (!period) return fail(409, 'SO Bulanan periode ini belum dibuka kantor.');
-  const [guard] = await db.select({ id: productGuards.id }).from(productGuards)
-    .where(and(eq(productGuards.branchId, branch.id), eq(productGuards.posProductId, input.productId), eq(productGuards.employeeId, actor.personId), isNull(productGuards.endedAt)));
-  if (!guard) return fail(403, 'Anda bukan penjaga barang ini.');
+  // Penjaga aktif barang itu, atau helper Tugas Hitung Bantuan yang memuatnya (SO-5).
+  const refused = await counterAllowed(actor.personId, branch.id, period.id, input.productId);
+  if (refused) return fail(403, refused);
   const units = (await unitsOf([input.productId])).get(input.productId) ?? [];
   const computed = baseQtyOf(input.lines, units);
   if (!computed.ok) return fail(400, computed.error);
@@ -195,9 +207,9 @@ export async function submitRecount(actor: Actor | null, input: { branchId: numb
   const periodStart = currentCountPeriod();
   const period = await periodRow(branch.id, periodStart);
   if (!period) return fail(409, 'SO Bulanan periode ini belum dibuka kantor.');
-  const [guard] = await db.select({ id: productGuards.id }).from(productGuards)
-    .where(and(eq(productGuards.branchId, branch.id), eq(productGuards.posProductId, input.productId), eq(productGuards.employeeId, actor.personId), isNull(productGuards.endedAt)));
-  if (!guard) return fail(403, 'Anda bukan penjaga barang ini.');
+  // Penjaga aktif barang itu, atau helper Tugas Hitung Bantuan yang memuatnya (SO-5).
+  const refused = await counterAllowed(actor.personId, branch.id, period.id, input.productId);
+  if (refused) return fail(403, refused);
   const [count] = await db.select().from(stockCounts).where(and(eq(stockCounts.periodId, period.id), eq(stockCounts.posProductId, input.productId)));
   if (count?.status !== 'SENT') return fail(409, 'Barang ini belum punya hitungan pertama yang terkirim.');
   const units = (await unitsOf([input.productId])).get(input.productId) ?? [];

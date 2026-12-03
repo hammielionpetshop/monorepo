@@ -103,7 +103,7 @@ export function CountView({ screen }: { screen: CountScreen }) {
   const [picked, setPicked] = useState<{ branch: CountBranch; product: CountProduct; recount: boolean } | null>(null);
   const [query, setQuery] = useState('');
   if (!screen.branches.length) {
-    return <EmptyState title="Belum ada barang jagaan">Kantor belum membagi barang cabang Anda. Lihat menu Produk Saya.</EmptyState>;
+    return <EmptyState title="Belum ada barang untuk dihitung">Kantor belum membagi barang cabang Anda dan belum ada Tugas Hitung Bantuan. Lihat menu Produk Saya.</EmptyState>;
   }
   return (
     <div className="space-y-4">
@@ -130,6 +130,7 @@ export function CountView({ screen }: { screen: CountScreen }) {
                   <li key={p.productId} className="flex items-center justify-between gap-2 border-t border-line py-2">
                     <span>
                       {p.name} <span className="text-ink-muted">{p.sku ?? ''}</span>
+                      {p.help && <span className="block text-xs text-ink-muted">Tugas Hitung Bantuan (barang jagaan kepala gudang)</span>}
                       {p.error && <span className="block text-xs text-danger">{p.error}</span>}
                       {p.recount?.error && <span className="block text-xs text-danger">{p.recount.error}</span>}
                       {p.recount?.status === 'WANTED' && p.recount.dueOn && <span className="block text-xs text-warn-fg">Batas hitung ulang {longDate(p.recount.dueOn)}</span>}

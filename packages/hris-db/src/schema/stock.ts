@@ -146,3 +146,76 @@ export const stockRecounts = hrisSchema.table(
     check('stock_recounts_sent', sql`(${t.status} = 'SENT') = (${t.sentAt} is not null)`),
   ],
 );
+
+/**
+ * Tugas Hitung Bantuan (Penjaga Produk SO-5, K13): kepala gudang (penjaga cabang bermode Satu penanggung) menugaskan
+ * helper menghitung sebagian barangnya pada SO Bulanan satu periode. Penjaga tetap yang menanggung selisih; helper
+ * mendapat Bonus Hitung SO saat semua barang tugas disetujui kantor. Tidak dihapus: batal = CANCELLED beralasan.
+ */
+export const stockHelpTasks = hrisSchema.table(
+  'stock_help_tasks',
+  {
+    id: serial('id').primaryKey(),
+    periodId: integer('period_id').notNull().references(() => stockCountPeriods.id),
+    branchId: integer('branch_id').notNull().references(() => branches.id),
+    /** Penjaga (kepala gudang) pembuat tugas. */
+    guardEmployeeId: integer('guard_employee_id').notNull().references(() => employees.id),
+    /** Helper yang sekarang memegang tugas (pindah = baris di `stock_help_task_moves`). */
+    helperEmployeeId: integer('helper_employee_id').notNull().references(() => employees.id),
+    /** Nominal bonus per tugas, dikunci saat tugas dibuat (G3). */
+    bonusAmount: integer('bonus_amount').notNull(),
+    /** OPEN / DONE / CANCELLED. */
+    status: text('status').notNull(),
+    createdByAccountId: integer('created_by_account_id').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    doneAt: timestamp('done_at', { withTimezone: true }),
+    cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
+    cancelReason: text('cancel_reason'),
+  },
+  (t) => [
+    index('stock_help_tasks_period_idx').on(t.periodId, t.status),
+    index('stock_help_tasks_helper_idx').on(t.helperEmployeeId, t.status),
+    check('stock_help_tasks_status', sql`${t.status} in ('OPEN', 'DONE', 'CANCELLED')`),
+    check('stock_help_tasks_amount', sql`${t.bonusAmount} >= 0`),
+    check('stock_help_tasks_not_self', sql`${t.helperEmployeeId} <> ${t.guardEmployeeId}`),
+    check('stock_help_tasks_done', sql`(${t.status} = 'DONE') = (${t.doneAt} is not null)`),
+    check('stock_help_tasks_cancelled', sql`(${t.status} = 'CANCELLED') = (${t.cancelledAt} is not null and btrim(coalesce(${t.cancelReason}, '')) <> '')`),
+  ],
+);
+
+/** Barang satu Tugas Hitung Bantuan. Satu barang hanya di satu tugas yang tidak dibatalkan per periode (dijaga server). */
+export const stockHelpTaskItems = hrisSchema.table(
+  'stock_help_task_items',
+  {
+    id: serial('id').primaryKey(),
+    taskId: integer('task_id').notNull().references(() => stockHelpTasks.id),
+    periodId: integer('period_id').notNull().references(() => stockCountPeriods.id),
+    posProductId: integer('pos_product_id').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('stock_help_task_items_task_product_uq').on(t.taskId, t.posProductId),
+    index('stock_help_task_items_period_idx').on(t.periodId, t.posProductId),
+  ],
+);
+
+/** Riwayat ganti helper satu tugas (G5): oleh kepala gudang sebelum ada hitungan, atau oleh kantor dengan alasan. */
+export const stockHelpTaskMoves = hrisSchema.table(
+  'stock_help_task_moves',
+  {
+    id: serial('id').primaryKey(),
+    taskId: integer('task_id').notNull().references(() => stockHelpTasks.id),
+    fromEmployeeId: integer('from_employee_id').notNull().references(() => employees.id),
+    toEmployeeId: integer('to_employee_id').notNull().references(() => employees.id),
+    /** GUARD (kepala gudang, sebelum ada hitungan) / OFFICE (kantor). */
+    byRole: text('by_role').notNull(),
+    reason: text('reason').notNull(),
+    createdByAccountId: integer('created_by_account_id').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('stock_help_task_moves_task_idx').on(t.taskId),
+    check('stock_help_task_moves_role', sql`${t.byRole} in ('GUARD', 'OFFICE')`),
+    check('stock_help_task_moves_reason', sql`btrim(${t.reason}) <> ''`),
+  ],
+);

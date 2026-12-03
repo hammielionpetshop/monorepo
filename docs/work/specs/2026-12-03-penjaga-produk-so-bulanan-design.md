@@ -387,3 +387,23 @@ disetujui 27 Des → bonus Rp25.000 masuk slip periode berikutnya. Barang rak 2 
   sesudah ada hitungan, hanya kantor yang bisa memindah sisa barang (alasan wajib). Bonus tugas dibagi **sebanding jumlah
   barang yang dihitung tiap helper** (hitungan terakhir yang disetujui), otomatis; sisa pembulatan ke helper dengan barang
   terbanyak.
+
+### 11.6 Catatan implementasi SO-5 (2026-12-04, belum diuji owner)
+
+- Migrasi hris **0084** (hanya menambah): `stock_help_tasks`, `stock_help_task_items`, `stock_help_task_moves` (riwayat ganti
+  helper, hanya bertambah; tugas dan barang tidak bisa dihapus), kolom `bonus_entries.stock_help_task_id` + jenis `SO_HELP`.
+  Isi awal pengaturan `payroll.so_help_bonus` = 0 (mati sampai owner mengisi) dan `payroll.so_help_min_items` = 20.
+  Pengaturannya di Pengaturan › Tanggungan Kehilangan › tab Selisih SO Bulanan (satu dialog dengan pengaturan SO-4).
+- Server `modules/stock/server/help.ts`, aturan `rules/help.ts`; pintu tulis Buku Bonus `modules/payroll/server/so-help-bonus.ts`
+  (`recordSoHelpBonus`, satu-satunya penulis `SO_HELP`, `origin_key SO_HELP:<tugas>:<orang>`). Kepala gudang = penanggung
+  cabang bermode Satu penanggung; layar di Saya › Hitung SO (bagian Tugas Hitung Bantuan). Kantor: kartu Tugas Hitung
+  Bantuan di Penjaga Produk (Pindah helper beralasan). API `/api/stock/counts` jenis `help-*`.
+- Barang yang ditugaskan hilang dari daftar hitung penjaga; hitungan / hitung ulang barang tugas hanya oleh helper yang
+  **sekarang** memegang tugas. Akibatnya: bila kantor memindah tugas, hitung ulang barang lama dikerjakan helper baru
+  (bonus tetap dibagi menurut penghitung terakhir). Barang yang sudah dihitung penjaga tidak bisa ditugaskan.
+- Tugas Selesai dicek saat layar Hitung SO (kepala gudang) / Penjaga Produk dibuka dan oleh pekerjaan harian
+  `product-guards-daily` 05.10 WIB → bonus bisa muncul paling lambat besok pagi sesudah barang terakhir disetujui.
+- Periode bonus = periode tanggal tugas selesai; bila slip orang itu untuk periode itu sudah ditutup → periode berikutnya.
+  GM/Pemilik tanpa baris. G4: baris `SO_HELP` dilewati (tidak Hangus) di slip terakhir berhenti tanpa pemberitahuan
+  (bulanan dan mingguan), tetap Disahkan → tagihan luar slip sesudah slip terakhir dibayar.
+- Tes: aturan 5 + integrasi 5 (`modules/stock`) + tambahan di tes slip terakhir GAJ-58 (`payslip-reopen`) lulus.
