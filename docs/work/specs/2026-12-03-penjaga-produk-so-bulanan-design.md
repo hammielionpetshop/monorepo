@@ -383,3 +383,7 @@ disetujui 27 Des → bonus Rp25.000 masuk slip periode berikutnya. Barang rak 2 
 - **G5** owner meminta saran Claude (lihat jawaban di chat; menunggu konfirmasi).
 - **G6** setuju: hanya cabang bermode Satu penanggung.
 - **G7** setuju: belum masuk penilaian.
+- **G5** setuju saran Claude (2026-12-03): sebelum ada hitungan, kepala gudang boleh membatalkan / mengganti helper;
+  sesudah ada hitungan, hanya kantor yang bisa memindah sisa barang (alasan wajib). Bonus tugas dibagi **sebanding jumlah
+  barang yang dihitung tiap helper** (hitungan terakhir yang disetujui), otomatis; sisa pembulatan ke helper dengan barang
+  terbanyak.
