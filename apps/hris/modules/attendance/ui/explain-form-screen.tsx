@@ -9,6 +9,7 @@ import { Alert, Card } from '@/components/ui/surface';
 import { useToast } from '@/components/ui/toast';
 import { postJson } from '@/lib/post-json';
 import type { Cause, EventKind } from '../rules/clarification';
+import { LATE_PROOF_HINT } from './late-reason-card';
 
 type Props = {
   event: {
@@ -251,7 +252,7 @@ export function ExplainFormScreen(props: Props) {
             )}
             {(current === 'Isian' || current === 'Alasan') && reasonFields}
             {current === 'Alasan' && optionalAttachment && (
-              <Field id="cl-att" label="Lampiran (tidak wajib)" hint="Foto bukti bila ada.">
+              <Field id="cl-att" label="Foto bukti (tidak wajib)" hint={event.kind === 'LATE' ? LATE_PROOF_HINT : 'Foto bukti bila ada. Boleh dari galeri. Tidak wajib.'}>
                 <input id="cl-att" type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setPhoto(e.target.files?.[0] ?? null)} className="block w-full text-sm" />
               </Field>
             )}

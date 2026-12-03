@@ -53,7 +53,7 @@ export { AbsenceFormScreen } from './ui/absence-form-screen';
 export { LeaveScreen } from './ui/leave-screen';
 export { DoctorLetterScreen } from './ui/doctor-letter-screen';
 export {
-  clarificationAttention, clarificationHandler, unexplainedDays, explainFormScreen, habitScreen, markStreakSeen, myClarificationsScreen, openClarificationCount,
+  clarificationAttention, clarificationHandler, lateTodayScreen, unexplainedDays, explainFormScreen, habitScreen, markStreakSeen, myClarificationsScreen, openClarificationCount,
   runClarificationDaily, teamClarificationScreen, type ClarificationCardHome, type MyTab, type TeamTab,
 } from './server/clarification';
 export {
@@ -64,6 +64,7 @@ export { MyOvertimeScreen } from './ui/my-overtime-screen';
 export { OvertimeClaimForm } from './ui/overtime-claim-form';
 export { TeamOvertimeScreen } from './ui/team-overtime-screen';
 export { MyClarificationsScreen } from './ui/my-clarifications-screen';
+export { LateReasonCard } from './ui/late-reason-card';
 export { ExplainFormScreen } from './ui/explain-form-screen';
 export { TeamClarificationScreen } from './ui/team-clarification-screen';
 export { HabitScreen } from './ui/habit-screen';

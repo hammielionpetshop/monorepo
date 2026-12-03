@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { Alert, EmptyState, PageHeader } from '@/components/ui/surface';
 import { requirePageAnyAction } from '@/lib/authz';
 import { NoAccess } from '@/modules/access';
-import { AttendanceScreen, EndOfDayPanel, attendanceScreen, endOfDayScreen, qrStatus } from '@/modules/attendance';
+import { AttendanceScreen, EndOfDayPanel, LateReasonCard, attendanceScreen, endOfDayScreen, lateTodayScreen, qrStatus } from '@/modules/attendance';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,6 +23,7 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
   }
   const status = c ? await qrStatus(c) : null;
   const extra = await endOfDayScreen(actor);
+  const lateToday = await lateTodayScreen(actor);
   // Jendela serah terima muncul sesudah absen Masuk berhasil (KEH-92).
   const showHandovers = data.state.status === 'IN' || data.state.status === 'ON_BREAK';
   return (
@@ -44,6 +45,7 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
         <Alert tone="info">Hari ini jadwal libur Anda. Lihat <Link className="underline" href="/days-off">Pilih Libur</Link>.</Alert>
       )}
       <div className="space-y-4">
+        {lateToday && laporan !== '1' && <div className="mx-auto max-w-md"><LateReasonCard late={lateToday} /></div>}
         <EndOfDayPanel
           pending={extra.pending} relocation={extra.relocation} overtime={extra.overtime} autoOpen={laporan === '1'}
           handovers={showHandovers ? extra.handovers : []}
