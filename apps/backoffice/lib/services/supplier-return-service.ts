@@ -557,7 +557,12 @@ export async function cancelSupplierReturn(params: { id: number; userId: number;
     await lockProductStocks(tx, header.branchId, items.map(it => it.productId))
     for (const item of items) {
       const costPerUnit = item.qty > 0 ? new Big(item.cogs ?? 0).div(item.qty).toString() : '0'
-      await StockService.addStock(tx, header.branchId, item.productId, item.uomId, String(item.qty), costPerUnit, now)
+      // Satu aturan pelunasan (2026-12-03): barang yang kembali melunasi utang stok cabang dulu.
+      await StockService.addStock(tx, header.branchId, item.productId, item.uomId, String(item.qty), costPerUnit, now, undefined, {
+        settleShortfalls: true,
+        settleShortfallsReferenceType: 'SUP_RETURN_CANCEL',
+        settleShortfallsReferenceId: id,
+      })
     }
 
     let reversalPaymentId: number | null = null

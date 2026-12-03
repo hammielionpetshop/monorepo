@@ -846,7 +846,12 @@ export async function cancelReturnedGoods(params: { id: number; userId: number; 
 
     for (const item of items) {
       const costPerUnit = item.qty > 0 ? new Big(item.cogs ?? 0).div(item.qty).toString() : '0'
-      await StockService.addStock(tx, header.receiverBranchId, item.productId, item.uomId, String(item.qty), costPerUnit, now)
+      // Satu aturan pelunasan (2026-12-03): barang yang kembali melunasi utang stok penerima dulu.
+      await StockService.addStock(tx, header.receiverBranchId, item.productId, item.uomId, String(item.qty), costPerUnit, now, undefined, {
+        settleShortfalls: true,
+        settleShortfallsReferenceType: 'INT_RETURN_CANCEL',
+        settleShortfallsReferenceId: header.id,
+      })
     }
 
     const reversalPaymentId = await reverseInternalReturnValue(tx, { header, userId, reason, now })
