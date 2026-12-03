@@ -69,6 +69,9 @@ function CountDialog({ branch, product, recount, onClose }: { branch: CountBranc
       }>
         <div className="space-y-3">
           {recount && product.recount?.note && <Alert tone="warn">Kantor meminta hitung ulang: {product.recount.note}</Alert>}
+          {product.damagedPending && (
+            <Alert tone="warn">Barang ini punya laporan barang rusak yang belum diputuskan kantor. <b>Ikut hitung barang rusaknya</b> (stok belum dipotong).</Alert>
+          )}
           <p className="text-sm text-ink-muted">
             {recount ? 'Hitung sekali lagi dengan teliti (cek rak, gudang, dan barang di kasir). ' : ''}
             Hitung barang yang ada di toko/gudang lalu isi jumlahnya. Satuan yang tidak ada boleh dikosongkan; barang habis isi 0.
@@ -131,6 +134,7 @@ export function CountView({ screen }: { screen: CountScreen }) {
                     <span>
                       {p.name} <span className="text-ink-muted">{p.sku ?? ''}</span>
                       {p.help && <span className="block text-xs text-ink-muted">Tugas Hitung Bantuan (barang jagaan kepala gudang)</span>}
+                      {p.damagedPending && <span className="block text-xs text-warn-fg">Ada laporan barang rusak menunggu — barang rusaknya ikut dihitung</span>}
                       {p.error && <span className="block text-xs text-danger">{p.error}</span>}
                       {p.recount?.error && <span className="block text-xs text-danger">{p.recount.error}</span>}
                       {p.recount?.status === 'WANTED' && p.recount.dueOn && <span className="block text-xs text-warn-fg">Batas hitung ulang {longDate(p.recount.dueOn)}</span>}

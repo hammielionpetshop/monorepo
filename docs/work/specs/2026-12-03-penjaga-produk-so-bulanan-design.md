@@ -417,7 +417,7 @@ disetujui 27 Des → bonus Rp25.000 masuk slip periode berikutnya. Barang rak 2 
   (bulanan dan mingguan), tetap Disahkan → tagihan luar slip sesudah slip terakhir dibayar.
 - Tes: aturan 5 + integrasi 5 (`modules/stock`) + tambahan di tes slip terakhir GAJ-58 (`payslip-reopen`) lulus.
 
-## 12. SO-6 Laporan Barang Rusak di HRIS + hapus "HILANG" + sembunyikan SO POS — rancangan (2026-12-03, menunggu persetujuan owner)
+## 12. SO-6 Laporan Barang Rusak di HRIS + hapus "HILANG" + sembunyikan SO POS — disetujui owner 2026-12-03
 
 Dasar: K12 dan K14. Tahap ini **tidak menyentuh gaji** dan **tidak mengubah cara stok dipotong**: laporan barang rusak
 tetap baru memotong stok saat kantor menyetujui (jalur Back Office yang ada). Yang berubah: tempat melapor bertambah
@@ -463,6 +463,12 @@ itu ditolak, stok tetap 10, dan bila 2 sak itu memang dibuang, SO berikutnya men
 - **B5 Saklar Sembunyikan SO di POS:** **satu saklar untuk semua cabang di Back Office › Pengaturan, bawaan MATI** (menu
   tetap tampil sampai owner menyalakan). Atau per cabang?
 - **B6 Pemberitahuan ke pelapor:** **cukup status di daftar "Laporan Saya"** (tanpa lonceng) di tahap ini.
+
+### 12.5 Keputusan owner (2026-12-03)
+
+Owner menyetujui **semua saran B1–B6** ("ok semua tuju"). Satu penyesuaian letak: saklar B5 ditaruh di halaman
+**Back Office › Stock Opname** (dekat tempat SO dikelola), bukan di Pengaturan; tetap satu saklar untuk semua cabang,
+bawaan MATI, hanya Owner/GM yang bisa mengubah, tercatat di log audit.
 
 ### 12.4 Rincian teknis (untuk dikoding sesudah disetujui)
 

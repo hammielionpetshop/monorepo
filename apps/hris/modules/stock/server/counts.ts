@@ -64,6 +64,8 @@ export type CountProduct = {
   lines: CountLine[] | null;
   /** Hitung Ulang yang diminta kantor (SO-3). WANTED = diminta, belum dikirim. Null = tidak diminta. */
   recount: { status: 'WANTED' | 'SENDING' | 'SENT' | 'FAILED'; dueOn: string | null; note: string | null; error: string | null } | null;
+  /** Ada Laporan Barang Rusak menunggu keputusan untuk barang ini (SO-6): barang rusaknya ikut dihitung. Tanpa angka. */
+  damagedPending: boolean;
 };
 export type CountBranch = {
   branchId: number; branch: string; open: boolean; soNumber: string | null; products: CountProduct[];
@@ -85,16 +87,21 @@ async function unitsOf(productIds: number[]): Promise<Map<number, CountUnit[]>> 
 }
 
 type RecountWanted = Map<number, { dueOn: string | null; note: string | null }>;
+type KasirProgress = { wanted: RecountWanted; damagedPending: Set<number> };
 
-/** Barang yang diminta Hitung Ulang oleh kantor (dibaca dari kasir; tanpa angka stok). Null bila kasir tidak bisa dihubungi. */
-async function recountWanted(kasirBranchId: number, periodStart: string): Promise<RecountWanted | null> {
-  const called = await callBackofficeInternal<{ open: boolean; items?: { productId: number; recountWanted: boolean; recountDueOn: string | null; recountNote: string | null }[] }>(
-    '/api/internal/hris/so-monthly/progress', { branchId: kasirBranchId, periodStart }, `so-progress-${kasirBranchId}-${periodStart}-${Date.now()}`,
-  );
+/**
+ * Dari kasir (tanpa angka stok): barang yang diminta Hitung Ulang (SO-3) dan barang yang laporan barang rusaknya masih
+ * menunggu (SO-6). Null bila kasir tidak bisa dihubungi.
+ */
+async function kasirProgress(kasirBranchId: number, periodStart: string): Promise<KasirProgress | null> {
+  const called = await callBackofficeInternal<{
+    open: boolean; damagedPendingProductIds?: number[];
+    items?: { productId: number; recountWanted: boolean; recountDueOn: string | null; recountNote: string | null }[];
+  }>('/api/internal/hris/so-monthly/progress', { branchId: kasirBranchId, periodStart }, `so-progress-${kasirBranchId}-${periodStart}-${Date.now()}`);
   if (!called.ok) return null;
-  const out: RecountWanted = new Map();
-  for (const i of called.data.items ?? []) if (i.recountWanted) out.set(i.productId, { dueOn: i.recountDueOn, note: i.recountNote });
-  return out;
+  const wanted: RecountWanted = new Map();
+  for (const i of called.data.items ?? []) if (i.recountWanted) wanted.set(i.productId, { dueOn: i.recountDueOn, note: i.recountNote });
+  return { wanted, damagedPending: new Set(called.data.damagedPendingProductIds ?? []) };
 }
 
 /** Layar Hitung SO (karyawan, HP): barang jagaan per cabang dengan status kirimnya. Tanpa angka stok. */
@@ -131,10 +138,11 @@ export async function myCountScreen(actor: Actor | null): Promise<CountScreen | 
     const sentIds = counts.filter((c) => c.status === 'SENT').map((c) => c.id);
     const recounts = sentIds.length ? await db.select().from(stockRecounts).where(inArray(stockRecounts.countId, sentIds)) : [];
     const recountOf = new Map(recounts.map((r) => [r.countId, r]));
-    // Kasir hanya ditanya bila ada hitungan terkirim yang mungkin diminta ulang.
-    const wanted = period && sentIds.length ? await recountWanted(branch.kasirBranchId, periodStart) : new Map() as RecountWanted;
+    // Kasir ditanya selama SO dibuka: permintaan hitung ulang + tanda laporan barang rusak menunggu (SO-6).
+    const progress = period ? await kasirProgress(branch.kasirBranchId, periodStart) : { wanted: new Map(), damagedPending: new Set<number>() } as KasirProgress;
+    const wanted = progress?.wanted ?? null;
     branches.push({
-      branchId, branch: branch.name, open: !!period, soNumber: period?.soNumber ?? null, recountUnknown: wanted === null,
+      branchId, branch: branch.name, open: !!period, soNumber: period?.soNumber ?? null, recountUnknown: progress === null && sentIds.length > 0,
       products: rows.map((r) => {
         const c = countOf.get(Number(r.id));
         const rc = c ? recountOf.get(c.id) : undefined;
@@ -147,6 +155,7 @@ export async function myCountScreen(actor: Actor | null): Promise<CountScreen | 
           status: (c?.status as CountProduct['status']) ?? 'NONE', error: c?.error ?? null,
           lines: c && c.employeeId === actor.personId ? (c.lines as CountLine[]) : null,
           recount,
+          damagedPending: progress?.damagedPending.has(Number(r.id)) ?? false,
         };
       }),
     });

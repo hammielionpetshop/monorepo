@@ -8,7 +8,9 @@ export { countProgress, currentCountPeriod, myCountScreen, openCountPeriod, subm
 export {
   addHelpItems, cancelHelpTask, changeHelper, createHelpTask, myHelpScreens, officeHelpTasks, settleHelpTasks, type HelpScreen, type HelpTaskView,
 } from './server/help';
+export { DAMAGED_REASON_LABELS, damagedScreen, submitDamaged, type DamagedScreen } from './server/damaged';
 export { GuardsView } from './ui/guards-screen';
 export { CountView } from './ui/count-screen';
+export { DamagedView } from './ui/damaged-screen';
 export { MyProductsView } from './ui/my-products-screen';
 export { HelpTasksView, OfficeHelpTasksView } from './ui/help-screen';
