@@ -17,7 +17,8 @@ const STATUS_BADGE_CLASS: Record<string, string> = {
   REJECTED: 'bg-destructive/10 text-destructive',
 }
 
-const REASONS: DamagedReason[] = ['RUSAK', 'EXPIRED', 'HILANG']
+// "Hilang" tidak bisa dilaporkan lagi (Penjaga Produk SO-6): barang hilang = minus SO penjaganya.
+const REASONS: DamagedReason[] = ['RUSAK', 'EXPIRED']
 
 function formatRupiah(value: number): string {
   return new Intl.NumberFormat('id-ID', {

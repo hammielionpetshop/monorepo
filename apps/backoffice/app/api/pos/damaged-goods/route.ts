@@ -2,16 +2,12 @@ import { NextResponse } from 'next/server'
 import { serviceProductMessage } from '@/lib/service-product-guard'
 import { cookies } from 'next/headers'
 import { z } from 'zod'
-import Big from 'big.js'
-import { fifoDeduct } from '@petshop/shared'
 import {
   db,
   damagedGoods,
   damagedGoodsItems,
   shifts,
   products,
-  productStockBatches,
-  productUomConversions,
   unitsOfMeasure,
   users,
   eq,
@@ -22,11 +18,13 @@ import {
 } from '@/lib/db'
 import { verifyAccessToken } from '@/lib/auth'
 import { getPosBranchId } from '@/lib/pos-branch'
+import { createDamagedReport, DamagedReportError, NEW_DAMAGED_REASONS } from '@/lib/services/damaged-goods-report'
 
 export const dynamic = 'force-dynamic'
 
 const bodySchema = z.object({
-  reason: z.enum(['RUSAK', 'EXPIRED', 'HILANG'], { message: 'Alasan tidak valid' }),
+  // "HILANG" tidak diterima lagi untuk laporan baru (Penjaga Produk SO-6): barang hilang = minus SO penjaganya.
+  reason: z.enum(NEW_DAMAGED_REASONS, { message: 'Alasan tidak valid' }),
   notes: z.string().max(500, 'Catatan maksimal 500 karakter').optional(),
   items: z
     .array(
@@ -39,65 +37,6 @@ const bodySchema = z.object({
     )
     .min(1, 'Minimal satu item barang rusak'),
 })
-
-/**
- * Estimasi HPP TANPA memotong stok — laporan barang rusak sekarang menunggu approval
- * OWNER/GM sebelum stok benar-benar dipotong (lihat migrasi 0023). Baca batch FIFO
- * apa adanya (tanpa lock, tanpa update) sekadar untuk menampilkan estimasi kerugian;
- * nilai NYATA dihitung ulang oleh StockService.deductStock saat approve, karena batch
- * bisa saja sudah berubah di antara laporan dibuat dan disetujui.
- */
-async function estimateLossValue(
-  branchId: number,
-  productId: number,
-  uomId: number,
-  qty: number,
-): Promise<number> {
-  const [product] = await db
-    .select({ baseUomId: products.baseUomId, defaultCostPrice: products.defaultCostPrice })
-    .from(products)
-    .where(eq(products.id, productId))
-    .limit(1)
-
-  const baseUomId = product?.baseUomId ?? uomId
-  let ratio = 1
-  if (uomId !== baseUomId) {
-    const [conv] = await db
-      .select({ ratio: productUomConversions.ratio })
-      .from(productUomConversions)
-      .where(and(eq(productUomConversions.productId, productId), eq(productUomConversions.uomId, uomId)))
-      .limit(1)
-    ratio = conv?.ratio ?? 1
-  }
-  const qtyBase = Math.round(qty * ratio)
-
-  const batches = await db
-    .select({ id: productStockBatches.id, qtyRemaining: productStockBatches.qtyRemaining, costPrice: productStockBatches.costPrice, receivedAt: productStockBatches.receivedAt })
-    .from(productStockBatches)
-    .where(and(
-      eq(productStockBatches.branchId, branchId),
-      eq(productStockBatches.productId, productId),
-      sql`${productStockBatches.qtyRemaining} > 0`
-    ))
-    .orderBy(productStockBatches.receivedAt)
-
-  const result = fifoDeduct(
-    batches.map((b) => ({
-      batchId: b.id,
-      qtyRemaining: b.qtyRemaining,
-      costPrice: b.costPrice,
-      receivedAt: b.receivedAt,
-    })),
-    qtyBase,
-    true, // allowNegative — ini cuma estimasi tampilan, jangan sampai menolak submit
-  )
-
-  let totalCogs = result.totalCogs
-  if (result.shortfallQty > 0 && Number(product?.defaultCostPrice) > 0) {
-    totalCogs = new Big(totalCogs).plus(new Big(String(product!.defaultCostPrice)).times(result.shortfallQty)).toNumber()
-  }
-  return Math.round(totalCogs)
-}
 
 export async function POST(req: Request) {
   const cookieStore = await cookies()
@@ -130,62 +69,17 @@ export async function POST(req: Request) {
     const serviceMessage = await serviceProductMessage(items.map((item) => item.productId))
     if (serviceMessage) return NextResponse.json({ error: serviceMessage }, { status: 400 })
 
-    const [activeShift] = await db
-      .select({ id: shifts.id })
-      .from(shifts)
-      .where(and(eq(shifts.branchId, branchId), eq(shifts.status, 'OPEN')))
-      .limit(1)
-
-    // TIDAK memotong stok di sini — laporan masuk sebagai PENDING, menunggu approval
-    // OWNER/GM. costPrice/lossValue di bawah cuma ESTIMASI untuk ditampilkan ke kasir;
-    // nilai final (dan pemotongan stok sesungguhnya) baru terjadi saat approve.
-    let totalLossValue = 0
-    const itemsToInsert: {
-      productId: number
-      uomId: number
-      qty: number
-      costPrice: number
-      lossValue: number
-      photoUrl: string | null
-    }[] = []
-
-    for (const item of items) {
-      const lossValue = await estimateLossValue(branchId, item.productId, item.uomId, item.qty)
-      totalLossValue += lossValue
-      itemsToInsert.push({
-        productId: item.productId,
-        uomId: item.uomId,
-        qty: item.qty,
-        costPrice: item.qty > 0 ? Math.round(lossValue / item.qty) : 0,
-        lossValue,
-        photoUrl: item.photoUrl ?? null,
-      })
-    }
-
-    const header = await db.transaction(async (tx) => {
-      const [created] = await tx
-        .insert(damagedGoods)
-        .values({
-          branchId,
-          shiftId: activeShift?.id ?? null,
-          reportedById: payload.userId,
-          reason,
-          notes: notes ?? null,
-          totalLossValue,
-          status: 'PENDING',
-          reportedAt: new Date(),
-        })
-        .returning()
-
-      await tx.insert(damagedGoodsItems).values(
-        itemsToInsert.map((it) => ({ ...it, damagedGoodsId: created.id })),
-      )
-
-      return created
+    // TIDAK memotong stok di sini — laporan masuk PENDING, menunggu approval OWNER/GM.
+    const { header } = await createDamagedReport({
+      branchId,
+      reason,
+      notes: notes ?? null,
+      items,
+      reporter: { kind: 'POS', userId: payload.userId },
     })
-
     return NextResponse.json({ success: true, data: header }, { status: 201 })
   } catch (error: unknown) {
+    if (error instanceof DamagedReportError) return NextResponse.json({ error: error.message }, { status: error.status })
     console.error('[damaged-goods] POST error:', error)
     return NextResponse.json({ error: 'Gagal mencatat barang rusak' }, { status: 500 })
   }
@@ -224,6 +118,7 @@ export async function GET() {
         totalLossValue: damagedGoods.totalLossValue,
         reportedAt: damagedGoods.reportedAt,
         reportedByName: users.name,
+        hrisEmployeeName: damagedGoods.hrisEmployeeName,
         status: damagedGoods.status,
         resolutionAction: damagedGoods.resolutionAction,
         rejectionReason: damagedGoods.rejectionReason,
@@ -270,7 +165,7 @@ export async function GET() {
       notes: h.notes,
       totalLossValue: h.totalLossValue,
       reportedAt: h.reportedAt instanceof Date ? h.reportedAt.toISOString() : String(h.reportedAt),
-      reportedByName: h.reportedByName ?? '-',
+      reportedByName: h.reportedByName ?? (h.hrisEmployeeName ? `${h.hrisEmployeeName} (lewat HRIS)` : '-'),
       status: h.status,
       resolutionAction: h.resolutionAction,
       rejectionReason: h.rejectionReason,

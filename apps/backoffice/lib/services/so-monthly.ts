@@ -1,3 +1,4 @@
+import { pendingDamagedProductIds } from '@/lib/services/damaged-goods-report'
 import {
   db, sql, stockOpnames, stockOpnameItems, products, branches, unitsOfMeasure, auditLogs, eq, and, asc,
 } from '@/lib/db'
@@ -134,8 +135,10 @@ export async function monthlyProgress(input: { branchId: number; periodStart: st
     recountRequestedAt: stockOpnameItems.recountRequestedAt, recountDueOn: stockOpnameItems.recountDueOn,
     recountNote: stockOpnameItems.recountRequestNote, isRecounted: stockOpnameItems.isRecounted,
   }).from(stockOpnameItems).where(eq(stockOpnameItems.soId, so.id))
+  // SO-6: tanda (tanpa angka) barang yang laporan barang rusaknya masih menunggu — penjaga ikut menghitung barang rusak itu.
+  const damagedPending = await pendingDamagedProductIds(input.branchId, items.map((i) => i.productId))
   return {
-    open: true as const, soId: so.id, soNumber: so.soNumber, status: so.status,
+    open: true as const, soId: so.id, soNumber: so.soNumber, status: so.status, damagedPendingProductIds: [...damagedPending],
     // MATCHED/APPROVED = selesai; PENDING = menunggu kantor; REJECTED = ditolak kantor. Selisih tidak dikirim.
     items: items.map((i) => ({
       productId: i.productId, done: i.itemStatus === 'MATCHED' || i.itemStatus === 'APPROVED', status: i.itemStatus, countedBy: i.countedBy,
@@ -238,7 +241,7 @@ async function monthlyWarnings(branchId: number, items: { productId: number; cou
     from petshop.damaged_goods_items i join petshop.damaged_goods d on d.id = i.damaged_goods_id
     where d.branch_id = ${branchId} and d.status = 'PENDING' and i.product_id in (${list})
     group by i.product_id`)
-  for (const r of damaged) push(Number(r.product_id), { kind: 'DAMAGED_PENDING', text: `${r.n} laporan barang rusak masih menunggu keputusan — putuskan dulu sebelum menyetujui.` })
+  for (const r of damaged) push(Number(r.product_id), { kind: 'DAMAGED_PENDING', text: `${r.n} laporan barang rusak masih menunggu keputusan — DITAHAN: putuskan laporannya dulu (menu Approval Barang Rusak), baru Setujui.` })
   for (const item of items) {
     const at = item.recountedAt ?? item.countedAt
     if (!at) continue
