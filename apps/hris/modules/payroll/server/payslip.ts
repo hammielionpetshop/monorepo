@@ -33,6 +33,7 @@ import { loadTimelines } from './deduction-data';
 import { lockFunds } from './funds';
 import { lossSplitOf } from './losses';
 import { slippedSourceKeys } from './slip-state';
+import { soSlipItems } from './so-variance';
 import { loadWeekRegimes, slipEndOf, slipPhrase, slipRangeText, weeklyCloseOpens } from './slip-period';
 import { computeWeeklySlip, ensureWeeklySkeletons, weeklyLastOf, weeklyPeople, type WeeklyResult } from './weekly-slip';
 
@@ -206,6 +207,8 @@ export async function computeSlip(person: PayrollPerson, periodStart: IsoDate, n
         date: d.createdAt.toISOString().slice(0, 10), amount: d.amount, originPeriod: early ? null : origin(d.periodStart, periodStart), details: { text: d.reason, link: '/deductions/other' },
       });
     }
+    // Selisih SO Bulanan (kelompok b) dan denda terlambat SO (kelompok a), SO-4.
+    candidates.push(...await soSlipItems(person.id, periods, periodStart, now));
     const slipped = await slippedSourceKeys(candidates.map((c) => c.sourceKey), person.id);
     deductions.push(...candidates.filter((c) => !slipped.has(c.sourceKey)));
     // Denda driver & kenek (kelompok a, L7c) orang Bulanan yang ikut trip: periode tanggal kejadian, atau slip berikutnya.

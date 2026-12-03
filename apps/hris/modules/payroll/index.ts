@@ -32,6 +32,8 @@ export {
   recordManualDirect, reviewApproval, runCashShortageSync, syncCashShortages, unlinkPosUser,
 } from './server/cash-shortages';
 export { LossesScreen } from './ui/losses-screen';
+export { saveSoSettings, soVarianceScreen } from './server/so-variance';
+export { SoVarianceScreen } from './ui/so-variance-screen';
 export { LossDetailScreen } from './ui/loss-detail-screen';
 export { LossFormScreen } from './ui/loss-form-screen';
 export { LossSettingsScreen } from './ui/loss-settings-screen';
