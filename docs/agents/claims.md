@@ -38,7 +38,6 @@ pengambil = sudah dipetakan, belum dikerjakan.
 
 | Branch | Siapa | Domain | Path utama | Mulai |
 |---|---|---|---|---|
-| `feat/hris-alasan-telat-foto` | Claude (owner) | HRIS absen: foto absen bisa diklik (popup besar) + alasan telat langsung saat absen Masuk (masuk Perlu Dijelaskan hari itu juga, lampiran foto bukti tidak wajib); tanpa migrasi | `apps/hris/modules/attendance/ui/{photos-screen,attendance-screen,explain-form-screen}.tsx`, `apps/hris/modules/attendance/ui/late-reason-*.tsx` (baru), `apps/hris/modules/attendance/server/clarification.ts`, `apps/hris/app/api/attendance/clarification/route.ts`, `apps/hris/lib/new-features.ts` (1 baris) | 2026-12-03 |
 | `feat/hris-so-payroll` | Claude (owner) | HRIS Penjaga Produk + SO Bulanan tahap 4: selisih SO masuk slip gaji (mode per penjaga/dibagi rata, porsi kantor, training, denda terlambat) | `apps/hris/modules/payroll/{rules,server,ui}/**` (selisih SO), `apps/hris/modules/stock/**`, `apps/hris/app/(app)/deductions/**`, `apps/hris/modules/settings/**` (kunci pengaturan baru), `packages/hris-db/src/schema` + migrasi hris 0083 (view baca SO kasir) | 2026-12-03 |
 
 
