@@ -1,8 +1,12 @@
 import Link from 'next/link'
 import { Barcode, ClipboardList, PackageX, Undo2 } from 'lucide-react'
 import { NewBadge } from '@/components/ui/new-badge'
+import { posStockOpnameClosedForViewer } from '@/lib/pos-stock-opname-switch'
 
-export default function ProdukHubPage() {
+export const dynamic = 'force-dynamic'
+
+export default async function ProdukHubPage() {
+  const soClosed = await posStockOpnameClosedForViewer()
   return (
     <div className="max-w-md mx-auto p-4 space-y-3">
       <h1 className="text-lg font-bold text-foreground px-1">Kelola Produk</h1>
@@ -20,6 +24,7 @@ export default function ProdukHubPage() {
         </span>
       </Link>
 
+      {!soClosed && (
       <Link
         href="/pos/produk/stock-opname"
         className="flex items-center gap-4 p-4 bg-card border border-border rounded-xl hover:bg-accent transition-colors min-h-[72px]"
@@ -32,6 +37,7 @@ export default function ProdukHubPage() {
           <span className="text-sm text-muted-foreground">Hitung stok fisik & ajukan penyesuaian</span>
         </span>
       </Link>
+      )}
 
       <Link
         href="/pos/produk/barang-rusak"
@@ -42,7 +48,7 @@ export default function ProdukHubPage() {
         </span>
         <span className="flex flex-col">
           <span className="font-semibold text-foreground">Barang Rusak</span>
-          <span className="text-sm text-muted-foreground">Catat barang rusak/kadaluarsa/hilang & kurangi stok</span>
+          <span className="text-sm text-muted-foreground">Catat barang rusak/kadaluarsa, stok dipotong setelah disetujui</span>
         </span>
       </Link>
 
