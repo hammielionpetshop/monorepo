@@ -38,6 +38,7 @@ pengambil = sudah dipetakan, belum dikerjakan.
 
 | Branch | Siapa | Domain | Path utama | Mulai |
 |---|---|---|---|---|
+| `feat/hris-pulang-tanpa-masuk` | Claude (owner) | HRIS Absen: tombol Pulang tanpa absen Masuk (ditandai, dijelaskan lewat alpha Lupa absen; jam pulang terisi otomatis) + kamera selfie tidak dicermin & hasil kotak; tanpa migrasi | `apps/hris/modules/attendance/{rules/attendance,server/check,server/clarification,server/review,ui/attendance-screen}.ts(x)` + layar Foto Absen/Tinjau/Rekap absen, tes absen, `apps/hris/changelog.d/feat-hris-pulang-tanpa-masuk.md` | 2026-12-04 |
 | `fix/utang-stok-tampilan` | Claude (owner) | inventory | `apps/backoffice/app/(dashboard)/inventory/stock-shortfalls/**`, label menu di `sidebar.tsx` | 2026-12-04 |
 
 
