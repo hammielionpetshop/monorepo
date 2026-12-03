@@ -278,14 +278,14 @@ export const NEW_FEATURES: Record<string, string> = {
   '/performance/promo': '2026-12-02', // F4-5a Kantor › Penjualan Promo (produk, target, tarif, capaian)
   'fitur/promo-periksa': '2026-12-02', // F4-5a Persetujuan Bonus › tab Promo
   'fitur/pastikan-capaian-promo': '2026-12-02', // F4-5b Tetapkan Rapor › Capaian Promo + kartu Penjualan Promo di Kinerja Saya
-  '/stock/guards': '2026-12-03', // SO-1 Kantor › Penjaga Produk (pembagian barang pola ular)
-  '/my-products': '2026-12-03', // SO-1 Saya › Produk Saya (barang jagaan, tanpa angka stok)
-  '/stock/count': '2026-12-03', // SO-2 Saya › Hitung SO (hitung buta lewat HP)
-  'fitur/buka-so-bulanan': '2026-12-03', // SO-2 Penjaga Produk › Buka SO Bulanan + kemajuan hitung
-  '/stock/damaged': '2026-12-03', // SO-6 Saya › Lapor Barang Rusak (foto per barang, Laporan Saya)
-  '/deductions/so-variance': '2026-12-03', // SO-4 Potongan › Selisih SO (selisih SO Bulanan ke slip)
-  'fitur/selisih-so-pengaturan': '2026-12-03', // SO-4 Tanggungan Kehilangan › tab Selisih SO Bulanan
-  'fitur/tugas-hitung-bantuan': '2026-12-03', // SO-5 Hitung SO › Tugas Bantuan (kepala gudang) + Penjaga Produk (kantor)
+  '/stock/guards': '2026-12-04', // SO-1 Kantor › Penjaga Produk (pembagian barang pola ular)
+  '/my-products': '2026-12-04', // SO-1 Saya › Produk Saya (barang jagaan, tanpa angka stok)
+  '/stock/count': '2026-12-04', // SO-2 Saya › Hitung SO (hitung buta lewat HP)
+  'fitur/buka-so-bulanan': '2026-12-04', // SO-2 Penjaga Produk › Buka SO Bulanan + kemajuan hitung
+  '/stock/damaged': '2026-12-04', // SO-6 Saya › Lapor Barang Rusak (foto per barang, Laporan Saya)
+  '/deductions/so-variance': '2026-12-04', // SO-4 Potongan › Selisih SO (selisih SO Bulanan ke slip)
+  'fitur/selisih-so-pengaturan': '2026-12-04', // SO-4 Tanggungan Kehilangan › tab Selisih SO Bulanan
+  'fitur/tugas-hitung-bantuan': '2026-12-04', // SO-5 Hitung SO › Tugas Bantuan (kepala gudang) + Penjaga Produk (kantor)
   'fitur/bonus-terukur-resmi': '2026-12-02', // F4-4b Persetujuan Bonus › tab Bonus Terukur + Rapor › Hasil Penilaian
   '/meeting-notes': '2026-12-02', // F4-6 Saya › Catatan Rapat
   '/meeting-notes/office': '2026-12-02', // F4-6 Kantor › Catatan Rapat (tulis, terbit, versi, tarik, tindak lanjut)

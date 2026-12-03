@@ -3,7 +3,7 @@ import {
   branchClosures, dayOffMissingMarks, dayOffPicks, dayOffWorkRequests, replacementDaysOff, shiftDayChanges, swapInvitations,
 } from '@petshop/hris-db/schema/attendance';
 import { db } from '@/lib/db';
-import { can, getOrgLookup, recordAudit, type Actor, type ServiceResult, type Tx } from '@/modules/access';
+import { can, getOrgLookup, hasAction, recordAudit, type Actor, type ServiceResult, type Tx } from '@/modules/access';
 import { activeHrisAccounts } from '@/modules/accounts';
 import { notify, type NotificationInput } from '@/modules/notifications';
 import { checkReason, loadRows, resolveSetting, type SettingKey } from '@/modules/settings';
@@ -964,7 +964,7 @@ const DAY_OFF_QUEUE_DAYS = [7, 3, 1];
 
 export async function dayOffAttention(actor: Actor | null, now: Date = new Date()): Promise<DayOffCard[]> {
   const today = wibDate(now);
-  if (!actor || !actor.grants.has('attendance.self.check')) return [];
+  if (!actor || !hasAction(actor, 'attendance.self.check')) return [];
   const book = await ruleBook();
   const me = await quotaHolder(actor, today, book);
   if (!me) return [];

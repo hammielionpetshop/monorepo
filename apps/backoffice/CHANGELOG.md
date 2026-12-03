@@ -9,7 +9,7 @@
 - **Void, retur pelanggan, dan koreksi nota melunasi utang nota itu sendiri dulu**, baru utang lain yang tertua. Sebelumnya void melunasi utang nota lain yang lebih tua, sehingga nota yang sudah dibatalkan masih tercatat berutang.
 - Pembatalan retur yang ditolak karena stok sistem tidak cukup kini menampilkan pesan yang mudah dipahami ("Hitung barangnya di rak, lalu hubungi kantor"), bukan galat teknis.
 
-## [1.107.145] - 2026-12-03
+## [1.107.145] - 2026-12-04
 
 ### Added
 - **Laporan Barang Rusak dari HRIS (Penjaga Produk tahap 6).** Karyawan bisa melapor barang rusak/kedaluwarsa lewat HP

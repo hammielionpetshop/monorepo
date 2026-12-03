@@ -5,7 +5,7 @@ Semua perubahan HRIS yang sudah dirilis ke produksi. Ditulis otomatis oleh
 Perubahan yang sudah tayang di staging tetapi belum dirilis tampil di halaman **Apa yang baru**
 sebagai "Sedang diuji".
 
-## [1.6.0] - 2026-12-03
+## [1.6.0] - 2026-12-04
 
 ### Added
 - **Tugas Hitung Bantuan (gudang)**: kepala gudang (cabang bermode Satu penanggung) bisa menugaskan helper menghitung sebagian barangnya di Hitung SO › Tugas Bantuan. Satu tugas paling sedikit 20 barang (bisa diubah di pengaturan), dan satu helper boleh mendapat beberapa tugas. Helper menghitung tanpa melihat stok. Selisih barang tetap ditanggung kepala gudang.
@@ -30,6 +30,11 @@ sebagai "Sedang diuji".
 - Penjaga Produk: bagi otomatis sekarang dua putaran — putaran 1 barang yang laku 30 hari terakhir, putaran 2 barang
   yang jarang laku — sehingga tiap karyawan mendapat bagian yang sama dari barang laku **dan** dari barang jarang laku.
   Pratinjau dan kartu penjaga menampilkan jumlah barang laku dan jarang laku tiap orang.
+
+## [1.5.1] - 2026-12-03
+
+### Fixed
+- Karyawan dengan jabatan berhak penuh (misalnya Finance atau Marketing yang disetarakan GM) yang wajib absen kini melihat menu **Absen** beserta menu Saya (Pilih Libur, Ajukan Izin/Sakit/Cuti, Perlu Dijelaskan, dan lainnya). Sebelumnya menu itu tersembunyi sehingga mereka bingung saat mau absen. Jabatan yang memang diatur tidak absen (Pemilik, GM) tetap tanpa menu Absen.
 
 ## [1.5.0] - 2026-12-03
 
