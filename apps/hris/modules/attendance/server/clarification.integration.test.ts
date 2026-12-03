@@ -251,6 +251,38 @@ describe.skipIf(!ADMIN_URL)('L3g: Perlu Dijelaskan dan alpha', () => {
     expect(again.ok).toBe(true);
   });
 
+  it('alasan telat dari layar Absen: kejadian hari ini lahir saat dikirim, tidak dobel, disetujui → potongan ditiadakan', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(`${today}T20:00:00+07:00`));
+    try {
+      const hr = await actorOf(ids.hr);
+      const corrected = await review.saveCorrections(hr, {
+        workDate: today, batchBranchId: null, reasonCode: 'OTHER', note: REASON,
+        items: [{ employeeId: ids.fani, branchId: pusat, shiftId, inAt: `${today}T09:00`, outAt: null, baseCorrectionId: null }],
+      });
+      expect(corrected.ok).toBe(true);
+      const fani = await actorOf(ids.fani);
+      expect(await clarification.lateTodayScreen(fani)).toMatchObject({ date: today, minutes: 60, status: 'OPEN' });
+      expect((await events(ids.fani)).filter((e) => e.d === today)).toHaveLength(0);
+      expect(await clarification.lateTodayScreen(await actorOf(ids.ani))).toBeNull();
+      expect((await submit(ids.ani, { lateToday: true, cause: 'REASON' })).ok).toBe(false);
+
+      const sent = await submit(ids.fani, { lateToday: true, cause: 'REASON' });
+      expect(sent.ok).toBe(true);
+      if (!sent.ok) return;
+      expect((await events(ids.fani)).filter((e) => e.d === today).map((e) => `${e.kind}:${e.minutes}:${e.state}`)).toEqual(['LATE:60:OPEN']);
+      expect((await clarification.lateTodayScreen(fani))?.status).toBe('WAITING');
+      expect((await submit(ids.fani, { lateToday: true, cause: 'REASON' })).ok).toBe(false);
+
+      expect((await decide(ids.hr, sent.data.id, 'APPROVE')).ok).toBe(true);
+      expect((await eventOf(ids.fani, today, 'LATE')).state).toBe('EXPLAINED');
+      expect((await clarification.lateTodayScreen(fani))?.status).toBe('APPROVED');
+      expect((await clarification.payClarificationFacts(ids.fani, today, today)).lateExplained.has(today)).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('koreksi HR yang mengisi hari alpha melepas kejadiannya (VOID)', async () => {
     const result = await review.saveCorrections(await actorOf(ids.hr), {
       workDate: d(-6), batchBranchId: null, reasonCode: 'OTHER', note: REASON,
