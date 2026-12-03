@@ -102,6 +102,9 @@ async function dayOffGate(employeeId: number, on: IsoDate, executor: Executor = 
 const DAY_OFF_TEXT = 'Hari ini jadwal libur Anda.';
 /** Kata peringatan pilihan owner (2 Des 2026) untuk lupa absen dan istirahat lewat batas. */
 const TEGURAN = 'Anda berpotensi terkena teguran.';
+const NO_IN_TEXT = 'Anda belum absen masuk hari ini.';
+/** Pulang tanpa Masuk (owner 4 Des 2026) dicatat di cabang asal; perbantuan wajib absen Masuk. */
+const noInHome = (home: string) => `Pulang tanpa absen Masuk dicatat di cabang Anda (${home}).`;
 
 async function branchPoint(branchId: number, executor: Executor = db): Promise<{ latitude: number; longitude: number } | null> {
   const rows = await executor.execute<{ latitude: number | null; longitude: number | null }>(
@@ -272,7 +275,15 @@ export async function scanQr(actor: Actor, input: { code: string; kind: Attendan
   const name = await branchName(qr.branchId);
 
   if (input.kind !== 'IN') {
-    if (!day) return fail(409, 'Anda belum absen masuk hari ini.');
+    if (!day) {
+      if (input.kind !== 'OUT') return fail(409, NO_IN_TEXT);
+      if (qr.branchId !== person.branchId) {
+        await logAttempt({ ...attempt, result: 'WRONG_BRANCH' });
+        const home = await branchName(person.branchId);
+        return fail(409, `${noInHome(home)} Pindai QR ${home}.`);
+      }
+      return { ok: true, data: { branchId: qr.branchId, branchName: name, needsAssist: false, matchedShift: null, shiftOptions: [] } };
+    }
     if (day.branchId !== qr.branchId) {
       await logAttempt({ ...attempt, result: 'WRONG_BRANCH' });
       const home = await branchName(day.branchId);
@@ -352,7 +363,7 @@ export async function checkLocation(actor: Actor, input: LocateInput, now: Date 
   if (!person) return fail(403, FORBIDDEN);
   const qr = await findQr(input.code);
   if (!qr || qr.deadAt) return fail(400, qr ? QR_DEAD : QR_UNKNOWN);
-  const targetBranch = input.kind === 'IN' ? qr.branchId : day?.branchId;
+  const targetBranch = input.kind === 'IN' ? qr.branchId : day?.branchId ?? (input.kind === 'OUT' ? person.branchId : undefined);
   if (targetBranch !== qr.branchId) return fail(409, 'QR ini bukan QR cabang tempat Anda masuk.');
   const isAssist = input.kind === 'IN' && qr.branchId !== person.branchId;
   if (isAssist && !input.assist) return fail(409, 'Pilih dulu: sedang perbantuan atau salah scan.');
@@ -422,10 +433,11 @@ export async function findBranch(actor: Actor, input: Point & { kind: Attendance
   const person = await qrPerson(actor, workDate);
   if (!person) return fail(403, FORBIDDEN);
   if (input.kind !== 'IN') {
-    if (!day) return fail(409, 'Anda belum absen masuk hari ini.');
-    const name = await branchName(day.branchId);
-    if (await qrRequired(day.branchId, workDate)) return { ok: true, data: { mode: 'QR', branchName: name } };
-    return { ok: true, data: { mode: 'GO', branchId: day.branchId, branchName: name } };
+    if (!day && input.kind !== 'OUT') return fail(409, NO_IN_TEXT);
+    const branchId = day?.branchId ?? person.branchId;
+    const name = await branchName(branchId);
+    if (await qrRequired(branchId, workDate)) return { ok: true, data: { mode: 'QR', branchName: name } };
+    return { ok: true, data: { mode: 'GO', branchId, branchName: name } };
   }
   const gate = await dayOffGate(person.employeeId, workDate);
   if (gate.dayOff && gate.requestId == null) return fail(409, DAY_OFF_TEXT);
@@ -462,8 +474,9 @@ export async function checkLocationAtBranch(actor: Actor, input: LocateBranchInp
   if (!person) return fail(403, FORBIDDEN);
   if (await qrRequired(input.branchId, workDate)) return fail(409, 'Cabang ini wajib pindai QR. Ulangi dari awal.');
   if (input.kind !== 'IN') {
-    if (!day) return fail(409, 'Anda belum absen masuk hari ini.');
-    if (day.branchId !== input.branchId) return fail(409, `Anda masuk tadi di ${await branchName(day.branchId)}. Ulangi dari awal.`);
+    if (!day && input.kind !== 'OUT') return fail(409, NO_IN_TEXT);
+    if (!day && input.branchId !== person.branchId) return fail(409, `${noInHome(await branchName(person.branchId))} Ulangi dari awal.`);
+    if (day && day.branchId !== input.branchId) return fail(409, `Anda masuk tadi di ${await branchName(day.branchId)}. Ulangi dari awal.`);
     return recordLocation(person, workDate, { ...input, qrCodeId: null, isAssist: false }, false);
   }
   const isAssist = input.branchId !== person.branchId;
@@ -575,7 +588,29 @@ export async function submitAttendance(actor: Actor, input: SubmitInput, now: Da
     }
 
     const current = fresh.day;
-    if (!current || !records.IN) return fail(409, 'Anda belum absen masuk hari ini.');
+    if (!current) {
+      if (input.kind !== 'OUT') return fail(409, NO_IN_TEXT);
+      // Lupa Masuk (owner 4 Des 2026): jam Pulang dicatat apa adanya tanpa jam Masuk. Hari itu tetap lahir sebagai alpha
+      // di Perlu Dijelaskan; sebab "Lupa absen" + jam masuk sebenarnya menjadikannya hadir (denda lupa absen masuk berlaku).
+      if (branchId !== person.branchId) return fail(409, `${noInHome(await branchName(person.branchId))} Ulangi dari awal.`);
+      if (await branchClosedOn(branchId, fresh.workDate, tx)) return fail(409, 'Hari ini cabang tutup.');
+      const gate = await dayOffGate(person.employeeId, fresh.workDate, tx);
+      if (gate.dayOff && gate.requestId == null) return fail(409, DAY_OFF_TEXT);
+      const trip = await runningSelfTripNumber(person.employeeId, tx);
+      if (trip) return fail(409, `Perjalanan antar ${trip} masih berjalan. Ambil Foto 3 (kembali di cabang) dulu.`);
+      const shift = await shiftForIn(person, attempt, fresh.workDate, tx);
+      if (!shift.ok) return shift;
+      const hours = shift.data.hours;
+      const [created] = await tx.insert(attendanceDays).values({
+        employeeId: person.employeeId, workDate: fresh.workDate, branchId, positionId: person.positionId,
+        shiftId: shift.data.shiftId, shiftVersionId: hours?.id ?? null, shiftSource: shift.data.source, lateMinutes: null,
+        earlyLeaveMinutes: hours ? earlyLeaveMinutes(fresh.workDate, hours.startTime, hours.endTime, now) : null,
+      }).returning({ id: attendanceDays.id });
+      const [record] = await tx.insert(attendanceRecords).values({ dayId: created.id, kind: 'OUT', branchId, recordedAt: now, ...point }).returning({ id: attendanceRecords.id });
+      warning = `Anda pulang tanpa absen Masuk. ${TEGURAN} Jelaskan di menu Perlu Dijelaskan dan isi jam masuk Anda yang sebenarnya; tanpa penjelasan hari ini dihitung alpha.`;
+      return { ok: true, data: { recordId: record.id, at: now } };
+    }
+    if (!records.IN) return fail(409, 'Anda sudah pulang.');
     if (current.branchId !== branchId) return fail(409, `Anda masuk tadi di ${await branchName(current.branchId)}. Ulangi dari awal.`);
     if (records.OUT) return fail(409, 'Anda sudah pulang.');
     if (input.kind === 'RETURN') {
@@ -788,6 +823,10 @@ export async function photosScreen(actor: Actor, branchId: number | null, now: D
   const label = (id: number) => org.branches.find((branch) => branch.id === id)?.name ?? '-';
   const allowed = rows.filter((row) => photoAllowed(actor, row.record.branchId, roster.find((person) => person.employeeId === row.day.employeeId)?.departmentId ?? null));
   const purged = await purgedFiles(allowed.map((row) => row.record.photoFileId!).filter(Boolean));
+  // Pulang tanpa absen Masuk ditandai (owner 4 Des 2026); Masuk dicari di semua cabang, bukan hanya cabang yang disaring.
+  const outDays = [...new Set(allowed.filter((row) => row.record.kind === 'OUT').map((row) => row.day.id))];
+  const withIn = new Set(outDays.length ? (await db.select({ dayId: attendanceRecords.dayId }).from(attendanceRecords)
+    .where(and(inArray(attendanceRecords.dayId, outDays), eq(attendanceRecords.kind, 'IN')))).map((row) => row.dayId) : []);
   return {
     today,
     date,
@@ -798,6 +837,7 @@ export async function photosScreen(actor: Actor, branchId: number | null, now: D
       id: record.id, name: names.get(day.employeeId) ?? '-', kind: record.kind as AttendanceKind, clock: wibClock(record.recordedAt), branch: label(record.branchId),
       latitude: record.latitude, longitude: record.longitude, accuracyM: record.accuracyM, distanceM: record.distanceM, needsReview: record.needsReview,
       available: Boolean(record.photoFileId) && !purged.has(record.photoFileId!),
+      noIn: record.kind === 'OUT' && !withIn.has(day.id),
     })),
   };
 }
