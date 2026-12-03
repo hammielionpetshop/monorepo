@@ -111,9 +111,12 @@ interface ExistingItem {
 /**
  * Kembalikan stok ke gudang sebesar `qty` (dalam UOM item) dengan harga modal
  * yang sama seperti saat dipotong, supaya HPP batch tidak melar saat dikoreksi.
+ * Barang yang kembali melunasi utang stok dulu — milik nota ini sendiri lebih dulu
+ * (satu aturan pelunasan, keputusan owner 2026-12-03).
  */
 async function returnStockForQty(
   tx: any,
+  txId: number,
   branchId: number,
   productId: number,
   uomId: number,
@@ -122,7 +125,12 @@ async function returnStockForQty(
 ): Promise<void> {
   if (qty <= 0) return
   const costPerUom = new Big(cogsForQty).div(qty).toFixed(6)
-  await StockService.addStock(tx, branchId, productId, uomId, String(qty), costPerUom)
+  await StockService.addStock(tx, branchId, productId, uomId, String(qty), costPerUom, undefined, undefined, {
+    settleShortfalls: true,
+    settleShortfallsReferenceType: 'TRANSACTION_EDIT',
+    settleShortfallsReferenceId: txId,
+    settleShortfallsPreferTransactionId: txId,
+  })
 }
 
 function lineGross(qty: number, unitPrice: number): number {
@@ -452,6 +460,7 @@ export class TransactionEditService {
         if (item.productId != null && item.qty > 0) {
           await returnStockForQty(
             tx,
+            txId,
             branchId,
             item.productId,
             item.uomId,
@@ -514,6 +523,7 @@ export class TransactionEditService {
             const returnQty = existing.qty - newQty
             await returnStockForQty(
               tx,
+              txId,
               branchId,
               existing.productId,
               existing.uomId,
