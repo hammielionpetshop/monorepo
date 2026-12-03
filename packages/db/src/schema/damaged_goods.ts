@@ -1,4 +1,5 @@
-import { serial, varchar, integer, timestamp, text, index } from 'drizzle-orm/pg-core';
+import { serial, varchar, integer, timestamp, text, index, uniqueIndex, check } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
 import { petshop } from './_schema';
 import { branches } from './branches';
 import { shifts } from './shifts';
@@ -10,9 +11,15 @@ export const damagedGoods = petshop.table('damaged_goods', {
   id: serial('id').primaryKey(),
   branchId: integer('branch_id').references(() => branches.id).notNull(),
   shiftId: integer('shift_id').references(() => shifts.id),
-  reportedById: integer('reported_by_id').references(() => users.id).notNull(),
+  // Kosong bila dilapor lewat HRIS oleh karyawan tanpa akun kasir (migrasi 0077); lihat hrisEmployeeId.
+  reportedById: integer('reported_by_id').references(() => users.id),
+  reportedVia: varchar('reported_via', { length: 10 }).notNull().default('POS'), // POS | HRIS
+  hrisEmployeeId: integer('hris_employee_id'),
+  hrisEmployeeName: varchar('hris_employee_name', { length: 150 }),
+  // Kunci kirim-ulang dari HP (HRIS); unik bila terisi.
+  clientRef: varchar('client_ref', { length: 80 }),
   reportedAt: timestamp('reported_at').defaultNow().notNull(),
-  reason: varchar('reason', { length: 50 }).notNull(), // RUSAK | EXPIRED | HILANG
+  reason: varchar('reason', { length: 50 }).notNull(), // RUSAK | EXPIRED (laporan baru); HILANG hanya data lama (SO-6)
   notes: text('notes'),
   // costPrice/lossValue item ESTIMASI sampai di-approve (lihat komentar di route POS) —
   // totalLossValue ikut estimasi selama PENDING, ditulis ulang dengan nilai FIFO nyata saat approve.
@@ -30,6 +37,10 @@ export const damagedGoods = petshop.table('damaged_goods', {
   rejectionReason: text('rejection_reason'),
 }, (t) => [
   index('idx_damaged_goods_status_branch').on(t.status, t.branchId),
+  uniqueIndex('uq_damaged_goods_client_ref').on(t.clientRef).where(sql`${t.clientRef} IS NOT NULL`),
+  index('idx_damaged_goods_hris_employee').on(t.hrisEmployeeId).where(sql`${t.hrisEmployeeId} IS NOT NULL`),
+  check('damaged_goods_reporter_present', sql`${t.reportedById} IS NOT NULL OR ${t.hrisEmployeeId} IS NOT NULL`),
+  check('damaged_goods_reported_via_valid', sql`${t.reportedVia} IN ('POS', 'HRIS')`),
 ]);
 
 export const damagedGoodsItems = petshop.table('damaged_goods_items', {

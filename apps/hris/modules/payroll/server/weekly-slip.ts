@@ -125,7 +125,8 @@ export async function computeWeeklySlip(person: PayrollPerson, ref: WeeklyRef, _
     const groups = new Map<string, IncomeInput & { ids: number[] }>();
     for (const { entry, typeName } of bonusRows) {
       const label = entryKindLabel(entry.kind, typeName);
-      if (withoutNotice && entry.amount > 0) { forfeitBonusIds.push(entry.id); continue; }
+      // Bonus Hitung SO tidak pernah hangus (SO-5, G4): dilewati, dibayar lewat tagihan luar slip.
+      if (withoutNotice && entry.amount > 0) { if (entry.kind !== 'SO_HELP') forfeitBonusIds.push(entry.id); continue; }
       if (entry.amount < 0) {
         deductions.push({
           group: 'c', sourceKey: `bonus:${entry.id}`, lineKind: 'BONUS_CORRECTION', label: `Koreksi bonus ${label.toLowerCase()}`, date: entry.occurredOn,

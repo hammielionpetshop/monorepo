@@ -33,6 +33,7 @@ import { loadTimelines } from './deduction-data';
 import { lockFunds } from './funds';
 import { lossSplitOf } from './losses';
 import { slippedSourceKeys } from './slip-state';
+import { soSlipItems } from './so-variance';
 import { loadWeekRegimes, slipEndOf, slipPhrase, slipRangeText, weeklyCloseOpens } from './slip-period';
 import { computeWeeklySlip, ensureWeeklySkeletons, weeklyLastOf, weeklyPeople, type WeeklyResult } from './weekly-slip';
 
@@ -124,6 +125,9 @@ export async function computeSlip(person: PayrollPerson, periodStart: IsoDate, n
   for (const { entry, typeName } of bonusRows) {
     const label = entryKindLabel(entry.kind, typeName);
     if (withoutNotice && entry.amount > 0) {
+      // Bonus Hitung SO tidak pernah hangus (SO-5, G4): tidak masuk slip ini (bersihnya jadi denda), tetap Disahkan
+      // sehingga dibayar lewat tagihan luar slip sesudah slip terakhir dibayar.
+      if (entry.kind === 'SO_HELP') continue;
       // GAJ-58: bonus yang belum masuk slip menjadi Hangus (dana terpesan dilepas saat ditutup).
       forfeitBonusIds.push(entry.id);
       continue;
@@ -206,6 +210,8 @@ export async function computeSlip(person: PayrollPerson, periodStart: IsoDate, n
         date: d.createdAt.toISOString().slice(0, 10), amount: d.amount, originPeriod: early ? null : origin(d.periodStart, periodStart), details: { text: d.reason, link: '/deductions/other' },
       });
     }
+    // Selisih SO Bulanan (kelompok b) dan denda terlambat SO (kelompok a), SO-4.
+    candidates.push(...await soSlipItems(person.id, periods, periodStart, now));
     const slipped = await slippedSourceKeys(candidates.map((c) => c.sourceKey), person.id);
     deductions.push(...candidates.filter((c) => !slipped.has(c.sourceKey)));
     // Denda driver & kenek (kelompok a, L7c) orang Bulanan yang ikut trip: periode tanggal kejadian, atau slip berikutnya.

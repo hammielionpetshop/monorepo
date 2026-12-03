@@ -13,6 +13,7 @@ import { addPeriods, longDate, periodStartOf, rupiah, type IsoDate } from '../ru
 import { periodChoices } from './attendance-pay';
 import { slippedSourceKeys } from './slip-state';
 import { accountNames } from './data';
+import { soSettingsOf } from './so-variance';
 import { lossHolders, periodOf } from './deduction-data';
 
 type Fail = { ok: false; status: 400 | 403 | 404 | 409; error: string };
@@ -294,6 +295,7 @@ export async function lossSettingsScreen(actor: Actor | null, now: Date = new Da
   }
   return {
     today, period, nextStart: next, firstFillStart: period.start, sample: SAMPLE_LOSS, branches, positions,
+    so: await soSettingsOf(today),
     canEdit: hasAction(actor, 'settings.manage'),
   };
 }

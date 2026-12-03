@@ -150,10 +150,19 @@ describe.skipIf(!ADMIN_URL)('L4e-2: Buka kembali dan slip terakhir', () => {
     const owner = await actorOf(ids.owner);
     expect((await other.recordOtherDirect(owner, { employeeId: ids.budi, typeId: await otherType(), amount: 3_000_000, reason: 'Ganti rugi kerusakan mesin grooming', installments: 2, attachmentId: null }, noAnnounce)).ok).toBe(true);
     expect((await free.recordFreeDirect(owner, { employeeId: ids.budi, typeId: await bonusType(), amount: 30_000, occurredOn: '2026-11-04', fund: 'OFFICE', reason: REASON }, noAnnounce)).ok).toBe(true);
+    // Bonus Hitung SO (SO-5, G4) tidak pernah hangus: tidak masuk slip terakhir, tetap Disahkan untuk tagihan luar slip.
+    const [{ id: branch }] = await sql`select id from hris.branches where name = 'Toko Pusat'`;
+    const [period] = await sql`insert into hris.stock_count_periods (branch_id, period_start, kasir_so_id, so_number, opened_by_account_id)
+      values (${branch}, '2026-10-26', 1, 'SOB-TES', 1) returning id`;
+    const [task] = await sql`insert into hris.stock_help_tasks (period_id, branch_id, guard_employee_id, helper_employee_id, bonus_amount, status, created_by_account_id, done_at)
+      values (${period.id}, ${branch}, ${ids.ani}, ${ids.budi}, 25000, 'DONE', 1, now()) returning id`;
+    await sql`insert into hris.bonus_entries (kind, stock_help_task_id, employee_id, occurred_on, period_start, branch_name, base_amount, amount, status, origin_key)
+      values ('SO_HELP', ${task.id}, ${ids.budi}, '2026-11-05', ${P}, 'Toko Pusat', 20, 25000, 'APPROVED', ${`SO_HELP:${task.id}:${ids.budi}`})`;
     await resign(ids.budi);
     const est = await slip.computeSlip(await personOf(ids.budi), P);
     expect(est).toMatchObject({ last: true, withoutNotice: true });
     expect(est!.forfeitBonusIds).toHaveLength(1);
+    expect(est!.computation.lines.some((l) => l.lineKind === 'SO_HELP')).toBe(false);
     expect(est!.computation.lines.filter((l) => l.sourceKey.startsWith('other:'))).toHaveLength(2);
     const id = await slipIdOf(ids.budi);
     expect((await close(ids.hr, [id]))[0]).toMatchObject({ result: 'FAILED' });
@@ -165,7 +174,8 @@ describe.skipIf(!ADMIN_URL)('L4e-2: Buka kembali dan slip terakhir', () => {
     expect(receivables).toEqual([expect.objectContaining({ deduction_group: 'c', status: 'OPEN' })]);
     expect(receivables[0].amount).toBeGreaterThan(0);
     expect(await sql`select id from hris.deduction_carryovers where employee_id = ${ids.budi}`).toHaveLength(0);
-    expect((await sql`select status, payslip_id from hris.bonus_entries where employee_id = ${ids.budi}`)[0]).toMatchObject({ status: 'FORFEITED', payslip_id: id });
+    expect((await sql`select status, payslip_id from hris.bonus_entries where employee_id = ${ids.budi} and kind = 'TYPED'`)[0]).toMatchObject({ status: 'FORFEITED', payslip_id: id });
+    expect((await sql`select status, payslip_id from hris.bonus_entries where employee_id = ${ids.budi} and kind = 'SO_HELP'`)[0]).toMatchObject({ status: 'APPROVED', payslip_id: null });
     expect((await sql`select action from hris.payslip_steps where payslip_id = ${id}`)[0]).toMatchObject({ action: 'EARLY_CLOSE' });
   });
 

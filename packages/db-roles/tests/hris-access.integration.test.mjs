@@ -282,6 +282,8 @@ const LATER_GRANTS = {
     'promo.manage': 'ALL', 'promo.report': 'SELF', 'promo.review': 'ALL',
     // 0075_f4_6_meeting_notes
     'meeting.manage': 'ALL', 'meeting.read': 'SELF',
+    // 0080_product_guards (Penjaga Produk SO-1)
+    'product_guard.manage': 'ALL', 'product_guard.view': 'ALL',
   },
   Kasir: {
     // 0010_review
@@ -338,6 +340,8 @@ const LATER_GRANTS = {
     'promo.report': 'SELF', 'promo.view': 'BRANCH',
     // 0075_f4_6_meeting_notes
     'meeting.read': 'SELF',
+    // 0080_product_guards (Penjaga Produk SO-1)
+    'product_guard.view': 'BRANCH',
   },
   'Kepala Toko': {
     // 0010_review
@@ -364,6 +368,8 @@ const LATER_GRANTS = {
     'promo.report': 'SELF', 'promo.view': 'BRANCH',
     // 0075_f4_6_meeting_notes
     'meeting.read': 'SELF',
+    // 0080_product_guards (Penjaga Produk SO-1)
+    'product_guard.view': 'BRANCH',
   },
   Marketing: {
     // 0010_review

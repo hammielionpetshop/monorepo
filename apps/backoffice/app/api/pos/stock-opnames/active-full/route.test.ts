@@ -7,6 +7,7 @@ const select = vi.fn();
 const eq = vi.fn((field, value) => ({ type: "eq", field, value }));
 const and = vi.fn((...conditions) => ({ type: "and", conditions }));
 const inArray = vi.fn((field, values) => ({ type: "inArray", field, values }));
+const isNull = vi.fn((field) => ({ type: "isNull", field }));
 
 const cookieStore = {
   get: vi.fn((name: string) => {
@@ -34,10 +35,12 @@ vi.mock("@/lib/db", () => ({
     type: "stockOpnames.type",
     status: "stockOpnames.status",
     isSkipped: "stockOpnames.isSkipped",
+    periodStart: "stockOpnames.periodStart",
   },
   eq,
   and,
   inArray,
+  isNull,
 }));
 
 function request(query = "") {

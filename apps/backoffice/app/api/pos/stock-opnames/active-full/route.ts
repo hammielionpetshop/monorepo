@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { db, stockOpnames, eq, and, inArray } from '@/lib/db';
+import { db, stockOpnames, eq, and, inArray, isNull } from '@/lib/db';
 import { cookies } from 'next/headers';
 import { verifyAccessToken } from '@/lib/auth';
 import { getPosBranchId } from '@/lib/pos-branch';
@@ -26,7 +26,9 @@ export async function GET(req: NextRequest) {
         eq(stockOpnames.type, 'FULL'),
         // DRAFT = belum dihitung, PENDING = sudah ada hitungan tapi masih bisa dilanjutkan
         inArray(stockOpnames.status, ['DRAFT', 'PENDING']),
-        eq(stockOpnames.isSkipped, false)
+        eq(stockOpnames.isSkipped, false),
+        // SO Bulanan dihitung lewat HRIS (hitung buta), bukan di POS.
+        isNull(stockOpnames.periodStart)
       ));
 
     // Kalau admin menugaskan SO ke petugas tertentu, jangan tampilkan ke petugas

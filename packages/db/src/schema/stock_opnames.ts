@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { serial, varchar, integer, timestamp, text, boolean, jsonb, index, type AnyPgColumn } from 'drizzle-orm/pg-core';
+import { serial, varchar, integer, timestamp, text, boolean, jsonb, index, date, uniqueIndex, type AnyPgColumn } from 'drizzle-orm/pg-core';
 import { petshop } from './_schema';
 import { branches } from './branches';
 import { users } from './users';
@@ -23,6 +23,10 @@ export const stockOpnames = petshop.table('stock_opnames', {
   // dari ringkasan nilai selisih di laporan supaya tidak terjumlah sebagai kehilangan
   // baru. Lihat docs/work/specs/2026-10-21-so-hitung-ulang-design.md.
   recountOfSoId: integer('recount_of_so_id').references((): AnyPgColumn => stockOpnames.id),
+  // SO Bulanan (Penjaga Produk, spec 2026-12-03-penjaga-produk-so-bulanan-design.md): SO Besar per periode gaji
+  // (tanggal 26 awal periode) yang dihitung karyawan lewat HRIS. NULL = SO biasa. Tidak ikut aturan "satu SO aktif
+  // per cabang" dan tidak tampil di layar SO Besar POS.
+  periodStart: date('period_start', { mode: 'string' }),
   categoryScope: jsonb('category_scope'), // array of category IDs for FULL SO
   assignedUserIds: jsonb('assigned_user_ids'), // array of user IDs
   skipReason: text('skip_reason'),
@@ -42,6 +46,8 @@ export const stockOpnames = petshop.table('stock_opnames', {
   index('idx_stock_opnames_status_branch').on(t.status, t.branchId),
   // Menemukan dokumen hitung ulang milik sebuah SO induk (ditautkan dari detail laporan).
   index('idx_stock_opnames_recount_of').on(t.recountOfSoId).where(sql`${t.recountOfSoId} is not null`),
+  // Satu SO Bulanan per cabang per periode.
+  uniqueIndex('uq_stock_opnames_branch_period').on(t.branchId, t.periodStart).where(sql`${t.periodStart} is not null`),
 ]);
 
 export const stockOpnameItems = petshop.table('stock_opname_items', {
@@ -73,6 +79,17 @@ export const stockOpnameItems = petshop.table('stock_opname_items', {
   recountVarianceQty: integer('recount_variance_qty'),
   recountedById: integer('recounted_by_id').references(() => users.id),
   recountedAt: timestamp('recounted_at'),
+  // SO Bulanan: penghitung dari HRIS (karyawan bisa tanpa akun kasir, jadi bukan FK ke users) dan jam hitungnya.
+  countedByHrisEmployeeId: integer('counted_by_hris_employee_id'),
+  countedByName: varchar('counted_by_name', { length: 150 }),
+  countedAt: timestamp('counted_at'),
+  // SO Bulanan — Hitung Ulang dari kantor (SO-3, maksimal 2 kali hitung): permintaan, tenggat, dan penghitung ke-2.
+  recountRequestedAt: timestamp('recount_requested_at'),
+  recountRequestedById: integer('recount_requested_by_id').references(() => users.id),
+  recountRequestNote: text('recount_request_note'),
+  recountDueOn: date('recount_due_on', { mode: 'string' }),
+  recountedByHrisEmployeeId: integer('recounted_by_hris_employee_id'),
+  recountedByName: varchar('recounted_by_name', { length: 150 }),
 }, (t) => [
   // Antrean item selisih yang masih menunggu keputusan admin, dipakai review
   // per-item SO Besar dan badge "SO Besar ada pending" — lihat idx di

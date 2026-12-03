@@ -45,8 +45,16 @@ describe('pagar pintu internal provisioning', () => {
     await expectHidden(request({ host: 'admin.hammielion.com' }));
   });
   it('permintaan yang lewat proxy publik ditolak', async () => {
-    await expectHidden(request({ 'x-forwarded-for': '203.0.113.9' }));
     await expectHidden(request({ 'x-forwarded-host': 'admin.hammielion.com' }));
+    await expectHidden(request({ 'x-forwarded-host': 'backoffice:3000, admin.hammielion.com' }));
+    await expectHidden(request({ host: 'admin.hammielion.com', 'x-forwarded-for': '203.0.113.9' }));
+  });
+  it('header x-forwarded-* yang diisi Next.js sendiri tidak menutup pintu (temuan staging 2026-12-03)', async () => {
+    // Next base-server: x-forwarded-host ??= Host, x-forwarded-for ??= alamat soket container pemanggil.
+    const result = (await authorizeInternalRequest(request({
+      'x-forwarded-host': 'backoffice:3000', 'x-forwarded-for': '172.18.0.12', 'x-forwarded-proto': 'http', 'x-forwarded-port': '3000',
+    }))) as Response;
+    expect(result.status).toBe(403);
   });
   it('kunci salah atau kosong ditolak', async () => {
     await expectHidden(request({ 'x-internal-key': 'x'.repeat(40) }));

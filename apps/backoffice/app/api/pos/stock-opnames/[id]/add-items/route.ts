@@ -80,6 +80,8 @@ export async function PATCH(
 
       if (!so) throw new Error("SO_NOT_FOUND");
       if (so.branchId !== branchId) throw new Error("BRANCH_FORBIDDEN");
+      // SO Bulanan hanya diisi lewat HRIS (hitung buta oleh penjaga produk).
+      if (so.periodStart) throw new Error("MONTHLY_SO");
       // DRAFT = baru dibuat backoffice, PENDING = sudah ada hitungan tapi belum disetujui.
       // Keduanya masih boleh diisi: SO Besar lazim dihitung & disubmit bertahap.
       if (so.status !== "DRAFT" && so.status !== "PENDING") {
@@ -211,6 +213,12 @@ export async function PATCH(
       if (error.message === "ALREADY_PROCESSED") {
         return NextResponse.json(
           { error: "Stock opname sudah diproses" },
+          { status: 409 },
+        );
+      }
+      if (error.message === "MONTHLY_SO") {
+        return NextResponse.json(
+          { error: "SO Bulanan dihitung penjaga produk lewat HRIS, bukan dari POS" },
           { status: 409 },
         );
       }

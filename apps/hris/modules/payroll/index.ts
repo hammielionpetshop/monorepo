@@ -32,6 +32,8 @@ export {
   recordManualDirect, reviewApproval, runCashShortageSync, syncCashShortages, unlinkPosUser,
 } from './server/cash-shortages';
 export { LossesScreen } from './ui/losses-screen';
+export { saveSoSettings, soVarianceScreen } from './server/so-variance';
+export { SoVarianceScreen } from './ui/so-variance-screen';
 export { LossDetailScreen } from './ui/loss-detail-screen';
 export { LossFormScreen } from './ui/loss-form-screen';
 export { LossSettingsScreen } from './ui/loss-settings-screen';
@@ -55,6 +57,7 @@ export {
 export { BONUS_KIND_LABELS, BONUS_STATUS_LABELS, type BonusKind, type BonusStatus } from './rules/bonus';
 export { measuredBookStatus, recordMeasuredBonus, type MeasuredRecordInput } from './server/measured-bonus';
 export { afterPromoBonus, promoBookStatus, recordPromoBonus, type PromoRecordInput } from './server/promo-bonus';
+export { afterSoHelpBonus, recordSoHelpBonus, soHelpBonusesOf, type SoHelpRecordInput } from './server/so-help-bonus';
 export { BonusApprovalScreen } from './ui/bonus-approval-screen';
 export { BonusBookScreen } from './ui/bonus-book-screen';
 export { GroomerLinksScreen } from './ui/groomer-links-screen';

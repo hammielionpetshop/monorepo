@@ -5,7 +5,7 @@ import { longDate, rupiah } from '../rules/salary';
 /** Rincian satu baris (PRI-21): rincian per hari, kalimat, periode asal. Layar kantor saja; cetakan tidak membukanya. */
 function LineDetails({ line, self = false }: { line: SlipLine; self?: boolean }) {
   const d = line.details;
-  if (!d.days?.length && !d.text && !line.originPeriod) return null;
+  if (!d.days?.length && !d.items?.length && !d.text && !line.originPeriod) return null;
   return (
     <details className="mt-1 text-xs text-ink-muted print:hidden">
       <summary className="cursor-pointer">Rincian</summary>
@@ -15,6 +15,15 @@ function LineDetails({ line, self = false }: { line: SlipLine; self?: boolean })
         <ul className="mt-1 space-y-0.5">
           {d.days.map((day, i) => (
             <li key={`${day.workDate}-${i}`}>{longDate(day.workDate)}: {day.text} · {rupiah(day.amount)}{day.note ? ` (${day.note})` : ''}</li>
+          ))}
+        </ul>
+      ) : null}
+      {d.items?.length ? (
+        <ul className="mt-1 space-y-0.5">
+          {d.items.map((item, i) => (
+            <li key={`${item.name}-${i}`}>
+              {item.name}: {item.qty > 0 ? 'lebih' : 'kurang'} {Math.abs(item.qty)}{item.unit ? ` ${item.unit}` : ''} · {item.value > 0 ? '+' : '−'}{rupiah(Math.abs(item.value))}
+            </li>
           ))}
         </ul>
       ) : null}
