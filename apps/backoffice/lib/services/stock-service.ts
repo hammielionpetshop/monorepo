@@ -48,12 +48,19 @@ interface AddStockOptions {
   //   dibatalkan. Kasus nyata: nota 3 SAK diajukan void, nota pengganti 2 SAK dibuat sebelum
   //   void disetujui sehingga oversell 2 SAK; tanpa pelunasan, 3 SAK yang kembali masuk utuh ke
   //   batch dan defisit 2 SAK menggantung (batch 60 vs agregat 20).
-  // Transfer internal, retur, dan koreksi nota belum memakai opsi ini.
+  // - SEMUA jalur barang masuk lain (satu aturan, keputusan owner 2026-12-03): retur pelanggan,
+  //   koreksi nota yang mengurangi qty, batal Retur Internal, batal Retur Supplier, dan selisih
+  //   kirim IBT yang kembali ke pengirim. Tanpa ini barangnya masuk utuh ke batch sementara utang
+  //   lama tetap terbuka, dan PO berikutnya yang "melunasi" membuat Nilai Stok membengkak.
   settleShortfalls?: boolean
   // Dipakai untuk mengisi stock_shortfall_clearings.referenceType. Default PO_RECEIVING.
   settleShortfallsReferenceType?: ShortfallClearingReferenceType
   // Dipakai untuk mengisi stock_shortfall_clearings.referenceId (mis. purchaseOrderId, id nota void).
   settleShortfallsReferenceId?: number | null
+  // Nota asal barang yang kembali (void, retur pelanggan, koreksi nota): utang milik nota ini
+  // dilunasi lebih dulu, baru utang lain yang tertua. Tanpa ini barang dari nota B yang di-void
+  // melunasi utang nota A yang lebih tua, dan nota B yang sudah batal tetap tercatat berutang.
+  settleShortfallsPreferTransactionId?: number | null
   // PO yang menerbitkan batch ini (penerimaan PO dari supplier). Ditinggal kosong untuk
   // jalur lain (retur, void, koreksi nota, transfer internal) — batch tetap dapat batchCode,
   // cuma tidak tertaut PO.
@@ -161,10 +168,27 @@ export async function resolveBatchCostPerBase(
 
 // TRANSFER_RECEIVING = terima kiriman antar cabang (Gudang = pemasok toko, keputusan owner 2026-11-05);
 // CLEANUP = pembersihan sekali jalan utang lama lewat migrasi 0051.
-export type ShortfallClearingReferenceType = 'PO_RECEIVING' | 'STOCK_OPNAME' | 'MANUAL_ADJUSTMENT' | 'VOID_REVERSAL' | 'TRANSFER_RECEIVING' | 'CLEANUP'
+// CUSTOMER_RETURN (referenceId = transactions.id nota yang diretur; returns.id berupa UUID), TRANSACTION_EDIT (transactions.id),
+// INT_RETURN_CANCEL (internal_returns.id), SUP_RETURN_CANCEL (supplier_returns.id),
+// TRANSFER_SHORTAGE (inter_branch_transfers.id) = satu aturan pelunasan 2026-12-03.
+export type ShortfallClearingReferenceType =
+  | 'PO_RECEIVING'
+  | 'STOCK_OPNAME'
+  | 'MANUAL_ADJUSTMENT'
+  | 'VOID_REVERSAL'
+  | 'TRANSFER_RECEIVING'
+  | 'CLEANUP'
+  | 'CUSTOMER_RETURN'
+  | 'TRANSACTION_EDIT'
+  | 'INT_RETURN_CANCEL'
+  | 'SUP_RETURN_CANCEL'
+  | 'TRANSFER_SHORTAGE'
 
 /**
- * Melunasi shortfall terbuka (FIFO, tertua dulu) untuk (productId, branchId) memakai qtyBase
+ * Melunasi shortfall terbuka (FIFO, tertua dulu) untuk (productId, branchId) memakai qtyBase.
+ * Bila `preferTransactionId` diisi, shortfall milik nota itu dilunasi lebih dulu, baru sisanya
+ * FIFO — barang yang kembali dari sebuah nota menutup utang nota itu sendiri dulu.
+ * Memakai qtyBase
  * yang tersedia untuk pelunasan. TIDAK mengubah batch/agregat — pemanggil yang menentukan
  * bagaimana qty ini dipakai (barang baru datang lewat `addStock`, atau hasil hitung ulang
  * SO/adjustment yang menetapkan agregat baru langsung). Mengembalikan qty yang berhasil
@@ -178,6 +202,7 @@ export async function settleOpenShortfalls(
   costPriceAtClearing: number,
   referenceType: ShortfallClearingReferenceType,
   referenceId?: number | null,
+  preferTransactionId?: number | null,
 ): Promise<number> {
   if (qtyBase <= 0) return 0
   await lockProductStocks(tx, branchId, [productId])
@@ -191,7 +216,13 @@ export async function settleOpenShortfalls(
       isNull(stockShortfalls.closedAt),
       isNull(stockShortfalls.writtenOffAt),
     ))
-    .orderBy(asc(stockShortfalls.createdAt), asc(stockShortfalls.id))
+    .orderBy(
+      ...(preferTransactionId != null
+        ? [sql`CASE WHEN ${stockShortfalls.sourceTransactionId} = ${preferTransactionId} THEN 0 ELSE 1 END`]
+        : []),
+      asc(stockShortfalls.createdAt),
+      asc(stockShortfalls.id),
+    )
     .for('update')
 
   let remaining = qtyBase
@@ -591,6 +622,7 @@ export class StockService {
           costPriceBase,
           options.settleShortfallsReferenceType ?? 'PO_RECEIVING',
           options.settleShortfallsReferenceId,
+          options.settleShortfallsPreferTransactionId,
         )
       : 0
 

@@ -9,6 +9,7 @@ import { TransactionService } from './transaction-service'
 import { performVoidWithinTx } from './void-service'
 import { applySOStockAdjustment } from '../stock-adjustment'
 import { applyPOReceivingBatches } from '../po-batch-updater'
+import { ReturService } from './retur-service'
 vi.mock('@/lib/authz', () => ({ requirePermission: async () => ({ userId, branchId, branchScope: 'ALL' }), getAuth: async () => ({ userId, branchId, branchScope: 'ALL' }), hasPermission: () => true }))
 import { POST as reverseReceiving } from '../../app/api/bo/purchase-orders/[id]/reverse-receiving/route'
 import { PATCH as transferStatus } from '../../app/api/bo/internal-transfers/[id]/status/route'
@@ -56,6 +57,8 @@ afterAll(async () => {
     await db.delete(stockShortfalls).where(eq(stockShortfalls.branchId, branchId))
     await db.delete(productCostSyncs).where(eq(productCostSyncs.branchId, branchId))
     await db.delete(productUomCosts).where(eq(productUomCosts.branchId, branchId))
+    await db.execute(sql`DELETE FROM petshop.return_items WHERE return_id IN (SELECT id FROM petshop.returns WHERE branch_id = ${branchId})`)
+    await db.execute(sql`DELETE FROM petshop.returns WHERE branch_id = ${branchId}`)
     const trxs = await db.select().from(transactions).where(eq(transactions.branchId, branchId))
     for (const trx of trxs) {
       await db.delete(transactionPayments).where(eq(transactionPayments.transactionId, trx.id))
@@ -541,6 +544,55 @@ describe('FIFO PostgreSQL lokal', () => {
     const state = await invariant(product.id, 10)
     expect(Number(state.batch)).toBe(10)
     expect(await db.select().from(stockShortfalls).where(eq(stockShortfalls.productId, product.id))).toHaveLength(0)
+  })
+
+  it('void melunasi utang nota itu sendiri dulu, bukan utang nota lain yang lebih tua', async () => {
+    const product = await fixture(0)
+    const older = await checkout(product.id, [5])
+    const voided = await checkout(product.id, [3])
+    await invariant(product.id, -8)
+    await db.transaction(tx => performVoidWithinTx(tx, {
+      txId: voided.id, branchId, trxNumber: voided.trxNumber, actorUserId: userId,
+    }))
+    const state = await invariant(product.id, -5)
+    expect(Number(state.batch)).toBe(0)
+    const rows = await db.select().from(stockShortfalls).where(eq(stockShortfalls.productId, product.id))
+    const own = rows.find(r => r.sourceTransactionId === voided.id)!
+    const other = rows.find(r => r.sourceTransactionId === older.id)!
+    expect(own.qtyRemaining).toBe(0)
+    expect(own.closedAt).not.toBeNull()
+    expect(other.qtyRemaining).toBe(5)
+    expect(other.closedAt).toBeNull()
+  })
+
+  it('retur pelanggan melunasi utang stok: nota asal dulu, sisanya utang tertua, baru jadi batch', async () => {
+    const product = await fixture(0)
+    const older = await checkout(product.id, [2])
+    const returned = await checkout(product.id, [3])
+    await invariant(product.id, -5)
+    const [item] = await db.select().from(transactionItems).where(eq(transactionItems.transactionId, returned.id))
+    await db.transaction(tx => ReturService.applyReturInTx(tx, {
+      transactionId: returned.id, branchId, processedById: userId, reason: 'tes satu aturan',
+      items: [{ transactionItemId: item.id, qty: '3' }],
+    }))
+    let state = await invariant(product.id, -2)
+    expect(Number(state.batch)).toBe(0)
+    const rows = await db.select().from(stockShortfalls).where(eq(stockShortfalls.productId, product.id))
+    expect(rows.find(r => r.sourceTransactionId === returned.id)!.qtyRemaining).toBe(0)
+    expect(rows.find(r => r.sourceTransactionId === older.id)!.qtyRemaining).toBe(2)
+    const ownClearings = await db.select().from(stockShortfallClearings)
+      .where(eq(stockShortfallClearings.shortfallId, rows.find(r => r.sourceTransactionId === returned.id)!.id))
+    expect(ownClearings[0]).toMatchObject({ qtyCleared: 3, referenceType: 'CUSTOMER_RETURN', referenceId: returned.id })
+
+    // Retur kedua dari nota yang lebih tua: utangnya sendiri lunas, tidak ada batch hantu.
+    const [olderItem] = await db.select().from(transactionItems).where(eq(transactionItems.transactionId, older.id))
+    await db.transaction(tx => ReturService.applyReturInTx(tx, {
+      transactionId: older.id, branchId, processedById: userId, reason: 'tes satu aturan',
+      items: [{ transactionItemId: olderItem.id, qty: '2' }],
+    }))
+    state = await invariant(product.id, 0)
+    expect(Number(state.batch)).toBe(0)
+    expect(Number(state.deficit)).toBe(0)
   })
 
   it('checkout versus opname selesai tanpa drift', async () => {
