@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
-import { db, branches, unitsOfMeasure, products, productStocks, productStockBatches, roles, users, stockOpnames, stockOpnameItems, eq, and } from '../db'
+import { db, branches, unitsOfMeasure, products, productStocks, productStockBatches, roles, users, stockOpnames, stockOpnameItems, damagedGoods, eq, and } from '../db'
+import { createDamagedReport, listHrisEmployeeReports, pendingDamagedProductIds } from './damaged-goods-report'
 
 vi.mock('@/lib/authz', () => ({
   requirePermission: async () => ({ userId, branchId, branchScope: 'ALL', role: 'OWNER' }),
@@ -129,5 +130,43 @@ describe('SO Bulanan (DB lokal)', () => {
     expect(await stockOf(c)).toBe(20)
     expect((await decideRoute(json({ decisions: [{ itemId: first.itemId, action: 'APPROVE' }] }, 'PATCH') as never, ctx)).status).toBeLessThan(300)
     expect(await stockOf(c)).toBe(18)
+  })
+
+  it('SO-6: laporan barang rusak dari HRIS — clientRef tidak dobel; PENDING menahan Setujui SO; lepas setelah diputuskan', async () => {
+    const [so] = await db.select().from(stockOpnames).where(and(eq(stockOpnames.branchId, branchId), eq(stockOpnames.periodStart, period)))
+    const ctx = { params: Promise.resolve({ id: String(so.id) }) }
+    const hrisEmployee = 100_000 + Math.floor(Math.random() * 1_000_000)
+    const [pcs] = await db.select({ uomId: products.baseUomId }).from(products).where(eq(products.id, b))
+    // Barang D stok 7 dihitung 6 (selisih −1): satu rusak sudah dilapor tetapi belum diputuskan.
+    const d = (await db.insert(products).values({ name: `SB D ${run}`, baseUomId: pcs.uomId, defaultCostPrice: 1000 }).returning())[0].id
+    await db.insert(productStocks).values({ productId: d, branchId, uomId: pcs.uomId, qty: 7 })
+    await db.insert(productStockBatches).values({ productId: d, branchId, uomId: pcs.uomId, qtyReceived: 7, qtyRemaining: 7, costPrice: 1000 })
+    await recordMonthlyCount({ branchId, periodStart: period, productId: d, physicalBaseQty: 6, employeeId: 7, employeeName: 'Ani' })
+    const input = {
+      branchId, reason: 'RUSAK' as const, notes: 'sobek', clientRef: `ref-${run}`,
+      items: [{ productId: d, uomId: pcs.uomId, qty: 1, photoUrl: '/uploads/tes.jpg' }],
+      reporter: { kind: 'HRIS' as const, employeeId: hrisEmployee, employeeName: 'Tari' },
+    }
+    const first = await createDamagedReport(input)
+    expect(first.repeated).toBe(false)
+    expect(first.header).toMatchObject({ reportedById: null, reportedVia: 'HRIS', hrisEmployeeName: 'Tari', status: 'PENDING' })
+    const again = await createDamagedReport(input)
+    expect(again).toMatchObject({ repeated: true, header: { id: first.header.id } })
+    expect((await listHrisEmployeeReports(hrisEmployee)).map((r) => r.id)).toEqual([first.header.id])
+    // Laporan tanpa pelapor sama sekali ditolak DB (CHECK damaged_goods_reporter_present).
+    await expect(db.insert(damagedGoods).values({ branchId, reason: 'RUSAK', totalLossValue: 0, status: 'PENDING', reportedAt: new Date() })).rejects.toThrow()
+
+    expect([...(await pendingDamagedProductIds(branchId, [a, b, c, d]))]).toEqual([d])
+    const progress = await monthlyProgress({ branchId, periodStart: period })
+    expect(progress.open && progress.damagedPendingProductIds).toEqual([d])
+    const [item] = await db.select().from(stockOpnameItems).where(and(eq(stockOpnameItems.soId, so.id), eq(stockOpnameItems.productId, d)))
+    const held = await decideRoute(json({ decisions: [{ itemId: item.id, action: 'APPROVE' }] }, 'PATCH') as never, ctx)
+    expect(held.status).toBe(409)
+    expect((await held.json()).error).toMatch(/Laporan Barang Rusak/)
+
+    await db.update(damagedGoods).set({ status: 'REJECTED', rejectionReason: 'tes' }).where(eq(damagedGoods.id, first.header.id))
+    expect((await pendingDamagedProductIds(branchId, [d])).size).toBe(0)
+    expect((await decideRoute(json({ decisions: [{ itemId: item.id, action: 'APPROVE' }] }, 'PATCH') as never, ctx)).status).toBeLessThan(300)
+    expect(await stockOf(d)).toBe(6)
   })
 })

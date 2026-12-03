@@ -1,3 +1,4 @@
+import { POS_SO_CLOSED_MESSAGE, posStockOpnameClosedFor } from "@/lib/pos-stock-opname-switch";
 import { cookies } from "next/headers";
 import { serviceProductMessage } from '@/lib/service-product-guard'
 import { NextRequest, NextResponse } from "next/server";
@@ -59,6 +60,11 @@ export async function POST(req: NextRequest) {
         { error: "Sesi tidak valid, silakan login kembali" },
         { status: 401 },
       );
+    }
+
+    // Saklar "Sembunyikan SO di POS" (Penjaga Produk SO-6): kasir tidak membuat SO baru di POS lagi.
+    if (await posStockOpnameClosedFor(payload.role)) {
+      return NextResponse.json({ error: POS_SO_CLOSED_MESSAGE }, { status: 403 });
     }
 
     const contentType = req.headers.get("content-type");

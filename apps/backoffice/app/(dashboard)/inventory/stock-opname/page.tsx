@@ -6,6 +6,8 @@ import { hasPermission } from '@/lib/authz'
 import { db, stockOpnames, stockOpnameItems, branches, users, eq, and, inArray, sql, count, desc } from '@/lib/db'
 import { alias } from 'drizzle-orm/pg-core'
 import SOClient from './_components/so-client'
+import PosSoSwitch from './_components/pos-so-switch'
+import { isPosStockOpnameHidden } from '@/lib/pos-stock-opname-switch'
 
 export const dynamic = 'force-dynamic'
 
@@ -181,6 +183,8 @@ export default async function StockOpnamePage({
         Stock opname yang menunggu persetujuan &mdash; setujui untuk memperbarui stok, atau tolak dengan alasan.
         Yang berstatus <span className="font-medium">Dihitung</span> masih diisi kasir di POS dan belum bisa disetujui.
       </p>
+
+      {PRIVILEGED_ROLES.includes(payload.role) && <PosSoSwitch initialHidden={await isPosStockOpnameHidden()} />}
 
       {showSuccess && (
         <div className="bg-green-50 border border-green-200 text-green-800 px-4 py-3 rounded-md text-sm mb-4">

@@ -539,6 +539,12 @@
       "version": "7",
       "when": 1796242253834,
       "tag": "0076_so_monthly_recount",
+      "breakpoints": true    },
+    {
+      "idx": 77,
+      "version": "7",
+      "when": 1796242313834,
+      "tag": "0077_damaged_goods_hris",
       "breakpoints": true
     }
   ]

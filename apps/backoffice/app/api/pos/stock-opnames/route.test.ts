@@ -30,6 +30,11 @@ vi.mock("@/lib/pos-branch", () => ({ getPosBranchId }));
 vi.mock("@/lib/service-product-guard", () => ({ serviceProductMessage: vi.fn(async () => null) }));
 
 vi.mock("@/lib/so-count-snapshot", () => ({ resolveSnapshotQty }));
+const posStockOpnameClosedFor = vi.fn<(role?: string) => Promise<boolean>>(async () => false);
+vi.mock("@/lib/pos-stock-opname-switch", () => ({
+  POS_SO_CLOSED_MESSAGE: "SO di kasir ditutup.",
+  posStockOpnameClosedFor: (role?: string) => posStockOpnameClosedFor(role),
+}));
 
 vi.mock("@petshop/shared/utils/fifo-shrinkage", () => ({
   // batchesUsed menutup seluruh qty diminta supaya uncoveredQty = 0 dan jalur
@@ -190,6 +195,16 @@ describe("POST /api/pos/stock-opnames", () => {
       expect.objectContaining({ branchId: 2, createdById: 7 }),
     );
     expect(eq).toHaveBeenCalledWith("productStocks.branchId", 2);
+  });
+
+  it("menolak SO dari kasir saat menu SO kasir ditutup kantor (SO-6 B5)", async () => {
+    posStockOpnameClosedFor.mockResolvedValueOnce(true);
+    const { POST } = await import("./route");
+
+    const res = await POST(jsonRequest(validBody()));
+
+    expect(res.status).toBe(403);
+    expect(insertValues).not.toHaveBeenCalled();
   });
 
   it("menolak snapshot hitungan yang tidak valid", async () => {

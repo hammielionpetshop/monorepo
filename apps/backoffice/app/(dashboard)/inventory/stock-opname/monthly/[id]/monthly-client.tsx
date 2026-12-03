@@ -179,7 +179,8 @@ export default function MonthlyClient({ data }: { data: MonthlyReview }) {
                       <div className="flex gap-1">
                         <button
                           type="button"
-                          disabled={busy}
+                          disabled={busy || i.warnings.some((w) => w.kind === 'DAMAGED_PENDING')}
+                          title={i.warnings.some((w) => w.kind === 'DAMAGED_PENDING') ? 'Ditahan: putuskan dulu Laporan Barang Rusak barang ini' : undefined}
                           onClick={() => setApproving(i)}
                           className="rounded-md bg-green-600 px-2 py-1 text-xs font-medium text-white hover:bg-green-700 disabled:opacity-50"
                         >
