@@ -21,7 +21,7 @@ klaimnya mengikuti integrasi aturan ke `staging`, tanpa update langsung ke `main
 
 | Aliran | Pemegang |
 |---|---|
-| `petshop` | `feat/so-damaged-goods` (Claude, 2026-12-03) |
+| `petshop` | — |
 | `auth` | — |
 | `logistics` | — |
 | `hris` | — |
@@ -38,8 +38,6 @@ pengambil = sudah dipetakan, belum dikerjakan.
 
 | Branch | Siapa | Domain | Path utama | Mulai |
 |---|---|---|---|---|
-| `feat/so-damaged-goods` | Claude (owner) | Backoffice Penjaga Produk SO-6: laporan barang rusak dari HRIS (pintu internal), hapus alasan HILANG untuk laporan baru, Setujui SO Bulanan dikunci bila laporan rusak menunggu, saklar sembunyikan SO di POS | `apps/backoffice/app/api/internal/hris/damaged-goods/**`, `apps/backoffice/app/api/pos/damaged-goods/**`, `apps/backoffice/lib/services/{damaged-goods-report,so-monthly}.ts`, `apps/backoffice/app/pos/(authenticated)/produk/**`, layar persetujuan/laporan barang rusak, `packages/db/src/schema/damaged_goods.ts` + migrasi petshop 0077 | 2026-12-03 |
-| `feat/hris-so-damaged` | Claude (owner) | HRIS Penjaga Produk SO-6: Lapor Barang Rusak + Laporan Saya di HRIS, tanda laporan menunggu di Hitung SO, tanpa migrasi | `apps/hris/modules/stock/**`, `apps/hris/app/(app)/**` (halaman barang rusak), `apps/hris/app/api/stock/**`, `apps/hris/lib/{nav,new-features}.ts` | 2026-12-03 |
 | `fix/hris-absen-jabatan-penuh` | Claude (owner) | HRIS Absen: jabatan berhak penuh (Finance/Marketing) yang wajib absen tidak melihat menu Absen & menu Saya — cek hak absen memakai `hasAction` (ikut full_access), tetap syarat mode absen QR; tanpa migrasi | `apps/hris/modules/attendance/server/{check,days-off}.ts` (+ tes), `apps/hris/changelog.d/fix-hris-absen-jabatan-penuh.md` | 2026-12-03 |
 
 
