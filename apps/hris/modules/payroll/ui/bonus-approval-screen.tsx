@@ -16,7 +16,7 @@ import { BONUS_STATUS_LABELS, type BonusStatus } from '../rules/bonus';
 import { longDate, rupiah } from '../rules/salary';
 
 type Entry = {
-  id: number; kind: 'GROOMING' | 'DELIVERY' | 'TYPED' | 'MEASURED' | 'PROMO'; kindLabel: string; fund: string; requestId: number | null; employeeId: number; name: string; occurredOn: string; periodStart: string; branchName: string;
+  id: number; kind: 'GROOMING' | 'DELIVERY' | 'TYPED' | 'MEASURED' | 'PROMO' | 'SO_HELP'; kindLabel: string; fund: string; requestId: number | null; employeeId: number; name: string; occurredOn: string; periodStart: string; branchName: string;
   baseAmount: number; percent: number | null; amount: number; status: BonusStatus; flag: string | null; trxNumber: string | null;
   serviceName: string | null; note: string | null; reason: string | null; decidedBy: string | null;
 };
@@ -253,11 +253,11 @@ export function EntryTable({ rows, actions, showPerson }: { rows: Entry[]; actio
         { key: 'date', header: 'Tanggal', primary: true, render: (e) => `${longDate(e.occurredOn)} · ${e.branchName}` },
         ...(showPerson ? [{ key: 'person', header: 'Orang', render: (e: Entry) => e.name }] : []),
         {
-          key: 'trx', header: 'Nota / jenis', render: (e) => (e.kind === 'TYPED' || e.kind === 'MEASURED' || e.kind === 'PROMO'
-            ? <span>{e.kind === 'MEASURED' ? `Bonus Terukur · ${e.serviceName ?? '-'}` : e.kind === 'PROMO' ? `Bonus Promo · ${e.serviceName ?? '-'} · ${e.trxNumber ?? '-'}` : e.kindLabel} <span className="text-ink-muted">· {e.fund === 'DISCIPLINE_FUND' ? 'Dana Disiplin' : 'Uang kantor'}</span></span>
+          key: 'trx', header: 'Nota / jenis', render: (e) => (e.kind === 'TYPED' || e.kind === 'MEASURED' || e.kind === 'PROMO' || e.kind === 'SO_HELP'
+            ? <span>{e.kind === 'MEASURED' ? `Bonus Terukur · ${e.serviceName ?? '-'}` : e.kind === 'PROMO' ? `Bonus Promo · ${e.serviceName ?? '-'} · ${e.trxNumber ?? '-'}` : e.kind === 'SO_HELP' ? `Bonus Hitung SO · ${e.serviceName ?? '-'} · ${e.trxNumber ?? '-'}` : e.kindLabel} <span className="text-ink-muted">· {e.fund === 'DISCIPLINE_FUND' ? 'Dana Disiplin' : 'Uang kantor'}</span></span>
             : <span>{e.trxNumber ?? '-'} <span className="text-ink-muted">{e.serviceName}</span></span>),
         },
-        { key: 'base', header: 'Dasar', render: (e) => (e.kind === 'TYPED' ? <span className="text-xs text-ink-muted">diketik</span> : e.kind === 'MEASURED' ? <span className="text-xs text-ink-muted">dinilai mesin</span> : e.kind === 'PROMO' ? <span className="tabular-nums">{e.baseAmount} pcs</span> : <span className="tabular-nums">{rupiah(e.baseAmount)}{e.percent != null ? ` × ${e.percent}%` : ''}</span>) },
+        { key: 'base', header: 'Dasar', render: (e) => (e.kind === 'TYPED' ? <span className="text-xs text-ink-muted">diketik</span> : e.kind === 'MEASURED' ? <span className="text-xs text-ink-muted">dinilai mesin</span> : e.kind === 'PROMO' ? <span className="tabular-nums">{e.baseAmount} pcs</span> : e.kind === 'SO_HELP' ? <span className="tabular-nums">{e.baseAmount} barang</span> : <span className="tabular-nums">{rupiah(e.baseAmount)}{e.percent != null ? ` × ${e.percent}%` : ''}</span>) },
         { key: 'amount', header: 'Bonus', render: (e) => <b className="tabular-nums">{e.amount < 0 ? `−${rupiah(-e.amount)}` : rupiah(e.amount)}</b> },
         {
           key: 'status', header: 'Status', render: (e) => (
