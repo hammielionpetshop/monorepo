@@ -17,18 +17,33 @@ function sameSecret(given: string | null, expected: string): boolean {
 }
 
 /**
+ * Lapisan layanan bersama: mode central, host internal yang diizinkan, lalu kunci layanan.
+ *
+ * Next.js sendiri (base-server) MENGISI `x-forwarded-for` (alamat soket) dan `x-forwarded-host` (= header Host) pada
+ * SETIAP permintaan sebelum sampai ke rute, jadi keberadaan header itu bukan tanda lewat proxy publik — penolakan
+ * lama "ada x-forwarded-* → 404" membuat semua panggilan HRIS → kasir tertolak (temuan 2026-12-03 di staging).
+ * Pengganti: `x-forwarded-host`, bila ada, wajib sama dengan Host internal (proxy publik mengisinya dengan domain
+ * publik); Host wajib ada di INTERNAL_ALLOWED_HOSTS; gerbang Caddy tetap menutup /api/internal dari luar.
+ */
+function serviceLayerOpen(req: Request): boolean {
+  const key = process.env.HRIS_INTERNAL_KEY;
+  const hosts = (process.env.INTERNAL_ALLOWED_HOSTS ?? '').split(',').map((h) => h.trim().toLowerCase()).filter(Boolean);
+  if (getAuthMode() !== 'central' || !key || key.length < 32 || !hosts.length) return false;
+  const host = (req.headers.get('host') ?? '').toLowerCase();
+  if (!hosts.includes(host)) return false;
+  const forwardedHost = req.headers.get('x-forwarded-host');
+  if (forwardedHost != null && forwardedHost.split(',').some((h) => h.trim().toLowerCase() !== host)) return false;
+  return sameSecret(req.headers.get('x-internal-key'), key);
+}
+
+/**
  * Pagar layanan pintu internal. Semua penolakan pra-autentikasi berbentuk 404 polos agar rute tidak
  * terdeteksi dari luar. Berlapis: mode central, host internal, kunci layanan, lalu sesi pelaku aktif.
  * Kunci layanan saja bukan bukti hak pelaku (spec L1 §5): tiap rute memeriksa hak pelakunya sendiri.
  */
 export async function authorizeInternalActor(req: Request): Promise<NextResponse | InternalActor> {
   const hidden = () => new NextResponse(null, { status: 404 });
-  const key = process.env.HRIS_INTERNAL_KEY;
-  const hosts = (process.env.INTERNAL_ALLOWED_HOSTS ?? '').split(',').map((h) => h.trim().toLowerCase()).filter(Boolean);
-  if (getAuthMode() !== 'central' || !key || key.length < 32 || !hosts.length) return hidden();
-  if (!hosts.includes((req.headers.get('host') ?? '').toLowerCase())) return hidden();
-  if (req.headers.get('x-forwarded-for') || req.headers.get('x-forwarded-host')) return hidden();
-  if (!sameSecret(req.headers.get('x-internal-key'), key)) return hidden();
+  if (!serviceLayerOpen(req)) return hidden();
 
   const actorToken = req.headers.get('x-actor-session');
   if (!actorToken) return NextResponse.json({ error: 'Pelaku wajib disertakan.' }, { status: 403 });
@@ -56,12 +71,7 @@ export async function authorizeInternalActor(req: Request): Promise<NextResponse
  */
 export async function authorizeInternalHrisAccount(req: Request): Promise<NextResponse | { accountId: number }> {
   const hidden = () => new NextResponse(null, { status: 404 });
-  const key = process.env.HRIS_INTERNAL_KEY;
-  const hosts = (process.env.INTERNAL_ALLOWED_HOSTS ?? '').split(',').map((h) => h.trim().toLowerCase()).filter(Boolean);
-  if (getAuthMode() !== 'central' || !key || key.length < 32 || !hosts.length) return hidden();
-  if (!hosts.includes((req.headers.get('host') ?? '').toLowerCase())) return hidden();
-  if (req.headers.get('x-forwarded-for') || req.headers.get('x-forwarded-host')) return hidden();
-  if (!sameSecret(req.headers.get('x-internal-key'), key)) return hidden();
+  if (!serviceLayerOpen(req)) return hidden();
   const actorToken = req.headers.get('x-actor-session');
   if (!actorToken) return NextResponse.json({ error: 'Pelaku wajib disertakan.' }, { status: 403 });
   const session = await validateSession(getAuthSql(), actorToken, 'hris');
