@@ -416,3 +416,74 @@ disetujui 27 Des → bonus Rp25.000 masuk slip periode berikutnya. Barang rak 2 
   GM/Pemilik tanpa baris. G4: baris `SO_HELP` dilewati (tidak Hangus) di slip terakhir berhenti tanpa pemberitahuan
   (bulanan dan mingguan), tetap Disahkan → tagihan luar slip sesudah slip terakhir dibayar.
 - Tes: aturan 5 + integrasi 5 (`modules/stock`) + tambahan di tes slip terakhir GAJ-58 (`payslip-reopen`) lulus.
+
+## 12. SO-6 Laporan Barang Rusak di HRIS + hapus "HILANG" + sembunyikan SO POS — disetujui owner 2026-12-03
+
+Dasar: K12 dan K14. Tahap ini **tidak menyentuh gaji** dan **tidak mengubah cara stok dipotong**: laporan barang rusak
+tetap baru memotong stok saat kantor menyetujui (jalur Back Office yang ada). Yang berubah: tempat melapor bertambah
+(HP karyawan lewat HRIS), pilihan alasan "Hilang" hilang, barang yang laporannya masih menunggu benar-benar ditahan di
+SO Bulanan, dan menu SO kasir di POS bisa disembunyikan dengan satu saklar.
+
+### 12.1 Cara kerja (bahasa sederhana)
+
+1. Karyawan menemukan barang rusak / kedaluwarsa → buka HRIS › Saya › **Lapor Barang Rusak** di HP: pilih cabang,
+   cari barang cabang itu, isi jumlah per satuan, **foto wajib per barang**, alasan **Rusak** atau **Kedaluwarsa**,
+   catatan. Kirim → masuk antrean persetujuan Back Office yang sama dengan laporan dari kasir.
+2. Karyawan melihat daftar laporannya sendiri + status (Menunggu / Disetujui / Ditolak + alasan tolak).
+3. Kantor memutuskan di Back Office seperti sekarang. Disetujui → stok dipotong, kerugian = beban kantor (tidak ada
+   minus di SO bagi penjaga). Ditolak → stok tidak dipotong → bila barangnya memang tidak ada, muncul sebagai minus SO →
+   ditanggung penjaga (K12; sudah otomatis lewat SO-4, tidak perlu kode gaji baru).
+4. **Hilang** tidak lagi bisa dilaporkan (POS maupun HRIS): barang hilang = minus SO = tanggungan penjaga.
+5. Selama ada laporan barang rusak **menunggu** untuk suatu barang di cabang itu, kantor **tidak bisa menyetujui** barang
+   itu di SO Bulanan (sekarang hanya peringatan). Putuskan laporannya dulu, baru setujui SO-nya.
+6. Saat menghitung, penjaga **ikut menghitung barang rusak yang laporannya belum diputuskan** (stok sistem belum
+   dipotong). Layar Hitung SO memberi petunjuk itu pada barang yang punya laporan menunggu — tanpa menampilkan angka.
+7. Sesudah satu periode berdampingan, owner menyalakan saklar **Sembunyikan SO di POS** → menu Stock Opname hilang dari
+   POS kasir. SO Besar oleh kantor di Back Office tidak berubah.
+
+### 12.2 Contoh (angka karangan)
+
+Penjaga A menemukan 2 sak pakan sobek tgl 20 → lapor lewat HP. Tgl 22 ia menghitung SO: rak berisi 10 sak termasuk 2
+yang sobek → ia isi 10. Kantor menyetujui laporan rusak tgl 23 (stok sistem 10 → 8), lalu menyetujui SO barang itu:
+fisik 10 dikurangi pergerakan sesudah hitungan (2 rusak) = 8 → selisih 0, penjaga tidak menanggung apa pun. Bila laporan
+itu ditolak, stok tetap 10, dan bila 2 sak itu memang dibuang, SO berikutnya menunjukkan minus 2 → tanggungan penjaga.
+
+### 12.3 Pertanyaan owner (saran Claude dicetak tebal)
+
+- **B1 Siapa boleh melapor di HRIS:** **semua karyawan aktif yang penempatannya di cabang itu (termasuk training dan
+  gudang), untuk barang apa saja di cabang itu** — bukan hanya barang jagaannya — karena kerusakan bisa ditemukan siapa
+  saja.
+- **B2 Laporan di POS kasir:** **tetap ada berdampingan** (kasir di meja kasir tetap bisa melapor), hanya pilihan Hilang
+  yang dihapus. Atau ikut disembunyikan bersama saklar SO?
+- **B3 Laporan lama beralasan Hilang:** **tetap tampil apa adanya di riwayat dan laporan kerugian; yang masih menunggu
+  tetap bisa diputuskan kantor** (tidak diubah otomatis).
+- **B4 Barang ditahan:** **tombol Setujui SO dikunci** selama ada laporan barang rusak menunggu untuk barang itu (bukan
+  sekadar peringatan), plus aturan hitung no. 6 di atas. Akibatnya: bila laporan baru diputuskan sesudah tgl 25, selisih
+  barang itu masuk gaji periode berikutnya (K9) — **penjaga tidak didenda** karena hitungannya sudah terkirim.
+- **B5 Saklar Sembunyikan SO di POS:** **satu saklar untuk semua cabang di Back Office › Pengaturan, bawaan MATI** (menu
+  tetap tampil sampai owner menyalakan). Atau per cabang?
+- **B6 Pemberitahuan ke pelapor:** **cukup status di daftar "Laporan Saya"** (tanpa lonceng) di tahap ini.
+
+### 12.5 Keputusan owner (2026-12-03)
+
+Owner menyetujui **semua saran B1–B6** ("ok semua tuju"). Satu penyesuaian letak: saklar B5 ditaruh di halaman
+**Back Office › Stock Opname** (dekat tempat SO dikelola), bukan di Pengaturan; tetap satu saklar untuk semua cabang,
+bawaan MATI, hanya Owner/GM yang bisa mengubah, tercatat di log audit.
+
+### 12.4 Rincian teknis (untuk dikoding sesudah disetujui)
+
+- **Migrasi petshop 0077** (kunci petshop): `damaged_goods.reported_by_id` boleh kosong; kolom baru `reported_via`
+  (`POS`|`HRIS`, bawaan `POS`), `hris_employee_id`, `hris_employee_name`, `client_ref` (unik, cegah laporan dobel saat
+  kirim ulang); syarat: `reported_by_id` atau `hris_employee_id` terisi. Tidak ada data yang diubah.
+- **Back Office**: hitung estimasi kerugian dipindah ke `lib/services/damaged-goods-report.ts` (dipakai POS dan HRIS).
+  Pintu internal `POST /api/internal/hris/damaged-goods` (foto disimpan lewat penyimpanan unggahan kasir yang ada, jadi
+  layar persetujuan tetap bisa menampilkannya) dan `GET` laporan milik seorang karyawan. Hapus `HILANG` dari isian POS
+  (label lama tetap). Layar persetujuan & laporan: nama pelapor HRIS "(lewat HRIS)". SO Bulanan: Setujui ditolak (409)
+  bila ada `damaged_goods` PENDING untuk barang+cabang itu; `so-monthly/progress` menandai barang tersebut (tanpa angka).
+  Saklar `app_settings` kunci `pos.hide_stock_opname`: menu POS disembunyikan dan halaman/API SO POS menolak kasir.
+- **HRIS** (tanpa migrasi bila memungkinkan): `modules/stock` layar Lapor Barang Rusak + Laporan Saya; daftar barang
+  dari view kasir yang sudah dipakai Hitung SO; hak = karyawan aktif berpenempatan di cabang (B1). Tanda "ada laporan
+  barang rusak menunggu" di Hitung SO.
+- **Urutan rilis**: petshop 0077 + pintu internal Back Office lebih dulu, baru HRIS.
+- **Uji**: tes rute internal (hak, foto wajib, alasan, dobel), tes kunci Setujui SO, tes saklar, tes layar HRIS; lalu
+  staging. **Cara membatalkan**: saklar dimatikan lagi; migrasi hanya melonggarkan/menambah kolom (laporan lama utuh).
