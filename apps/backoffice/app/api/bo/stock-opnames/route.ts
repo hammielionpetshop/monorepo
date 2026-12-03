@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { requirePermission } from '@/lib/authz'
-import { db, stockOpnames, eq, and, inArray } from '@/lib/db'
+import { db, stockOpnames, eq, and, inArray, isNull } from '@/lib/db'
 
 export const dynamic = 'force-dynamic'
 
-// SO yang belum tuntas — cabang tidak boleh punya dua sekaligus
+// SO yang belum tuntas — cabang tidak boleh punya dua sekaligus (SO Bulanan HRIS berjalan terpisah)
 const ACTIVE_SO_STATUSES = ['DRAFT', 'PENDING']
 
 const createSOSchema = z.object({
@@ -58,7 +58,7 @@ export async function POST(req: NextRequest) {
       const existingPending = await trx
         .select({ id: stockOpnames.id })
         .from(stockOpnames)
-        .where(and(eq(stockOpnames.branchId, branchId), inArray(stockOpnames.status, ACTIVE_SO_STATUSES)))
+        .where(and(eq(stockOpnames.branchId, branchId), inArray(stockOpnames.status, ACTIVE_SO_STATUSES), isNull(stockOpnames.periodStart)))
         .limit(1)
 
       if (existingPending.length > 0) {
