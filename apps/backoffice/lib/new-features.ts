@@ -119,7 +119,7 @@ export const NEW_FEATURES: Record<string, string> = {
   'fitur/koreksi-bulan-lalu': '2026-11-14', // Koreksi bulan lalu di Arus Kas, F2-6f-3 (ganti tanggal rilis produksi saat merge)
   'fitur/kelola-kategori-kasir': '2026-11-14', // tambah/ganti nama/nonaktifkan kategori Pengeluaran Kasir di Kategori Kas (ganti tanggal rilis produksi saat merge)
   'fitur/biaya-rutin-nominal-berubah': '2026-11-14', // centang Nominal berubah tiap bulan di Biaya Rutin (ganti tanggal rilis produksi saat merge)
-  'fitur/so-bulanan': '2026-12-04', // SO Bulanan dari penjaga produk HRIS: halaman periksa + Hitung Ulang (SO-3; ganti tanggal rilis produksi saat merge)
+  'fitur/so-bulanan': '2026-12-03', // SO Bulanan dari penjaga produk HRIS: halaman periksa + Hitung Ulang (SO-3)
   'fitur/promo-paket': '2026-12-03', // bentuk Paket Harga Spesial + kartu slot di form Promo, S3 promo slot
 }
 

@@ -2,6 +2,31 @@
 
 # Changelog
 
+## [1.107.145] - 2026-12-03
+
+### Added
+- **Laporan Barang Rusak dari HRIS (Penjaga Produk tahap 6).** Karyawan bisa melapor barang rusak/kedaluwarsa lewat HP
+  (menu HRIS Saya › Lapor Barang Rusak, foto wajib per barang). Laporan masuk ke antrean **Approval Barang Rusak** yang
+  sama dengan laporan dari kasir, ditandai "(lewat HRIS)". Kiriman ulang dari HP tidak membuat laporan dobel.
+- **Tombol "Tutup menu SO di kasir"** di halaman Stock Opname (hanya Owner/GM). Saat ditutup, kasir tidak bisa membuat
+  SO dari POS; Owner/GM tetap bisa. Setiap perubahan tercatat di log audit.
+- **SO Bulanan dari HRIS**: penjaga produk menghitung barangnya lewat HP (HRIS) tanpa melihat stok sistem. Hitungan masuk ke SO Besar khusus per cabang per periode gaji (nomor `SOB-…`), stok dibaca saat barang dihitung, dan stok baru berubah setelah kantor menyetujui per barang seperti SO Besar biasa.
+- **SO Bulanan — halaman periksa kantor** (Stock Opname › tanda "SO Bulanan"): hitungan penjaga produk per barang dengan peringatan (kiriman antar cabang belum diterima, penjualan dekat waktu hitung, laporan barang rusak menunggu). Per barang pilih **Setujui** (stok dikoreksi) atau **Hitung Ulang** (sekali saja, batas 3 hari dan tidak lewat tanggal 25; hitungan ke-2 adalah yang terakhir).
+
+### Changed
+- Alasan **"Hilang"** dihapus untuk laporan barang rusak baru (tinggal Rusak dan Kedaluwarsa). Barang hilang menjadi
+  minus SO penjaganya. Laporan lama beralasan Hilang tetap tampil apa adanya.
+- **SO Bulanan:** barang yang masih punya Laporan Barang Rusak menunggu keputusan **tidak bisa disetujui** dulu
+  (tombol Setujui nonaktif, pesan jelas). Putuskan laporannya dulu, baru setujui SO-nya.
+- SO Bulanan tidak menghalangi pembuatan SO Besar/Hitung Ulang lain di cabang yang sama dan tidak muncul di layar SO Besar kasir.
+- SO Bulanan tidak memakai Tolak dan angka fisiknya tidak bisa diubah kantor — hanya dari hitungan penjaga.
+
+### Fixed
+- **Pintu HRIS → kasir tidak lagi tertolak "Pintu kasir tidak tersedia".** Next.js selalu mengisi header
+  `x-forwarded-for`/`x-forwarded-host` sendiri, sehingga pagar pintu internal menganggap semua panggilan HRIS datang dari
+  luar. Sekarang pagar memeriksa Host internal, `x-forwarded-host` yang harus sama dengan Host itu, dan kunci layanan;
+  jalur dari internet tetap ditutup gerbang Caddy. Berdampak pada Buka/Hitung SO Bulanan dan pintu HRIS lain.
+
 ## [1.107.144] - 2026-12-03
 
 ### Added
