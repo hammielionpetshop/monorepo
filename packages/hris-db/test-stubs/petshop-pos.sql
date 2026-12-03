@@ -106,3 +106,13 @@ CREATE TABLE IF NOT EXISTS petshop.product_stock_batches (
   id serial PRIMARY KEY, product_id integer NOT NULL, branch_id integer NOT NULL, uom_id integer NOT NULL DEFAULT 1,
   qty_received integer NOT NULL DEFAULT 0, qty_remaining integer NOT NULL, cost_price integer NOT NULL
 );
+-- Penjaga Produk SO-4 (migrasi hris 0083): dokumen dan barang SO Bulanan untuk view hris.pos_so_monthly_items.
+-- Waktu disimpan UTC tanpa zona, seperti kasir.
+CREATE TABLE IF NOT EXISTS petshop.stock_opnames (
+  id serial PRIMARY KEY, so_number varchar(50) NOT NULL, branch_id integer NOT NULL, period_start date
+);
+CREATE TABLE IF NOT EXISTS petshop.stock_opname_items (
+  id serial PRIMARY KEY, so_id integer NOT NULL, product_id integer NOT NULL, uom_id integer NOT NULL DEFAULT 1,
+  variance_qty integer NOT NULL DEFAULT 0, variance_cost_value integer, is_recounted boolean NOT NULL DEFAULT false,
+  recount_variance_qty integer, item_status varchar(20), decided_at timestamp, recount_requested_at timestamp, recounted_at timestamp
+);

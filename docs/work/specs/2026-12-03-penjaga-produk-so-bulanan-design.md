@@ -283,3 +283,23 @@ Rp23.000. Bila porsi kantor 20% → potongan Rp18.400, kantor Rp4.600.
 - **U5**: denda terlambat satu kali per orang per periode, nominal tetap `payroll.so_late_fine` (bawaan Rp0 = mati).
 - **U6**: selisih yang disetujui sesudah slip terakhir orang yang keluar ditutup = beban kantor.
 - **U7**: karyawan melihat daftar barang yang selisih (jumlah + nilai modal) di rincian slip, tanpa angka stok sistem.
+
+### 10.6 Catatan implementasi SO-4 (2026-12-04, belum diuji owner)
+
+- Migrasi hris **0083** (hanya view + isi awal pengaturan): `hris.pos_so_monthly_items` (barang SO Bulanan kasir: selisih akhir,
+  nilai modal, waktu disetujui/hitung ulang sebagai timestamptz; tanpa stok sistem). Pengaturan `payroll.so_loss_mode`
+  (bawaan `PER_GUARD`) dan `payroll.so_late_fine` (bawaan 0), sasaran ALL/BRANCH, berlaku tanggal 26, wajib diumumkan.
+- Aturan murni `modules/payroll/rules/so-variance.ts` (+ 12 tes): `netSo`, `afterOffice`, `settleSo` (Per penjaga / Dibagi
+  rata lewat `splitLoss`), `lateProducts`.
+- Server `modules/payroll/server/so-variance.ts`: periode barang = tanggal disetujui WIB; penjaga = `product_guards` yang
+  aktif pada `decided_at`; Training/Pemilik-GM dibaca dari penempatan pada tanggal disetujui. Dibagi rata: yang ikut
+  menanggung = `lossHolders` (GAJ-77) tanpa orang Training. Persen kantor belum diisi → tidak ada potongan (layar memberi
+  tanda merah).
+- Slip: kelompok (b) `so:<periode>:<cabang>` (susulan sesudah slip ditutup `…@<periode slip>`, seperti minus kas POS);
+  kelompok (a) denda `solate:<periode>:<cabang>`. Denda hanya bila periode sudah lewat dan SO Bulanan cabang dibuka:
+  barang jagaan pada akhir periode yang belum terkirim sebelum 26 pukul 00.00 WIB, atau hitung ulang yang belum dikirim.
+- Layar: Potongan › Selisih SO (`/deductions/so-variance`), tab Selisih SO Bulanan di Tanggungan Kehilangan (ubah semua
+  cabang; nilai per cabang belum ada layarnya, mesin sudah membaca bila diisi). Rincian slip menampilkan daftar barang (U7).
+- Belum: pemberitahuan ke karyawan saat selisih disetujui; "penilaian" untuk yang terlambat (hanya denda).
+- Tes integrasi `so-variance.integration.test.ts` (7): Per penjaga + persen kantor, training, hitung ulang, lintas tanggal
+  25 WIB, denda (mati/isi/belum lewat/hitung ulang terbuka), Dibagi rata, layar kantor.

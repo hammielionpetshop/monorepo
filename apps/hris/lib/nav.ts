@@ -90,6 +90,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: '/payroll/receivables', label: 'Piutang Lain', icon: 'table', action: ['receivable.view', 'receivable.manage'] },
       { href: '/payroll/waivers', label: 'Tiadakan Potongan', icon: 'shield', action: ['salary.view', 'pay_waiver.manage'] },
       { href: '/deductions/lost-items', label: 'Kehilangan Barang', icon: 'list', action: ['inventory_loss.view', 'deduction.approve'] },
+      { href: '/deductions/so-variance', label: 'Selisih SO', icon: 'table', action: ['inventory_loss.view', 'deduction.approve'] },
       { href: '/deductions/cash-shortages', label: 'Minus Kas', icon: 'table', action: ['cash_shortage.view', 'deduction.approve'] },
       { href: '/deductions/other', label: 'Potongan Lain', icon: 'list', action: ['other_deduction.view', 'deduction.approve'] },
       { href: '/bonuses/approvals', label: 'Persetujuan Bonus', icon: 'check', action: 'bonus.view' },

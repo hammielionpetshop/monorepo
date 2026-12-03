@@ -45,6 +45,8 @@ export type SlipLineDetails = {
   originKey?: string;
   /** Upah ritase yang masuk slip mingguan (`trip_wage_values`, L7b). */
   tripValueId?: number;
+  /** Barang selisih SO Bulanan (SO-4, U7): jumlah selisih bertanda dan nilai modal bertanda; tanpa stok sistem. */
+  items?: { name: string; qty: number; unit: string | null; value: number }[];
 };
 
 export type IncomeInput = { sourceKey: string; lineKind: string; label: string; amount: number; originPeriod: IsoDate | null; details: SlipLineDetails };
