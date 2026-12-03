@@ -333,6 +333,78 @@ function filledText(row: Pick<ClarificationRow, 'inAt' | 'outAt' | 'returnAt'>, 
   return null;
 }
 
+// ---- Alasan telat langsung dari layar Absen (owner 3 Des 2026) ----
+
+/** Telat hari ini yang wajib dijelaskan, dihitung dengan aturan yang sama dengan mesin harian (WAJ-04). */
+async function lateTodayFound(employeeId: number, today: IsoDate, executor: Executor, now: Date): Promise<BornEvent | null> {
+  if (today < marksFrom()) return null;
+  const { born } = await detectOn(today, [employeeId], executor, now);
+  return (born.get(employeeId) ?? []).find((event) => event.kind === 'LATE' && event.minutes != null) ?? null;
+}
+
+async function lateEventOn(employeeId: number, date: IsoDate, executor: Executor): Promise<EventRow | null> {
+  return (await eventsOf([employeeId], date, date, executor)).find((event) => event.kind === 'LATE') ?? null;
+}
+
+export type LateToday = { date: IsoDate; minutes: number; status: 'OPEN' | 'WAITING' | 'APPROVED' | 'REJECTED'; rejection: string | null };
+
+/**
+ * Kotak "Kenapa telat?" di layar Absen. Muncul sesudah absen Masuk bila telatnya wajib dijelaskan;
+ * kejadian Perlu Dijelaskan baru dibuat saat alasan dikirim, jadi orang yang tidak mengisi tetap mendapat
+ * pemberitahuan biasa dari mesin harian besok paginya.
+ */
+export async function lateTodayScreen(actor: Actor | null, now: Date = new Date()): Promise<LateToday | null> {
+  if (!actor) return null;
+  const today = wibDate(now);
+  if (await eligibility(actor, today)) return null;
+  const found = await lateTodayFound(actor.personId, today, db, now);
+  if (!found) return null;
+  const event = await lateEventOn(actor.personId, today, db);
+  const links = event ? (await linksOf([event.id])).get(event.id) : undefined;
+  const active = activeLink(links);
+  const last = links?.at(-1);
+  const minutes = event?.minutes ?? found.minutes!;
+  if (active) return { date: today, minutes, status: active.status === 'APPROVED' ? 'APPROVED' : 'WAITING', rejection: null };
+  if (last?.status === 'REJECTED') return { date: today, minutes, status: 'REJECTED', rejection: last.reason };
+  return { date: today, minutes, status: 'OPEN', rejection: null };
+}
+
+async function prepareLateToday(tx: Tx, actor: Actor, input: Record<string, unknown>, today: IsoDate, now: Date) {
+  const reason = await checkReason(typeof input.reason === 'string' ? input.reason : '', 'Alasan');
+  if (!reason.ok) return fail(400, reason.error);
+  await lockPerson(tx, actor.personId);
+  const found = await lateTodayFound(actor.personId, today, tx, now);
+  if (!found) return fail(409, 'Hari ini Anda tidak tercatat telat yang perlu dijelaskan. Muat ulang.');
+  const existing = await lateEventOn(actor.personId, today, tx);
+  if (existing) {
+    if (activeLink((await linksOf([existing.id], tx)).get(existing.id))) {
+      return fail(409, 'Telat hari ini sudah dijelaskan dan menunggu keputusan atau sudah disetujui.');
+    }
+    if (existing.state !== 'OPEN') return fail(409, 'Telat hari ini sudah dibereskan. Muat ulang.');
+  }
+  const rules = await clarifyRules(today, tx);
+  const minutes = existing?.minutes ?? found.minutes;
+  return {
+    ok: true as const,
+    data: {
+      subjectEmployeeId: actor.personId,
+      summary: `${eventTitle('LATE', minutes)} ${shortDate(today)}: ${CAUSE_LABELS.REASON} (dari layar Absen)`,
+      dedupeKey: null,
+      requiredAttachment: null,
+      save: async (inner: Tx, requestId: number) => {
+        const eventId = existing?.id ?? (await inner.insert(clarificationEvents).values({
+          employeeId: actor.personId, workDate: today, kind: 'LATE', minutes, deadlineAt: deadlineAfter(today, rules.deadlineDays),
+        }).returning({ id: clarificationEvents.id }))[0].id;
+        const [row] = await inner.insert(clarifications).values({
+          requestId, employeeId: actor.personId, cause: 'REASON', inAt: null, outAt: null, returnAt: null, reason: reason.reason, late: false,
+          lateReason: null, absenceRequestId: null, createdByAccountId: actor.accountId,
+        }).returning();
+        await inner.insert(clarificationEventLinks).values({ clarificationId: row.id, eventId });
+      },
+    },
+  };
+}
+
 /** Bentuknya mengikuti `RequestHandler`; dirangkai di `lib/request-handlers.ts`. */
 export const clarificationHandler = {
   async prepare(tx: Tx, actor: Actor, input: Record<string, unknown>) {
@@ -340,6 +412,7 @@ export const clarificationHandler = {
     const today = wibDate(now);
     const problem = await eligibility(actor, today, tx);
     if (problem) return fail(403, problem);
+    if (input.lateToday === true) return prepareLateToday(tx, actor, input, today, now);
     const draft = parseDraft(input);
     if ('ok' in draft) return draft;
     await lockPerson(tx, actor.personId);

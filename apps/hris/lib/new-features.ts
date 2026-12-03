@@ -9,6 +9,9 @@
  *   rilis produksi di branch rilis.
  */
 export const NEW_FEATURES: Record<string, string> = {
+  // Alasan telat saat absen + foto absen bisa diperbesar (owner 3 Des 2026; tanggal = tayang staging)
+  'fitur/alasan-telat-saat-absen': '2026-12-03', // kotak "Ada kendala?" di layar Absen sesudah Masuk telat
+  'fitur/foto-absen-perbesar': '2026-12-03', // klik foto di Foto Absen Hari Ini untuk melihat besar
   // Buku Panduan di tiap menu Pengaturan + Gaji Standar per cabang (owner 3 Des 2026; tanggal = tayang staging)
   'fitur/buku-panduan-pengaturan': '2026-12-03', // tombol Buku Panduan + pop-up pertama kali buka di 24 halaman Pengaturan
   'fitur/gaji-standar-cabang': '2026-12-03', // pilihan cabang di Pengaturan › Gaji Standar
