@@ -12,8 +12,8 @@ const base: ScreenInput = {
 };
 
 describe('tombol berlabel (W9, KEH-17, 83, 108)', () => {
-  it('belum masuk: hanya Masuk, seberapa pun terlambatnya (no 19)', () => {
-    expect(screenState({ ...base, now: at('15:00') }).buttons).toEqual(['IN']);
+  it('belum masuk: Masuk, dan Pulang tetap bisa bila lupa Masuk (owner 4 Des 2026)', () => {
+    expect(screenState({ ...base, now: at('15:00') }).buttons).toEqual(['IN', 'OUT']);
   });
   it('sudah masuk, dalam rentang istirahat: Istirahat dan Pulang', () => {
     expect(screenState({ ...base, now: at('12:00'), times: { IN: at('08:00') } }).buttons).toEqual(['BREAK', 'OUT']);
@@ -32,6 +32,7 @@ describe('tombol berlabel (W9, KEH-17, 83, 108)', () => {
   });
   it('sudah pulang: tidak ada', () => {
     expect(screenState({ ...base, times: { IN: at('08:00'), OUT: at('17:00') } })).toMatchObject({ status: 'OUT', buttons: [] });
+    expect(screenState({ ...base, times: { OUT: at('17:00') } })).toMatchObject({ status: 'OUT', buttons: [] });
   });
   it('hari tutup dan cabang tanpa titik: tidak ada (no 30, KAR-25)', () => {
     expect(screenState({ ...base, closed: true })).toMatchObject({ status: 'CLOSED', buttons: [] });
@@ -50,10 +51,10 @@ describe('batas jam', () => {
   });
   it('W12: masuk paling awal 2 jam (no 24)', () => {
     expect(screenState({ ...base, now: at('05:59') })).toMatchObject({ status: 'TOO_EARLY', buttons: [], opensAt: '06.00' });
-    expect(screenState({ ...base, now: at('06:00') }).buttons).toEqual(['IN']);
+    expect(screenState({ ...base, now: at('06:00') }).buttons).toEqual(['IN', 'OUT']);
   });
   it('shift belum ditentukan: Masuk boleh kapan saja (KEH-103)', () => {
-    expect(screenState({ ...base, hours: null, now: at('03:00') }).buttons).toEqual(['IN']);
+    expect(screenState({ ...base, hours: null, now: at('03:00') }).buttons).toEqual(['IN', 'OUT']);
   });
   it('W14: lewat batas istirahat', () => {
     expect(breakOverMinutes(at('12:00'), at('13:20'), 60)).toBe(20);
