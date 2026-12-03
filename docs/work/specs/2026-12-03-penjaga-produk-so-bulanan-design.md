@@ -164,6 +164,15 @@ Tidak ada yang dihapus: setiap penjagaan punya tanggal mulai dan tanggal selesai
   serah terima"); SO serah terima sendiri datang bersama layar hitung (SO-2).
 - Tes: aturan 10 + integrasi DB 7 (`modules/stock`) lulus di Postgres lokal; typecheck HRIS dan lint modul lulus.
 
+### 7.1 Perubahan 2026-12-03: bagi otomatis dua putaran (permintaan owner)
+
+Owner: "bagi barang yang keluar dalam 1 bulan terakhir, lalu part 2 bagi lagi barang yang jarang keluar, jadi adil".
+`snakeSplit` sekarang dua putaran: putaran 1 barang dengan penjualan 30 hari > 0, putaran 2 sisanya; tiap putaran pola
+ular urut bobot. Sisa barang putaran 2 yang tidak habis dibagi jatuh ke orang yang barang lakunya paling sedikit,
+sehingga jumlah barang laku, jarang laku, dan total tiap orang masing-masing selisih paling banyak 1 (diuji 1–7 orang).
+Serah terima karyawan baru (K4) mengambil dari kedua kelompok. Barang baru dan barang orang keluar tetap ke yang
+teringan (K3). Layar menampilkan "x laku · y jarang laku" per orang. Branch `feat/hris-guard-two-rounds`, tanpa migrasi.
+
 ## 8. SO-2 Hitung buta — rincian dan catatan implementasi (2026-12-04, belum diuji owner)
 
 Dua branch sesuai aturan (bagian kasir dan HRIS dipisah):

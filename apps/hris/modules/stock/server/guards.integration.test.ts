@@ -125,13 +125,16 @@ describe.skipIf(!ADMIN_URL)('SO-1: penjaga produk', () => {
     const hr = await actorOf(ids.hr);
     const preview = await svc.autoSplit(hr, { branchId, reason: '', confirm: false });
     expect(preview.ok && preview.data.preview.keepers.map((k) => k.count)).toEqual([4, 4, 4]);
+    expect(preview.ok && [preview.data.preview.moving, ...preview.data.preview.keepers.map((k) => k.moving)]).toEqual([1, 1, 0, 0]);
     expect(await active()).toEqual([]);
     const saved = await svc.autoSplit(hr, { branchId, reason: '', confirm: true });
     expect(saved.ok && saved.data.saved).toBe(true);
     const rows = await active();
     expect(rows).toHaveLength(12);
-    // Urut bobot: barang 12 (stok 60.000), 11 (55.000), 1 (laku 49.000 + stok 5.000) → Ani, Budi, Cici.
-    expect([12, 11, 1].map((id) => rows.find(([p]) => p === id)?.[1])).toEqual([ids.a, ids.b, ids.c]);
+    // Dua putaran (owner 2026-12-03): putaran 1 barang laku (hanya barang 1) → Ani. Putaran 2: 11 barang jarang laku,
+    // sisa putaran terakhir (mundur) jatuh ke yang barang lakunya paling sedikit → urutan Ani, Cici, Budi:
+    // barang 12 (stok 60.000) → Ani, 11 (55.000) → Cici. Total tetap 4-4-4 dan tiap orang dapat barang jarang laku.
+    expect([1, 12, 11].map((id) => rows.find(([p]) => p === id)?.[1])).toEqual([ids.a, ids.a, ids.c]);
   });
 
   it('bagi ulang cabang yang sudah berpenjaga hanya Pemilik/GM dan wajib alasan', async () => {
