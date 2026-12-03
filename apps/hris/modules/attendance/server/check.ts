@@ -4,7 +4,7 @@ import {
   dayOffPicks, dayOffWorkRequests, replacementDaysOff,
 } from '@petshop/hris-db/schema/attendance';
 import { db } from '@/lib/db';
-import { can, getOrgLookup, type Actor, type ServiceResult, type Tx } from '@/modules/access';
+import { can, getOrgLookup, hasAction, type Actor, type ServiceResult, type Tx } from '@/modules/access';
 import { activeHrisAccounts } from '@/modules/accounts';
 import { removeStoredBytes, saveUpload } from '@/modules/files';
 import { runningSelfTripNumber } from '@/modules/logistics';
@@ -44,9 +44,9 @@ async function qrPerson(actor: Actor, on: IsoDate, executor: Executor = db): Pro
   return me?.mode === 'QR' ? me : null;
 }
 
-/** Untuk menu: tombol Absen hanya bagi jabatan yang absen QR. */
+/** Untuk menu: tombol Absen hanya bagi jabatan yang absen QR. Jabatan berhak penuh (tanpa baris hak) ikut lewat `hasAction`. */
 export async function tracksAttendance(actor: Actor, on: IsoDate): Promise<boolean> {
-  if (actor.positionId == null || !actor.grants.has('attendance.self.check')) return false;
+  if (actor.positionId == null || !hasAction(actor, 'attendance.self.check')) return false;
   return (await settingOn<AttendanceMode>('position.attendance_mode', on, { positionId: actor.positionId })) === 'QR';
 }
 
