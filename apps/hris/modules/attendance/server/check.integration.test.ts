@@ -137,6 +137,17 @@ describe.skipIf(!ADMIN_URL)('L3b: Absen dan Istirahat', () => {
     expect(await check.attendanceScreen(owner, at('09:00'))).toEqual({ tracked: false });
     expect(await check.tracksAttendance(owner, day)).toBe(false);
     expect(await check.tracksAttendance(await actorOf(ids.ani), day)).toBe(true);
+    // Jabatan berhak penuh yang absen QR (mis. Finance setara GM) tetap mendapat menu Absen walau tanpa baris hak.
+    const [full] = await sql`insert into hris.positions (name, department_id, high_rights, full_access)
+      select 'Uji Berhak Penuh', department_id, true, true from hris.positions where name = 'Pemilik' returning id`;
+    const [finance] = await sql`insert into hris.employees (code, name, joined_on, bank_name, bank_account_number)
+      values (hris.next_employee_code(), 'Uji Finance', '2026-01-01', 'BCA', '1234567890') returning id`;
+    await sql`insert into hris.placements (employee_id, kind, branch_id, position_id, work_status, effective_from)
+      values (${finance.id}, 'INITIAL', ${pusat}, ${full.id}, 'EMPLOYEE', '2026-01-01')`;
+    const financeActor = await actorOf(Number(finance.id));
+    expect(financeActor.fullAccess).toBe(true);
+    expect(financeActor.grants.has('attendance.self.check')).toBe(false);
+    expect(await check.tracksAttendance(financeActor, day)).toBe(true);
     expect((await actorOf(ids.head)).grants.get('attendance.photo.view')).toBe('BRANCH');
     expect((await actorOf(ids.ani)).grants.has('attendance.photo.view')).toBe(false);
   });
