@@ -25,7 +25,7 @@ type Branch = {
 };
 
 /** GAJ-L14 Tanggungan Kehilangan: persen kantor per cabang (bertanggal 26) dan tanda/bobot per jabatan. */
-type SoSettings = { mode: 'PER_GUARD' | 'SHARED'; fine: number; scheduled: { id: number; label: string; value: string; effectiveFrom: string }[] };
+type SoSettings = { mode: 'PER_GUARD' | 'SHARED'; fine: number; helpBonus: number; helpMin: number; scheduled: { id: number; label: string; value: string; effectiveFrom: string }[] };
 const SO_MODES = { PER_GUARD: 'Per penjaga', SHARED: 'Dibagi rata' } as const;
 
 export function LossSettingsScreen({ today, period, nextStart, firstFillStart, sample, branches, positions, so, canEdit }: {
@@ -89,6 +89,7 @@ export function LossSettingsScreen({ today, period, nextStart, firstFillStart, s
             <div className="flex flex-wrap items-center gap-2">
               <span>Cara menanggung <b>{SO_MODES[so.mode]}</b></span>
               <span>· Denda terlambat <b>{so.fine > 0 ? rupiah(so.fine) : 'mati (Rp0)'}</b> per orang per periode</span>
+              <span>· Bonus Hitung SO gudang <b>{so.helpBonus > 0 ? rupiah(so.helpBonus) : 'mati (Rp0)'}</b> per tugas, minimal <b>{so.helpMin}</b> barang</span>
               {so.scheduled.map((s) => <Badge key={s.id} tone="info">Mulai {longDate(s.effectiveFrom)}: {s.label} {s.value}</Badge>)}
               {canEdit && <Button size="sm" variant="secondary" onClick={() => setEditingSo(true)}>Ubah</Button>}
             </div>
@@ -183,6 +184,8 @@ function SoSettingsDialog({ so, onClose, today, nextStart }: { so: SoSettings; o
   const toast = useToast();
   const [mode, setMode] = useState<SoSettings['mode']>(so.mode);
   const [fine, setFine] = useState(String(so.fine));
+  const [helpBonus, setHelpBonus] = useState(String(so.helpBonus));
+  const [helpMin, setHelpMin] = useState(String(so.helpMin));
   const [from, setFrom] = useState(nextStart);
   const [reason, setReason] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -193,8 +196,12 @@ function SoSettingsDialog({ so, onClose, today, nextStart }: { so: SoSettings; o
   async function save() {
     const amount = Number(fine);
     if (fine === '' || !Number.isInteger(amount) || amount < 0 || amount > 1_000_000) return setError('Denda rupiah bulat 0 sampai 1.000.000.');
+    const bonus = Number(helpBonus);
+    if (helpBonus === '' || !Number.isInteger(bonus) || bonus < 0 || bonus > 1_000_000) return setError('Bonus Hitung SO rupiah bulat 0 sampai 1.000.000.');
+    const min = Number(helpMin);
+    if (helpMin === '' || !Number.isInteger(min) || min < 1 || min > 1000) return setError('Minimal barang 1 sampai 1.000.');
     setError(null);
-    const values = { 'payroll.so_loss_mode': mode, 'payroll.so_late_fine': amount };
+    const values = { 'payroll.so_loss_mode': mode, 'payroll.so_late_fine': amount, 'payroll.so_help_bonus': bonus, 'payroll.so_help_min_items': min };
     if (!announce.active) {
       const next = await announce.prepare(() => loadSettingAnnounce({ values, targetKind: 'ALL', targetId: null, effectiveFrom: from }));
       if (next === 'step') return;
@@ -203,7 +210,7 @@ function SoSettingsDialog({ so, onClose, today, nextStart }: { so: SoSettings; o
     const extra = announce.payload();
     if (extra.error) return setError(extra.error);
     setBusy(true);
-    const result = await postJson('/api/payroll', { kind: 'so_settings_save', mode, fine: amount, effectiveFrom: from, reason, ...extra });
+    const result = await postJson('/api/payroll', { kind: 'so_settings_save', mode, fine: amount, helpBonus: bonus, helpMin: min, effectiveFrom: from, reason, ...extra });
     setBusy(false);
     if (!result.ok) return setError(result.error ?? 'Gagal menyimpan.');
     toast(`Pengaturan Selisih SO berlaku mulai ${longDate(from)}.`, 'ok');
@@ -216,7 +223,7 @@ function SoSettingsDialog({ so, onClose, today, nextStart }: { so: SoSettings; o
     <Dialog open onClose={onClose} title="Selisih SO Bulanan"
       footer={<>
         <Button variant="secondary" onClick={announce.active ? announce.reset : onClose}>Kembali</Button>
-        <HoldButton loading={busy || announce.loading} disabled={!reason.trim() || fine === ''} onClick={save}>Simpan</HoldButton>
+        <HoldButton loading={busy || announce.loading} disabled={!reason.trim() || fine === '' || helpBonus === '' || helpMin === ''} onClick={save}>Simpan</HoldButton>
       </>}>
       {announce.active && announce.data && announce.value ? (
         <div className="space-y-3">
@@ -233,6 +240,12 @@ function SoSettingsDialog({ so, onClose, today, nextStart }: { so: SoSettings; o
         </Field>
         <Field id="so-fine" label="Denda terlambat per orang per periode (rupiah, 0 = mati)">
           <Input id="so-fine" inputMode="numeric" value={fine} onChange={(e) => setFine(e.target.value.replace(/\D/g, ''))} />
+        </Field>
+        <Field id="so-help-bonus" label="Bonus Hitung SO per Tugas Hitung Bantuan gudang (rupiah, 0 = mati)">
+          <Input id="so-help-bonus" inputMode="numeric" value={helpBonus} onChange={(e) => setHelpBonus(e.target.value.replace(/\D/g, ''))} />
+        </Field>
+        <Field id="so-help-min" label="Minimal barang per Tugas Hitung Bantuan">
+          <Input id="so-help-min" inputMode="numeric" value={helpMin} onChange={(e) => setHelpMin(e.target.value.replace(/\D/g, ''))} />
         </Field>
         <Field id="so-from" label="Berlaku mulai" hint="Angka gaji hanya berubah tanggal 26.">
           <Select id="so-from" value={from} onChange={(e) => setFrom(e.target.value)}>

@@ -57,6 +57,7 @@ export {
 export { BONUS_KIND_LABELS, BONUS_STATUS_LABELS, type BonusKind, type BonusStatus } from './rules/bonus';
 export { measuredBookStatus, recordMeasuredBonus, type MeasuredRecordInput } from './server/measured-bonus';
 export { afterPromoBonus, promoBookStatus, recordPromoBonus, type PromoRecordInput } from './server/promo-bonus';
+export { afterSoHelpBonus, recordSoHelpBonus, soHelpBonusesOf, type SoHelpRecordInput } from './server/so-help-bonus';
 export { BonusApprovalScreen } from './ui/bonus-approval-screen';
 export { BonusBookScreen } from './ui/bonus-book-screen';
 export { GroomerLinksScreen } from './ui/groomer-links-screen';

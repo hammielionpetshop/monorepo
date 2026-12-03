@@ -2,7 +2,7 @@ import { NewBadge } from '@/components/ui/new-badge';
 import { PageHeader } from '@/components/ui/surface';
 import { getRequestActor } from '@/lib/authz';
 import { NoAccess } from '@/modules/access';
-import { GuardsView, guardScreen } from '@/modules/stock';
+import { GuardsView, OfficeHelpTasksView, guardScreen, officeHelpTasks } from '@/modules/stock';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,10 +12,15 @@ export default async function ProductGuardsPage({ searchParams }: { searchParams
   const { branch } = await searchParams;
   const screen = await guardScreen(actor, { branchId: branch ? Number(branch) : null });
   if (!screen) return <NoAccess />;
+  // Tugas Hitung Bantuan cabang bermode Satu penanggung, periode berjalan (SO-5).
+  const help = screen.branchId ? await officeHelpTasks(screen.branchId) : null;
   return (
     <>
       <PageHeader title="Penjaga Produk" description="Setiap barang cabang punya satu penjaga yang menghitungnya saat SO bulanan." actions={<NewBadge feature="/stock/guards" />} />
-      <GuardsView screen={screen} />
+      <div className="space-y-4">
+        <GuardsView screen={screen} />
+        {help && <OfficeHelpTasksView data={help} canManage={screen.can.manage || screen.can.split} />}
+      </div>
     </>
   );
 }

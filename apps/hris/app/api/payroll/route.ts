@@ -45,7 +45,7 @@ const bodySchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('loss_preview'), branchId: id, foundOn: z.string().max(10), amount: z.number().int() }),
   z.object({ kind: z.literal('loss_cancel'), id, reason }),
   z.object({ kind: z.literal('office_percent_save'), branchId: id, value: z.number().int(), effectiveFrom: z.string().max(10), reason, expectedLatestId: id.nullable(), firstFill: z.boolean(), announcement: announcementChoiceSchema.optional() }),
-  z.object({ kind: z.literal('so_settings_save'), mode: z.enum(['PER_GUARD', 'SHARED']), fine: z.number().int().min(0).max(1_000_000), effectiveFrom: z.string().max(10), reason, announcement: announcementChoiceSchema.optional() }),
+  z.object({ kind: z.literal('so_settings_save'), mode: z.enum(['PER_GUARD', 'SHARED']), fine: z.number().int().min(0).max(1_000_000), helpBonus: z.number().int().min(0).max(1_000_000), helpMin: z.number().int().min(1).max(1000), effectiveFrom: z.string().max(10), reason, announcement: announcementChoiceSchema.optional() }),
   z.object({ kind: z.literal('shortage_review'), id }),
   z.object({ kind: z.literal('shortage_approve'), id, waivers: z.array(z.object({ rowId: id, reason })).max(200) }),
   z.object({ kind: z.literal('shortage_propose_now'), employeeId: id }),

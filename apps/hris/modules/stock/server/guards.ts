@@ -8,6 +8,7 @@ import {
   type IsoDate, type Keeper, type Move, type WeightedProduct,
 } from '../rules/guards';
 import { countProgress } from './counts';
+import { settleHelpTasks } from './help';
 
 // Penjaga Produk (spec docs/work/specs/2026-12-03-penjaga-produk-so-bulanan-design.md §5, SO-1).
 // Data barang dibaca dari view `hris.pos_branch_products` (tanpa jumlah stok); penjagaan di tabel HRIS sendiri.
@@ -365,7 +366,9 @@ export async function settleBranchNow(actor: Actor | null, input: { branchId: nu
 export async function runProductGuardsDaily(): Promise<Record<string, unknown>> {
   const results: DailyResult[] = [];
   for (const branch of await kasirBranches()) results.push(await settleBranch(branch.id, { accountId: null }));
-  return { branches: results.filter((r) => r.leaver || r.joiner || r.newProduct) };
+  // Tugas Hitung Bantuan yang semua barangnya sudah disetujui kantor → Selesai + Bonus Hitung SO (SO-5).
+  const help = await settleHelpTasks({ actorAccountId: null });
+  return { branches: results.filter((r) => r.leaver || r.joiner || r.newProduct), helpTasksDone: help.done };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

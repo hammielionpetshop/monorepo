@@ -284,6 +284,7 @@ export const NEW_FEATURES: Record<string, string> = {
   'fitur/buka-so-bulanan': '2026-12-04', // SO-2 Penjaga Produk › Buka SO Bulanan + kemajuan hitung
   '/deductions/so-variance': '2026-12-04', // SO-4 Potongan › Selisih SO (selisih SO Bulanan ke slip)
   'fitur/selisih-so-pengaturan': '2026-12-04', // SO-4 Tanggungan Kehilangan › tab Selisih SO Bulanan
+  'fitur/tugas-hitung-bantuan': '2026-12-04', // SO-5 Hitung SO › Tugas Bantuan (kepala gudang) + Penjaga Produk (kantor)
   'fitur/bonus-terukur-resmi': '2026-12-02', // F4-4b Persetujuan Bonus › tab Bonus Terukur + Rapor › Hasil Penilaian
   '/meeting-notes': '2026-12-02', // F4-6 Saya › Catatan Rapat
   '/meeting-notes/office': '2026-12-02', // F4-6 Kantor › Catatan Rapat (tulis, terbit, versi, tarik, tindak lanjut)

@@ -303,3 +303,107 @@ Rp23.000. Bila porsi kantor 20% → potongan Rp18.400, kantor Rp4.600.
 - Belum: pemberitahuan ke karyawan saat selisih disetujui; "penilaian" untuk yang terlambat (hanya denda).
 - Tes integrasi `so-variance.integration.test.ts` (7): Per penjaga + persen kantor, training, hitung ulang, lintas tanggal
   25 WIB, denda (mati/isi/belum lewat/hitung ulang terbuka), Dibagi rata, layar kantor.
+
+## 11. SO-5 Gudang: Tugas Hitung Bantuan + bonus helper — rancangan (2026-12-03, menunggu persetujuan owner)
+
+Tahap ini menyentuh **uang (bonus di slip gaji)** → rancangan dibaca owner dulu, baru dikoding (pola sama dengan SO-4).
+Dasar: K13. Tidak mengubah stok, tidak mengubah cara kantor menyetujui di Back Office (SO-3), tidak mengubah potongan SO-4.
+
+### 11.1 Cara kerja (bahasa sederhana)
+
+1. Cabang gudang memakai mode **Satu penanggung** (SO-1): semua barang dijaga kepala gudang; dialah yang menanggung
+   selisih (SO-4).
+2. Saat SO Bulanan dibuka, kepala gudang membuka **Hitung SO › Tugas Bantuan**, memilih seorang helper/driver dan
+   **memilih barang** yang harus dihitung helper itu → **Tugas Hitung Bantuan**.
+3. Helper membuka Saya › Hitung SO di HP-nya: tampil barang tugasnya, dihitung **buta** (sama seperti penjaga), kirim per
+   barang. Barang itu hilang dari daftar kepala gudang selama ditugaskan (tidak bisa dihitung dua orang).
+4. Kantor memeriksa di Back Office seperti biasa (OK / Hitung Ulang). Hitung Ulang dikerjakan **helper yang sama**.
+5. Bila **semua barang di tugas itu sudah disetujui kantor** (final) → tugas **Selesai** → bonus nominal tetap lahir
+   di Buku Bonus (jenis baru "Hitung SO"), langsung **Disahkan**, masuk slip periode berjalan.
+6. Selisih barang tetap ditanggung **kepala gudang** (penjaga), bukan helper — helper hanya dibayar untuk tenaganya.
+7. Bonus **tidak pernah hangus** (K13): bila slip periode itu sudah ditutup → masuk slip berikutnya; bila helper sudah
+   keluar → tagihan luar slip (jalur yang sudah ada untuk Bonus Promo).
+
+### 11.2 Contoh (angka karangan)
+
+Pengaturan bonus Rp25.000 per tugas. Kepala gudang membuat 2 tugas untuk Driver A (rak 1: 40 barang, rak 2: 35 barang).
+Rak 1 semua disetujui 20 Des → bonus Rp25.000 masuk slip periode 26 Nov–25 Des. Rak 2 ada 1 barang Hitung Ulang dan baru
+disetujui 27 Des → bonus Rp25.000 masuk slip periode berikutnya. Barang rak 2 minus 3 → potongan ke kepala gudang (SO-4).
+
+### 11.3 Pertanyaan owner (saran Claude dicetak tebal)
+
+- **G1 Siapa boleh jadi helper:** **karyawan aktif yang penempatannya di cabang gudang itu, selain kepala gudang**
+  (termasuk training), atau juga karyawan cabang lain (driver yang ditempatkan di toko)?
+- **G2 Cegah bonus dipecah-pecah:** "per tugas" bisa disalahgunakan (1 barang = 1 tugas = 1 bonus). Saran: **tugas wajib
+  berisi minimal N barang (pengaturan, bawaan 20) dan paling banyak 1 tugas per helper per periode untuk tiap cabang**;
+  kepala gudang tetap boleh menambah barang ke tugas yang belum selesai. Atau batas lain?
+- **G3 Nominal mana yang dipakai bila pengaturan diubah:** **nominal yang berlaku pada periode SO-nya** (bukan tanggal
+  disetujui), supaya helper tahu bayarannya sejak menerima tugas.
+- **G4 Berhenti tanpa pemberitahuan:** aturan gaji yang ada (GAJ-58) membuat semua bonus yang belum masuk slip **Hangus**
+  bila orang berhenti tanpa pemberitahuan. Bonus Hitung SO: **dikecualikan (tetap dibayar, sesuai "tidak pernah hangus")**,
+  atau ikut aturan GAJ-58?
+- **G5 Kepala gudang membatalkan / mengganti helper:** **boleh selama helper belum mengirim satu pun hitungan di tugas itu;
+  sesudah ada hitungan, hanya kantor yang bisa memindah (dengan alasan) — bonus tetap ke helper awal bila tugas selesai**,
+  atau bonus dibagi?
+- **G6 Hanya gudang?** **Ya, Tugas Bantuan hanya untuk cabang bermode Satu penanggung**; toko biasa tidak (semua
+  karyawannya sudah penjaga).
+- **G7 Penilaian:** helper yang hitungannya banyak diminta Hitung Ulang — dicatat ke penilaian? Saran: **belum di tahap
+  ini** (cukup tampil di layar kantor), dibahas bersama "penilaian" denda terlambat.
+
+### 11.4 Rincian teknis (untuk dikoding sesudah disetujui)
+
+- **Migrasi hris** (kunci hris, hanya menambah): `stock_help_tasks` (cabang, periode, kepala gudang, helper, status
+  `OPEN|DONE|CANCELLED`, nominal terkunci saat dibuat, alasan batal/pindah), `stock_help_task_items` (tugas, barang; satu
+  barang hanya di satu tugas hidup per cabang+periode). Buku Bonus: jenis baru `SO_HELP` + kolom `stock_help_task_id`
+  (pola `PROMO`/`promo_report_id`), `origin_key = SO_HELP:<tugas>`. Pengaturan bertanggal `payroll.so_help_bonus` (rupiah per
+  tugas, bawaan 0 = mati) dan `payroll.so_help_min_items` (bawaan 20), per cabang, berlaku tgl 26.
+- **Hitung SO** (`modules/stock/server/counts.ts`): `submitCount`/`submitRecount` menerima helper bila barangnya ada di tugas
+  hidup miliknya; penjaga ditolak untuk barang yang sedang ditugaskan. Pintu kasir `so-monthly/count` tetap — penghitung
+  tercatat helper (kolom `counted_by_hris_employee_id` yang ada).
+- **Selesai tugas**: pekerjaan berkala + saat layar dibuka membaca status barang dari kasir (view yang ada di SO-4,
+  `hris.pos_so_monthly_items`); semua barang tugas `APPROVED` → tugas DONE + baris bonus (satu transaksi, idempoten lewat
+  `origin_key`). Penulis tunggal `recordSoHelpBonus` (pola `recordPromoBonus`): GM/Pemilik tanpa baris, di luar daftar gaji →
+  Ditahan; slip terkunci → periode berikutnya; mantan karyawan → `syncOffSlipClaimsQuietly`.
+- **Slip**: Bonus Hitung SO tampil di kelompok bonus seperti jenis lain; pengecualian GAJ-58 sesuai jawaban G4.
+- **Layar**: kepala gudang — Hitung SO › Tugas Bantuan (buat, tambah barang, batal); helper — barang tugas di Hitung SO
+  + status bonus; kantor — Penjaga Produk › daftar tugas per periode (pindah helper dengan alasan); Buku Bonus — jenis
+  "Hitung SO".
+- **Tidak berubah**: potongan selisih SO-4 tetap ke penjaga; stok dan persetujuan Back Office tidak disentuh.
+- **Uji**: tes aturan (minimal barang, satu tugas per helper, selesai bila semua disetujui, nominal terkunci, tidak dobel,
+  slip terkunci → periode berikutnya, mantan karyawan) + integrasi DB lokal; lalu staging. Cara membatalkan: nominal 0 di
+  pengaturan mematikan bonus baru; baris bonus yang salah dibatalkan lewat Buku Bonus sebelum slip ditutup.
+
+### 11.5 Keputusan owner (2026-12-03)
+
+- **G1** setuju: helper = karyawan aktif berpenempatan di cabang gudang itu (termasuk training), selain kepala gudang.
+- **G2** setuju minimal barang per tugas (bawaan 20), **tetapi satu helper boleh menerima beberapa tugas per periode**
+  ("dibuat bisa beberapa kali") — batas "1 tugas per helper per periode" DIHAPUS.
+- **G3** setuju: nominal yang berlaku pada periode SO-nya, dikunci saat tugas dibuat.
+- **G4** setuju: Bonus Hitung SO **dikecualikan dari GAJ-58** — tidak hangus walau berhenti tanpa pemberitahuan.
+- **G5** owner meminta saran Claude (lihat jawaban di chat; menunggu konfirmasi).
+- **G6** setuju: hanya cabang bermode Satu penanggung.
+- **G7** setuju: belum masuk penilaian.
+- **G5** setuju saran Claude (2026-12-03): sebelum ada hitungan, kepala gudang boleh membatalkan / mengganti helper;
+  sesudah ada hitungan, hanya kantor yang bisa memindah sisa barang (alasan wajib). Bonus tugas dibagi **sebanding jumlah
+  barang yang dihitung tiap helper** (hitungan terakhir yang disetujui), otomatis; sisa pembulatan ke helper dengan barang
+  terbanyak.
+
+### 11.6 Catatan implementasi SO-5 (2026-12-04, belum diuji owner)
+
+- Migrasi hris **0084** (hanya menambah): `stock_help_tasks`, `stock_help_task_items`, `stock_help_task_moves` (riwayat ganti
+  helper, hanya bertambah; tugas dan barang tidak bisa dihapus), kolom `bonus_entries.stock_help_task_id` + jenis `SO_HELP`.
+  Isi awal pengaturan `payroll.so_help_bonus` = 0 (mati sampai owner mengisi) dan `payroll.so_help_min_items` = 20.
+  Pengaturannya di Pengaturan › Tanggungan Kehilangan › tab Selisih SO Bulanan (satu dialog dengan pengaturan SO-4).
+- Server `modules/stock/server/help.ts`, aturan `rules/help.ts`; pintu tulis Buku Bonus `modules/payroll/server/so-help-bonus.ts`
+  (`recordSoHelpBonus`, satu-satunya penulis `SO_HELP`, `origin_key SO_HELP:<tugas>:<orang>`). Kepala gudang = penanggung
+  cabang bermode Satu penanggung; layar di Saya › Hitung SO (bagian Tugas Hitung Bantuan). Kantor: kartu Tugas Hitung
+  Bantuan di Penjaga Produk (Pindah helper beralasan). API `/api/stock/counts` jenis `help-*`.
+- Barang yang ditugaskan hilang dari daftar hitung penjaga; hitungan / hitung ulang barang tugas hanya oleh helper yang
+  **sekarang** memegang tugas. Akibatnya: bila kantor memindah tugas, hitung ulang barang lama dikerjakan helper baru
+  (bonus tetap dibagi menurut penghitung terakhir). Barang yang sudah dihitung penjaga tidak bisa ditugaskan.
+- Tugas Selesai dicek saat layar Hitung SO (kepala gudang) / Penjaga Produk dibuka dan oleh pekerjaan harian
+  `product-guards-daily` 05.10 WIB → bonus bisa muncul paling lambat besok pagi sesudah barang terakhir disetujui.
+- Periode bonus = periode tanggal tugas selesai; bila slip orang itu untuk periode itu sudah ditutup → periode berikutnya.
+  GM/Pemilik tanpa baris. G4: baris `SO_HELP` dilewati (tidak Hangus) di slip terakhir berhenti tanpa pemberitahuan
+  (bulanan dan mingguan), tetap Disahkan → tagihan luar slip sesudah slip terakhir dibayar.
+- Tes: aturan 5 + integrasi 5 (`modules/stock`) + tambahan di tes slip terakhir GAJ-58 (`payslip-reopen`) lulus.

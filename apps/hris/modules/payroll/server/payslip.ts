@@ -125,6 +125,9 @@ export async function computeSlip(person: PayrollPerson, periodStart: IsoDate, n
   for (const { entry, typeName } of bonusRows) {
     const label = entryKindLabel(entry.kind, typeName);
     if (withoutNotice && entry.amount > 0) {
+      // Bonus Hitung SO tidak pernah hangus (SO-5, G4): tidak masuk slip ini (bersihnya jadi denda), tetap Disahkan
+      // sehingga dibayar lewat tagihan luar slip sesudah slip terakhir dibayar.
+      if (entry.kind === 'SO_HELP') continue;
       // GAJ-58: bonus yang belum masuk slip menjadi Hangus (dana terpesan dilepas saat ditutup).
       forfeitBonusIds.push(entry.id);
       continue;

@@ -5,6 +5,10 @@ export {
   settleBranchNow, type GuardMode, type GuardScreen, type MyProducts, type SplitPreview,
 } from './server/guards';
 export { countProgress, currentCountPeriod, myCountScreen, openCountPeriod, submitCount, submitRecount, type CountScreen } from './server/counts';
+export {
+  addHelpItems, cancelHelpTask, changeHelper, createHelpTask, myHelpScreens, officeHelpTasks, settleHelpTasks, type HelpScreen, type HelpTaskView,
+} from './server/help';
 export { GuardsView } from './ui/guards-screen';
 export { CountView } from './ui/count-screen';
 export { MyProductsView } from './ui/my-products-screen';
+export { HelpTasksView, OfficeHelpTasksView } from './ui/help-screen';
