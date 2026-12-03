@@ -5,6 +5,11 @@ Semua perubahan HRIS yang sudah dirilis ke produksi. Ditulis otomatis oleh
 Perubahan yang sudah tayang di staging tetapi belum dirilis tampil di halaman **Apa yang baru**
 sebagai "Sedang diuji".
 
+## [1.5.1] - 2026-12-03
+
+### Fixed
+- Karyawan dengan jabatan berhak penuh (misalnya Finance atau Marketing yang disetarakan GM) yang wajib absen kini melihat menu **Absen** beserta menu Saya (Pilih Libur, Ajukan Izin/Sakit/Cuti, Perlu Dijelaskan, dan lainnya). Sebelumnya menu itu tersembunyi sehingga mereka bingung saat mau absen. Jabatan yang memang diatur tidak absen (Pemilik, GM) tetap tanpa menu Absen.
+
 ## [1.5.0] - 2026-12-03
 
 ### Added
