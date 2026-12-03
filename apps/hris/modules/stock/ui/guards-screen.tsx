@@ -45,16 +45,19 @@ function SplitDialog({ screen, onClose }: { screen: GuardScreen; onClose: () => 
     }>
       <div className="space-y-3 text-sm">
         <p>
-          Barang diurutkan dari yang paling laku + paling bernilai, lalu dibagi bergiliran <b>pola ular</b> (A, B, C, C, B, A, …) ke semua
-          karyawan cabang. Jumlah barang tiap orang hampir sama dan barang mahal/laris tersebar merata.
+          Dibagi dua putaran dengan <b>pola ular</b> (A, B, C, C, B, A, …) ke semua karyawan cabang: <b>putaran 1</b> barang yang
+          laku 30 hari terakhir, <b>putaran 2</b> barang yang jarang laku. Tiap putaran diurutkan dari yang paling laku + paling
+          bernilai. Hasilnya tiap orang mendapat bagian yang sama dari barang laku <b>dan</b> dari barang jarang laku.
         </p>
         {resplit && <Alert tone="warn">Semua penjaga lama di cabang ini diganti. Karyawan akan mendapat daftar barang baru.</Alert>}
         {preview && (
           <div className="space-y-1">
-            <p className="font-medium">{preview.products} barang dibagi ke {preview.keepers.length} orang:</p>
+            <p className="font-medium">
+              {preview.products} barang ({preview.moving} laku, {preview.products - preview.moving} jarang laku) dibagi ke {preview.keepers.length} orang:
+            </p>
             {preview.keepers.map((k) => (
               <div key={k.employeeId} className="flex justify-between rounded border border-line px-2 py-1">
-                <span>{k.name}</span><span>{k.count} barang · {k.percent}% beban</span>
+                <span>{k.name}</span><span>{k.count} barang ({k.moving} laku · {k.count - k.moving} jarang laku) · {k.percent}% beban</span>
               </div>
             ))}
           </div>
@@ -244,6 +247,7 @@ export function GuardsView({ screen }: { screen: GuardScreen }) {
                 <div className="flex items-center justify-between gap-1"><b>{k.name}</b>{k.training && <Badge tone="warn">Training</Badge>}</div>
                 <div className="text-ink-muted">{k.position}</div>
                 <div>{k.count} barang · {k.percent}% beban</div>
+                <div className="text-ink-muted">{k.moving} laku · {k.count - k.moving} jarang laku</div>
                 {screen.count.open && (
                   <div className={screen.count.byKeeper[k.employeeId]?.failed ? 'text-danger' : 'text-ink-muted'}>
                     SO: {screen.count.byKeeper[k.employeeId]?.sent ?? 0} terkirim{screen.count.byKeeper[k.employeeId]?.failed ? ` · ${screen.count.byKeeper[k.employeeId].failed} gagal kirim` : ''}

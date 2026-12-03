@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { giveToLightest, joinerDueOn, joinerHandover, lightest, loadsOf, snakeSplit, type Keeper, type WeightedProduct } from './guards';
+import { byCode, giveToLightest, joinerDueOn, joinerHandover, lightest, loadsOf, snakeSplit, type Keeper, type WeightedProduct } from './guards';
 
 const people: Keeper[] = [
   { employeeId: 3, code: 'K003' }, { employeeId: 1, code: 'K001' }, { employeeId: 2, code: 'K002' },
@@ -79,5 +79,58 @@ describe('karyawan baru', () => {
     const held = new Map([[1, products([5, 7])]]);
     expect(loadsOf(people, held).find((l) => l.employeeId === 1)).toMatchObject({ weight: 12, count: 2 });
     expect(loadsOf(people, held).find((l) => l.employeeId === 2)).toMatchObject({ weight: 0, count: 0 });
+  });
+});
+
+describe('dua putaran: barang laku lalu jarang laku (owner 2026-12-03)', () => {
+  const mixed = (moving: number, slow: number): WeightedProduct[] => [
+    ...Array.from({ length: moving }, (_, i) => ({ productId: i + 1, weight: 1000 - i, moving: true })),
+    // barang jarang laku sengaja bernilai stok besar: tetap masuk putaran 2, tidak bercampur dengan barang laku
+    ...Array.from({ length: slow }, (_, i) => ({ productId: 1000 + i, weight: 5000 - i, moving: false })),
+  ];
+  const tally = (split: Map<number, number>, list: WeightedProduct[], pick: (p: WeightedProduct) => boolean) => {
+    const c = new Map<number, number>();
+    for (const p of list.filter(pick)) c.set(split.get(p.productId)!, (c.get(split.get(p.productId)!) ?? 0) + 1);
+    return people.map((k) => c.get(k.employeeId) ?? 0);
+  };
+  const spread = (xs: number[]) => Math.max(...xs) - Math.min(...xs);
+
+  it('100 laku + 100 jarang laku: tiap orang dapat bagian rata dari keduanya', () => {
+    const list = mixed(100, 100);
+    const split = snakeSplit(list, people);
+    expect(spread(tally(split, list, (p) => !!p.moving))).toBeLessThanOrEqual(1);
+    expect(spread(tally(split, list, (p) => !p.moving))).toBeLessThanOrEqual(1);
+    expect(spread(tally(split, list, () => true))).toBeLessThanOrEqual(1);
+  });
+
+  it('berbagai jumlah tetap rata per kelompok dan total', () => {
+    for (let m = 0; m <= 20; m++) for (let s = 0; s <= 20; s++) {
+      const list = mixed(m, s);
+      const split = snakeSplit(list, people);
+      expect(spread(tally(split, list, (p) => !!p.moving))).toBeLessThanOrEqual(1);
+      expect(spread(tally(split, list, (p) => !p.moving))).toBeLessThanOrEqual(1);
+      expect(spread(tally(split, list, () => true))).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it('sisa putaran 2 jatuh ke orang yang barang lakunya paling sedikit', () => {
+    // 4 laku ke 3 orang: A B C C → A,B dapat 1; satu barang jarang laku ke A (paling sedikit, kode terkecil)
+    const list = mixed(4, 1);
+    const split = snakeSplit(list, people);
+    expect(split.get(1000)).toBe([...people].sort(byCode)[0].employeeId);
+  });
+
+  it('rata untuk 1 sampai 7 orang', () => {
+    for (let n = 1; n <= 7; n++) {
+      const team: Keeper[] = Array.from({ length: n }, (_, i) => ({ employeeId: 50 + i, code: `K${String(50 + i)}` }));
+      for (let m = 0; m <= 25; m++) for (let s = 0; s <= 25; s++) {
+        const list = mixed(m, s);
+        const split = snakeSplit(list, team);
+        const count = (pick: (p: WeightedProduct) => boolean) => team.map((k) => list.filter((p) => pick(p) && split.get(p.productId) === k.employeeId).length);
+        expect(spread(count((p) => !!p.moving))).toBeLessThanOrEqual(1);
+        expect(spread(count((p) => !p.moving))).toBeLessThanOrEqual(1);
+        expect(spread(count(() => true))).toBeLessThanOrEqual(1);
+      }
+    }
   });
 });

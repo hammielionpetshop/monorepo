@@ -40,7 +40,7 @@ export async function branchProducts(kasirBranchId: number): Promise<BranchProdu
   return rows.map((r) => {
     const sales30d = Number(r.sales_30d);
     const stockValue = Number(r.stock_value);
-    return { productId: Number(r.product_id), sku: r.sku, name: r.name, category: r.category, sales30d, stockValue, weight: Math.max(0, sales30d) + Math.max(0, stockValue) };
+    return { productId: Number(r.product_id), sku: r.sku, name: r.name, category: r.category, sales30d, stockValue, weight: Math.max(0, sales30d) + Math.max(0, stockValue), moving: sales30d > 0 };
   });
 }
 
@@ -81,9 +81,14 @@ async function sinceAtBranch(employeeIds: number[], branchId: number, today: Iso
   return out;
 }
 
-function heldBy(guards: ActiveGuard[], weights: Map<number, number>): Map<number, WeightedProduct[]> {
+function weighted(productId: number, byId: Map<number, WeightedProduct>): WeightedProduct {
+  const p = byId.get(productId);
+  return { productId, weight: p?.weight ?? 0, moving: p?.moving ?? false };
+}
+
+function heldBy(guards: ActiveGuard[], byId: Map<number, WeightedProduct>): Map<number, WeightedProduct[]> {
   const held = new Map<number, WeightedProduct[]>();
-  for (const g of guards) held.set(g.employeeId, [...(held.get(g.employeeId) ?? []), { productId: g.posProductId, weight: weights.get(g.posProductId) ?? 0 }]);
+  for (const g of guards) held.set(g.employeeId, [...(held.get(g.employeeId) ?? []), weighted(g.posProductId, byId)]);
   return held;
 }
 
@@ -113,11 +118,11 @@ async function applyMoves(tx: Tx, input: { branchId: number; kind: BatchKind; re
 // Layar kantor
 
 export type KeeperView = {
-  employeeId: number; code: string; name: string; position: string; training: boolean; count: number; weight: number; percent: number;
+  employeeId: number; code: string; name: string; position: string; training: boolean; count: number; moving: number; weight: number; percent: number;
   /** Karyawan baru yang menunggu pembagian tanggal 26 (K4). */
   joinerDueOn: IsoDate | null;
 };
-export type ProductView = { productId: number; sku: string | null; name: string; category: string | null; weight: number; employeeId: number | null; since: string | null };
+export type ProductView = { productId: number; sku: string | null; name: string; category: string | null; weight: number; moving: boolean; employeeId: number | null; since: string | null };
 export type GuardScreen = {
   branches: { id: number; name: string }[];
   branchId: number | null;
@@ -161,9 +166,9 @@ export async function guardScreen(actor: Actor | null, input: { branchId: number
     countProgress(branch.id),
   ]);
   const nameOf = new Map(people.map((p) => [p.id, p.name]));
-  const weights = new Map(products.map((p) => [p.productId, p.weight]));
+  const byId = new Map(products.map((p) => [p.productId, p as WeightedProduct]));
   const keepers = keepersFor(people, branch.id, mode);
-  const held = heldBy(guards, weights);
+  const held = heldBy(guards, byId);
   const loads = loadsOf(keepers.map(keeperOf), held);
   const total = loads.reduce((s, l) => s + l.weight, 0);
   const since = mode.mode === 'ALL_STAFF' ? await sinceAtBranch(keepers.map((k) => k.id), branch.id, today) : new Map<number, IsoDate>();
@@ -181,14 +186,14 @@ export async function guardScreen(actor: Actor | null, input: { branchId: number
       const s = since.get(k.id);
       return {
         employeeId: k.id, code: k.code, name: k.name, position: k.positionName, training: k.workStatus === 'TRAINING',
-        count: load.count, weight: load.weight, percent: loadPercent(load.weight, total),
+        count: load.count, moving: (held.get(k.id) ?? []).filter((p) => p.moving).length, weight: load.weight, percent: loadPercent(load.weight, total),
         joinerDueOn: batches.length > 0 && load.count === 0 && s ? joinerDueOn(s) : null,
       };
     }),
     leavers: leaverIds.map((id) => ({ employeeId: id, name: nameOf.get(id) ?? `#${id}`, count: guards.filter((g) => g.employeeId === id).length })),
     products: products.sort((a, b) => a.name.localeCompare(b.name)).map((p) => {
       const g = guardOf.get(p.productId);
-      return { productId: p.productId, sku: p.sku, name: p.name, category: p.category, weight: p.weight, employeeId: g?.employeeId ?? null, since: g ? g.startedAt.toISOString() : null };
+      return { productId: p.productId, sku: p.sku, name: p.name, category: p.category, weight: p.weight, moving: !!p.moving, employeeId: g?.employeeId ?? null, since: g ? g.startedAt.toISOString() : null };
     }),
     candidates: people.filter((p) => p.activeToday).map((p) => ({ id: p.id, name: p.name, branch: p.branchName })),
     history: batches.map((b) => ({
@@ -207,7 +212,7 @@ async function branchFor(branchId: number): Promise<BranchRow | null> {
 
 const cleanReason = (reason: unknown) => String(reason ?? '').trim();
 
-export type SplitPreview = { keepers: { employeeId: number; name: string; count: number; percent: number }[]; products: number };
+export type SplitPreview = { keepers: { employeeId: number; name: string; count: number; moving: number; percent: number }[]; products: number; moving: number };
 
 /** Bagi Otomatis (spec §5.4): pratinjau bila `confirm` salah; simpan bila benar. Bagi ulang cabang berpenjaga = Pemilik/GM. */
 export async function autoSplit(actor: Actor | null, input: { branchId: number; reason: string; confirm: boolean }): Promise<ServiceResult<{ preview: SplitPreview; saved: boolean }>> {
@@ -223,13 +228,17 @@ export async function autoSplit(actor: Actor | null, input: { branchId: number; 
   if (!keepers.length) return fail(409, mode.mode === 'SINGLE' ? 'Penanggung cabang ini sudah tidak aktif. Ganti mode atau penanggung dulu.' : 'Cabang ini belum punya karyawan aktif.');
   if (!products.length) return fail(409, 'Cabang ini belum punya barang dengan stok atau penjualan.');
   const split = snakeSplit(products, keepers.map(keeperOf));
-  const weights = new Map(products.map((p) => [p.productId, p.weight]));
+  const byId = new Map(products.map((p) => [p.productId, p]));
   const total = products.reduce((s, p) => s + p.weight, 0);
   const preview: SplitPreview = {
     products: products.length,
+    moving: products.filter((p) => p.moving).length,
     keepers: keepers.map((k) => {
-      const mine = [...split.entries()].filter(([, e]) => e === k.id).map(([pid]) => weights.get(pid) ?? 0);
-      return { employeeId: k.id, name: k.name, count: mine.length, percent: loadPercent(mine.reduce((s, w) => s + w, 0), total) };
+      const mine = [...split.entries()].filter(([, e]) => e === k.id).map(([pid]) => byId.get(pid)!);
+      return {
+        employeeId: k.id, name: k.name, count: mine.length, moving: mine.filter((p) => p.moving).length,
+        percent: loadPercent(mine.reduce((s, p) => s + p.weight, 0), total),
+      };
     }),
   };
   if (!input.confirm) return { ok: true, data: { preview, saved: false } };
@@ -309,7 +318,7 @@ export async function settleBranch(branchId: number, options: { accountId: numbe
   const [people, products, mode] = await Promise.all([listPeopleForModules(), branchProducts(branch.kasirBranchId), currentMode(branch.id)]);
   const keepers = keepersFor(people, branch.id, mode).map(keeperOf);
   if (!keepers.length) return result;
-  const weights = new Map(products.map((p) => [p.productId, p.weight]));
+  const byId = new Map(products.map((p) => [p.productId, p as WeightedProduct]));
   const keeperIds = new Set(keepers.map((k) => k.employeeId));
   const accountId = options.accountId;
 
@@ -318,8 +327,8 @@ export async function settleBranch(branchId: number, options: { accountId: numbe
   const orphaned = guards.filter((g) => !keeperIds.has(g.employeeId));
   if (orphaned.length) {
     const moves = giveToLightest(
-      orphaned.map((g) => ({ productId: g.posProductId, weight: weights.get(g.posProductId) ?? 0 })),
-      loadsOf(keepers, heldBy(guards.filter((g) => keeperIds.has(g.employeeId)), weights)),
+      orphaned.map((g) => weighted(g.posProductId, byId)),
+      loadsOf(keepers, heldBy(guards.filter((g) => keeperIds.has(g.employeeId)), byId)),
       new Map(orphaned.map((g) => [g.posProductId, g.employeeId])),
     );
     await db.transaction((tx) => applyMoves(tx, { branchId: branch.id, kind: 'LEAVER', reason: 'Penjaga keluar atau pindah cabang', accountId, moves }));
@@ -329,7 +338,7 @@ export async function settleBranch(branchId: number, options: { accountId: numbe
 
   // 2. Karyawan baru (K4), hanya mode semua karyawan.
   if (mode.mode === 'ALL_STAFF') {
-    const held = heldBy(guards, weights);
+    const held = heldBy(guards, byId);
     const empty = keepers.filter((k) => !(held.get(k.employeeId)?.length));
     const since = await sinceAtBranch(empty.map((k) => k.employeeId), branch.id, today);
     const due = empty.filter((k) => options.joinersNow || (since.has(k.employeeId) && joinerDueOn(since.get(k.employeeId)!) <= today));
@@ -348,7 +357,7 @@ export async function settleBranch(branchId: number, options: { accountId: numbe
   const guarded = new Set(guards.map((g) => g.posProductId));
   const fresh = products.filter((p) => !guarded.has(p.productId));
   if (fresh.length) {
-    const moves = giveToLightest(fresh, loadsOf(keepers, heldBy(guards, weights)));
+    const moves = giveToLightest(fresh, loadsOf(keepers, heldBy(guards, byId)));
     await db.transaction((tx) => applyMoves(tx, { branchId: branch.id, kind: 'NEW_PRODUCT', reason: 'Barang baru atau hidup lagi tanpa penjaga', accountId, moves }));
     result.newProduct = moves.length;
   }
