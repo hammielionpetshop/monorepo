@@ -372,3 +372,14 @@ disetujui 27 Des → bonus Rp25.000 masuk slip periode berikutnya. Barang rak 2 
 - **Uji**: tes aturan (minimal barang, satu tugas per helper, selesai bila semua disetujui, nominal terkunci, tidak dobel,
   slip terkunci → periode berikutnya, mantan karyawan) + integrasi DB lokal; lalu staging. Cara membatalkan: nominal 0 di
   pengaturan mematikan bonus baru; baris bonus yang salah dibatalkan lewat Buku Bonus sebelum slip ditutup.
+
+### 11.5 Keputusan owner (2026-12-03)
+
+- **G1** setuju: helper = karyawan aktif berpenempatan di cabang gudang itu (termasuk training), selain kepala gudang.
+- **G2** setuju minimal barang per tugas (bawaan 20), **tetapi satu helper boleh menerima beberapa tugas per periode**
+  ("dibuat bisa beberapa kali") — batas "1 tugas per helper per periode" DIHAPUS.
+- **G3** setuju: nominal yang berlaku pada periode SO-nya, dikunci saat tugas dibuat.
+- **G4** setuju: Bonus Hitung SO **dikecualikan dari GAJ-58** — tidak hangus walau berhenti tanpa pemberitahuan.
+- **G5** owner meminta saran Claude (lihat jawaban di chat; menunggu konfirmasi).
+- **G6** setuju: hanya cabang bermode Satu penanggung.
+- **G7** setuju: belum masuk penilaian.
