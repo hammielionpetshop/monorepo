@@ -38,14 +38,15 @@ function dayRows(props: Pick<Props, 'state' | 'times' | 'breakApplies' | 'breakW
   };
   const rows: Row[] = [{
     kind: 'IN', done: times.IN ?? null, active: can('IN'),
-    note: times.IN ? null : notIn(), tone: !times.IN && can('IN') ? 'danger' : 'muted',
+    note: times.IN ? null : times.OUT ? `Tidak absen masuk. Jelaskan di Perlu Dijelaskan. ${TEGURAN}` : notIn(),
+    tone: !times.IN && (can('IN') || times.OUT) ? 'danger' : 'muted',
   }];
   if (breakApplies) {
     const window = breakWindow ? `Waktu istirahat ${breakWindow.from}–${breakWindow.until}` : null;
     let breakNote: string | null = window;
     if (props.aloneNoBreak) breakNote = 'Hari ini tidak istirahat karena sendiri';
-    else if (!times.IN) breakNote = 'Masuk dulu';
     else if (times.OUT) breakNote = 'Tidak absen istirahat';
+    else if (!times.IN) breakNote = 'Masuk dulu';
     else if (!can('BREAK') && !window) breakNote = 'Belum waktunya istirahat';
     rows.push({ kind: 'BREAK', done: times.BREAK ?? null, active: can('BREAK'), note: times.BREAK ? null : breakNote, tone: 'muted' });
     let returnNote = 'Istirahat dulu';
@@ -57,7 +58,7 @@ function dayRows(props: Pick<Props, 'state' | 'times' | 'breakApplies' | 'breakW
     });
   }
   let outNote: string | null = null;
-  if (!times.IN) outNote = 'Masuk dulu';
+  if (!times.IN) outNote = can('OUT') ? 'Lupa absen masuk? Tetap bisa pulang' : 'Masuk dulu';
   else if (state.outLocked) outNote = `Bisa mulai ${state.opensAt}`;
   rows.push({
     kind: 'OUT', done: times.OUT ?? null, active: can('OUT'), locked: can('OUT') && state.outLocked,
@@ -154,7 +155,10 @@ function QrScanner({ onCode, onError }: { onCode: (code: string) => void; onErro
   return <video ref={video} playsInline muted className="aspect-square w-full rounded-lg bg-black object-cover" />;
 }
 
-/** Foto diri hanya dari kamera langsung, tanpa pilihan berkas (KEH-15). Pratinjau dicerminkan, hasilnya tidak terbalik. */
+/**
+ * Foto diri hanya dari kamera langsung, tanpa pilihan berkas (KEH-15). Pratinjau tidak dicerminkan dan hasilnya dipotong
+ * kotak di tengah, jadi yang terlihat saat membidik sama dengan foto tersimpan (owner 4 Des 2026: hasil jangan terbalik).
+ */
 function SelfieCamera({ onPhoto, onError }: { onPhoto: (photo: Blob) => void; onError: (message: string) => void }) {
   const video = useRef<HTMLVideoElement>(null);
   const [ready, setReady] = useState(false);
@@ -180,16 +184,17 @@ function SelfieCamera({ onPhoto, onError }: { onPhoto: (photo: Blob) => void; on
   }, []);
   function capture() {
     const element = video.current!;
-    const scale = Math.min(1, 960 / Math.max(element.videoWidth, element.videoHeight));
+    const side = Math.min(element.videoWidth, element.videoHeight);
+    const size = Math.min(side, 960);
     const canvas = document.createElement('canvas');
-    canvas.width = Math.round(element.videoWidth * scale);
-    canvas.height = Math.round(element.videoHeight * scale);
-    canvas.getContext('2d')!.drawImage(element, 0, 0, canvas.width, canvas.height);
+    canvas.width = size;
+    canvas.height = size;
+    canvas.getContext('2d')!.drawImage(element, (element.videoWidth - side) / 2, (element.videoHeight - side) / 2, side, side, 0, 0, size, size);
     canvas.toBlob((blob) => (blob ? onPhoto(blob) : onError('Foto gagal diambil. Coba lagi.')), 'image/jpeg', 0.75);
   }
   return (
     <div className="space-y-3">
-      <video ref={video} playsInline muted className="aspect-square w-full -scale-x-100 rounded-lg bg-black object-cover" />
+      <video ref={video} playsInline muted className="aspect-square w-full rounded-lg bg-black object-cover" />
       <Button block disabled={!ready} onClick={capture} className="min-h-12">Ambil foto</Button>
     </div>
   );
@@ -230,6 +235,7 @@ export function AttendanceScreen(props: Props) {
   const [busy, setBusy] = useState(false);
   const [warning, setWarning] = useState<string | null>(null);
   const [confirmOut, setConfirmOut] = useState(false);
+  const [confirmNoIn, setConfirmNoIn] = useState(false);
   // Istirahat lewat batas: cukup peringatan, absen tetap jalan (owner 2 Des 2026). Diperiksa tiap 30 detik.
   const [breakLate, setBreakLate] = useState(false);
   useEffect(() => {
@@ -566,11 +572,12 @@ export function AttendanceScreen(props: Props) {
             </div>
             {row.active && (
               <Button
-                className="min-h-12 shrink-0" variant={row.kind === 'OUT' && state.status === 'ON_BREAK' ? 'secondary' : 'primary'}
+                className="min-h-12 shrink-0" variant={row.kind === 'OUT' && (state.status === 'ON_BREAK' || !times.IN) ? 'secondary' : 'primary'}
                 loading={busy && row.kind === 'BREAK'} disabled={busy || row.locked}
                 onClick={() => {
                   if (row.kind === 'BREAK') return void takeBreak();
                   if (row.kind === 'OUT' && state.status === 'ON_BREAK') return setConfirmOut(true);
+                  if (row.kind === 'OUT' && !times.IN) return setConfirmNoIn(true);
                   begin(row.kind);
                 }}
               >
@@ -594,6 +601,23 @@ export function AttendanceScreen(props: Props) {
         <p className="text-sm">
           Anda belum absen Selesai Istirahat. Bila tetap pulang, besok muncul di Perlu Dijelaskan sebagai lupa Selesai Istirahat. {TEGURAN}
         </p>
+      </Dialog>
+      <Dialog
+        open={confirmNoIn}
+        onClose={() => setConfirmNoIn(false)}
+        title="Belum absen Masuk"
+        footer={(
+          <>
+            <Button variant="secondary" onClick={() => setConfirmNoIn(false)}>Kembali</Button>
+            <Button variant="danger" onClick={() => { setConfirmNoIn(false); begin('OUT'); }}>Tetap pulang</Button>
+          </>
+        )}
+      >
+        <p className="text-sm">
+          Hari ini Anda belum absen Masuk. Jam pulang tetap dicatat, lalu hari ini muncul di Perlu Dijelaskan: pilih Lupa absen dan
+          isi jam masuk Anda yang sebenarnya. Tanpa penjelasan, hari ini dihitung alpha. Lupa absen masuk dikenai denda sesuai aturan. {TEGURAN}
+        </p>
+        <p className="mt-2 text-sm text-ink-muted">Pulang tanpa absen Masuk dicatat di cabang Anda sendiri.</p>
       </Dialog>
     </div>
   );
