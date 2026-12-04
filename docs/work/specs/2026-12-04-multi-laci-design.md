@@ -181,3 +181,24 @@ Data (migrasi petshop `0079`):
   cabang yang diubah ke 2 laci sebelum Tahap 2–3 tayang tetap berjalan seperti 1 laci. **Tahap 1 dirilis ke produksi
   bersama Tahap 2–3**, bukan sendiri.
 - Tes: `lib/services/branch-drawer.integration.test.ts` (7 tes).
+
+## Catatan implementasi Tahap 2 (`feat/multi-laci-kasir`, bercabang dari `feat/multi-laci-pengaturan`, tanpa migrasi)
+
+- Layanan `lib/services/pos-drawer-shift.ts`: `findCashierOpenShift` (shift OPEN tempat kasir punya sesi ACTIVE;
+  toko 1 laci tetap mengembalikan shift OPEN cabang), `getPosShiftContext` (kartu laci + serah terima per laci),
+  `leaveDrawerOnLogout` (toko 2 laci: sesi kasir di shift OPEN cabang → STOPPED), `getCashierDrawerName`,
+  `getShiftDrawerLabel`.
+- POS: halaman kasir (layar Pilih Laci `components/pos/drawer-picker-client.tsx`), Shift, Settlement, Riwayat,
+  Grooming, pelunasan piutang POS memakai shift kasir. `POST /api/pos/shifts` menerima `drawerSlot`; toko 2 laci
+  menolak laci yang sudah terbuka, toko 1 laci tetap menolak shift kedua cabang. Gabung laci menghentikan sesi kasir
+  di shift OPEN lain cabang itu. Sinkron nota offline menerima kasir yang pernah bergabung di shift (sesi boleh
+  STOPPED) selama shift masih OPEN — supaya nota offline sebelum logout tidak ditolak.
+- Logout/keluar otomatis/Serah Terima di toko 2 laci menghentikan sesi kasir (login lagi → Pilih Laci). Toko 1 laci
+  tidak diubah.
+- Nama laci (toko 2 laci) di kepala layar kasir, baris `Laci` struk penjualan (cetak baru dari layar bayar; cetak
+  ulang dari Riwayat belum), dan struk settlement. Rekap hari/estafet (`shift-day-recap.ts`) per laci.
+- Peringatan wajib pilih di Laci Retail (laci 1, toko 2 laci) bila pelanggan/baris memakai harga RESELLER/GROSIR.
+- Barang Rusak POS menampilkan entri semua shift OPEN cabang (urusan toko, bukan uang laci).
+- Belum (Tahap 3): pelunasan & bulk sale Backoffice (`findOpenShiftId` masih melempar `MULTIPLE_OPEN_SHIFTS` bila 2
+  laci terbuka), Riwayat Shift/Dashboard/Tutup Paksa/Tutup Otomatis/Setoran per laci.
+- Tes: `lib/services/pos-drawer-shift.integration.test.ts` (4 tes).

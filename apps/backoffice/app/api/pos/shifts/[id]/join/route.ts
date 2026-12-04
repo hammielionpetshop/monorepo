@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { db, shifts, shiftCashierSessions, eq, and } from '@/lib/db';
+import { db, shifts, shiftCashierSessions, eq, and, ne, inArray } from '@/lib/db';
 
 export async function POST(
   req: Request,
@@ -34,6 +34,25 @@ export async function POST(
         eq(shiftCashierSessions.status, 'ACTIVE')
       ),
     });
+
+    // Multi laci: kasir hanya di satu laci. Gabung laci lain = sesi di shift OPEN lain cabang ini dihentikan
+    // (normalnya sudah berhenti saat logout; ini jaring pengaman).
+    const otherOpen = await db
+      .select({ id: shifts.id })
+      .from(shifts)
+      .where(and(eq(shifts.branchId, shift.branchId), eq(shifts.status, 'OPEN'), ne(shifts.id, shiftId)));
+    if (otherOpen.length > 0) {
+      await db
+        .update(shiftCashierSessions)
+        .set({ status: 'STOPPED', stoppedAt: new Date() })
+        .where(
+          and(
+            eq(shiftCashierSessions.cashierId, cashierId),
+            eq(shiftCashierSessions.status, 'ACTIVE'),
+            inArray(shiftCashierSessions.shiftId, otherOpen.map((s) => s.id))
+          )
+        );
+    }
 
     if (!existingSession) {
       await db.insert(shiftCashierSessions).values({

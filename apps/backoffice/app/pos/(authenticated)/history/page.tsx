@@ -11,7 +11,6 @@ import {
   products,
   unitsOfMeasure,
   paymentMethods,
-  shifts,
   customers,
   interBranchTransfers,
   eq,
@@ -32,6 +31,7 @@ import { freeShippingOfItemSql } from '@/lib/ongkir-server'
 import { promoNameOfItemSql } from '@/lib/promo/promo-server'
 import { manualDiscountPercentOfItemSql } from '@/lib/manual-discount-server'
 import { deliveryPrintLine, type DeliveryPrintLine } from '@/lib/delivery-method'
+import { findCashierOpenShift } from '@/lib/services/pos-drawer-shift'
 
 export interface TransactionListItem {
   id: number
@@ -175,9 +175,8 @@ export default async function HistoryPage({
       transactionHasCustomer(term),
     )!
 
-  const activeShift = await db.query.shifts.findFirst({
-    where: and(eq(shifts.branchId, branchId), eq(shifts.status, 'OPEN')),
-  })
+  // Multi laci Tahap 2: nota shift laci tempat kasir ini bergabung.
+  const { shift: activeShift } = await findCashierOpenShift(db, branchId, payload.userId)
 
   // Mode shift membutuhkan shift aktif
   if (mode === 'shift' && !activeShift) {
