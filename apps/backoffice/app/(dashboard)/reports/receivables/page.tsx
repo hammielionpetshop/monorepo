@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { getAuth } from '@/lib/authz'
 import { db, branches, paymentMethods, eq } from '@/lib/db'
-import { loadReceivableRows, loadWrittenOffTotals, type WrittenOffGroup } from './_lib/receivable-rows'
+import { loadReceivableRows, loadWrittenOffTotals, loadDepositTotals, type WrittenOffGroup } from './_lib/receivable-rows'
 import ReceivablesClient from './_components/receivables-client'
 import type { ReceivableRow, BranchOption, PaymentMethod } from './_components/types'
 import { todayWibDate } from '@/lib/payment-date'
@@ -21,6 +21,7 @@ export default async function ReceivablesPage() {
 
   let rows: ReceivableRow[] = []
   let writtenOff: WrittenOffGroup[] = []
+  let deposits: WrittenOffGroup[] = []
   let branchOptions: BranchOption[] = []
   let pmData: PaymentMethod[] = []
   let error: string | null = null
@@ -28,6 +29,7 @@ export default async function ReceivablesPage() {
   try {
     rows = await loadReceivableRows({ branch: isGlobal ? undefined : payload.branchId })
     writtenOff = await loadWrittenOffTotals({ branch: isGlobal ? undefined : payload.branchId })
+    deposits = await loadDepositTotals({ branch: isGlobal ? undefined : payload.branchId })
 
     if (isGlobal) {
       branchOptions = await db
@@ -72,7 +74,7 @@ export default async function ReceivablesPage() {
           Kelola per customer
         </Link>
       </p>
-      <ReceivablesClient rows={rows} writtenOff={writtenOff} branches={branchOptions} paymentMethods={pmData} today={todayWibDate()} />
+      <ReceivablesClient rows={rows} writtenOff={writtenOff} deposits={deposits} branches={branchOptions} paymentMethods={pmData} today={todayWibDate()} />
     </div>
   )
 }

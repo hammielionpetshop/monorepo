@@ -553,6 +553,13 @@
       "when": 1796242553834,
       "tag": "0081_customer_debt_write_offs",
       "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "7",
+      "when": 1796242613834,
+      "tag": "0082_customer_deposits",
+      "breakpoints": true
     }
   ]
 }

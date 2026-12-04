@@ -21,6 +21,8 @@ interface Props {
   rows: ReceivableRow[]
   /** Akumulasi diputihkan per pelanggan per cabang (Tahap 3). */
   writtenOff: WrittenOffGroup[]
+  /** Saldo Deposit Pelanggan per pelanggan per cabang (Tahap 4a), hanya yang > 0. */
+  deposits: WrittenOffGroup[]
   /** Kosong untuk user non-global — datanya sudah dikunci ke cabangnya di server. */
   branches: BranchOption[]
   paymentMethods: PaymentMethod[]
@@ -56,7 +58,7 @@ function statusBadge(status: string): { label: string; className: string } {
   }
 }
 
-export default function ReceivablesClient({ rows: initialRows, writtenOff, branches, paymentMethods, today }: Props) {
+export default function ReceivablesClient({ rows: initialRows, writtenOff, deposits, branches, paymentMethods, today }: Props) {
   const [rows, setRows] = useState<ReceivableRow[]>(initialRows)
   const [search, setSearch] = usePersistedFilterState(FILTERS_STORAGE_KEY, 'search', '')
   const [statusFilter, setStatusFilter] = usePersistedFilterState<'ALL' | 'UNPAID' | 'PARTIAL' | 'OVERDUE'>(
@@ -139,6 +141,21 @@ export default function ReceivablesClient({ rows: initialRows, writtenOff, branc
       if (statusFilter === 'OVERDUE') return g.overdueCount > 0
       return true
     })
+    // Keputusan owner 4 Des: daftar memuat pelanggan yang punya piutang ATAU deposit. Pemegang deposit
+    // tanpa nota terbuka selalu tampil (kecuali saringan "Jatuh tempo"), supaya saldonya terlihat.
+    if (statusFilter !== 'OVERDUE') {
+      const shown = new Set(result.map((g) => g.key))
+      for (const d of deposits) {
+        if (shown.has(d.key)) continue
+        if (!matchesBranch({ branchId: d.branchId } as ReceivableRow)) continue
+        if (q && !`${d.customerName} ${d.customerCode ?? ''}`.toLowerCase().includes(q)) continue
+        result.push({
+          key: d.key, customerId: d.customerId, customerName: d.customerName, customerCode: d.customerCode,
+          branchId: d.branchId, branchName: d.branchName, noteCount: 0, oldestAt: '',
+          overdueCount: 0, overdueAmount: 0, totalRemaining: 0,
+        })
+      }
+    }
     // Pelanggan yang semua notanya sudah tertutup tapi pernah diputihkan hanya muncul saat dicari,
     // supaya Riwayat Pemutihan (dan tombol Batalkan) tetap bisa dibuka tanpa memenuhi daftar.
     if (q && statusFilter !== 'OVERDUE') {
@@ -155,9 +172,10 @@ export default function ReceivablesClient({ rows: initialRows, writtenOff, branc
       }
     }
     return result
-  }, [rows, search, statusFilter, matchesBranch, writtenOff])
+  }, [rows, search, statusFilter, matchesBranch, writtenOff, deposits])
 
   const writtenOffByKey = useMemo(() => new Map(writtenOff.map((w) => [w.key, w.total])), [writtenOff])
+  const depositByKey = useMemo(() => new Map(deposits.map((d) => [d.key, d.total])), [deposits])
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -415,6 +433,18 @@ export default function ReceivablesClient({ rows: initialRows, writtenOff, branc
       accessorKey: 'totalRemaining',
       header: () => <div className="text-right">Total Sisa Piutang</div>,
       cell: ({ row }) => <div className="text-right font-semibold">{IDR.format(row.original.totalRemaining)}</div>,
+    },
+    {
+      id: 'deposit',
+      header: () => (
+        <div className="text-right">
+          Deposit <NewBadge feature="fitur/deposit-pelanggan" className="ml-1" />
+        </div>
+      ),
+      cell: ({ row }) => {
+        const v = depositByKey.get(row.original.key) ?? 0
+        return <div className={`text-right ${v > 0 ? 'text-green-700 font-semibold' : 'text-muted-foreground'}`}>{v > 0 ? IDR.format(v) : '-'}</div>
+      },
     },
     {
       id: 'writtenOff',

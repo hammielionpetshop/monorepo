@@ -81,3 +81,30 @@ export const customerDebtWriteOffs = petshop.table('customer_debt_write_offs', {
   index('idx_customer_debt_write_offs_customer_branch').on(t.customerId, t.branchId),
   index('idx_customer_debt_write_offs_return').on(t.returnId),
 ]);
+
+/**
+ * Deposit Pelanggan (Tahap 4a, spec docs/work/specs/2026-12-05-deposit-pelanggan-design.md). Saldo titipan
+ * per pelanggan per cabang = SUM(amount) baris yang tidak dibatalkan. TOPUP (amount > 0) = uang nyata masuk
+ * (lebih bayar / isi deposit): ikut laci shift (tunai), verifikasi non-tunai, dan Finance. Nama tabel bukan
+ * "deposit" saja karena kata itu dipakai setoran kasir. Tidak boleh dihapus; batal lewat voided_* beralasan.
+ */
+export const customerDepositEntries = petshop.table('customer_deposit_entries', {
+  id: serial('id').primaryKey(),
+  customerId: integer('customer_id').references(() => customers.id).notNull(),
+  branchId: integer('branch_id').references(() => branches.id).notNull(),
+  kind: varchar('kind', { length: 12 }).notNull(), // TOPUP
+  amount: integer('amount').notNull(),
+  paymentMethodId: integer('payment_method_id').references(() => paymentMethods.id),
+  shiftId: integer('shift_id').references(() => shifts.id),
+  proofPhotoUrl: text('proof_photo_url'),
+  note: varchar('note', { length: 255 }),
+  createdBy: integer('created_by').references(() => users.id),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  voidedAt: timestamp('voided_at'),
+  voidedBy: integer('voided_by').references(() => users.id),
+  voidReason: text('void_reason'),
+}, (t) => [
+  index('idx_customer_deposit_entries_customer_branch').on(t.customerId, t.branchId),
+  index('idx_customer_deposit_entries_shift').on(t.shiftId),
+  index('idx_customer_deposit_entries_branch_created').on(t.branchId, t.createdAt),
+]);

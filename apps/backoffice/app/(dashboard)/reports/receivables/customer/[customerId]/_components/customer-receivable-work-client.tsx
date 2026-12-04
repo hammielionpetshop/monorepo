@@ -13,6 +13,7 @@ import { alokasiPembayaranHutang } from '@/lib/debt-payment-alloc'
 import { isOverdue } from '../../../_lib/group-by-customer'
 import type { ReceivableRow, PaymentMethod } from '../../../_components/types'
 import { NewBadge } from '@/components/ui/new-badge'
+import CustomerDepositPanel, { type DepositEntry } from './customer-deposit-panel'
 
 /** Satu baris buku pemutihan (Tahap 3). RETURN = potongan retur atas bagian yang diputihkan (angka negatif). */
 export interface WriteOffEntry {
@@ -37,6 +38,11 @@ interface Props {
   writeOffs: WriteOffEntry[]
   /** Owner/GM saja (keputusan owner 4 Des). */
   canWriteOff: boolean
+  /** Cabang halaman ini; null = piutang lama tanpa cabang (deposit tidak tersedia). */
+  branchId: number | null
+  /** Tahap 4a: saldo deposit pelanggan di cabang ini + riwayat isi deposit. */
+  depositBalance: number
+  depositEntries: DepositEntry[]
 }
 
 type WriteOffMode = 'WITH_PAYMENT' | 'ONLY'
@@ -56,7 +62,17 @@ function noteLabel(r: ReceivableRow): string {
   return r.trxNumber ?? (r.note ? `Manual: ${r.note}` : 'Piutang manual')
 }
 
-export default function CustomerReceivableWorkClient({ customerId, customerName, rows, paymentMethods, writeOffs, canWriteOff }: Props) {
+export default function CustomerReceivableWorkClient({
+  customerId,
+  customerName,
+  rows,
+  paymentMethods,
+  writeOffs,
+  canWriteOff,
+  branchId,
+  depositBalance,
+  depositEntries,
+}: Props) {
   const router = useRouter()
 
   // Nota paling lama di atas: urutan yang sama dengan pembagian uang.
@@ -79,6 +95,7 @@ export default function CustomerReceivableWorkClient({ customerId, customerName,
   const [formError, setFormError] = useState<string | null>(null)
   const [successMsg, setSuccessMsg] = useState<string | null>(null)
   const [confirmShort, setConfirmShort] = useState(false)
+  const [confirmOver, setConfirmOver] = useState(false)
   const [detailTrx, setDetailTrx] = useState<string | null>(null)
   const [writeOffMode, setWriteOffMode] = useState<WriteOffMode | null>(null)
   const [writeOffReason, setWriteOffReason] = useState('')
@@ -107,6 +124,9 @@ export default function CustomerReceivableWorkClient({ customerId, customerName,
   const allocById = useMemo(() => new Map(plan.alokasi.map((a) => [a.debtId, a])), [plan])
   const shortBy = selectedTotal - amountNum
   const overBy = amountNum - selectedTotal
+  // Keputusan owner 5 Des: kelebihan melunasi nota lain cabang ini yang belum dicentang (tertua) dulu, sisanya deposit.
+  const overToOtherNotes = overBy > 0 ? Math.min(overBy, totalRemaining - selectedTotal) : 0
+  const overToDeposit = overBy > 0 ? overBy - overToOtherNotes : 0
 
   const allChecked = notes.length > 0 && checked.size === notes.length
 
@@ -128,8 +148,8 @@ export default function CustomerReceivableWorkClient({ customerId, customerName,
   function validate(): string | null {
     if (selected.length === 0) return 'Centang dulu nota yang dibayar pelanggan'
     if (!amountNum || amountNum <= 0) return 'Isi uang yang diterima'
-    if (overBy > 0) {
-      return `Uang diterima lebih ${IDR.format(overBy)} dari total nota yang dicentang. Centang nota lain atau kurangi nominal — deposit pelanggan belum tersedia.`
+    if (overBy > 0 && branchId === null) {
+      return `Uang diterima lebih ${IDR.format(overBy)} dari total nota yang dicentang. Piutang lama tanpa cabang tidak bisa memakai deposit — kurangi nominal.`
     }
     if (!methodId) return 'Pilih metode pembayaran'
     if (photoUploading) return 'Tunggu foto selesai diunggah'
@@ -145,6 +165,10 @@ export default function CustomerReceivableWorkClient({ customerId, customerName,
     setFormError(null)
     if (shortBy > 0) {
       setConfirmShort(true)
+      return
+    }
+    if (overBy > 0) {
+      setConfirmOver(true)
       return
     }
     void submit()
@@ -232,6 +256,7 @@ export default function CustomerReceivableWorkClient({ customerId, customerName,
 
   async function submit(writeOffRemainder = false) {
     setConfirmShort(false)
+    setConfirmOver(false)
     if (submitting) return
     if (writeOffRemainder && !writeOffReason.trim()) {
       setWriteOffError('Alasan pemutihan wajib diisi')
@@ -250,6 +275,7 @@ export default function CustomerReceivableWorkClient({ customerId, customerName,
           proofPhotoUrl: showsPhoto ? photo ?? undefined : undefined,
           debtIds: selected.map((n) => n.id),
           writeOffRemainder: writeOffRemainder ? { reason: writeOffReason.trim() } : undefined,
+          overpayToDeposit: overBy > 0 && branchId !== null ? { branchId } : undefined,
         }),
       })
       const data = await res.json().catch(() => ({}))
@@ -265,11 +291,15 @@ export default function CustomerReceivableWorkClient({ customerId, customerName,
       const touched = typeof data.touchedCount === 'number' ? data.touchedCount : 0
       const partial = touched - settled
       const woCount = Number(data.writtenOffCount) || 0
+      const otherPaid = Number(data.otherDebtsPaid) || 0
+      const deposited = Number(data.deposited) || 0
       setSuccessMsg(
         `Pembayaran ${IDR.format(amountNum)} tersimpan` +
           (woCount > 0
             ? `; sisa ${woCount} nota (${IDR.format(Number(data.writtenOffTotal) || 0)}) diputihkan jadi beban.`
-            : `: ${settled} nota lunas` + (partial > 0 ? `, ${partial} nota masih bersisa (menggantung).` : '.'))
+            : `: ${settled} nota lunas` + (partial > 0 ? `, ${partial} nota masih bersisa (menggantung).` : '.')) +
+          (otherPaid > 0 ? ` Kelebihan ${IDR.format(otherPaid)} melunasi nota lain yang belum dicentang.` : '') +
+          (deposited > 0 ? ` ${IDR.format(deposited)} masuk deposit (saldo ${IDR.format(Number(data.depositBalance) || 0)}).` : '')
       )
       setAmount('')
       setNote('')
@@ -303,6 +333,20 @@ export default function CustomerReceivableWorkClient({ customerId, customerName,
         </div>
       )}
 
+      {branchId !== null && (
+        <CustomerDepositPanel
+          customerId={customerId}
+          customerName={customerName}
+          branchId={branchId}
+          balance={depositBalance}
+          entries={depositEntries}
+          openDebtTotal={totalRemaining}
+          paymentMethods={paymentMethods}
+          canVoid={canWriteOff}
+          onSaved={(msg) => { setSuccessMsg(msg); setChecked(new Set()) }}
+        />
+      )}
+
       {notes.length === 0 ? (
         <div className="rounded-lg border border-border bg-card p-6 text-sm text-muted-foreground">
           Tidak ada nota yang belum lunas untuk {customerName} di cabang ini.
@@ -327,8 +371,12 @@ export default function CustomerReceivableWorkClient({ customerId, customerName,
                 {amountNum > 0 && selected.length > 0 && shortBy > 0 && (
                   <p className="text-xs text-amber-700">Kurang {IDR.format(shortBy)} — sisanya tetap piutang</p>
                 )}
-                {amountNum > 0 && overBy > 0 && (
-                  <p className="text-xs text-destructive">Lebih {IDR.format(overBy)} dari nota dicentang</p>
+                {amountNum > 0 && selected.length > 0 && overBy > 0 && (
+                  <p className={`text-xs ${branchId === null ? 'text-destructive' : 'text-green-700'}`}>
+                    Lebih {IDR.format(overBy)} dari nota dicentang
+                    {branchId !== null &&
+                      ` — ${overToOtherNotes > 0 ? `${IDR.format(overToOtherNotes)} ke nota lain, ` : ''}${IDR.format(overToDeposit)} jadi deposit`}
+                  </p>
                 )}
               </div>
             </div>
@@ -529,6 +577,36 @@ export default function CustomerReceivableWorkClient({ customerId, customerName,
                 {noteLabel(n)}: belum terbayar, sisa {IDR.format(n.remainingAmount)}
               </li>
             ))}
+          </ul>
+        </RequiredChoiceDialog>
+      )}
+
+      {confirmOver && (
+        <RequiredChoiceDialog
+          title="Uang lebih dari nota yang dicentang"
+          tone="success"
+          actions={[
+            { label: 'Periksa lagi', onClick: () => setConfirmOver(false) },
+            { label: submitting ? 'Menyimpan...' : 'Ya, simpan', onClick: () => void submit(), variant: 'primary' as const, disabled: submitting },
+          ]}
+        >
+          <p>
+            Uang diterima {IDR.format(amountNum)}, total nota dicentang {IDR.format(selectedTotal)}.
+            Lebih <span className="font-semibold">{IDR.format(overBy)}</span>:
+          </p>
+          <ul className="list-disc pl-5">
+            <li>Nota dicentang: lunas semua.</li>
+            {overToOtherNotes > 0 && (
+              <li>
+                {IDR.format(overToOtherNotes)} melunasi nota lain cabang ini yang belum dicentang, mulai dari yang paling lama.
+              </li>
+            )}
+            {overToDeposit > 0 && (
+              <li>
+                <span className="font-semibold">{IDR.format(overToDeposit)}</span> masuk <span className="font-semibold">Deposit</span>{' '}
+                {customerName} di cabang ini (saldo jadi {IDR.format(depositBalance + overToDeposit)}).
+              </li>
+            )}
           </ul>
         </RequiredChoiceDialog>
       )}

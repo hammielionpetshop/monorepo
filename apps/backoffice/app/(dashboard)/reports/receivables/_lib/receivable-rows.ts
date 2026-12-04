@@ -1,4 +1,4 @@
-import { db, customerDebts, customerDebtWriteOffs, customers, branches, transactions, and, eq, isNull, notInArray, desc, sql } from '@/lib/db'
+import { db, customerDebts, customerDebtWriteOffs, customerDepositEntries, customers, branches, transactions, and, eq, isNull, notInArray, desc, sql } from '@/lib/db'
 import type { ReceivableRow } from '../_components/types'
 
 /** Nilai parameter `branch` untuk hutang lama yang belum punya cabang. */
@@ -93,6 +93,34 @@ export async function loadWrittenOffTotals(filter: { branch?: number | null }): 
     .leftJoin(branches, eq(branches.id, customerDebtWriteOffs.branchId))
     .where(and(isNull(customerDebtWriteOffs.voidedAt), branchCond))
     .groupBy(customerDebtWriteOffs.customerId, customers.name, customers.code, customerDebtWriteOffs.branchId, branches.name)
+  return rows
+    .map((r) => ({ ...r, key: groupKey(r.customerId, r.branchId), total: Number(r.total) }))
+    .filter((r) => r.total > 0)
+}
+
+/**
+ * Saldo Deposit Pelanggan (Tahap 4a) per pelanggan per cabang, hanya yang > 0. Deposit selalu bercabang,
+ * jadi filter `branch: null` (piutang lama tanpa cabang) tidak pernah punya deposit.
+ */
+export async function loadDepositTotals(filter: { branch?: number | null }): Promise<WrittenOffGroup[]> {
+  if (filter.branch === null) return []
+  const rows = await db
+    .select({
+      customerId: customerDepositEntries.customerId,
+      customerName: customers.name,
+      customerCode: customers.code,
+      branchId: customerDepositEntries.branchId,
+      branchName: branches.name,
+      total: sql<string>`COALESCE(SUM(${customerDepositEntries.amount}), 0)`,
+    })
+    .from(customerDepositEntries)
+    .innerJoin(customers, eq(customers.id, customerDepositEntries.customerId))
+    .leftJoin(branches, eq(branches.id, customerDepositEntries.branchId))
+    .where(and(
+      isNull(customerDepositEntries.voidedAt),
+      filter.branch === undefined ? undefined : eq(customerDepositEntries.branchId, filter.branch),
+    ))
+    .groupBy(customerDepositEntries.customerId, customers.name, customers.code, customerDepositEntries.branchId, branches.name)
   return rows
     .map((r) => ({ ...r, key: groupKey(r.customerId, r.branchId), total: Number(r.total) }))
     .filter((r) => r.total > 0)

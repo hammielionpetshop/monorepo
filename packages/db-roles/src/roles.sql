@@ -73,6 +73,8 @@ BEGIN
     'petshop.debt_payments', 'petshop.customer_debts', 'petshop.payment_method_money_places',
     -- Piutang diputihkan (Tahap 3 piutang, migrasi 0081): beban di Laba Rugi.
     'petshop.customer_debt_write_offs',
+    -- Deposit Pelanggan (Tahap 4a, migrasi 0082): uang isi deposit ikut setoran & dana belum cair.
+    'petshop.customer_deposit_entries',
     -- Setoran bebas vs laba F2-6c-2: shift di dalam setoran tunai (kas shift belum/sudah disetor).
     'petshop.cash_deposit_shifts',
     -- Aset & Penyusutan F2-6d-2: penyusutan & kerugian aset di Laba Rugi.
