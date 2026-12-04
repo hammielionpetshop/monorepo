@@ -69,7 +69,8 @@ export async function POST(
         .where(and(eq(debtPayments.debtId, debtIdNum), isNull(debtPayments.voidedAt)))
 
       const newPaid = Number(paid)
-      const newRemaining = debt.totalAmount - newPaid
+      // Bagian yang sudah diputihkan tetap diputihkan; yang kembali jadi tagihan hanya uang yang dibatalkan.
+      const newRemaining = debt.totalAmount - newPaid - debt.writtenOffAmount
       const newStatus = newPaid <= 0 ? 'UNPAID' : newRemaining <= 0 ? 'PAID' : 'PARTIAL'
 
       const [updatedDebt] = await trx

@@ -30,6 +30,7 @@ export type TransactionEditErrorCode =
   | 'SHIFT_CLOSED'
   | 'HAS_RETURN'
   | 'DEBT_HAS_PAYMENT'
+  | 'DEBT_WRITTEN_OFF'
   | 'LINKED_SOURCE'
   | 'NO_ITEMS'
   | 'ITEM_NOT_FOUND'
@@ -237,6 +238,7 @@ export class TransactionEditService {
         .select({
           id: customerDebts.id,
           paidAmount: customerDebts.paidAmount,
+          writtenOffAmount: customerDebts.writtenOffAmount,
           status: customerDebts.status,
         })
         .from(customerDebts)
@@ -247,6 +249,12 @@ export class TransactionEditService {
         throw new TransactionEditError(
           'DEBT_HAS_PAYMENT',
           'Transaksi tidak bisa dikoreksi karena hutang pelanggannya sudah menerima pembayaran. Koreksi pembayaran hutang terlebih dahulu.',
+        )
+      }
+      if (activeDebts.some((d: any) => d.writtenOffAmount > 0)) {
+        throw new TransactionEditError(
+          'DEBT_WRITTEN_OFF',
+          'Transaksi tidak bisa dikoreksi karena sisa piutangnya sudah diputihkan. Minta Owner/GM membatalkan pemutihan di Laporan Piutang terlebih dahulu.',
         )
       }
 

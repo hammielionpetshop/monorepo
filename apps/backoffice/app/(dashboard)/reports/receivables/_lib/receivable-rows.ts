@@ -1,4 +1,4 @@
-import { db, customerDebts, customers, branches, transactions, and, eq, isNull, notInArray, desc, sql } from '@/lib/db'
+import { db, customerDebts, customerDebtWriteOffs, customers, branches, transactions, and, eq, isNull, notInArray, desc, sql } from '@/lib/db'
 import type { ReceivableRow } from '../_components/types'
 
 /** Nilai parameter `branch` untuk hutang lama yang belum punya cabang. */
@@ -50,4 +50,50 @@ export async function loadReceivableRows(filter: { branch?: number | null; custo
       )
     )
     .orderBy(desc(customerDebts.createdAt))
+}
+
+/** Kunci kelompok per pelanggan per cabang — sama dengan `CustomerReceivableGroup.key`. */
+export function groupKey(customerId: number, branchId: number | null): string {
+  return `${customerId}:${branchId ?? 'NONE'}`
+}
+
+/** Akumulasi diputihkan satu pelanggan di satu cabang. */
+export interface WrittenOffGroup {
+  key: string
+  customerId: number
+  customerName: string
+  customerCode: string | null
+  branchId: number | null
+  branchName: string | null
+  total: number
+}
+
+/**
+ * Akumulasi piutang yang diputihkan per pelanggan per cabang (Tahap 3): pemutihan aktif dikurangi
+ * potongan retur aktif. `branch` sama artinya dengan `loadReceivableRows`.
+ */
+export async function loadWrittenOffTotals(filter: { branch?: number | null }): Promise<WrittenOffGroup[]> {
+  const branchCond =
+    filter.branch === undefined
+      ? undefined
+      : filter.branch === null
+        ? isNull(customerDebtWriteOffs.branchId)
+        : eq(customerDebtWriteOffs.branchId, filter.branch)
+  const rows = await db
+    .select({
+      customerId: customerDebtWriteOffs.customerId,
+      customerName: customers.name,
+      customerCode: customers.code,
+      branchId: customerDebtWriteOffs.branchId,
+      branchName: branches.name,
+      total: sql<string>`COALESCE(SUM(${customerDebtWriteOffs.amount}), 0)`,
+    })
+    .from(customerDebtWriteOffs)
+    .innerJoin(customers, eq(customers.id, customerDebtWriteOffs.customerId))
+    .leftJoin(branches, eq(branches.id, customerDebtWriteOffs.branchId))
+    .where(and(isNull(customerDebtWriteOffs.voidedAt), branchCond))
+    .groupBy(customerDebtWriteOffs.customerId, customers.name, customers.code, customerDebtWriteOffs.branchId, branches.name)
+  return rows
+    .map((r) => ({ ...r, key: groupKey(r.customerId, r.branchId), total: Number(r.total) }))
+    .filter((r) => r.total > 0)
 }

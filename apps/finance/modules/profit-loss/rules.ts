@@ -8,7 +8,7 @@ import Big from 'big.js';
 /** Bulan pertama Laba Rugi & Tutup Bulan. Owner 2026-12-04: data November tidak valid, mulai Desember (semula 2026-11). */
 export const FIRST_MONTH = '2026-12';
 
-export type CostGroup = 'CATEGORY' | 'PAYROLL' | 'UNLOADING' | 'FUEL' | 'VEHICLE_RENTAL' | 'DEPRECIATION' | 'ASSET_LOSS';
+export type CostGroup = 'CATEGORY' | 'PAYROLL' | 'UNLOADING' | 'FUEL' | 'VEHICLE_RENTAL' | 'DEPRECIATION' | 'ASSET_LOSS' | 'BAD_DEBT';
 
 /** Penjualan per cabang, setara BO › Laporan Laba Rugi (getProfitLossReport). */
 export type SalesRow = {
@@ -55,6 +55,7 @@ export const GROUP_LABEL: Record<Exclude<CostGroup, 'CATEGORY'>, string> = {
   VEHICLE_RENTAL: 'Sewa mobil',
   DEPRECIATION: 'Penyusutan aset',
   ASSET_LOSS: 'Kerugian aset',
+  BAD_DEBT: 'Piutang diputihkan',
 };
 
 /** Nama baris kelompok; pelepasan aset di sisi pendapatan = untung jual (F2-6d-2). */
@@ -171,7 +172,7 @@ export function buildProfitLoss(input: {
     }
     add(line.values, columnKey(c.branchId), c.amount);
   }
-  const groupOrder: CostGroup[] = ['CATEGORY', 'PAYROLL', 'UNLOADING', 'FUEL', 'VEHICLE_RENTAL', 'DEPRECIATION', 'ASSET_LOSS'];
+  const groupOrder: CostGroup[] = ['CATEGORY', 'PAYROLL', 'UNLOADING', 'FUEL', 'VEHICLE_RENTAL', 'DEPRECIATION', 'ASSET_LOSS', 'BAD_DEBT'];
   const sortLines = (ls: Line[]) =>
     ls.sort((a, b) => groupOrder.indexOf(a.group!) - groupOrder.indexOf(b.group!) || a.label.localeCompare(b.label, 'id'));
   const costList = sortLines([...costLines.values()]);

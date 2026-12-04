@@ -567,6 +567,13 @@
       "when": 1796242493834,
       "tag": "0080_finance_start_december",
       "breakpoints": true
+    },
+    {
+      "idx": 81,
+      "version": "7",
+      "when": 1796242553834,
+      "tag": "0081_customer_debt_write_offs",
+      "breakpoints": true
     }
   ]
 }

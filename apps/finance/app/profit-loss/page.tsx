@@ -42,6 +42,7 @@ const ORIGIN: Record<string, string> = {
   DEPRECIATION: 'aset di Back Office › Keuangan › Aset: harga ÷ umur pakai (bulan), mulai bulan beli, sampai umur habis atau bulan sebelum aset rusak/hilang/dijual. Bukan uang keluar bulan ini.',
   ASSET_LOSS: 'aset yang rusak, hilang, atau dijual bulan ini sebelum umurnya habis: sisa nilainya dikurangi uang hasil jual (Back Office › Keuangan › Aset).',
   ASSET_GAIN: 'aset yang dijual bulan ini dengan uang hasil jual lebih besar dari sisa nilainya (Back Office › Keuangan › Aset).',
+  BAD_DEBT: 'sisa piutang pelanggan yang diputihkan Owner/GM bulan ini (Back Office › Laporan Piutang › Buka pelanggan). Pembatalan pemutihan atau retur atas nota yang diputihkan mengurangi baris ini di bulan kejadiannya. Bukan uang keluar.',
 };
 
 function explain(pl: ProfitLoss, l: Line, c: Column, monthLabel: string, month: string): Explanation {
