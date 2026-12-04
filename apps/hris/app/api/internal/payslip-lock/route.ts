@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { internalCallAllowed } from '@/lib/web-split-server';
-import { payslipLockFor } from '@/modules/payroll/server/payslip-lock';
+import { payslipLockFor } from '@/modules/payroll';
 
 export const dynamic = 'force-dynamic';
 
