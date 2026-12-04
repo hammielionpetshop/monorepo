@@ -333,6 +333,44 @@ function filledText(row: Pick<ClarificationRow, 'inAt' | 'outAt' | 'returnAt'>, 
   return null;
 }
 
+// ---- Tombol keputusan (owner 4 Des 2026) ----
+
+/**
+ * Kejadian yang tombol keduanya FINAL: alasan diterima tetapi potongannya tetap; tidak dibuka lagi di Perlu Dijelaskan.
+ * Alpha dan lupa absen tetap boleh dijelaskan ulang (salah ketik jam / lupa lampiran berakibat besar).
+ */
+const FINAL_ON_REJECT: readonly EventKind[] = ['LATE', 'EARLY_LEAVE'];
+
+const DECISION_LABELS: Record<EventKind, { approve: string; reject: string; rejectNote: string }> = {
+  LATE: {
+    approve: 'Setujui & hapus potongan', reject: 'Alasan diterima, potongan tetap',
+    rejectNote: 'Keputusan akhir: potongan telat tetap masuk gaji dan karyawan tidak diminta menjelaskan lagi. Catatan Anda dibaca karyawan.',
+  },
+  EARLY_LEAVE: {
+    approve: 'Setujui', reject: 'Alasan diterima, tetap tercatat pulang cepat',
+    rejectNote: 'Keputusan akhir: tetap tercatat pulang cepat dan karyawan tidak diminta menjelaskan lagi. Catatan Anda dibaca karyawan.',
+  },
+  ALPHA: {
+    approve: 'Setujui', reject: 'Tolak, tetap alpha',
+    rejectNote: 'Hari itu tetap alpha. Selama belum lewat batas 3 hari, karyawan masih bisa menjelaskan ulang (mis. membetulkan jam atau melampirkan surat). Alasan Anda dibaca karyawan.',
+  },
+  FORGOT_OUT: {
+    approve: 'Setujui', reject: 'Tolak, tetap tercatat lupa',
+    rejectNote: 'Tetap tercatat lupa absen. Selama belum lewat batas 3 hari, karyawan masih bisa menjelaskan ulang. Alasan Anda dibaca karyawan.',
+  },
+  FORGOT_RETURN: {
+    approve: 'Setujui', reject: 'Tolak, tetap tercatat lupa',
+    rejectNote: 'Tetap tercatat lupa absen. Selama belum lewat batas 3 hari, karyawan masih bisa menjelaskan ulang. Alasan Anda dibaca karyawan.',
+  },
+};
+
+const finalOnReject = (kind: EventKind) => FINAL_ON_REJECT.includes(kind);
+
+/** Ditolak dengan tombol final: tampil "Alasan diterima, …" di sisi karyawan. */
+function finalRejectLabel(kind: EventKind) {
+  return kind === 'LATE' ? 'Alasan diterima, potongan tetap' : 'Alasan diterima, tetap tercatat';
+}
+
 // ---- Alasan telat langsung dari layar Absen (owner 3 Des 2026) ----
 
 /** Telat hari ini yang wajib dijelaskan, dihitung dengan aturan yang sama dengan mesin harian (WAJ-04). */
@@ -365,6 +403,8 @@ export async function lateTodayScreen(actor: Actor | null, now: Date = new Date(
   const last = links?.at(-1);
   const minutes = event?.minutes ?? found.minutes!;
   if (active) return { date: today, minutes, status: active.status === 'APPROVED' ? 'APPROVED' : 'WAITING', rejection: null };
+  // Tombol "Alasan diterima, potongan tetap" = keputusan akhir: kotak tidak muncul lagi (owner 4 Des 2026).
+  if (last?.status === 'REJECTED' && event?.state !== 'OPEN') return null;
   if (last?.status === 'REJECTED') return { date: today, minutes, status: 'REJECTED', rejection: last.reason };
   return { date: today, minutes, status: 'OPEN', rejection: null };
 }
@@ -586,7 +626,9 @@ export const clarificationHandler = {
         if (written.ok) await tx.insert(clarificationEffects).values({ clarificationId: row.id, kind: 'REVERSE', correctionId: written.id });
       }
     }
-    const reopen = events.filter((event) => !row.late && isOpenAt(event.deadlineAt, now)).map((event) => event.id);
+    const finalReject = request?.status === 'REJECTED';
+    const reopen = events.filter((event) => !row.late && isOpenAt(event.deadlineAt, now)
+      && !(finalReject && finalOnReject(event.kind as EventKind))).map((event) => event.id);
     await setState(tx, reopen, 'OPEN');
     await setState(tx, events.filter((event) => !reopen.includes(event.id)).map((event) => event.id), 'EXPIRED');
   },
@@ -609,6 +651,13 @@ export const clarificationHandler = {
       if (blocked) return blocked;
     }
     return null;
+  },
+
+  async decisionLabels(requestId: number) {
+    const row = await clarificationOf(requestId);
+    if (!row) return null;
+    const events = await linkedEvents(row.id, true);
+    return events.length ? DECISION_LABELS[events[0].kind as EventKind] : null;
   },
 
   async effectPreview(requestId: number) {
@@ -683,6 +732,13 @@ export const clarificationHandler = {
     return rows;
   },
 
+  async resubmitBlocked(requestId: number) {
+    const row = await clarificationOf(requestId);
+    if (!row) return false;
+    const events = await linkedEvents(row.id, false);
+    return events.length > 0 && events.every((event) => finalOnReject(event.kind as EventKind) && event.state !== 'OPEN');
+  },
+
   async resubmitValues(requestId: number) {
     const row = await clarificationOf(requestId);
     if (!row) return null;
@@ -711,12 +767,14 @@ function toCard(event: EventRow, links: LinkInfo[] | undefined, now: Date, serie
   const active = activeLink(links);
   const last = links?.at(-1) ?? null;
   const rejection = !active && last?.status === 'REJECTED' ? { requestId: last.requestId, reason: last.reason } : null;
-  const over = event.state === 'EXPIRED' || (event.state === 'OPEN' && !isOpenAt(event.deadlineAt, now));
+  // Tombol kedua final (Telat, Pulang cepat): selesai, bukan "lewat batas".
+  const settled = Boolean(rejection) && event.state === 'EXPIRED' && finalOnReject(kind);
+  const over = !settled && (event.state === 'EXPIRED' || (event.state === 'OPEN' && !isOpenAt(event.deadlineAt, now)));
   const open = event.state === 'OPEN' && !over && !active;
   const lateOk = over && !active && (kind === 'FORGOT_OUT' || kind === 'FORGOT_RETURN' || kind === 'ALPHA');
   return {
     id: event.id, kind, title: eventTitle(kind, event.minutes), workDate: event.workDate, dateLabel: shortDate(event.workDate),
-    stateLabel: active ? (active.status === 'APPROVED' ? 'Disetujui' : 'Menunggu keputusan') : rejection && open ? 'Ditolak'
+    stateLabel: active ? (active.status === 'APPROVED' ? 'Disetujui' : 'Menunggu keputusan') : settled ? finalRejectLabel(kind) : rejection && open ? 'Ditolak'
       : over ? EVENT_STATE_LABELS.EXPIRED : EVENT_STATE_LABELS[event.state as EventState],
     left: open ? leftText(event.deadlineAt, now) : '', urgency: open ? urgencyOf(event.deadlineAt, now) : 'over',
     deadline: deadlineText(event.deadlineAt), consequence: consequenceText(kind),
@@ -725,6 +783,7 @@ function toCard(event: EventRow, links: LinkInfo[] | undefined, now: Date, serie
     note: over && !active
       ? (lateOk ? (kind === 'ALPHA' ? 'Sudah lewat batas 3 hari. Bila sebenarnya hadir dan lupa absen, ajukan terlambat; selain itu bicarakan dengan HR.' : 'Sudah lewat batas 3 hari. Masih bisa diajukan terlambat (denda tetap berlaku).')
         : 'Sudah lewat batas 3 hari. Bicarakan dengan HR.')
+      : settled ? `Keputusan akhir atasan${rejection?.reason ? `: ${rejection.reason}` : ''}. Tidak perlu dijelaskan lagi.`
       : event.state === 'VOID' ? 'Sudah dibereskan lewat koreksi atau izin.' : null,
     seriesCount: series,
   };

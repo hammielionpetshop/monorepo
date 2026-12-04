@@ -399,12 +399,14 @@ export async function decideRequest(actor: Actor | null, id: number, handlers: R
         }, actor.accountId);
         return { ok: true as const, data: { id, message: `${requestNumber(id)} disetujui. ${applied.effect}` } };
       }
+      // Kalimat tombol khusus jenis (mis. "Alasan diterima, potongan tetap") dibaca sebelum close() melepas tautannya.
+      const labels = handler.decisionLabels ? await handler.decisionLabels(row.id) : null;
       await moveStatus(tx, row, 'REJECTED', actor, reason);
       await handler.close?.(tx, actor.accountId, row.id, reason as string);
       await notify(tx, recipients, {
         kind: 'request.rejected',
-        title: `Pengajuan ${type.label.toLowerCase()} ditolak`,
-        body: `Alasan: ${reason}`,
+        title: labels ? `${type.label}: ${labels.reject}` : `Pengajuan ${type.label.toLowerCase()} ditolak`,
+        body: labels ? `Catatan: ${reason}` : `Alasan: ${reason}`,
         link: `/requests/${row.id}`, entity: 'request', entityId: row.id,
       }, actor.accountId);
       return { ok: true as const, data: { id, message: `${requestNumber(id)} ditolak. Pengaju diberi tahu alasannya.` } };
