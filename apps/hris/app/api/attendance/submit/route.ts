@@ -1,7 +1,9 @@
 import { NextResponse } from 'next/server';
 import { checkMutation, currentHrisSession } from '@/lib/auth';
 import { actorForSession } from '@/lib/authz';
+import { REQUEST_HANDLERS } from '@/lib/request-handlers';
 import { submitAttendance } from '@/modules/attendance';
+import { submitRequest } from '@/modules/requests';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,8 +25,23 @@ export async function POST(req: Request) {
   const swapRaw = form?.get('swapShiftId');
   const swapShiftId = typeof swapRaw === 'string' && /^\d+$/.test(swapRaw) ? Number(swapRaw) : null;
   const swapReason = form?.get('swapReason');
+  // Pulang cepat (owner 4 Des 2026, Tahap 2): alasan wajib; sesudah Pulang tercatat langsung jadi penjelasan untuk HR.
+  const earlyReason = form?.get('earlyReason');
   const result = await submitAttendance(actor, {
     attemptId, kind, photo: photo instanceof File ? photo : null, swapShiftId, swapReason: typeof swapReason === 'string' ? swapReason : null,
+    earlyReason: typeof earlyReason === 'string' ? earlyReason : null,
   });
-  return result.ok ? NextResponse.json({ ok: true, ...result.data }) : NextResponse.json({ error: result.error }, { status: result.status });
+  if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
+  const { earlyLeave, ...data } = result.data;
+  if (!earlyLeave) return NextResponse.json({ ok: true, ...data });
+  const filed = await submitRequest(actor, 'clarification', REQUEST_HANDLERS.clarification, {
+    fields: { earlyLeaveToday: true, workDate: earlyLeave.workDate, cause: 'REASON', reason: earlyLeave.reason }, attachmentIds: [],
+  }).catch((error: unknown) => {
+    console.error('earlyLeave clarification', error);
+    return null;
+  });
+  const note = filed?.ok
+    ? 'Alasan pulang cepat Anda terkirim ke HR. Bila disetujui, upah hari ini dihitung penuh.'
+    : `Alasan pulang cepat belum tersimpan${filed && !filed.ok ? ` (${filed.error})` : ''}. Jelaskan besok di menu Perlu Dijelaskan.`;
+  return NextResponse.json({ ok: true, ...data, ...(filed?.ok ? { message: `${data.message} ${note}` } : { warning: data.warning ? `${data.warning} ${note}` : note }) });
 }

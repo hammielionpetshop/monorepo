@@ -10,7 +10,7 @@ import {
   type AnnounceChoice,
 } from '@/modules/settings';
 import {
-  FINE_LABELS, LINE_LABELS, attendancePay, escalationSeries, multiplierLabel, waiverKey,
+  FINE_LABELS, LINE_LABELS, attendancePay, earlyLeaveAmount, escalationSeries, multiplierLabel, waiverKey,
   type Escalation, type FineKind, type PayDay, type PayResult, type PayRules, type SickLetter,
 } from '../rules/attendance-pay';
 import { scheduleInstallments, takeDeductions } from '../rules/deductions';
@@ -84,6 +84,19 @@ async function waiversOf(employeeIds: number[], from: IsoDate, to: IsoDate) {
 async function toleranceReader() {
   const versions = await settingVersions('attendance.late_tolerance_minutes');
   return (date: IsoDate) => Number([...versions].reverse().find((v) => v.from <= date)?.value ?? 0);
+}
+
+/**
+ * Perkiraan potongan pulang cepat untuk jendela peringatan di layar Absen (owner 4 Des 2026, Tahap 2): rumus yang sama
+ * dengan slip. Hanya untuk dilihat karyawan sendiri; null bila gajinya belum diisi.
+ */
+export async function earlyLeaveEstimate(employeeId: number, workDate: IsoDate, workMinutes: number, shortHours: number): Promise<number | null> {
+  if (shortHours <= 0) return 0;
+  const packages = await loadPackages([employeeId]);
+  const pkg = packageOn(packages.get(employeeId) ?? [], workDate);
+  if (!pkg) return null;
+  const divisor = Number(await settingOn('payroll.daily_divisor', workDate));
+  return earlyLeaveAmount(monthlyTotal(pkg.lines), divisor, workMinutes, shortHours);
 }
 
 /** Hitungan kehadiran satu orang untuk satu periode (spec L4b §3.2). Null bila belum ada gaji. */
