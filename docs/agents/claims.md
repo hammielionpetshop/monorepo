@@ -39,7 +39,6 @@ pengambil = sudah dipetakan, belum dikerjakan.
 | Branch | Siapa | Domain | Path utama | Mulai |
 |---|---|---|---|---|
 | `feat/hris-pulang-cepat-tahap2` | Claude (owner) | Pulang cepat Tahap 2: jendela peringatan + alasan wajib saat tekan Pulang sebelum shift selesai, langsung jadi Perlu Dijelaskan; dasar `origin/main` (HRIS sudah produksi); tanpa migrasi | `apps/hris/modules/attendance/{server/check.ts,server/clarification.ts,ui/attendance-screen.tsx,index.ts}`, `apps/hris/modules/payroll/{server/attendance-pay.ts,index.ts}`, `apps/hris/app/api/attendance/{check,submit}/route.ts`, `apps/hris/changelog.d/feat-hris-pulang-cepat-tahap2.md`, `docs/work/specs/2026-12-04-hris-pulang-cepat-per-jam-design.md` | 2026-12-04 |
-| `feat/finance-guide` | Claude (owner) | finance | `apps/finance/**` (tombol Panduan langkah demi langkah di Dana Perusahaan + Riwayat masuk-keluar, ganti "Cara membaca"; dasar `feat/finance-summary`) | 2026-12-04 |
 | `fix/utang-stok-tampilan` | Claude (owner) | inventory | `apps/backoffice/app/(dashboard)/inventory/stock-shortfalls/**`, label menu di `sidebar.tsx` | 2026-12-04 |
 
 
