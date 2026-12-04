@@ -171,6 +171,21 @@ describe.skipIf(!ADMIN_URL)('L3b: Absen dan Istirahat', () => {
 
   it('pulang paling cepat 15 menit; cepat pulang tersimpan; catatan tidak bisa diubah atau dihapus', async () => {
     expect(await fullCheck(ids.dedi, 'OUT', at('08:10'))).toMatchObject({ ok: false, status: 409 });
+    // Tahap 2 pulang cepat (owner 4 Des 2026): lewat ambang 30 menit wajib beralasan; foto tidak disimpan bila ditolak.
+    const dedi = await actorOf(ids.dedi);
+    expect(await check.earlyLeaveCheck(dedi, at('15:00'))).toMatchObject({
+      ok: true, data: { early: { minutes: 120, endTime: '17:00', workMinutes: 480, shortHours: 1, breakTaken: false } },
+    });
+    expect(await check.earlyLeaveCheck(dedi, at('16:30'))).toMatchObject({ ok: true, data: { early: null } });
+    const files = Number((await sql`select count(*)::int as n from hris.files`)[0].n);
+    expect(await fullCheck(ids.dedi, 'OUT', at('15:00'))).toMatchObject({ ok: false, status: 409, error: check.EARLY_REASON_REQUIRED });
+    expect(Number((await sql`select count(*)::int as n from hris.files`)[0].n)).toBe(files);
+    const located = await check.checkLocation(dedi, { code: codePusat, kind: 'OUT', ...POINT }, at('15:00'));
+    expect(located.ok).toBe(true);
+    if (!located.ok) return;
+    expect(await check.submitAttendance(dedi, { attemptId: located.data.attemptId, kind: 'OUT', photo: photo(), earlyReason: 'sakit' }, at('15:00')))
+      .toMatchObject({ ok: false, status: 400 });
+    // Di bawah ambang: tanpa alasan tetap tercatat, alasan yang terkirim diabaikan.
     expect(await fullCheck(ids.dedi, 'OUT', at('16:30'))).toMatchObject({ ok: true });
     const [row] = await sql`select early_leave_minutes from hris.attendance_days where employee_id = ${ids.dedi}`;
     expect(row.early_leave_minutes).toBe(30);
