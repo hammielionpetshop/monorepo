@@ -38,6 +38,7 @@ pengambil = sudah dipetakan, belum dikerjakan.
 
 | Branch | Siapa | Domain | Path utama | Mulai |
 |---|---|---|---|---|
+| `feat/piutang-per-pelanggan` | Claude (owner) | reports/customers | `apps/backoffice/app/(dashboard)/reports/receivables/**`, `apps/backoffice/app/api/bo/customers/[id]/debts/pay-bulk/route.ts`, `apps/backoffice/lib/debt-payment-alloc*.ts` | 2026-12-04 |
 | `fix/utang-stok-tampilan` | Claude (owner) | inventory | `apps/backoffice/app/(dashboard)/inventory/stock-shortfalls/**`, label menu di `sidebar.tsx` | 2026-12-04 |
 
 
