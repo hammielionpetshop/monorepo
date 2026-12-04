@@ -8,6 +8,7 @@ import { BranchDrawerError } from '@/lib/services/branch-drawer-service'
 import { proofPhotoUrlSchema } from '@/lib/proof-photo'
 import { alokasiPembayaranHutang, pickSelectedDebts } from '@/lib/debt-payment-alloc'
 import { DebtWriteOffError, WRITE_OFF_ROLES, writeOffDebtsInTx } from '@/lib/services/debt-write-off-service'
+import { CustomerDepositError, topUpCustomerDepositInTx } from '@/lib/services/customer-deposit-service'
 
 export const dynamic = 'force-dynamic'
 
@@ -32,6 +33,11 @@ const paySchema = z.object({
   // Tahap 3: "Simpan & putihkan sisanya" — sisa nota dicentang sesudah pembayaran jadi beban (Owner/GM).
   writeOffRemainder: z
     .object({ reason: z.string().trim().min(1, 'Alasan pemutihan wajib diisi').max(255, 'Alasan maksimal 255 karakter') })
+    .optional(),
+  // Tahap 4a deposit: uang melebihi nota dicentang → lunasi nota terbuka lain cabang ini (tertua), sisanya
+  // jadi deposit cabang itu. Wajib dengan debtIds; semua nota dicentang harus dari cabang ini.
+  overpayToDeposit: z
+    .object({ branchId: z.number().int('Cabang tidak valid').positive('Cabang tidak valid') })
     .optional(),
 })
 
@@ -81,7 +87,7 @@ export async function POST(
     if (!parsed.success) {
       return NextResponse.json({ error: parsed.error.issues[0]?.message ?? 'Data tidak valid' }, { status: 400 })
     }
-    const { amount, paymentMethodId, note, proofPhotoUrl, debtIds, writeOffRemainder } = parsed.data
+    const { amount, paymentMethodId, note, proofPhotoUrl, debtIds, writeOffRemainder, overpayToDeposit } = parsed.data
     const isGlobal = GLOBAL_ROLES.includes(payload.role)
     if (writeOffRemainder) {
       if (!WRITE_OFF_ROLES.includes(payload.role)) {
@@ -89,6 +95,17 @@ export async function POST(
       }
       if (!debtIds) {
         return NextResponse.json({ error: 'Pemutihan hanya untuk nota yang dicentang' }, { status: 400 })
+      }
+    }
+    if (overpayToDeposit) {
+      if (!debtIds) {
+        return NextResponse.json({ error: 'Kelebihan ke deposit hanya untuk nota yang dicentang' }, { status: 400 })
+      }
+      if (writeOffRemainder) {
+        return NextResponse.json({ error: 'Uang lebih tidak bisa sekaligus memutihkan sisa' }, { status: 400 })
+      }
+      if (!isGlobal && overpayToDeposit.branchId !== payload.branchId) {
+        return NextResponse.json({ error: 'Deposit cabang lain tidak bisa diisi dari akun ini' }, { status: 403 })
       }
     }
 
@@ -122,7 +139,10 @@ export async function POST(
     }
 
     const totalOutstanding = active.reduce((sum, d) => sum + d.remainingAmount, 0)
-    if (amount > totalOutstanding) {
+    if (overpayToDeposit && active.some((d) => d.branchId !== overpayToDeposit.branchId)) {
+      return NextResponse.json({ error: 'Uang lebih hanya bisa jadi deposit bila semua nota dicentang dari cabang yang sama' }, { status: 400 })
+    }
+    if (amount > totalOutstanding && !overpayToDeposit) {
       return NextResponse.json(
         { error: `Nominal melebihi total ${debtIds ? 'nota yang dicentang' : 'hutang'} (${IDR.format(totalOutstanding)})` },
         { status: 400 }
@@ -144,6 +164,7 @@ export async function POST(
     const activeById = new Map(active.map((d) => [d.id, d]))
     const preAlloc = alokasiPembayaranHutang(active, amount)
     const touchedBranches = new Set<number>()
+    if (overpayToDeposit && amount > totalOutstanding) touchedBranches.add(overpayToDeposit.branchId)
     for (const a of preAlloc.alokasi) {
       const debt = activeById.get(a.debtId)
       if (debt) touchedBranches.add(debt.branchId ?? payload.branchId)
@@ -180,9 +201,11 @@ export async function POST(
       }
 
       const outstandingNow = lockedTarget.reduce((sum, d) => sum + d.remainingAmount, 0)
-      if (amount > outstandingNow) throw new Error('AMOUNT_EXCEEDS_REMAINING')
+      if (amount > outstandingNow && !overpayToDeposit) throw new Error('AMOUNT_EXCEEDS_REMAINING')
+      const excess = overpayToDeposit ? Math.max(0, amount - outstandingNow) : 0
+      if (excess > 0 && !shiftByBranch.has(overpayToDeposit!.branchId)) throw new Error('SHIFT_RESOLUTION_STALE')
 
-      const { alokasi } = alokasiPembayaranHutang(lockedTarget, amount)
+      const { alokasi } = alokasiPembayaranHutang(lockedTarget, amount - excess)
       if (alokasi.length === 0) throw new Error('NO_ACTIVE_DEBT')
 
       const lockedById = new Map(locked.map((d) => [d.id, d]))
@@ -220,12 +243,30 @@ export async function POST(
         payments.push(createdPayment)
       }
 
+      const deposit = excess > 0
+        ? await topUpCustomerDepositInTx(trx, {
+            customerId,
+            branchId: overpayToDeposit!.branchId,
+            amount: excess,
+            paymentMethodId,
+            methodType: method.type,
+            shiftId: shiftByBranch.get(overpayToDeposit!.branchId) ?? null,
+            note: note ?? null,
+            proofPhotoUrl: proofPhotoUrl ?? null,
+            userId: payload.userId,
+          })
+        : null
+
       const writeOff = writeOffRemainder && debtIds
         ? await writeOffDebtsInTx(trx, { customerId, debtIds, reason: writeOffRemainder.reason, userId: payload.userId })
         : null
 
       return {
         writtenOffCount: writeOff?.count ?? 0,
+        // Kelebihan: nota terbuka lain cabang itu yang ikut dilunasi + yang masuk saldo deposit.
+        otherDebtsPaid: deposit?.paidToDebts ?? 0,
+        deposited: deposit?.deposited ?? 0,
+        depositBalance: deposit?.balance ?? null,
         writtenOffTotal: writeOff?.total ?? 0,
         totalPaid: alokasi.reduce((sum, a) => sum + a.bayar, 0),
         settledCount: alokasi.filter((a) => a.statusBaru === 'PAID').length,
@@ -244,6 +285,9 @@ export async function POST(
   } catch (error: unknown) {
     if (error instanceof DebtWriteOffError) {
       return NextResponse.json({ error: error.message }, { status: 409 })
+    }
+    if (error instanceof CustomerDepositError) {
+      return NextResponse.json({ error: error.message }, { status: 400 })
     }
     if (error instanceof Error) {
       if (error.message === 'AMOUNT_EXCEEDS_REMAINING') {

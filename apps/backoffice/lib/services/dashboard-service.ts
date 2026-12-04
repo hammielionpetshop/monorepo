@@ -10,6 +10,7 @@ import {
   branches,
   paymentMethods,
   debtPayments,
+  customerDepositEntries,
   returns,
   returnItems,
   eq,
@@ -218,7 +219,7 @@ export async function getDailySummary(branchId?: number): Promise<DailySummaryDa
 
   let expectedCashOnHand = new Big(0)
   if (openShiftIds.length > 0) {
-    const [cashSalesRows, openExpenseRows, openDebtCashRows] = await Promise.all([
+    const [cashSalesRows, openExpenseRows, openDebtCashRows, openDepositCashRows] = await Promise.all([
       db
         .select({
           totalCash: sql<string | null>`SUM(${transactionPayments.amount})`,
@@ -249,12 +250,25 @@ export async function getDailySummary(branchId?: number): Promise<DailySummaryDa
             inArray(debtPayments.shiftId, openShiftIds)
           )
         ),
+      // Isi Deposit Pelanggan tunai (Tahap 4a) ikut isi laci.
+      db
+        .select({ total: sql<string | null>`SUM(${customerDepositEntries.amount})` })
+        .from(customerDepositEntries)
+        .innerJoin(paymentMethods, eq(customerDepositEntries.paymentMethodId, paymentMethods.id))
+        .where(
+          and(
+            eq(paymentMethods.type, 'CASH'),
+            eq(customerDepositEntries.kind, 'TOPUP'),
+            isNull(customerDepositEntries.voidedAt),
+            inArray(customerDepositEntries.shiftId, openShiftIds)
+          )
+        ),
     ])
 
     const cashSales = new Big(cashSalesRows[0]?.totalCash ?? '0')
     const change = new Big(cashSalesRows[0]?.totalChange ?? '0')
     const openExpenses = new Big(openExpenseRows[0]?.total ?? '0')
-    const openDebtCash = new Big(openDebtCashRows[0]?.total ?? '0')
+    const openDebtCash = new Big(openDebtCashRows[0]?.total ?? '0').plus(openDepositCashRows[0]?.total ?? '0')
 
     expectedCashOnHand = cashSales.minus(change).minus(openExpenses).plus(openDebtCash)
   }

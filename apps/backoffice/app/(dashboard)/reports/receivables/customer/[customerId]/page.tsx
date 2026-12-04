@@ -1,12 +1,14 @@
 import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 import { getAuth } from '@/lib/authz'
-import { db, branches, customers, paymentMethods, customerDebts, customerDebtWriteOffs, transactions, users, eq, and, isNull, desc } from '@/lib/db'
+import { db, branches, customers, paymentMethods, customerDebts, customerDebtWriteOffs, customerDepositEntries, transactions, users, eq, and, isNull, desc } from '@/lib/db'
 import { alias } from 'drizzle-orm/pg-core'
 import { WRITE_OFF_ROLES } from '@/lib/services/debt-write-off-service'
 import { loadReceivableRows, NO_BRANCH_PARAM } from '../../_lib/receivable-rows'
 import type { ReceivableRow, PaymentMethod } from '../../_components/types'
 import CustomerReceivableWorkClient, { type WriteOffEntry } from './_components/customer-receivable-work-client'
+import type { DepositEntry } from './_components/customer-deposit-panel'
+import { customerDepositBalance } from '@/lib/services/customer-deposit-service'
 
 export const dynamic = 'force-dynamic'
 
@@ -56,6 +58,8 @@ export default async function CustomerReceivablePage({
   let rows: ReceivableRow[] = []
   let pmData: PaymentMethod[] = []
   let writeOffs: WriteOffEntry[] = []
+  let depositEntries: DepositEntry[] = []
+  let depositBalance = 0
   let error: string | null = null
   try {
     rows = await loadReceivableRows({ customerId, branch: branchId })
@@ -91,6 +95,32 @@ export default async function CustomerReceivablePage({
         )
       )
       .orderBy(desc(customerDebtWriteOffs.createdAt), desc(customerDebtWriteOffs.id))
+
+    // Deposit Pelanggan (Tahap 4a) hanya per cabang; piutang lama tanpa cabang tidak punya deposit.
+    if (branchId !== null) {
+      const depCreator = alias(users, 'dep_creator')
+      const depVoider = alias(users, 'dep_voider')
+      depositBalance = await customerDepositBalance(db, customerId, branchId)
+      depositEntries = await db
+        .select({
+          id: customerDepositEntries.id,
+          kind: customerDepositEntries.kind,
+          amount: customerDepositEntries.amount,
+          note: customerDepositEntries.note,
+          paymentMethodName: paymentMethods.name,
+          createdAt: customerDepositEntries.createdAt,
+          createdByName: depCreator.name,
+          voidedAt: customerDepositEntries.voidedAt,
+          voidedByName: depVoider.name,
+          voidReason: customerDepositEntries.voidReason,
+        })
+        .from(customerDepositEntries)
+        .leftJoin(paymentMethods, eq(paymentMethods.id, customerDepositEntries.paymentMethodId))
+        .leftJoin(depCreator, eq(depCreator.id, customerDepositEntries.createdBy))
+        .leftJoin(depVoider, eq(depVoider.id, customerDepositEntries.voidedBy))
+        .where(and(eq(customerDepositEntries.customerId, customerId), eq(customerDepositEntries.branchId, branchId)))
+        .orderBy(desc(customerDepositEntries.createdAt), desc(customerDepositEntries.id))
+    }
   } catch (e) {
     console.error('CustomerReceivablePage error:', e)
     error = 'Terjadi kesalahan saat mengambil data piutang'
@@ -123,6 +153,9 @@ export default async function CustomerReceivablePage({
           paymentMethods={pmData}
           writeOffs={writeOffs}
           canWriteOff={WRITE_OFF_ROLES.includes(payload.role)}
+          branchId={branchId}
+          depositBalance={depositBalance}
+          depositEntries={depositEntries}
         />
       )}
     </div>

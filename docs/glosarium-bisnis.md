@@ -105,6 +105,7 @@ istilah atau aturan yang belum tercatat; tulis tanggal & sumbernya.
 |---|---|
 | **Pendapatan & Pengeluaran** | Menu catatan kas di Back Office. **Keputusan owner 2026-10-11: belum jadi acuan.** Pencatatan uang fisik toko masih dilakukan **manual di sistem lain**; aplikasi ini untuk sementara difokuskan pada **transaksi dan stok** dulu. Karena itu pembahasan/perubahan apa pun pada Pendapatan & Pengeluaran (termasuk catatan otomatis pembayaran hutang internal antar cabang, dan mencatat pembayaran supplier ke sana) **ditunda** sampai owner membukanya lagi — "sangat kompleks, nanti saja". Jangan menjadikan angka di menu ini sebagai dasar keputusan, dan jangan menambah catatan kas otomatis baru tanpa keputusan owner. |
 | **Foto bukti transfer** | Lampiran opsional saat mencatat pembayaran non-tunai di Back Office (pelunasan piutang pelanggan, bayar hutang supplier). Nomor referensi tidak diwajibkan. |
+| **Deposit Pelanggan** | Uang titipan pelanggan **per cabang** (keputusan owner 4–5 Des 2026). Masuk lewat tombol **Isi Deposit** atau **uang lebih** saat pelunasan di Laporan Piutang. Deposit dan piutang **tidak hidup bersamaan** di satu cabang: uang masuk melunasi nota terbuka cabang itu dulu (tertua), baru sisanya jadi saldo; nota piutang baru otomatis dipotong deposit dulu (Tahap 4b). Uangnya nyata (masuk laci/rekening) — beda dengan **Saldo Internal**. Bukan pendapatan; pembatalan isi deposit hanya Owner/GM beralasan. Di kode bernama `customer_deposit_entries` karena kata "deposit" juga dipakai untuk setoran kasir. |
 
 ---
 
