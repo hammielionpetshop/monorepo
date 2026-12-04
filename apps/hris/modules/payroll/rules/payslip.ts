@@ -183,7 +183,7 @@ export { GROUP_LABELS };
  * periode tertutup ditolak (§3.6), dan BASE bergantung status kerja hari ini (Training → Karyawan) sehingga akan
  * menimbulkan selisih palsu sesudah promosi.
  */
-export const CORRECTED_KINDS: readonly LineKey[] = ['LATE', 'PERMIT_SICK', 'SUDDEN', 'ALPHA', 'SICK_LETTER', 'OVERTIME', 'COMPENSATION', 'FINE'];
+export const CORRECTED_KINDS: readonly LineKey[] = ['LATE', 'EARLY_LEAVE', 'PERMIT_SICK', 'SUDDEN', 'ALPHA', 'SICK_LETTER', 'OVERTIME', 'COMPENSATION', 'FINE'];
 
 /** Nilai bertanda satu baris slip: pendapatan +, potongan −. */
 const signed = (section: SlipSection, amount: number) => (section === 'INCOME' ? amount : section === 'DEDUCTION' ? -amount : 0);

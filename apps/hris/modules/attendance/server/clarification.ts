@@ -12,7 +12,7 @@ import { checkReason, settingOn } from '@/modules/settings';
 import { KIND_LABELS, wibClock, wibDate, withinOutCutoff } from '../rules/attendance';
 import {
   CAUSE_LABELS, CLARIFY_MARKS_FROM, EVENT_KIND_LABELS, EVENT_STATE_LABELS, FORGOT_KIND_LABELS, FORGOT_SURCHARGE_FROM,
-  causesFor, consequenceText, daysLeft, deadlineAfter, detectEvents, earliestInProblem, eventTitle, forgotKindOf, forgotSequence,
+  EARLY_LEAVE_PAY_FROM, causesFor, consequenceText, durationText, earlyLeaveShortfall, daysLeft, deadlineAfter, detectEvents, earliestInProblem, eventTitle, forgotKindOf, forgotSequence,
   isCause, isContiguous, isOpenAt, lastDayOf, lateSubmitAllowed, leftText, returnProblem, seriesAllowed, streakHits, urgencyOf,
   type BornEvent, type Cause, type DayFacts, type EventKind, type EventState, type ForgotItem, type ForgotKind, type StreakDay,
 } from '../rules/clarification';
@@ -20,7 +20,7 @@ import { correctionProblem, payPeriodOf, shiftPeriod, wibLocal, type DayState } 
 import { addDays, mondayOf, versionOn, type IsoDate } from '../rules/schedule';
 import { daysBetween } from '../rules/days-off';
 import { absenceDateClash, absenceDayStatuses, absenceRules, absenceDaysOf, createClarificationAbsence, longDate, releaseAbsenceDays, shortDate, sickRunExceeded, subjectOn } from './absence';
-import { buildBranchWeek, rosterOn, type Executor, type RosterPerson } from './read';
+import { buildBranchWeek, loadShifts, rosterOn, type Executor, type RosterPerson } from './read';
 import { overtimeCorrectionProblem } from './overtime';
 import { correctionIsLatest, loadDayInfos, writeClarificationCorrection, type DayInfo } from './review';
 
@@ -333,6 +333,44 @@ function filledText(row: Pick<ClarificationRow, 'inAt' | 'outAt' | 'returnAt'>, 
   return null;
 }
 
+// ---- Tombol keputusan (owner 4 Des 2026) ----
+
+/**
+ * Kejadian yang tombol keduanya FINAL: alasan diterima tetapi potongannya tetap; tidak dibuka lagi di Perlu Dijelaskan.
+ * Alpha dan lupa absen tetap boleh dijelaskan ulang (salah ketik jam / lupa lampiran berakibat besar).
+ */
+const FINAL_ON_REJECT: readonly EventKind[] = ['LATE', 'EARLY_LEAVE'];
+
+const DECISION_LABELS: Record<EventKind, { approve: string; reject: string; rejectNote: string }> = {
+  LATE: {
+    approve: 'Setujui & hapus potongan', reject: 'Alasan diterima, potongan tetap',
+    rejectNote: 'Keputusan akhir: potongan telat tetap masuk gaji dan karyawan tidak diminta menjelaskan lagi. Catatan Anda dibaca karyawan.',
+  },
+  EARLY_LEAVE: {
+    approve: 'Setujui & hapus potongan', reject: 'Alasan diterima, potongan tetap',
+    rejectNote: 'Keputusan akhir: upah hari itu dipotong per jam kerja yang kurang dan karyawan tidak diminta menjelaskan lagi. Catatan Anda dibaca karyawan.',
+  },
+  ALPHA: {
+    approve: 'Setujui', reject: 'Tolak, tetap alpha',
+    rejectNote: 'Hari itu tetap alpha. Selama belum lewat batas 3 hari, karyawan masih bisa menjelaskan ulang (mis. membetulkan jam atau melampirkan surat). Alasan Anda dibaca karyawan.',
+  },
+  FORGOT_OUT: {
+    approve: 'Setujui', reject: 'Tolak, tetap tercatat lupa',
+    rejectNote: 'Tetap tercatat lupa absen. Selama belum lewat batas 3 hari, karyawan masih bisa menjelaskan ulang. Alasan Anda dibaca karyawan.',
+  },
+  FORGOT_RETURN: {
+    approve: 'Setujui', reject: 'Tolak, tetap tercatat lupa',
+    rejectNote: 'Tetap tercatat lupa absen. Selama belum lewat batas 3 hari, karyawan masih bisa menjelaskan ulang. Alasan Anda dibaca karyawan.',
+  },
+};
+
+const finalOnReject = (kind: EventKind) => FINAL_ON_REJECT.includes(kind);
+
+/** Ditolak dengan tombol final: tampil "Alasan diterima, …" di sisi karyawan. */
+function finalRejectLabel(kind: EventKind) {
+  return kind === 'LATE' || kind === 'EARLY_LEAVE' ? 'Alasan diterima, potongan tetap' : 'Alasan diterima, tetap tercatat';
+}
+
 // ---- Alasan telat langsung dari layar Absen (owner 3 Des 2026) ----
 
 /** Telat hari ini yang wajib dijelaskan, dihitung dengan aturan yang sama dengan mesin harian (WAJ-04). */
@@ -365,6 +403,8 @@ export async function lateTodayScreen(actor: Actor | null, now: Date = new Date(
   const last = links?.at(-1);
   const minutes = event?.minutes ?? found.minutes!;
   if (active) return { date: today, minutes, status: active.status === 'APPROVED' ? 'APPROVED' : 'WAITING', rejection: null };
+  // Tombol "Alasan diterima, potongan tetap" = keputusan akhir: kotak tidak muncul lagi (owner 4 Des 2026).
+  if (last?.status === 'REJECTED' && event?.state !== 'OPEN') return null;
   if (last?.status === 'REJECTED') return { date: today, minutes, status: 'REJECTED', rejection: last.reason };
   return { date: today, minutes, status: 'OPEN', rejection: null };
 }
@@ -586,7 +626,9 @@ export const clarificationHandler = {
         if (written.ok) await tx.insert(clarificationEffects).values({ clarificationId: row.id, kind: 'REVERSE', correctionId: written.id });
       }
     }
-    const reopen = events.filter((event) => !row.late && isOpenAt(event.deadlineAt, now)).map((event) => event.id);
+    const finalReject = request?.status === 'REJECTED';
+    const reopen = events.filter((event) => !row.late && isOpenAt(event.deadlineAt, now)
+      && !(finalReject && finalOnReject(event.kind as EventKind))).map((event) => event.id);
     await setState(tx, reopen, 'OPEN');
     await setState(tx, events.filter((event) => !reopen.includes(event.id)).map((event) => event.id), 'EXPIRED');
   },
@@ -611,6 +653,13 @@ export const clarificationHandler = {
     return null;
   },
 
+  async decisionLabels(requestId: number) {
+    const row = await clarificationOf(requestId);
+    if (!row) return null;
+    const events = await linkedEvents(row.id, true);
+    return events.length ? DECISION_LABELS[events[0].kind as EventKind] : null;
+  },
+
   async effectPreview(requestId: number) {
     const row = await clarificationOf(requestId);
     if (!row) return '';
@@ -621,7 +670,11 @@ export const clarificationHandler = {
       return 'Jam yang diisi ditulis sebagai koreksi absen bertanda "Diisi lewat klarifikasi". Lupa absen dikenai denda lupa absen. Penyetuju tidak mengubah jamnya; bila salah, tolak dengan alasan.';
     }
     if (kind === 'FORGOT_RETURN') return 'Jam Selesai Istirahat yang diisi dicatat. Lupa absen dikenai denda lupa absen.';
-    return kind === 'LATE' ? 'Telat ini ditandai sudah dijelaskan; potongan telatnya ditiadakan, menitnya tetap tampil.' : 'Pulang cepat ini ditandai sudah dijelaskan.';
+    if (kind === 'LATE') return 'Telat ini ditandai sudah dijelaskan; potongan telatnya ditiadakan, menitnya tetap tampil.';
+    const date = events[0]?.workDate;
+    return date && date >= EARLY_LEAVE_PAY_FROM
+      ? 'Pulang cepat ini ditandai sudah dijelaskan; upah hari itu dihitung penuh (tanpa potongan per jam).'
+      : 'Pulang cepat ini ditandai sudah dijelaskan.';
   },
 
   async describe(requestId: number, reveal: boolean) {
@@ -651,6 +704,20 @@ export const clarificationHandler = {
     const recorded = kind === 'ALPHA' ? `Tanpa absen${original ? ` (${original})` : ''}`
       : `${original || 'Tanpa foto'}${info?.effective.lateMinutes ? `; telat ${info.effective.lateMinutes} menit` : ''}`;
     rows.push({ label: 'Tercatat server', before: recorded, after: filled ?? '-' });
+    if (kind === 'EARLY_LEAVE' && info) {
+      const early = earlyLeaveOf(info, await shiftVersionsOf([info]), events[0].minutes);
+      if (early) {
+        rows.push({ label: 'Lama pulang cepat', before: null, after: `${durationText(early.minutes)} (shift selesai ${early.endTime.slice(0, 5)})` });
+        if (date >= EARLY_LEAVE_PAY_FROM) {
+          rows.push({
+            label: 'Bila potongan tetap', before: null,
+            after: early.shortHours
+              ? `Kurang ${early.shortHours} dari ${hoursText(early.workMinutes)} jam kerja; upah hari itu dipotong ${early.shortHours} jam. "Setujui & hapus potongan" = dihitung penuh.`
+              : 'Jam kerja tidak kurang (istirahat belum diambil); tidak ada potongan.',
+          });
+        }
+      }
+    }
     const outPhoto = info?.records.OUT?.recordedAt ?? null;
     if (kind === 'FORGOT_OUT' && row.outAt && outPhoto && Math.abs(row.outAt.getTime() - outPhoto.getTime()) > 2 * 3_600_000) {
       rows.push({ label: 'Perlu dicermati', before: null, after: `Jam pulang diisi ${clock(row.outAt)}, foto Pulang terakhir ${clock(outPhoto)}` });
@@ -683,6 +750,13 @@ export const clarificationHandler = {
     return rows;
   },
 
+  async resubmitBlocked(requestId: number) {
+    const row = await clarificationOf(requestId);
+    if (!row) return false;
+    const events = await linkedEvents(row.id, false);
+    return events.length > 0 && events.every((event) => finalOnReject(event.kind as EventKind) && event.state !== 'OPEN');
+  },
+
   async resubmitValues(requestId: number) {
     const row = await clarificationOf(requestId);
     if (!row) return null;
@@ -711,12 +785,14 @@ function toCard(event: EventRow, links: LinkInfo[] | undefined, now: Date, serie
   const active = activeLink(links);
   const last = links?.at(-1) ?? null;
   const rejection = !active && last?.status === 'REJECTED' ? { requestId: last.requestId, reason: last.reason } : null;
-  const over = event.state === 'EXPIRED' || (event.state === 'OPEN' && !isOpenAt(event.deadlineAt, now));
+  // Tombol kedua final (Telat, Pulang cepat): selesai, bukan "lewat batas".
+  const settled = Boolean(rejection) && event.state === 'EXPIRED' && finalOnReject(kind);
+  const over = !settled && (event.state === 'EXPIRED' || (event.state === 'OPEN' && !isOpenAt(event.deadlineAt, now)));
   const open = event.state === 'OPEN' && !over && !active;
   const lateOk = over && !active && (kind === 'FORGOT_OUT' || kind === 'FORGOT_RETURN' || kind === 'ALPHA');
   return {
     id: event.id, kind, title: eventTitle(kind, event.minutes), workDate: event.workDate, dateLabel: shortDate(event.workDate),
-    stateLabel: active ? (active.status === 'APPROVED' ? 'Disetujui' : 'Menunggu keputusan') : rejection && open ? 'Ditolak'
+    stateLabel: active ? (active.status === 'APPROVED' ? 'Disetujui' : 'Menunggu keputusan') : settled ? finalRejectLabel(kind) : rejection && open ? 'Ditolak'
       : over ? EVENT_STATE_LABELS.EXPIRED : EVENT_STATE_LABELS[event.state as EventState],
     left: open ? leftText(event.deadlineAt, now) : '', urgency: open ? urgencyOf(event.deadlineAt, now) : 'over',
     deadline: deadlineText(event.deadlineAt), consequence: consequenceText(kind),
@@ -725,6 +801,7 @@ function toCard(event: EventRow, links: LinkInfo[] | undefined, now: Date, serie
     note: over && !active
       ? (lateOk ? (kind === 'ALPHA' ? 'Sudah lewat batas 3 hari. Bila sebenarnya hadir dan lupa absen, ajukan terlambat; selain itu bicarakan dengan HR.' : 'Sudah lewat batas 3 hari. Masih bisa diajukan terlambat (denda tetap berlaku).')
         : 'Sudah lewat batas 3 hari. Bicarakan dengan HR.')
+      : settled ? `Keputusan akhir atasan${rejection?.reason ? `: ${rejection.reason}` : ''}. Tidak perlu dijelaskan lagi.`
       : event.state === 'VOID' ? 'Sudah dibereskan lewat koreksi atau izin.' : null,
     seriesCount: series,
   };
@@ -1180,5 +1257,53 @@ export async function payClarificationFacts(employeeId: number, from: IsoDate, t
     const link = activeLink(links.get(event.id));
     return link?.status === 'APPROVED';
   }).map((event) => event.workDate));
-  return { forgot, lateExplained };
+  const earlyEvents = (await eventsOf([employeeId], from, to, executor))
+    .filter((event) => event.kind === 'EARLY_LEAVE' && event.state !== 'VOID' && event.workDate >= EARLY_LEAVE_PAY_FROM);
+  const earlyLeave: PayEarlyLeave[] = [];
+  if (earlyEvents.length) {
+    const earlyLinks = await linksOf(earlyEvents.map((event) => event.id), executor);
+    const infos = await loadDayInfos([employeeId], earlyEvents[0].workDate, earlyEvents.at(-1)!.workDate, executor);
+    const versions = await shiftVersionsOf([...infos.values()], executor);
+    for (const event of earlyEvents) {
+      const info = infos.get(key(employeeId, event.workDate));
+      const early = info ? earlyLeaveOf(info, versions, event.minutes) : null;
+      if (!early) continue;
+      const link = activeLink(earlyLinks.get(event.id));
+      earlyLeave.push({
+        workDate: event.workDate, minutes: early.minutes, shortHours: early.shortHours, workMinutes: early.workMinutes,
+        decision: link?.status === 'APPROVED' ? 'APPROVED' : link ? 'PENDING' : 'CUT',
+      });
+    }
+  }
+  return { forgot, lateExplained, earlyLeave };
 }
+
+/** Pulang cepat yang berpotongan per jam (owner 4 Des 2026). APPROVED = Setujui (penuh); PENDING = menunggu keputusan; CUT = potongan tetap/tidak dijelaskan. */
+export type PayEarlyLeave = { workDate: IsoDate; minutes: number; shortHours: number; workMinutes: number; decision: 'APPROVED' | 'PENDING' | 'CUT' };
+
+type ShiftVersion = { startTime: string; endTime: string; breakMinutes: number | null };
+
+/** Jam shift per id versi untuk hari-hari yang diberikan. */
+async function shiftVersionsOf(infos: readonly DayInfo[], executor: Executor = db): Promise<Map<number, ShiftVersion>> {
+  const branches = [...new Set(infos.map((info) => info.effective.state.branchId).filter((id): id is number => id != null))];
+  const map = new Map<number, ShiftVersion>();
+  if (!branches.length) return map;
+  for (const shift of await loadShifts(branches, executor)) {
+    for (const version of shift.versions) map.set(version.id, { startTime: version.startTime, endTime: version.endTime, breakMinutes: version.breakMinutes });
+  }
+  return map;
+}
+
+/** Menit pulang cepat berlaku (sesudah koreksi) + jam kerja yang kurang. null bila jam shift hari itu tidak diketahui. */
+function earlyLeaveOf(info: DayInfo, versions: Map<number, ShiftVersion>, eventMinutes: number | null) {
+  const versionId = info.effective.state.shiftVersionId;
+  const version = versionId != null ? versions.get(versionId) : undefined;
+  const minutes = info.effective.earlyLeaveMinutes ?? eventMinutes;
+  if (!version || minutes == null || minutes <= 0) return null;
+  const shortfall = earlyLeaveShortfall({
+    startTime: version.startTime, endTime: version.endTime, breakMinutes: version.breakMinutes, breakTaken: Boolean(info.records.BREAK), earlyMinutes: minutes,
+  });
+  return { minutes, endTime: version.endTime, ...shortfall };
+}
+
+const hoursText = (minutes: number) => String(Number((minutes / 60).toFixed(2))).replace('.', ',');

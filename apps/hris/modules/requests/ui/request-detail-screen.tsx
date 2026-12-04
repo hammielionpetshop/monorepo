@@ -37,6 +37,7 @@ export function RequestDetailScreen({ detail, mode, nextId, resubmitHref }: {
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const [hours, setHours] = useState<number>(detail.approveHours?.maxHours ?? 0);
+  const labels = detail.decisionLabels;
   const firstChoice = detail.approveChoices?.options.length === 1 ? detail.approveChoices.options[0].value : '';
   const [choice, setChoice] = useState<string>(firstChoice);
   const { card } = detail;
@@ -187,8 +188,8 @@ export function RequestDetailScreen({ detail, mode, nextId, resubmitHref }: {
         {mode === 'decide' && detail.canRevoke && !done && <span className="inline-flex items-center gap-1"><Button variant="danger" onClick={() => open('revoke')}>Cabut persetujuan</Button><NewBadge feature="fitur/cabut-persetujuan" /></span>}
         {mode === 'decide' && detail.canDecide && !detail.customDecision && !done && (
           <>
-            <Button variant="danger" onClick={() => open('reject')}>Tolak</Button>
-            <Button onClick={() => open('approve')}>Setujui</Button>
+            <Button variant="danger" onClick={() => open('reject')}>{labels?.reject ?? 'Tolak'}</Button>
+            <Button onClick={() => open('approve')}>{labels?.approve ?? 'Setujui'}</Button>
           </>
         )}
       </div>
@@ -200,7 +201,7 @@ export function RequestDetailScreen({ detail, mode, nextId, resubmitHref }: {
       <Dialog
         open={action !== null}
         onClose={() => setAction(null)}
-        title={action === 'approve' ? 'Setujui pengajuan' : action === 'reject' ? 'Tolak pengajuan' : action === 'revoke' ? 'Cabut persetujuan' : 'Batalkan pengajuan'}
+        title={action === 'approve' ? (labels?.approve ?? 'Setujui pengajuan') : action === 'reject' ? (labels?.reject ?? 'Tolak pengajuan') : action === 'revoke' ? 'Cabut persetujuan' : 'Batalkan pengajuan'}
       >
         <div className="space-y-3">
           {action === 'approve' && <p>{detail.effectPreview || 'Pengajuan ini akan disetujui.'}</p>}
@@ -231,7 +232,7 @@ export function RequestDetailScreen({ detail, mode, nextId, resubmitHref }: {
               ))}
             </fieldset>
           )}
-          {action === 'reject' && <p className="text-sm text-ink-muted">Alasan akan dibaca pengaju. Pengaju bisa memakai &quot;Ajukan ulang&quot;.</p>}
+          {action === 'reject' && <p className="text-sm text-ink-muted">{labels?.rejectNote ?? 'Alasan akan dibaca pengaju. Pengaju bisa memakai "Ajukan ulang".'}</p>}
           {action === 'cancel' && <p className="text-sm text-ink-muted">Pengajuan yang dibatalkan tidak bisa dibuka lagi; ajukan baru bila perlu.</p>}
           {action === 'revoke' && <p className="text-sm text-ink-muted">Persetujuan dicabut dan akibatnya dikembalikan. Orangnya diberi tahu alasannya.</p>}
           {action === 'approve' && detail.approveNoteMin != null && (
@@ -248,8 +249,8 @@ export function RequestDetailScreen({ detail, mode, nextId, resubmitHref }: {
           <div className="flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setAction(null)}>Kembali</Button>
             {action === 'approve'
-              ? <HoldButton loading={busy} onClick={submit}>{detail.approveHours ? `Sahkan ${hours} jam` : 'Setujui'}</HoldButton>
-              : <Button variant="danger" loading={busy} onClick={submit}>{action === 'reject' ? 'Tolak' : action === 'revoke' ? 'Cabut persetujuan' : 'Batalkan pengajuan'}</Button>}
+              ? <HoldButton loading={busy} onClick={submit}>{detail.approveHours ? `Sahkan ${hours} jam` : labels?.approve ?? 'Setujui'}</HoldButton>
+              : <Button variant="danger" loading={busy} onClick={submit}>{action === 'reject' ? labels?.reject ?? 'Tolak' : action === 'revoke' ? 'Cabut persetujuan' : 'Batalkan pengajuan'}</Button>}
           </div>
         </div>
       </Dialog>
