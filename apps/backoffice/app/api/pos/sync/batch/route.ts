@@ -72,7 +72,9 @@ async function hasOpenShift(shiftId: number, branchId: number) {
   return Boolean(shift);
 }
 
-async function hasActiveCashierSession(shiftId: number, cashierId: number) {
+// Multi laci Tahap 2: di toko 2 laci logout menghentikan sesi kasir (pindah laci). Nota offline yang
+// dibuat sebelum logout tetap sah selama kasir pernah bergabung di shift itu dan shiftnya masih OPEN.
+async function hasCashierSession(shiftId: number, cashierId: number) {
   const session = await db
     .select({ cashierId: shiftCashierSessions.cashierId })
     .from(shiftCashierSessions)
@@ -80,7 +82,6 @@ async function hasActiveCashierSession(shiftId: number, cashierId: number) {
       and(
         eq(shiftCashierSessions.shiftId, shiftId),
         eq(shiftCashierSessions.cashierId, cashierId),
-        eq(shiftCashierSessions.status, "ACTIVE"),
       ),
     )
     .limit(1);
@@ -146,7 +147,7 @@ export async function POST(req: NextRequest) {
           throw new Error("Shift tidak aktif untuk cabang POS ini");
         }
 
-        const cashierActive = await hasActiveCashierSession(
+        const cashierActive = await hasCashierSession(
           item.payload.shiftId,
           payload.userId,
         );

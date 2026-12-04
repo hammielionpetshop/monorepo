@@ -241,3 +241,79 @@ export function freeDeposits(pieces: SettlementPiece[], month: string): { rows: 
     .sort((a, b) => a.branchName.localeCompare(b.branchName, 'id'));
   return { rows, totalFree: sum(rows.map((r) => r.free)) };
 }
+
+/** Hari sebelum tanggal YYYY-MM-DD. */
+function dayBefore(date: string): string {
+  const d = new Date(`${date}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - 1);
+  return d.toISOString().slice(0, 10);
+}
+
+/** Hari terakhir bulan YYYY-MM. */
+function monthEnd(month: string): string {
+  const [y, m] = month.split('-').map(Number);
+  return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+}
+
+export type MonthFlow = {
+  /** Sisa pada akhir hari sebelum bulan ini. */
+  opening: number;
+  /** Total tagihan kiriman yang lahir bulan ini. */
+  newDebt: number;
+  /** Dibayar bulan ini per kelompok (pembalikan ikut, bernilai negatif). */
+  paid: Record<PaymentGroup, number>;
+  /** Sisa tagihan yang dihapuskan bulan ini (menurut tanggal terakhir diubah). */
+  waived: number;
+  /** Sisa selisih agar rumus pas (mis. kelebihan bayar). Plus = mengurangi sisa. Biasanya 0. */
+  other: number;
+  /** Sisa pada akhir bulan (bulan berjalan: hari ini). */
+  closing: number;
+};
+
+export type MonthFlowRow = MonthFlow & { debtorId: number; debtorName: string };
+
+const zeroFlow = (): MonthFlow => ({ opening: 0, newDebt: 0, paid: { AUTO: 0, MANUAL: 0, RETURN: 0 }, waived: 0, other: 0, closing: 0 });
+
+function addFlow(a: MonthFlow, b: MonthFlow): MonthFlow {
+  const p = (x: number, y: number) => new Big(x).plus(y).toNumber();
+  return {
+    opening: p(a.opening, b.opening), newDebt: p(a.newDebt, b.newDebt),
+    paid: { AUTO: p(a.paid.AUTO, b.paid.AUTO), MANUAL: p(a.paid.MANUAL, b.paid.MANUAL), RETURN: p(a.paid.RETURN, b.paid.RETURN) },
+    waived: p(a.waived, b.waived), other: p(a.other, b.other), closing: p(a.closing, b.closing),
+  };
+}
+
+/**
+ * Ringkasan bulanan Utang Antar Toko per toko yang berutang (Finance Tahap 4a):
+ * sisa awal bulan + utang baru − dibayar (otomatis dari setoran / manual / retur & saldo) − dihapuskan − lain-lain = sisa akhir.
+ * Sisa awal & akhir memakai `remainingAt` (sama dengan tren mingguan). "Lain-lain" = sisa hitungan, ditampilkan terbuka.
+ */
+export function monthFlows(payables: Payable[], payments: Payment[], month: string, today: string): { rows: MonthFlowRow[]; total: MonthFlow } {
+  const start = `${month}-01`;
+  const prevEnd = dayBefore(start);
+  const end = monthEnd(month) < today ? monthEnd(month) : today;
+  const byPayable = new Map<number, Payment[]>();
+  for (const pay of payments) byPayable.set(pay.payableId, [...(byPayable.get(pay.payableId) ?? []), pay]);
+
+  const map = new Map<number, MonthFlowRow>();
+  for (const p of payables) {
+    const own = byPayable.get(p.id) ?? [];
+    const f = zeroFlow();
+    f.opening = remainingAt(p, own, prevEnd);
+    f.closing = remainingAt(p, own, end);
+    if (p.bornOn >= start && p.bornOn <= end) f.newDebt = p.total;
+    for (const pay of own) if (pay.date >= start && pay.date <= end) f.paid[pay.group] = new Big(f.paid[pay.group]).plus(pay.amount).toNumber();
+    if (p.status === 'WAIVED' && p.updatedOn >= start && p.updatedOn <= end && p.bornOn <= p.updatedOn) {
+      const paidThen = sum(own.filter((x) => x.date <= p.updatedOn).map((x) => x.amount));
+      f.waived = Math.max(p.total - paidThen, 0);
+    }
+    const paidAll = sum([f.paid.AUTO, f.paid.MANUAL, f.paid.RETURN]);
+    f.other = new Big(f.opening).plus(f.newDebt).minus(paidAll).minus(f.waived).minus(f.closing).toNumber();
+    const row = map.get(p.debtorId) ?? { debtorId: p.debtorId, debtorName: p.debtorName, ...zeroFlow() };
+    map.set(p.debtorId, { debtorId: row.debtorId, debtorName: row.debtorName, ...addFlow(row, f) });
+  }
+  const rows = [...map.values()]
+    .filter((r) => r.opening || r.newDebt || r.paid.AUTO || r.paid.MANUAL || r.paid.RETURN || r.waived || r.other || r.closing)
+    .sort((a, b) => a.debtorName.localeCompare(b.debtorName, 'id'));
+  return { rows, total: rows.reduce<MonthFlow>((acc, r) => addFlow(acc, r), zeroFlow()) };
+}

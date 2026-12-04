@@ -539,12 +539,34 @@
       "version": "7",
       "when": 1796242253834,
       "tag": "0076_so_monthly_recount",
-      "breakpoints": true    },
+      "breakpoints": true
+    },
     {
       "idx": 77,
       "version": "7",
       "when": 1796242313834,
       "tag": "0077_damaged_goods_hris",
+      "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1796242373834,
+      "tag": "0078_shift_late_expenses",
+      "breakpoints": true
+    },
+    {
+      "idx": 79,
+      "version": "7",
+      "when": 1796242433834,
+      "tag": "0079_multi_drawer",
+      "breakpoints": true
+    },
+    {
+      "idx": 80,
+      "version": "7",
+      "when": 1796242493834,
+      "tag": "0080_finance_start_december",
       "breakpoints": true
     }
   ]

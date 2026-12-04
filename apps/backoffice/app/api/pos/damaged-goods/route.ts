@@ -96,15 +96,16 @@ export async function GET() {
   const branchId = getPosBranchId(payload, cookieStore)
 
   try {
-    const [activeShift] = await db
+    // Multi laci: toko 2 laci bisa punya 2 shift OPEN. Barang rusak urusan toko (bukan uang laci),
+    // jadi entri semua shift OPEN cabang ditampilkan.
+    const openShifts = await db
       .select({ id: shifts.id })
       .from(shifts)
       .where(and(eq(shifts.branchId, branchId), eq(shifts.status, 'OPEN')))
-      .limit(1)
 
     // Prioritas: entri shift aktif. Bila tidak ada shift OPEN, tampilkan entri hari ini (WIB).
-    const scopeFilter = activeShift
-      ? eq(damagedGoods.shiftId, activeShift.id)
+    const scopeFilter = openShifts.length > 0
+      ? inArray(damagedGoods.shiftId, openShifts.map((s) => s.id))
       : and(
           eq(damagedGoods.branchId, branchId),
           sql`(${damagedGoods.reportedAt} AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Jakarta')::date = (now() AT TIME ZONE 'Asia/Jakarta')::date`,
@@ -172,7 +173,7 @@ export async function GET() {
       items: itemsByHeader.get(h.id) ?? [],
     }))
 
-    return NextResponse.json({ hasActiveShift: !!activeShift, data })
+    return NextResponse.json({ hasActiveShift: openShifts.length > 0, data })
   } catch (error) {
     console.error('[damaged-goods] GET error:', error)
     return NextResponse.json({ error: 'Gagal mengambil data barang rusak' }, { status: 500 })

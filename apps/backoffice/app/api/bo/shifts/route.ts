@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { scopeFilter } from '@/lib/authz'
-import { db, shifts, branches, users, eq, ne, and, or, desc, gte, lte, isNull, isNotNull, sql } from '@/lib/db'
+import { db, shifts, branches, moneyPlaces, users, eq, ne, and, or, desc, gte, lte, isNull, isNotNull, sql } from '@/lib/db'
 import { getDepositSettings } from '@/lib/services/deposit-service'
 import type { SQL } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
@@ -94,10 +94,14 @@ export async function GET(req: Request) {
         cashDepositNumber: sql<string | null>`(SELECT d.deposit_number FROM petshop.cash_deposit_shifts ds JOIN petshop.cash_deposits d ON d.id = ds.deposit_id
           WHERE ds.shift_id = ${shifts.id} AND ds.released_at IS NULL LIMIT 1)`,
         branchName: branches.name,
+        moneyPlaceId: shifts.moneyPlaceId,
+        // Multi laci: nama laci hanya ditampilkan untuk cabang 2 laci (atau shift yang memang di laci 2).
+        drawerName: sql<string | null>`CASE WHEN ${branches.drawerCount} = 2 OR ${moneyPlaces.drawerSlot} = 2 THEN ${moneyPlaces.name} END`,
         openedByName: users.name,
       })
       .from(shifts)
       .leftJoin(branches, eq(shifts.branchId, branches.id))
+      .leftJoin(moneyPlaces, eq(shifts.moneyPlaceId, moneyPlaces.id))
       .leftJoin(users, eq(shifts.openedById, users.id))
       .leftJoin(verifier, eq(shifts.depositVerifiedById, verifier.id))
       .where(conditions.length > 0 ? and(...conditions) : undefined)

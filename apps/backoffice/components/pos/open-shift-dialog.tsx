@@ -15,6 +15,9 @@ interface OpenShiftDialogProps {
   userRole: string
   /** Modal dari shift sebelumnya hari ini (serah terima) — mengisi kolom modal awal. */
   suggestedOpeningCash?: number | null
+  /** Multi laci: laci yang dibuka (toko 2 laci). Kosong = laci 1 (toko 1 laci). */
+  drawerSlot?: 1 | 2
+  drawerName?: string | null
   onClose: () => void
   onSuccess: () => void
 }
@@ -25,6 +28,8 @@ export default function OpenShiftDialog({
   cashierId,
   userRole,
   suggestedOpeningCash = null,
+  drawerSlot = 1,
+  drawerName = null,
   onClose,
   onSuccess,
 }: OpenShiftDialogProps) {
@@ -133,6 +138,7 @@ export default function OpenShiftDialog({
           openingCash: openingCashInt,
           assignedCashiers: selectedCashiers,
           openedById: cashierId,
+          drawerSlot,
           targetEndTime: targetEndTime || undefined,
         }),
       })
@@ -187,6 +193,9 @@ export default function OpenShiftDialog({
           <h2 id="dialog-title" className="text-lg font-bold text-foreground">
             Buka Shift Baru
           </h2>
+          {drawerName && (
+            <p className="mt-1 text-base font-semibold text-primary">{drawerName}</p>
+          )}
         </div>
 
         <form onSubmit={handleSubmit} className="p-5 space-y-4">

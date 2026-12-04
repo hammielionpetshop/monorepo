@@ -34,7 +34,7 @@ export type Closing = {
 
 export type MonthState = 'CLOSED' | 'NEXT' | 'WAITING' | 'CURRENT';
 
-/** Status tiap bulan dari November 2026 s.d. bulan berjalan, terbaru dulu. NEXT = satu-satunya yang boleh ditutup. */
+/** Status tiap bulan dari FIRST_MONTH s.d. bulan berjalan, terbaru dulu. NEXT = satu-satunya yang boleh ditutup. */
 export function monthStates(closed: string[], thisMonth: string): { month: string; state: MonthState }[] {
   const done = new Set(closed);
   const next = closableMonth(closed, thisMonth);

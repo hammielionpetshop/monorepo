@@ -5,6 +5,11 @@ Semua perubahan HRIS yang sudah dirilis ke produksi. Ditulis otomatis oleh
 Perubahan yang sudah tayang di staging tetapi belum dirilis tampil di halaman **Apa yang baru**
 sebagai "Sedang diuji".
 
+## [1.11.0] - 2026-12-05
+
+### Added
+- Pengeluaran Susulan kasir di Back Office kini dibatasi sampai slip gaji periode shift itu ditutup di HRIS. Sesudah slip ditutup, koreksi minus kas lewat Keberatan Potongan.
+
 ## [1.10.0] - 2026-12-04
 
 ### Added

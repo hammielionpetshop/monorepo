@@ -39,9 +39,9 @@ function goodsItems(sales: SalesRow[], names: Map<number, string>, month: string
     const name = names.get(s.branchId) ?? `Cabang ${s.branchId}`;
     const cogs = new Big(s.cogs).minus(s.returnCogs).toNumber();
     return [
-      { branchId: s.branchId, line: 'goods' as const, amount: cogs, date, label: `Harga pokok ${name} (Laba Rugi)`, ref: 'pl:cogs' },
-      { branchId: s.branchId, line: 'goods' as const, amount: s.damaged, date, label: `Barang rusak ${name} (Laba Rugi)`, ref: 'pl:damaged' },
-      { branchId: s.branchId, line: 'goods' as const, amount: -s.costAdjustment, date, label: `Penyesuaian Modal ${name} (Laba Rugi)`, ref: 'pl:adjustment' },
+      { branchId: s.branchId, line: 'goods' as const, amount: cogs, date, label: `Modal barang yang terjual ${name} (Untung / Rugi)`, ref: 'pl:cogs' },
+      { branchId: s.branchId, line: 'goods' as const, amount: s.damaged, date, label: `Barang rusak ${name} (Untung / Rugi)`, ref: 'pl:damaged' },
+      { branchId: s.branchId, line: 'goods' as const, amount: -s.costAdjustment, date, label: `Koreksi modal barang kiriman antar toko ${name} (Untung / Rugi)`, ref: 'pl:adjustment' },
     ].filter((i) => i.amount !== 0);
   });
 }
@@ -99,7 +99,7 @@ async function internalSalesItems(sql: Sql, month: string, sales: SalesRow[], na
     .filter((s) => s.revisionRevenue !== 0)
     .map((s) => ({
       branchId: s.branchId, line: 'internal-sales', amount: s.revisionRevenue, date: from,
-      label: `Koreksi omzet Revisi Harga Beli kiriman internal ${names.get(s.branchId) ?? ''} (sudah dikurangkan di Penjualan bersih)`, ref: 'pl:revision',
+      label: `Koreksi omzet Revisi Harga Beli kiriman internal ${names.get(s.branchId) ?? ''} (sudah dikurangkan di Uang penjualan)`, ref: 'pl:revision',
     }));
   return [...toItems('internal-sales', rows), ...revisions];
 }

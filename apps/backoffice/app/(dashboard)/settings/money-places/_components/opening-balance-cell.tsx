@@ -20,7 +20,7 @@ interface Place {
   name: string
 }
 
-/** Isi kolom "Saldo awal 1 Nov 2026" satu Tempat Uang Tunai/Rekening. */
+/** Isi kolom "Saldo awal 5 Des 2026" satu Tempat Uang Tunai/Rekening. */
 export function OpeningBalanceCell({
   place, rows, canManage, onOpen,
 }: { place: Place; rows: OpeningBalanceRow[]; canManage: boolean; onOpen: () => void }) {
@@ -121,8 +121,9 @@ export function OpeningBalanceDialog({
       >
         <h2 className="text-base font-semibold text-foreground">Saldo awal — {place.name}</h2>
         <p className="mt-1 text-xs text-muted-foreground">
-          Isi uang di tempat ini pada <strong>1 November 2026 awal hari</strong> (sebelum ada transaksi tanggal 1). Ini titik
-          mulai saldo di Finance. Tempat yang dibuka sesudah 1 November diisi 0. Saldo awal tidak bisa diubah; bila salah,
+          Isi uang di tempat ini pada <strong>5 Desember 2026 awal hari</strong> = hasil hitung 4 Desember jam 17.00, ditambah
+          uang yang masuk sesudah jam 17.00 dari transaksi bertanggal 4 Desember atau sebelumnya (mis. QRIS/EDC yang baru cair).
+          Ini titik mulai saldo di Finance. Tempat yang dibuka sesudah 5 Desember diisi 0. Saldo awal tidak bisa diubah; bila salah,
           batalkan dengan alasan lalu isi ulang.
         </p>
 
@@ -170,7 +171,7 @@ export function OpeningBalanceDialog({
         ) : canManage ? (
           <form onSubmit={save} className="mt-4 space-y-3">
             <label className="block text-sm font-medium text-foreground">
-              Jumlah per 1 Nov 2026
+              Jumlah per 5 Des 2026
               <input
                 type="text"
                 inputMode="numeric"

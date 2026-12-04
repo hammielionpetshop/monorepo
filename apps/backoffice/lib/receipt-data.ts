@@ -37,6 +37,8 @@ export interface ReceiptSource {
   storePhone?: string | null
   transactionDate: Date
   cashierName: string
+  /** Multi laci: nama laci (toko 2 laci saja). */
+  drawerName?: string | null
   discountAmount?: string
   customerName?: string | null
   isReprint?: boolean
@@ -109,6 +111,7 @@ export function toReceiptPrintData(src: ReceiptSource): ReceiptPrintData {
     receiptNumber: src.receiptNumber,
     transactionDate: formatReceiptDate(src.transactionDate),
     cashierName: src.cashierName,
+    drawerName: src.drawerName ?? null,
     customerName: src.customerName ?? null,
     items: src.items.map((item, index) => toReceiptItem(item, src.promos?.[index])),
     discountAmount: toNumber(src.discountAmount),

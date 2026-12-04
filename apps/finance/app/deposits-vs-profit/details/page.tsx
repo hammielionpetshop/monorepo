@@ -14,7 +14,7 @@ function origin(ref: string): { href: string; label: string } | null {
   const bo = (path: string, label: string) => (backofficeUrl(path) ? { href: backofficeUrl(path)!, label } : null);
   const hris = (path: string, label: string) => (hrisUrl(path) ? { href: hrisUrl(path)!, label } : null);
   switch (prefix) {
-    case 'pl': return { href: '/profit-loss', label: 'Laba Rugi' };
+    case 'pl': return { href: '/profit-loss', label: 'Untung / Rugi' };
     case 'cf': return bo('/cash-flow', 'Arus Kas');
     case 'rc': return bo('/recurring-costs', 'Biaya Rutin');
     case 'se':
@@ -54,7 +54,7 @@ export default async function RincianSetoranPage({ searchParams }: { searchParam
 
   return (
     <div>
-      <a href={`/deposits-vs-profit?bulan=${month}`} className="text-sm text-primary hover:underline">← Setoran vs Laba {bulan(`${month}-01`)}</a>
+      <a href={`/deposits-vs-profit?bulan=${month}`} className="text-sm text-primary hover:underline">← Kenapa Setoran Beda dengan Untung {bulan(`${month}-01`)}</a>
       <h1 className="mt-2 text-xl font-semibold">{def.label} — {col.name}</h1>
       <p className="mb-4 text-sm text-muted-foreground">
         {list.length} catatan · pengaruh pada setoran <span className="tabular-nums font-medium text-foreground">{rupiah(total)}</span>{' '}

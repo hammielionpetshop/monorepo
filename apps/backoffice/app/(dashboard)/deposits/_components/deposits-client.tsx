@@ -346,6 +346,7 @@ export default function DepositsClient(props: Props) {
                       <tr key={x.shiftId} className="border-b border-border bg-muted/30 text-xs">
                         <td className="px-6 py-1.5" colSpan={2}>
                           {x.openedOn} · Shift #{x.shiftNumber}
+                          {x.drawerName && <span className="ml-1 font-medium">· {x.drawerName}</span>}
                           {x.origin === 'BACKOFFICE' && <span className="ml-1 text-blue-700">Bulk Sale</span>}
                           {x.legacy && <span className="ml-1 text-muted-foreground">(lama)</span>}
                           {x.status === 'FORCE_CLOSED' && <span className="ml-1 text-amber-700 dark:text-amber-400">tutup paksa · kas sistem</span>}

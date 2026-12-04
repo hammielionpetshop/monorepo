@@ -16,30 +16,30 @@ export type BridgeLineKey =
   | 'received' | 'legacy';
 
 export const LINE_DEFS: { key: BridgeLineKey; group: BridgeGroup; label: string }[] = [
-  { key: 'goods', group: 'A', label: 'Harga pokok, barang rusak, penyesuaian modal (bukan uang keluar dari setoran)' },
-  { key: 'settled', group: 'A', label: 'Pelunasan utang belanja ke cabang lain dari setoran' },
+  { key: 'goods', group: 'A', label: 'Modal barang yang terjual, barang rusak, koreksi modal kiriman antar toko (bukan uang keluar dari setoran)' },
+  { key: 'settled', group: 'A', label: 'Bayar utang belanja ke toko lain, dipotong otomatis dari setoran' },
   { key: 'costs-elsewhere', group: 'B', label: 'Biaya yang dibayar dari tempat lain' },
-  { key: 'cashier-costs', group: 'B', label: 'Pengeluaran Kasir yang sudah jadi biaya di Laba Rugi (dipindah ke baris C)' },
-  { key: 'other-income', group: 'B', label: 'Pendapatan lain (masuk lewat Arus Kas, bukan setoran)' },
+  { key: 'cashier-costs', group: 'B', label: 'Pengeluaran Kasir yang sudah jadi biaya di Untung / Rugi (dipindah ke kelompok C)' },
+  { key: 'other-income', group: 'B', label: 'Pemasukan di luar jualan (masuk lewat Arus Kas, bukan setoran)' },
   { key: 'assets', group: 'B', label: 'Penyusutan & kerugian aset (bukan uang keluar dari setoran)' },
-  { key: 'internal-sales', group: 'C', label: 'Penjualan ke cabang lain (dibayar lewat utang internal)' },
+  { key: 'internal-sales', group: 'C', label: 'Penjualan ke toko sendiri (dibayar lewat utang antar toko)' },
   { key: 'receivables', group: 'C', label: 'Piutang pelanggan bertambah (nota kredit − pelunasan piutang)' },
   { key: 'cashier-expenses', group: 'C', label: 'Pengeluaran Kasir dari laci' },
   { key: 'variances', group: 'C', label: 'Selisih kas shift & selisih setoran' },
   { key: 'cash-undeposited', group: 'C', label: 'Tunai shift bulan ini belum disetor / menunggu verifikasi / disetor bulan depan' },
   { key: 'cash-prior', group: 'C', label: 'Tunai shift bulan lalu yang disetor bulan ini' },
-  { key: 'noncash-pending', group: 'C', label: 'Non-tunai belum diverifikasi / belum cair' },
+  { key: 'noncash-pending', group: 'C', label: 'QRIS & transfer belum dicek Finance / belum masuk rekening' },
   { key: 'noncash-before-start', group: 'C', label: 'Non-tunai sebelum Setoran non-tunai berlaku' },
   { key: 'non-finance', group: 'C', label: 'Setoran ke Tempat Uang yang tidak dipegang Finance' },
-  { key: 'received', group: 'D', label: 'Uang setoran cabang lain yang diteruskan ke cabang ini' },
+  { key: 'received', group: 'D', label: 'Titipan bayar dari toko lain (setoran toko lain yang diteruskan ke toko ini)' },
   { key: 'legacy', group: 'D', label: 'Pelunasan susulan memakai setoran bulan-bulan lalu' },
 ];
 
 export const GROUP_LABEL: Record<BridgeGroup, string> = {
-  A: 'A. Barang',
-  B: 'B. Biaya & pendapatan di luar setoran',
-  C: 'C. Penjualan yang belum jadi setoran terverifikasi',
-  D: 'D. Utang internal & rantai',
+  A: 'A. Mengurangi untung, tapi uangnya tidak keluar dari setoran (barang)',
+  B: 'B. Biaya / pemasukan yang tidak lewat setoran',
+  C: 'C. Uang penjualan yang belum (atau sudah lebih dulu) ikut disetor',
+  D: 'D. Utang antar toko & titipan bayar',
 };
 
 /** Satu catatan asal sebuah baris. `amount` = pengaruhnya pada uang setoran (minus = mengurangi). branchId null = Kantor. */
@@ -96,7 +96,7 @@ const plus = (rec: Record<string, number>, key: string, v: number) => {
  */
 export function buildBridge(input: { bases: BranchBase[]; items: BridgeItem[]; officeNet: number; totalNetSales: number }): Bridge {
   const branchCols: Column[] = input.bases.map((b) => ({ key: columnKey(b.branchId), branchId: b.branchId, name: b.name }));
-  const columns: Column[] = [...branchCols, { key: TOTAL_KEY, branchId: null, name: 'Gabungan' }];
+  const columns: Column[] = [...branchCols, { key: TOTAL_KEY, branchId: null, name: 'Semua toko' }];
   const known = new Set(branchCols.map((c) => c.key));
 
   const net: Record<string, number> = {};

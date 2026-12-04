@@ -33,6 +33,10 @@ export interface UndepositedShift {
   shiftNumber: number
   branchId: number
   branchName: string
+  /** Laci shift ini (multi laci Tahap 3). Satu setoran hanya boleh berisi shift dari satu laci. */
+  moneyPlaceId: number
+  /** Nama laci — hanya diisi bila cabang memakai 2 laci (toko 1 laci: null, tampilan tidak berubah). */
+  drawerName: string | null
   origin: string
   status: string
   openedOn: string
@@ -49,7 +53,8 @@ export async function listUndepositedShifts(params: { branchId: number | null; s
   const today = todayWibDate()
   const branchFilter = params.branchId != null ? sql`AND s.branch_id = ${params.branchId}` : sql``
   const rows = (await db.execute(sql`
-    SELECT s.id, s.shift_number, s.branch_id, b.name AS branch_name, s.origin, s.status,
+    SELECT s.id, s.shift_number, s.branch_id, b.name AS branch_name, s.money_place_id,
+      CASE WHEN b.drawer_count = 2 THEN mp.name END AS drawer_name, s.origin, s.status,
       ${OPENED_ON} AS opened_on, ${CLOSED_ON} AS closed_on, ${SHIFT_CASH} AS cash,
       COALESCE((
         SELECT json_agg(json_build_object('id', u.id, 'name', u.name) ORDER BY u.name)
@@ -61,6 +66,7 @@ export async function listUndepositedShifts(params: { branchId: number | null; s
       ), '[]'::json) AS cashiers
     FROM petshop.shifts s
     JOIN petshop.branches b ON b.id = s.branch_id
+    JOIN petshop.money_places mp ON mp.id = s.money_place_id
     WHERE ${cashFlowCondition(settings.startDate)}
       AND NOT EXISTS (SELECT 1 FROM petshop.cash_deposit_shifts ds WHERE ds.shift_id = s.id AND ds.released_at IS NULL)
       AND (${SHIFT_CASH} <> 0 OR COALESCE(s.total_closing_cash_expected, 0) <> 0)
@@ -72,6 +78,8 @@ export async function listUndepositedShifts(params: { branchId: number | null; s
     shiftNumber: num(r.shift_number),
     branchId: num(r.branch_id),
     branchName: String(r.branch_name),
+    moneyPlaceId: num(r.money_place_id),
+    drawerName: r.drawer_name != null ? String(r.drawer_name) : null,
     origin: String(r.origin),
     status: String(r.status),
     openedOn: String(r.opened_on),

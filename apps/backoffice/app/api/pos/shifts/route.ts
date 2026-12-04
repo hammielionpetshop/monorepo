@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { db, shifts, shiftCashierSessions, eq, and, sql, desc, count } from '@/lib/db';
 import { Shift } from '@petshop/shared';
+import { getDrawerId, type DrawerSlot } from '@/lib/services/branch-drawer-service';
+import { getBranchDrawerCount } from '@/lib/services/pos-drawer-shift';
 
 export const dynamic = 'force-dynamic';
 
@@ -55,32 +57,36 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
     }
 
-    // Check for existing OPEN shift
+    // Multi laci Tahap 2: kasir memilih laci yang dibuka (toko 1 laci = laci 1). Satu shift OPEN per laci;
+    // toko 1 laci tetap menolak shift kedua di cabang (perilaku lama).
+    const drawerCount = await getBranchDrawerCount(db, branchId);
+    const drawerSlot: DrawerSlot = body.drawerSlot === 2 ? 2 : 1;
+    if (drawerSlot > drawerCount) {
+      return NextResponse.json({ error: 'Toko ini hanya memakai 1 laci' }, { status: 400 });
+    }
+    const moneyPlaceId = await getDrawerId(db, branchId, drawerSlot);
+
     const existingOpen = await db.query.shifts.findFirst({
       where: and(
-        eq(shifts.branchId, branchId),
-        eq(shifts.status, 'OPEN')
+        eq(shifts.status, 'OPEN'),
+        drawerCount === 1 ? eq(shifts.branchId, branchId) : eq(shifts.moneyPlaceId, moneyPlaceId)
       ),
     });
 
     if (existingOpen) {
-      return NextResponse.json({ error: 'A shift is already open for this branch' }, { status: 400 });
+      return NextResponse.json(
+        { error: drawerCount === 1 ? 'A shift is already open for this branch' : 'Laci ini sudah dibuka kasir lain — pilih Gabung' },
+        { status: 400 }
+      );
     }
 
-    // Check Role - assuming user info is in header or session (needs implementation, but for now allow)
-    // In a real app, we'd get this from the JWT session.
-    // For this context, we proceed with insertion.
-
-    // Calculate shiftNumber: COUNT(shifts for branch today) + 1
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    
+    // Nomor shift = jumlah shift laci itu hari ini + 1 (estafet per laci).
     const countResult = await db
       .select({ count: count() })
       .from(shifts)
       .where(
         and(
-          eq(shifts.branchId, branchId),
+          eq(shifts.moneyPlaceId, moneyPlaceId),
           sql`DATE(opened_at) = CURRENT_DATE`
         )
       );
@@ -101,6 +107,7 @@ export async function POST(req: Request) {
 
     const [newShift] = await db.insert(shifts).values({
       branchId,
+      moneyPlaceId,
       openedById,
       shiftNumber,
       assignedCashiers,

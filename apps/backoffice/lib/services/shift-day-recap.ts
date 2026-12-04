@@ -83,7 +83,7 @@ export function aggregateDayRecap(input: {
  */
 export async function getShiftDayRecap(
   runner: Runner,
-  shift: { id: number; branchId: number; openedAt: Date; origin: string }
+  shift: { id: number; branchId: number; moneyPlaceId: number; openedAt: Date; origin: string }
 ): Promise<ShiftDayRecap | null> {
   if (shift.origin === 'BACKOFFICE') return null
 
@@ -105,6 +105,8 @@ export async function getShiftDayRecap(
     .where(
       and(
         eq(shifts.branchId, shift.branchId),
+        // Multi laci Tahap 2: estafet & rekap hari dihitung per laci.
+        eq(shifts.moneyPlaceId, shift.moneyPlaceId),
         gte(shifts.openedAt, wibDayStart(shift.openedAt)),
         // Shift ini sendiri dicocokkan lewat id: opened_at di DB presisi mikrodetik, Date JS
         // hanya milidetik, jadi perbandingan waktu bisa menyingkirkan shift ini.

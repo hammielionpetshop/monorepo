@@ -10,6 +10,7 @@ import SettlementPrint from '@/components/pos/settlement-print'
 import { printSettlement } from '@/lib/print-settlement'
 import { warmUpQz } from '@/lib/print-receipt'
 import { DepositVerification, type DepositInfo } from './deposit-verification'
+import { LateExpensePanel, LateExpensePendingBanner } from './late-expense-panel'
 import { DepositStatusPanel, type ShiftDepositStatusView } from './deposit-status-panel'
 import Link from 'next/link'
 import { groupEstafetShifts, groupTotals, type ShiftGroupTotals, type ShiftRowGroup } from './shift-history-groups'
@@ -21,6 +22,9 @@ type ShiftListItem = {
   shiftNumber: number
   branchId: number
   branchName: string | null
+  /** Multi laci: laci shift ini; `drawerName` hanya diisi untuk cabang 2 laci. */
+  moneyPlaceId?: number
+  drawerName?: string | null
   openedByName: string | null
   openedAt: string
   closedAt: string | null
@@ -229,6 +233,16 @@ function GroupDepositCell({ totals }: { totals: ShiftGroupTotals }) {
   return <VarianceCell variance={totals.depositVariance} />
 }
 
+/** Kolom Cabang: nama cabang, plus nama laci untuk cabang 2 laci (multi laci). */
+function BranchDrawer({ shift, muted = false }: { shift: ShiftListItem; muted?: boolean }) {
+  return (
+    <span className={muted ? 'text-muted-foreground' : undefined}>
+      {shift.branchName ?? '-'}
+      {shift.drawerName && <span className="ml-1 text-xs font-medium text-primary">· {shift.drawerName}</span>}
+    </span>
+  )
+}
+
 function DepositCell({ shift }: { shift: ShiftListItem }) {
   if (shift.status === 'OPEN') return <span className="text-muted-foreground">-</span>
   if (shift.depositFlow) {
@@ -303,6 +317,7 @@ export function ShiftHistoryClient({
   const [dayDetail, setDayDetail] = useState<ShiftDetail | null>(null)
   const [isDayLoading, setIsDayLoading] = useState(false)
   const [dayError, setDayError] = useState<string | null>(null)
+  const [lateExpenseRefresh, setLateExpenseRefresh] = useState(0)
 
   const rowGroups = useMemo<ShiftRowGroup<ShiftListItem>[]>(
     () => groupEstafet
@@ -383,6 +398,7 @@ export function ShiftHistoryClient({
           summary: buildPrintSummary(d),
           closedByName: d.shift.closedByName ?? d.shift.forceClosedByName ?? '-',
           shiftNumber: d.shift.shiftNumber,
+          drawerName: d.shift.drawerName ?? null,
         },
         () => window.print()
       )
@@ -533,10 +549,10 @@ export function ShiftHistoryClient({
       cell: ({ row }) =>
         cellLines(
           row.original,
-          <span>{row.original.shifts[0].branchName ?? '-'}</span>,
+          <BranchDrawer shift={row.original.shifts[0]} />,
           () => null,
           'left',
-          (s) => <span className="text-muted-foreground">{s.branchName ?? '-'}</span>,
+          (s) => <BranchDrawer shift={s} muted />,
         ),
     },
     {
@@ -660,6 +676,7 @@ export function ShiftHistoryClient({
 
   return (
     <div className="space-y-4">
+      <LateExpensePendingBanner onOpenShift={(id) => void openDetail(id)} refreshKey={lateExpenseRefresh} />
       {/* Filter bar */}
       <div className="bg-card border border-border rounded-lg p-4 shadow-sm">
         <div className="flex flex-wrap gap-3 items-end">
@@ -759,11 +776,12 @@ export function ShiftHistoryClient({
               summary={buildPrintSummary(dayDetail)}
               branchName={dayDetail.shift.branchName ?? '-'}
               closedByName={dayDetail.shift.closedByName ?? dayDetail.shift.forceClosedByName ?? '-'}
+              drawerName={dayDetail.shift.drawerName ?? null}
               shiftNumber={dayDetail.shift.shiftNumber}
             />
           )}
           <ShiftDayDetail
-            branchName={dayGroup.shifts[0].branchName ?? '-'}
+            branchName={`${dayGroup.shifts[0].branchName ?? '-'}${dayGroup.shifts[0].drawerName ? ` · ${dayGroup.shifts[0].drawerName}` : ''}`}
             dayRecap={dayDetail?.dayRecap}
             isLoading={isDayLoading}
             error={dayError}
@@ -789,6 +807,7 @@ export function ShiftHistoryClient({
                 summary={buildPrintSummary(detail)}
                 branchName={detail.shift.branchName ?? '-'}
                 closedByName={detail.shift.closedByName ?? detail.shift.forceClosedByName ?? '-'}
+                drawerName={detail.shift.drawerName ?? null}
                 shiftNumber={detail.shift.shiftNumber}
               />
             )}
@@ -796,7 +815,7 @@ export function ShiftHistoryClient({
             {/* Modal header */}
             <div className="flex items-center justify-between px-6 py-4 border-b border-border flex-shrink-0">
               <h3 className="text-lg font-semibold text-foreground">
-                {detail ? `Detail Shift #${detail.shift.shiftNumber} — ${detail.shift.branchName ?? ''}` : 'Detail Shift'}
+                {detail ? `Detail Shift #${detail.shift.shiftNumber} — ${detail.shift.branchName ?? ''}${detail.shift.drawerName ? ` · ${detail.shift.drawerName}` : ''}` : 'Detail Shift'}
               </h3>
               <div className="flex items-center gap-3">
                 {detail && detail.shift.status !== 'OPEN' && (
@@ -844,6 +863,7 @@ export function ShiftHistoryClient({
                     <div>
                       <p className="text-xs text-muted-foreground mb-0.5">Cabang</p>
                       <p className="text-foreground">{detail.shift.branchName ?? '-'}</p>
+                      {detail.shift.drawerName && <p className="text-xs font-semibold text-primary">{detail.shift.drawerName}</p>}
                     </div>
                     <div>
                       <p className="text-xs text-muted-foreground mb-0.5">Jumlah Kasir</p>
@@ -945,6 +965,18 @@ export function ShiftHistoryClient({
                     onSaved={(dep) => {
                       setDetail((d) => (d ? { ...d, shift: { ...d.shift, ...dep } } : d))
                       setData((rows) => rows.map((r) => (r.id === detail.shift.id ? { ...r, ...dep } : r)))
+                    }}
+                  />
+                )}
+
+                {detail.shift.status !== 'OPEN' && detail.shift.origin !== 'BACKOFFICE' && (
+                  <LateExpensePanel
+                    key={`late-${detail.shift.id}`}
+                    shiftId={detail.shift.id}
+                    onChanged={() => {
+                      setLateExpenseRefresh((n) => n + 1)
+                      void openDetail(detail.shift.id)
+                      applyFilters()
                     }}
                   />
                 )}

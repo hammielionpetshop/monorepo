@@ -5,8 +5,11 @@ import Big from 'big.js';
  * Semua uang bilangan bulat rupiah; dijumlah dengan big.js lalu dikembalikan sebagai number.
  */
 
-/** Tanggal mulai hitungan saldo semua Tempat Uang (keputusan owner 2026-11-12). */
-export const START_DATE = '2026-11-01';
+/**
+ * Tanggal mulai hitungan saldo semua Tempat Uang. Keputusan owner 2026-12-04: data uang November tidak valid; uang
+ * dihitung fisik 4 Des 17.00 WIB, jadi saldo awal = awal hari 5 Des (semula 2026-11-01, keputusan 2026-11-12).
+ */
+export const START_DATE = '2026-12-05';
 
 export type Source = 'BO' | 'HRIS' | 'LOGISTIK';
 
@@ -260,7 +263,7 @@ export function daysBetween(from: string, to: string): number {
   return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
 }
 
-/** NEVER = belum pernah sejak 1 Nov; STALE = terakhir dihitung > 7 hari sebelum `to`. */
+/** NEVER = belum pernah sejak START_DATE; STALE = terakhir dihitung > 7 hari sebelum `to`. */
 export function countFreshness(lastCountedOn: string | null, to: string): 'NEVER' | 'STALE' | 'FRESH' {
   if (!lastCountedOn) return 'NEVER';
   return daysBetween(lastCountedOn, to) > COUNT_STALE_DAYS ? 'STALE' : 'FRESH';

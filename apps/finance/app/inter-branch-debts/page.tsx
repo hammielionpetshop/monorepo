@@ -1,23 +1,20 @@
-import { CaraMembaca } from '@/components/explain';
 import { backofficeUrl } from '@/lib/access';
 import { getSql } from '@/lib/db';
 import { bulan, rupiah, tanggal } from '@/lib/format';
 import { gate } from '@/lib/gate';
+import { MENU, PageTitle } from '@/lib/terms';
 import {
   AGE_LABELS, AUTO_SETTLEMENT_START, debtorSummaries, freeDeposits, loadPayables, loadPayments, loadSettlementPieces,
-  openDebts, RED_AGE_DAYS, trend, weekEnds, type AgeBucket,
+  monthFlows, openDebts, trend, weekEnds, type AgeBucket, type MonthFlow,
 } from '@/modules/inter-branch-debts';
 import { todayWib } from '@/modules/money';
-import { addMonths, FIRST_MONTH, isMonth } from '@/modules/profit-loss';
+import { addMonths, isMonth } from '@/modules/profit-loss';
+import { DebtsGuide } from './guide';
 
 export const dynamic = 'force-dynamic';
 
-/** Catatan baku Utang Antar Cabang (spec F2-6c §2). */
-const DEBT_NOTES = [
-  'Utang lama (lahir sebelum 1 November 2026) tidak dilunasi otomatis oleh Setoran; berkurang lewat bayar manual atau pelunasan susulan di Back Office.',
-  'Setoran ke Tempat Uang yang tidak dipegang Finance belum melunasi utang sampai uangnya dipindah ke Finance.',
-  `Merah = umur lebih dari ${RED_AGE_DAYS} hari (sama dengan Back Office › Utang Internal). Umur dihitung dari tanggal kiriman diterima (utang lahir).`,
-];
+/** Utang antar toko tetap bisa dilihat sejak pelunasan otomatis (bukan sejak Untung / Rugi, yang mulai Desember). */
+const FIRST_MONTH = AUTO_SETTLEMENT_START.slice(0, 7);
 
 const BUCKETS: AgeBucket[] = ['D0_7', 'D8_30', 'D31'];
 
@@ -43,6 +40,10 @@ export default async function DebtsPage({ searchParams }: { searchParams: Promis
   const points = weekEnds(AUTO_SETTLEMENT_START, today);
   const tr = trend(payables, payments, points);
   const free = freeDeposits(pieces, month);
+  const flows = monthFlows(payables, payments, month, today);
+  const monthLabel = bulan(`${month}-01`);
+  const showOther = flows.rows.some((r) => r.other !== 0);
+  const showWaived = flows.rows.some((r) => r.waived !== 0);
   const payablesUrl = backofficeUrl('/purchase-orders/internal/payables');
   const depositsUrl = backofficeUrl('/deposits?tab=history');
 
@@ -58,38 +59,90 @@ export default async function DebtsPage({ searchParams }: { searchParams: Promis
 
   return (
     <div>
-      <div className="mb-5">
-        <h1 className="text-xl font-semibold">Utang Antar Cabang</h1>
-        <p className="mt-0.5 text-sm text-muted-foreground">
-          Sisa utang kiriman PO Internal per <strong>{tanggal(today)}</strong>: siapa berutang ke siapa, berapa lama, dan bagaimana
-          trennya. Sama dengan Back Office › Utang Internal, untuk semua cabang.
-        </p>
+      <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <div className="flex flex-wrap items-center gap-3">
+            <PageTitle item={MENU.interBranchDebts} />
+            <DebtsGuide />
+          </div>
+          <p className="mt-0.5 max-w-2xl text-sm text-muted-foreground">
+            Utang belanja satu toko ke toko lain (kiriman PO Internal) per <strong>{tanggal(today)}</strong>: siapa berutang ke siapa,
+            berapa lama, dan berapa yang dibayar tiap bulan. Sama dengan Back Office › Pembelian › Hutang Piutang Internal, untuk semua cabang.
+          </p>
+        </div>
+        <form className="flex items-end gap-2 text-sm">
+          <label className="flex flex-col gap-1">
+            <span className="text-xs text-muted-foreground">Bulan</span>
+            <select name="bulan" defaultValue={month} className="rounded-md border border-border bg-background px-2 py-1.5">
+              {months.map((m) => <option key={m} value={m}>{bulan(`${m}-01`)}</option>)}
+            </select>
+          </label>
+          <button className="rounded-md bg-primary px-3 py-1.5 font-medium text-white">Tampilkan</button>
+        </form>
       </div>
 
       <div className="mb-6 rounded-lg border border-border bg-card p-4">
-        <div className="text-xs text-muted-foreground">Total sisa utang semua cabang</div>
+        <div className="text-xs text-muted-foreground">Total sisa utang semua toko</div>
         <div className="text-2xl font-semibold tabular-nums">{rupiah(summary.total)}</div>
-        <CaraMembaca
-          title="Total sisa utang antar cabang"
-          e={{
-            meaning: 'jumlah utang kiriman PO Internal yang belum lunas, semua cabang.',
-            origin: 'Back Office › Utang Internal: total tagihan − yang sudah dibayar, untuk tagihan Belum/Sebagian dibayar. Yang dihapuskan tidak dihitung.',
-            calc: `${summary.rows.map((r) => `${r.debtorName} ${rupiah(r.remaining)}`).join(' + ') || '0'} = ${rupiah(summary.total)}`,
-            notes: DEBT_NOTES,
-            detail: payablesUrl ? { href: payablesUrl, label: 'Utang Internal (Back Office)' } : null,
-          }}
-        />
       </div>
 
+      <section className="mb-8 rounded-lg border border-border bg-card">
+        <div className="border-b border-border px-4 py-2">
+          <h2 className="text-sm font-semibold">Ringkasan {monthLabel}: dari mana sisa utang berubah</h2>
+          <p className="text-xs text-muted-foreground">
+            Sisa awal bulan + utang baru − dibayar = sisa akhir{month === today.slice(0, 7) ? ' (bulan berjalan: sampai hari ini)' : ''}.
+          </p>
+        </div>
+        <p className="border-b border-border bg-muted/30 px-4 py-2 text-sm">
+          {flowSentence(flows.total, monthLabel, month === today.slice(0, 7))}
+        </p>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[900px] text-sm">
+            <thead className="text-xs text-muted-foreground">
+              <tr className="border-b border-border">
+                <th className="px-4 py-2 text-left font-medium">Toko yang berutang</th>
+                <th className="px-4 py-2 text-right font-medium">Sisa awal bulan</th>
+                <th className="px-4 py-2 text-right font-medium">+ Utang baru</th>
+                <th className="px-4 py-2 text-right font-medium">− Dipotong otomatis dari setoran</th>
+                <th className="px-4 py-2 text-right font-medium">− Dibayar manual</th>
+                <th className="px-4 py-2 text-right font-medium">− Dipotong retur / saldo</th>
+                {showWaived && <th className="px-4 py-2 text-right font-medium">− Dihapuskan</th>}
+                {showOther && <th className="px-4 py-2 text-right font-medium">− Lain-lain</th>}
+                <th className="px-4 py-2 text-right font-medium">= Sisa akhir</th>
+              </tr>
+            </thead>
+            <tbody>
+              {[...flows.rows.map((r) => ({ key: String(r.debtorId), name: r.debtorName, f: r as MonthFlow, href: `?cabang=${r.debtorId}&bulan=${month}#tagihan` })),
+                ...(flows.rows.length > 1 ? [{ key: 'total', name: 'Total semua toko', f: flows.total, href: null }] : [])].map((r) => (
+                <tr key={r.key} className={`border-b border-border last:border-0 ${r.key === 'total' ? 'bg-muted/40 font-semibold' : ''}`}>
+                  <td className="px-4 py-2">{r.href ? <a href={r.href} className="font-medium hover:text-primary hover:underline">{r.name}</a> : r.name}</td>
+                  <td className="px-4 py-2 text-right tabular-nums">{rupiah(r.f.opening)}</td>
+                  <td className="px-4 py-2 text-right tabular-nums">{rupiah(r.f.newDebt)}</td>
+                  <td className="px-4 py-2 text-right tabular-nums">{rupiah(r.f.paid.AUTO)}</td>
+                  <td className="px-4 py-2 text-right tabular-nums">{rupiah(r.f.paid.MANUAL)}</td>
+                  <td className="px-4 py-2 text-right tabular-nums">{rupiah(r.f.paid.RETURN)}</td>
+                  {showWaived && <td className="px-4 py-2 text-right tabular-nums">{rupiah(r.f.waived)}</td>}
+                  {showOther && <td className="px-4 py-2 text-right tabular-nums">{rupiah(r.f.other)}</td>}
+                  <td className="px-4 py-2 text-right font-semibold tabular-nums">{rupiah(r.f.closing)}</td>
+                </tr>
+              ))}
+              {flows.rows.length === 0 && (
+                <tr><td colSpan={9} className="px-4 py-4 text-center text-muted-foreground">Tidak ada utang antar toko di bulan ini.</td></tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
       <section className="mb-8 overflow-x-auto rounded-lg border border-border bg-card">
-        <h2 className="border-b border-border px-4 py-2 text-sm font-semibold">Per cabang yang berutang</h2>
+        <h2 className="border-b border-border px-4 py-2 text-sm font-semibold">Per toko yang berutang</h2>
         <table className="w-full min-w-[760px] text-sm">
           <thead className="text-xs text-muted-foreground">
             <tr className="border-b border-border">
-              <th className="px-4 py-2 text-left font-medium">Cabang</th>
+              <th className="px-4 py-2 text-left font-medium">Toko</th>
               <th className="px-4 py-2 text-left font-medium">Ke pemasok</th>
               {BUCKETS.map((b) => <th key={b} className="px-4 py-2 text-right font-medium">{AGE_LABELS[b]}</th>)}
-              <th className="px-4 py-2 text-left font-medium">Paling lama</th>
+              <th className="px-4 py-2 text-left font-medium">Utang paling lama <span className="font-normal">(umur utang)</span></th>
               <th className="px-4 py-2 text-right font-medium">Sisa utang</th>
             </tr>
           </thead>
@@ -116,23 +169,11 @@ export default async function DebtsPage({ searchParams }: { searchParams: Promis
                 </td>
                 <td className="px-4 py-2 text-right">
                   <div className="font-semibold tabular-nums">{rupiah(r.remaining)}</div>
-                  <div className="flex justify-end">
-                    <CaraMembaca
-                      title={`Sisa utang ${r.debtorName}`}
-                      e={{
-                        meaning: `utang ${r.debtorName} ke cabang pemasoknya atas kiriman PO Internal yang belum lunas.`,
-                        origin: 'Back Office › Utang Internal, tagihan Belum/Sebagian dibayar dengan cabang ini sebagai penerima barang.',
-                        calc: `${r.creditors.map((c) => `ke ${c.creditorName} ${rupiah(c.remaining)}`).join(' + ')} = ${rupiah(r.remaining)}; menurut umur ${BUCKETS.map((b) => `${AGE_LABELS[b]} ${rupiah(r.buckets[b])}`).join(', ')}.`,
-                        notes: DEBT_NOTES,
-                        detail: { href: `?cabang=${r.debtorId}#tagihan`, label: 'Lihat tagihannya' },
-                      }}
-                    />
-                  </div>
                 </td>
               </tr>
             ))}
             {summary.rows.length === 0 && (
-              <tr><td colSpan={7} className="px-4 py-4 text-center text-muted-foreground">Tidak ada utang antar cabang yang terbuka.</td></tr>
+              <tr><td colSpan={7} className="px-4 py-4 text-center text-muted-foreground">Tidak ada utang antar toko yang terbuka.</td></tr>
             )}
           </tbody>
         </table>
@@ -146,7 +187,7 @@ export default async function DebtsPage({ searchParams }: { searchParams: Promis
         <table className="w-full min-w-[640px] text-sm">
           <thead className="text-xs text-muted-foreground">
             <tr className="border-b border-border">
-              <th className="px-4 py-2 text-left font-medium">Cabang</th>
+              <th className="px-4 py-2 text-left font-medium">Toko</th>
               {points.map((p, i) => (
                 <th key={p} className="px-4 py-2 text-right font-medium">{i === points.length - 1 ? 'Hari ini' : tanggal(p).replace(/ \d{4}$/, '')}</th>
               ))}
@@ -173,21 +214,6 @@ export default async function DebtsPage({ searchParams }: { searchParams: Promis
             </tr>
           </tbody>
         </table>
-        <div className="px-4 pb-3">
-          <CaraMembaca
-            title="Tren sisa utang"
-            e={{
-              meaning: 'berapa sisa utang tiap cabang pada akhir tiap minggu. Naik = belanja lebih cepat dari setorannya.',
-              origin: 'dihitung ulang dari tanggal utang lahir dan tanggal setiap pembayaran (otomatis, manual, retur & saldo internal, termasuk pembatalannya).',
-              calc: `sisa pada tanggal T = total tagihan yang lahir s.d. T − pembayaran s.d. T. Total hari ini ${rupiah(tr.totals[tr.totals.length - 1] ?? 0)}.`,
-              notes: [
-                'Utang yang dihapuskan dianggap nol mulai tanggal terakhir diubah (Back Office tidak menyimpan tanggal penghapusan sendiri).',
-                'Bila nilai tagihan dibetulkan lewat Revisi Harga Beli, titik minggu lalu memakai nilai tagihan yang sekarang.',
-                ...DEBT_NOTES,
-              ],
-            }}
-          />
-        </div>
       </section>
 
       <section id="tagihan" className="mb-8 rounded-lg border border-border bg-card">
@@ -215,12 +241,12 @@ export default async function DebtsPage({ searchParams }: { searchParams: Promis
           <table className="w-full min-w-[820px] text-sm">
             <thead className="text-xs text-muted-foreground">
               <tr className="border-b border-border">
-                <th className="px-4 py-2 text-left font-medium">Nomor / lahir</th>
-                <th className="px-4 py-2 text-left font-medium">Cabang → pemasok</th>
+                <th className="px-4 py-2 text-left font-medium">No. nota / tanggal utang</th>
+                <th className="px-4 py-2 text-left font-medium">Toko → pemasok</th>
                 <th className="px-4 py-2 text-right font-medium">Total</th>
-                <th className="px-4 py-2 text-right font-medium">Dibayar otomatis</th>
-                <th className="px-4 py-2 text-right font-medium">Manual</th>
-                <th className="px-4 py-2 text-right font-medium">Retur & saldo</th>
+                <th className="px-4 py-2 text-right font-medium">Dipotong otomatis dari setoran</th>
+                <th className="px-4 py-2 text-right font-medium">Dibayar manual</th>
+                <th className="px-4 py-2 text-right font-medium">Dipotong retur / saldo</th>
                 <th className="px-4 py-2 text-right font-medium">Sisa</th>
               </tr>
             </thead>
@@ -241,18 +267,6 @@ export default async function DebtsPage({ searchParams }: { searchParams: Promis
                   <td className="px-4 py-2 text-right tabular-nums">{rupiah(d.paidBy.RETURN)}</td>
                   <td className="px-4 py-2 text-right">
                     <div className="font-semibold tabular-nums">{rupiah(d.remaining)}</div>
-                    <div className="flex justify-end">
-                      <CaraMembaca
-                        title={`Sisa ${d.ibtNumber}`}
-                        e={{
-                          meaning: `bagian kiriman ${d.ibtNumber} yang belum dibayar ${d.debtorName} ke ${d.creditorName}.`,
-                          origin: 'Back Office › Utang Internal (total tagihan & yang sudah dibayar); rincian bayar dari riwayat bayarnya: SETORAN/susulan = otomatis, tanpa label = manual, Retur Internal & Saldo Internal.',
-                          calc: `${rupiah(d.total)} − (otomatis ${rupiah(d.paidBy.AUTO)} + manual ${rupiah(d.paidBy.MANUAL)} + retur & saldo ${rupiah(d.paidBy.RETURN)}) = ${rupiah(d.remaining)}`,
-                          notes: DEBT_NOTES,
-                          detail: payablesUrl ? { href: payablesUrl, label: 'Utang Internal (Back Office)' } : null,
-                        }}
-                      />
-                    </div>
                   </td>
                 </tr>
               ))}
@@ -267,25 +281,20 @@ export default async function DebtsPage({ searchParams }: { searchParams: Promis
       <section className="rounded-lg border border-border bg-card">
         <div className="flex flex-wrap items-end justify-between gap-3 border-b border-border px-4 py-2">
           <div>
-            <h2 className="text-sm font-semibold">Setoran bebas — {bulan(`${month}-01`)}</h2>
-            <p className="text-xs text-muted-foreground">Sisa setoran terverifikasi sesudah melunasi utang antar cabang, per cabang. Total {rupiah(free.totalFree)}.</p>
+            <h2 className="text-sm font-semibold">Setoran bersih, sesudah potong utang antar toko — {monthLabel} <span className="font-normal text-muted-foreground">(setoran bebas)</span></h2>
+            <p className="text-xs text-muted-foreground">Sisa setoran terverifikasi sesudah melunasi utang antar toko, per toko. Total {rupiah(free.totalFree)}.
+              {depositsUrl && <> Sumber: <a className="text-primary hover:underline" href={depositsUrl}>Back Office › Setoran</a>.</>}</p>
           </div>
-          <form className="flex items-end gap-2 text-xs">
-            <select name="bulan" defaultValue={month} className="rounded-md border border-border bg-background px-2 py-1">
-              {months.map((m) => <option key={m} value={m}>{bulan(`${m}-01`)}</option>)}
-            </select>
-            <button className="rounded-md bg-primary px-3 py-1 font-medium text-white">Tampilkan</button>
-          </form>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[720px] text-sm">
             <thead className="text-xs text-muted-foreground">
               <tr className="border-b border-border">
-                <th className="px-4 py-2 text-left font-medium">Cabang</th>
-                <th className="px-4 py-2 text-right font-medium">Setoran sendiri</th>
-                <th className="px-4 py-2 text-right font-medium">Diterima dari rantai</th>
+                <th className="px-4 py-2 text-left font-medium">Toko</th>
+                <th className="px-4 py-2 text-right font-medium">Setoran toko ini</th>
+                <th className="px-4 py-2 text-right font-medium">Titipan bayar dari toko lain</th>
                 <th className="px-4 py-2 text-left font-medium">Melunasi utang ke</th>
-                <th className="px-4 py-2 text-right font-medium">Setoran bebas</th>
+                <th className="px-4 py-2 text-right font-medium">Setoran bersih</th>
               </tr>
             </thead>
             <tbody>
@@ -300,22 +309,6 @@ export default async function DebtsPage({ searchParams }: { searchParams: Promis
                   <td className="px-4 py-2 text-right">
                     <div className="font-semibold tabular-nums">{rupiah(r.free)}</div>
                     <a className="text-xs text-primary hover:underline" href={`/deposits-vs-profit?bulan=${month}&kolom=b${r.branchId}`}>Kenapa bukan laba?</a>
-                    <div className="flex justify-end">
-                      <CaraMembaca
-                        title={`Setoran bebas ${r.branchName} — ${bulan(`${month}-01`)}`}
-                        e={{
-                          meaning: `uang setoran yang tersisa untuk ${r.branchName} sesudah melunasi utang belanjanya ke cabang lain.`,
-                          origin: 'Back Office › Setoran: rincian Pelunasan tiap setoran tunai & non-tunai terverifikasi (dan pelunasan susulan), menurut tanggal uang setorannya.',
-                          calc: `setoran sendiri ${rupiah(r.ownDeposits)} + diterima dari rantai ${rupiah(r.received)} − melunasi utang ${rupiah(r.settled)} = ${rupiah(r.free)}`,
-                          notes: [
-                            'Setoran bebas bukan laba: di dalamnya bercampur modal dan laba, dan belum memperhitungkan stok, piutang pelanggan, serta biaya yang dibayar dari tempat lain. Penjelasannya ada di layar Setoran vs Laba ("Kenapa bukan laba?").',
-                            '"Diterima dari rantai" = uang setoran cabang lain yang dipakai melunasi utang ke cabang ini, lalu diteruskan melunasi utang cabang ini sendiri (mis. Toko Pusat ke Gudang).',
-                            'Hanya setoran yang sampai di Tempat Uang dipegang Finance yang melunasi. Koreksi verifikasi ikut bulan setoran asalnya.',
-                          ],
-                          detail: depositsUrl ? { href: depositsUrl, label: 'Riwayat Setoran (Back Office)' } : null,
-                        }}
-                      />
-                    </div>
                   </td>
                 </tr>
               ))}
@@ -327,5 +320,21 @@ export default async function DebtsPage({ searchParams }: { searchParams: Promis
         </div>
       </section>
     </div>
+  );
+}
+
+/** Kalimat contoh untuk orang awam: "Awal Desember ... jadi sisanya ...". */
+function flowSentence(f: MonthFlow, monthLabel: string, running: boolean) {
+  const paid = f.paid.AUTO + f.paid.MANUAL + f.paid.RETURN;
+  const name = monthLabel.split(' ')[0];
+  return (
+    <>
+      Awal {name} semua toko berutang <strong className="tabular-nums">{rupiah(f.opening)}</strong> ke toko lain. Selama {name}
+      {running ? ' sampai hari ini' : ''} ada utang baru <strong className="tabular-nums">{rupiah(f.newDebt)}</strong> dan sudah dibayar{' '}
+      <strong className="tabular-nums">{rupiah(paid)}</strong>
+      {f.paid.AUTO !== 0 && <> (dipotong otomatis dari setoran {rupiah(f.paid.AUTO)})</>}
+      {f.waived !== 0 && <>, dihapuskan {rupiah(f.waived)}</>}
+      , jadi sisanya <strong className="tabular-nums">{rupiah(f.closing)}</strong>.
+    </>
   );
 }

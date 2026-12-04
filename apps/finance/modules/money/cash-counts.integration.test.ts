@@ -32,10 +32,10 @@ describe.skipIf(!local(ADMIN_URL) || !local(READER_URL))('Hitung Kas di Finance 
       values (${`Brankas HC ${run}`}, 'CASH', ${b.id}, 'FINANCE') returning id`;
     await admin`insert into petshop.money_place_opening_balances (money_place_id, amount, created_by) values (${cash}, 5000000, ${userId})`;
     [{ id: countId }] = await admin`insert into petshop.cash_counts (money_place_id, counted_on, amount, created_by)
-      values (${cash}, '2026-11-05', 4950000, ${userId}) returning id`;
+      values (${cash}, '2026-12-09', 4950000, ${userId}) returning id`;
     // Hitungan batal tidak dibaca.
     await admin`insert into petshop.cash_counts (money_place_id, counted_on, amount, created_by, cancelled_at, cancelled_by, cancel_reason)
-      values (${cash}, '2026-11-06', 1, ${userId}, now(), ${userId}, 'salah ketik')`;
+      values (${cash}, '2026-12-10', 1, ${userId}, now(), ${userId}, 'salah ketik')`;
   });
 
   afterAll(async () => {
@@ -44,17 +44,17 @@ describe.skipIf(!local(ADMIN_URL) || !local(READER_URL))('Hitung Kas di Finance 
 
   it('selisih kurang terbaca, lalu cocok sesudah penyesuaian "Selisih kas kurang"', async () => {
     const place = (await loadPlaces(reader)).find((p) => p.id === cash)!;
-    let counts = (await loadCashCounts(reader, '2026-11-30')).filter((c) => c.placeId === cash);
+    let counts = (await loadCashCounts(reader, '2026-12-31')).filter((c) => c.placeId === cash);
     expect(counts.map((c) => c.id)).toEqual([countId]);
-    expect(countCheck(place, await loadLines(reader, '2026-11-30'), counts[0])).toMatchObject({ systemBalance: 5_000_000, variance: -50_000 });
+    expect(countCheck(place, await loadLines(reader, '2026-12-31'), counts[0])).toMatchObject({ systemBalance: 5_000_000, variance: -50_000 });
 
     const [cat] = await admin`select id from petshop.cash_flow_categories where name = 'Selisih kas kurang' and type = 'EXPENSE'`;
     const [entry] = await admin`insert into petshop.cash_flow_entries (type, category_id, branch_id, amount, occurred_on, for_month, money_place_id, created_by)
-      values ('EXPENSE', ${cat.id}, ${branchId}, 50000, '2026-11-05', '2026-11-01', ${cash}, ${userId}) returning id`;
+      values ('EXPENSE', ${cat.id}, ${branchId}, 50000, '2026-12-09', '2026-12-01', ${cash}, ${userId}) returning id`;
     await admin`update petshop.cash_counts set adjustment_cash_flow_entry_id = ${entry.id} where id = ${countId}`;
 
-    counts = (await loadCashCounts(reader, '2026-11-30')).filter((c) => c.placeId === cash);
+    counts = (await loadCashCounts(reader, '2026-12-31')).filter((c) => c.placeId === cash);
     expect(counts[0].adjustment).toEqual({ direction: 'SHORT', amount: 50_000 });
-    expect(countCheck(place, await loadLines(reader, '2026-11-30'), counts[0]).variance).toBe(0);
+    expect(countCheck(place, await loadLines(reader, '2026-12-31'), counts[0]).variance).toBe(0);
   });
 });
