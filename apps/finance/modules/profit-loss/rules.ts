@@ -5,8 +5,8 @@ import Big from 'big.js';
  * Kantor (biaya Bersama / tanpa cabang), Gabungan = jumlah cabang − Kantor. Rumus murni; pembacanya di sources.ts.
  */
 
-/** Bulan pertama Laba Rugi (§0 butir 8). */
-export const FIRST_MONTH = '2026-11';
+/** Bulan pertama Laba Rugi & Tutup Bulan. Owner 2026-12-04: data November tidak valid, mulai Desember (semula 2026-11). */
+export const FIRST_MONTH = '2026-12';
 
 export type CostGroup = 'CATEGORY' | 'PAYROLL' | 'UNLOADING' | 'FUEL' | 'VEHICLE_RENTAL' | 'DEPRECIATION' | 'ASSET_LOSS';
 

@@ -13,7 +13,7 @@ interface Props {
   canManage: boolean
   /** F2-2: tujuan bawaan setoran tunai per cabang (baris Tunai). */
   initialCashDefaults: { branchId: number; moneyPlaceId: number }[]
-  /** F2-6a-1: saldo awal 1 Nov 2026 (berlaku + batal). */
+  /** F2-6a-1: saldo awal 5 Des 2026 (berlaku + batal). */
   initialOpeningBalances: OpeningBalanceRow[]
   /** Owner/GM: isi & batalkan saldo awal. */
   canManageOpening: boolean
@@ -311,7 +311,7 @@ export default function MoneyPlaceClient({
                         <th className="text-left font-medium px-4 py-2">Rekening</th>
                         <th className="text-left font-medium px-4 py-2">Dipegang oleh</th>
                         <th className="text-left font-medium px-4 py-2">
-                          Saldo awal 1 Nov 2026 <NewBadge feature="fitur/saldo-awal-tempat-uang" />
+                          Saldo awal 5 Des 2026 <NewBadge feature="fitur/saldo-awal-tempat-uang" />
                         </th>
                         <th className="text-left font-medium px-4 py-2">Status</th>
                         {canManage && <th className="text-right font-medium px-4 py-2">Aksi</th>}

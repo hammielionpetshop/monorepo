@@ -560,6 +560,13 @@
       "when": 1796242433834,
       "tag": "0079_multi_drawer",
       "breakpoints": true
+    },
+    {
+      "idx": 80,
+      "version": "7",
+      "when": 1796242493834,
+      "tag": "0080_finance_start_december",
+      "breakpoints": true
     }
   ]
 }

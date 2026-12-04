@@ -85,7 +85,7 @@ export default async function SaldoPage({ searchParams }: { searchParams: Promis
           <h1 className="text-xl font-semibold">Saldo Tempat Uang</h1>
           <p className="mt-0.5 text-sm text-muted-foreground">
             Uang di setiap kas tunai dan rekening per <strong>{tanggal(to)}</strong> (akhir hari), dihitung sejak saldo awal
-            1 November 2026. Laci kasir tidak di sini — uang laci dihitung per shift.
+            {tanggal(START_DATE)}. Laci kasir tidak di sini — uang laci dihitung per shift.
           </p>
         </div>
         <form className="flex items-end gap-2 text-sm">
@@ -195,7 +195,7 @@ export default async function SaldoPage({ searchParams }: { searchParams: Promis
       <section className="mt-8 rounded-lg border border-border bg-card p-4">
         <h2 className="text-sm font-semibold">Belum masuk saldo</h2>
         <p className="mt-0.5 text-xs text-muted-foreground">
-          Catatan uang sejak 1 November yang belum menyebut Tempat Uang, jadi tidak ikut saldo di atas. Total {rupiah(unplacedTotal)}.
+          Catatan uang sejak {tanggal(START_DATE)} yang belum menyebut Tempat Uang, jadi tidak ikut saldo di atas. Total {rupiah(unplacedTotal)}.
         </p>
         <ul className="mt-3 divide-y divide-border text-sm">
           {unplaced.map((u) => (

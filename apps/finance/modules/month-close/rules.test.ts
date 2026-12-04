@@ -7,33 +7,33 @@ import {
 
 describe('urutan bulan', () => {
   it('bulan berjalan tidak bisa ditutup; yang bisa = bulan lewat tertua yang belum ditutup', () => {
-    expect(closableMonth([], '2026-11')).toBeNull();
-    expect(closableMonth([], '2027-01')).toBe('2026-11');
-    expect(closableMonth(['2026-11'], '2027-01')).toBe('2026-12');
-    expect(closableMonth(['2026-11', '2026-12'], '2027-01')).toBeNull();
-    expect(monthStates(['2026-11'], '2027-02')).toEqual([
-      { month: '2027-02', state: 'CURRENT' },
-      { month: '2027-01', state: 'WAITING' },
-      { month: '2026-12', state: 'NEXT' },
-      { month: '2026-11', state: 'CLOSED' },
+    expect(closableMonth([], '2026-12')).toBeNull();
+    expect(closableMonth([], '2027-02')).toBe('2026-12');
+    expect(closableMonth(['2026-12'], '2027-02')).toBe('2027-01');
+    expect(closableMonth(['2026-12', '2027-01'], '2027-02')).toBeNull();
+    expect(monthStates(['2026-12'], '2027-03')).toEqual([
+      { month: '2027-03', state: 'CURRENT' },
+      { month: '2027-02', state: 'WAITING' },
+      { month: '2027-01', state: 'NEXT' },
+      { month: '2026-12', state: 'CLOSED' },
     ]);
   });
 
   it('pengingat sesudah tanggal 10 bulan berikutnya', () => {
-    expect(overdueMonths([], '2026-12-10')).toEqual([]);
-    expect(overdueMonths([], '2026-12-11')).toEqual(['2026-11']);
-    expect(overdueMonths([], '2027-01-02')).toEqual(['2026-11']);
-    expect(overdueMonths(['2026-11'], '2027-01-11')).toEqual(['2026-12']);
+    expect(overdueMonths([], '2027-01-10')).toEqual([]);
+    expect(overdueMonths([], '2027-01-11')).toEqual(['2026-12']);
+    expect(overdueMonths([], '2027-02-02')).toEqual(['2026-12']);
+    expect(overdueMonths(['2026-12'], '2027-02-11')).toEqual(['2027-01']);
   });
 });
 
 describe('isian tutup bulan', () => {
-  const base = { month: '2026-11', closable: '2026-11', confirmText: 'november  2026 ', openItems: [], note: '' };
+  const base = { month: '2026-12', closable: '2026-12', confirmText: 'desember  2026 ', openItems: [], note: '' };
   it('wajib ketik nama bulan, berurutan, dan alasan bila ada yang belum beres', () => {
-    expect(confirmLabel('2026-11')).toBe('November 2026');
+    expect(confirmLabel('2026-12')).toBe('Desember 2026');
     expect(checkClose(base)).toBeNull();
-    expect(checkClose({ ...base, confirmText: 'Desember 2026' })).toMatch(/Ketik "November 2026"/);
-    expect(checkClose({ ...base, month: '2026-12' })).toMatch(/berurutan/);
+    expect(checkClose({ ...base, confirmText: 'Januari 2027' })).toMatch(/Ketik "Desember 2026"/);
+    expect(checkClose({ ...base, month: '2027-01' })).toMatch(/berurutan/);
     expect(checkClose({ ...base, closable: null })).toMatch(/Belum ada bulan/);
     const openItems = [{ key: 'x', label: 'x', count: 1, amount: null }];
     expect(checkClose({ ...base, openItems, note: 'ok' })).toMatch(/alasan/);

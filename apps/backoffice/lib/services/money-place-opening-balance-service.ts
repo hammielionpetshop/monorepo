@@ -1,10 +1,13 @@
 import { db, moneyPlaces, moneyPlaceOpeningBalances, users, auditLogs, eq, and, isNull, desc } from '../db'
 
-// F2-6a-1 Saldo awal Tempat Uang: saldo Tunai/Rekening per 1 Nov 2026, titik mulai saldo Finance.
+// F2-6a-1 Saldo awal Tempat Uang: saldo Tunai/Rekening awal hari OPENING_BALANCE_DATE, titik mulai saldo Finance.
 // Spec: docs/work/specs/2026-11-12-f2-6-modul-finance-design.md §2. Tidak diubah; salah = batal lalu isi ulang.
 
-/** Tanggal saldo awal semua Tempat Uang (keputusan owner 2026-11-12). */
-export const OPENING_BALANCE_DATE = '2026-11-01'
+/**
+ * Tanggal saldo awal semua Tempat Uang = START_DATE web Finance. Owner 2026-12-04: data uang November tidak valid,
+ * uang dihitung 4 Des 17.00 WIB → saldo awal hari 5 Des (semula 2026-11-01).
+ */
+export const OPENING_BALANCE_DATE = '2026-12-05'
 
 /** Pengisi & pembatal saldo awal lewat peran, tanpa hak baru (tidak perlu keluar-masuk lagi). */
 export const OPENING_BALANCE_ROLES = ['OWNER', 'GM']

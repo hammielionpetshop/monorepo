@@ -1,6 +1,6 @@
 # WIP
 
-Last updated: 2026-12-03
+Last updated: 2026-12-04
 Owner: repo session state
 
 WIP hanya berisi fokus dan langkah berikutnya. Riwayat rilis ada di `apps/backoffice/CHANGELOG.md`
@@ -9,6 +9,7 @@ dirapikan 2026-11-14 tersimpan di riwayat Git (`git show 265d0f0f:docs/work/WIP.
 
 ## Current Focus
 
+- **Finance mulai Desember** (`feat/finance-start-december`, migrasi petshop `0080`, spec `docs/work/specs/2026-12-04-finance-start-december-design.md`; keputusan owner 2026-12-04: data uang November tidak valid): saldo awal Tempat Uang & Hitung Kas per 5 Des 2026 (hitung uang 4 Des 17.00), Laba Rugi/Setoran vs Laba/Tutup Bulan mulai Desember, non-tunai belum cair mulai 1 Des. Status: tayang staging — menunggu uji owner. **Rilis ke `main` hanya sesudah/bersama migrasi 0078 (`feat/shift-late-expense`) dan 0079 (`feat/multi-laci-pengaturan`).** Sesudah tayang produksi: owner ubah Mulai Setoran ke 2026-12-01, isi Saldo awal 5 Des. Berikutnya: Tahap 2a kamus istilah (kata kunci "lanjut finance kamus istilah").
 - **Penjaga Produk + SO Bulanan SO-1..SO-3** (HRIS `feat/hris-product-guards` → `feat/hris-so-count` → `feat/hris-so-recount`, migrasi hris `0080`–`0082`; Back Office `feat/so-monthly-count` → `feat/so-monthly-review`, migrasi petshop `0075`–`0076`; spec `docs/work/specs/2026-12-03-penjaga-produk-so-bulanan-design.md`): **terintegrasi ke staging (2026-12-04) — menunggu uji owner.** HRIS: Penjaga Produk (pembagian pola ular, pindah manual, Produk Saya, job `product-guards-daily` 05.10 WIB), Hitung SO buta lewat HP, Hitung Ulang maks 2x. Back Office: halaman periksa SO Bulanan (OK / Hitung Ulang + peringatan). T1–T4 memakai saran spec §6, dikonfirmasi owner. Cek kandidat: migrations/changelog/typecheck lulus; tes stok HRIS & SO Back Office lulus. **SO-4** sambung gaji (HRIS `feat/hris-so-payroll`, migrasi hris `0083`, spec §10; U1–U7 disetujui owner 2026-12-03): **terintegrasi ke staging (2026-12-03) — menunggu uji owner.** **SO-5** Tugas Hitung Bantuan gudang + Bonus Hitung SO (`feat/hris-so-help`, migrasi hris `0084`, spec §11, G1–G7 disetujui owner 2026-12-03): **terintegrasi ke staging (2026-12-03) — menunggu uji owner**; nominal bonus awal Rp0 (owner isi di Tanggungan Kehilangan › Selisih SO Bulanan). Berikutnya SO-6.
 - **Penjaga Produk — bagi otomatis dua putaran** (HRIS `feat/hris-guard-two-rounds`, tanpa migrasi; permintaan owner 2026-12-03): putaran 1 barang laku 30 hari, putaran 2 barang jarang laku, tiap orang dapat bagian rata dari keduanya. Terintegrasi staging 2026-12-03 — menunggu uji owner (DB staging disalin ulang dari produksi hari yang sama).
 - **Penjaga Produk SO-6 — Laporan Barang Rusak dari HRIS** (Backoffice `feat/so-damaged-goods` + migrasi petshop 0077; HRIS `feat/hris-so-damaged` tanpa migrasi; keputusan owner B1–B6 di spec §12.5): lapor barang rusak lewat HP dengan foto, alasan Hilang dihapus, Setujui SO Bulanan ditahan selama laporan rusak menunggu, saklar tutup menu SO di POS (bawaan mati). Terintegrasi staging 2026-12-03 — menunggu uji owner; dirilis bersama SO-1..5.

@@ -8,7 +8,7 @@ import {
   openDebts, RED_AGE_DAYS, trend, weekEnds, type AgeBucket,
 } from '@/modules/inter-branch-debts';
 import { todayWib } from '@/modules/money';
-import { addMonths, FIRST_MONTH, isMonth } from '@/modules/profit-loss';
+import { addMonths, isMonth } from '@/modules/profit-loss';
 
 export const dynamic = 'force-dynamic';
 
@@ -18,6 +18,9 @@ const DEBT_NOTES = [
   'Setoran ke Tempat Uang yang tidak dipegang Finance belum melunasi utang sampai uangnya dipindah ke Finance.',
   `Merah = umur lebih dari ${RED_AGE_DAYS} hari (sama dengan Back Office › Utang Internal). Umur dihitung dari tanggal kiriman diterima (utang lahir).`,
 ];
+
+/** Utang antar cabang tetap bisa dilihat sejak pelunasan otomatis (bukan sejak Laba Rugi, yang mulai Desember). */
+const FIRST_MONTH = AUTO_SETTLEMENT_START.slice(0, 7);
 
 const BUCKETS: AgeBucket[] = ['D0_7', 'D8_30', 'D31'];
 
