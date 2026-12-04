@@ -3,6 +3,7 @@ import { backofficeUrl } from '@/lib/access';
 import { getSql } from '@/lib/db';
 import { bulan, rupiah } from '@/lib/format';
 import { gate } from '@/lib/gate';
+import { MENU, PageTitle } from '@/lib/terms';
 import {
   GROUP_LABEL, loadBridge, RED_RATIO, TOTAL_KEY, value, YELLOW_MIN, YELLOW_RATIO,
   type Bridge, type BridgeGroup, type BridgeLineKey, type Column, type Level,
@@ -14,23 +15,23 @@ import { addMonths, FIRST_MONTH, isMonth } from '@/modules/profit-loss';
 export const dynamic = 'force-dynamic';
 
 const NOTES = [
-  'Laba dihitung menurut tanggal nota dan bulan biaya; Setoran bebas menurut tanggal uang setoran. Jembatan ini menjelaskan jalan uang yang berbeda di antara keduanya.',
-  'Hanya uang yang sampai di Tempat Uang dipegang Finance yang menjadi setoran bebas atau melunasi utang internal.',
-  'Belum ada tutup bulan: angka bulan lalu bisa berubah bila ada pembatalan atau koreksi.',
+  'Untung dihitung menurut tanggal nota dan bulan biaya; Setoran bersih menurut tanggal uang setoran. Jembatan ini menjelaskan jalan uang yang berbeda di antara keduanya.',
+  'Hanya uang yang sampai di Tempat Uang dipegang Finance yang menjadi setoran bersih atau melunasi utang antar toko.',
+  'Bulan yang belum dikunci bisa berubah bila ada pembatalan atau koreksi.',
 ];
 
 /** Asal angka & penjelasan tiap baris (spec F2-6c-2 §3). */
 const ORIGIN: Record<BridgeLineKey, { meaning: string; origin: string }> = {
   goods: {
     meaning: 'harga pokok barang terjual, barang rusak, dan penyesuaian modal mengurangi laba, tetapi tidak mengambil uang dari setoran bulan ini. Belanja barangnya dibayar Finance dari tempat lain (bayar supplier) atau lewat utang internal di baris berikutnya.',
-    origin: 'Laba Rugi bulan ini (baris Harga pokok, Barang rusak, Penyesuaian Modal) — angka yang sama, tidak dihitung ulang.',
+    origin: 'Untung / Rugi bulan ini (baris Modal barang yang terjual, Barang rusak, Koreksi modal barang kiriman antar toko) — angka yang sama, tidak dihitung ulang.',
   },
   settled: {
     meaning: 'sebagian setoran cabang ini otomatis dipakai melunasi utang belanja ke cabang lain (Gudang/Toko Pusat), jadi tidak menjadi setoran bebas.',
     origin: 'Back Office › Setoran: rincian Pelunasan setoran terverifikasi bulan ini (pelunasan otomatis F2-3), termasuk pelunasan dari uang yang diteruskan rantai.',
   },
   'costs-elsewhere': {
-    meaning: 'biaya yang mengurangi laba cabang ini tetapi uangnya keluar dari tempat lain, bukan dari laci kasir: gaji, bongkaran, bensin, sewa mobil, Arus Kas, Biaya Rutin. Untuk Gabungan termasuk biaya Kantor.',
+    meaning: 'biaya yang mengurangi laba cabang ini tetapi uangnya keluar dari tempat lain, bukan dari laci kasir: gaji, bongkaran, bensin, sewa mobil, Arus Kas, Biaya Rutin. Untuk Semua toko termasuk biaya Kantor.',
     origin: 'Laba Rugi bulan ini: semua baris biaya kecuali Pengeluaran Kasir.',
   },
   'cashier-costs': {
@@ -39,7 +40,7 @@ const ORIGIN: Record<BridgeLineKey, { meaning: string; origin: string }> = {
   },
   'other-income': {
     meaning: 'pendapatan lain menambah laba, tetapi uangnya dicatat lewat Arus Kas, bukan lewat setoran kasir.',
-    origin: 'Laba Rugi bulan ini: Arus Kas jenis Pendapatan lain. Untuk Gabungan termasuk pendapatan Kantor.',
+    origin: 'Laba Rugi bulan ini: Arus Kas jenis Pendapatan lain. Untuk Semua toko termasuk pendapatan Kantor.',
   },
   assets: {
     meaning: 'penyusutan aset dan kerugian aset rusak/hilang/dijual mengurangi laba, tetapi tidak mengeluarkan uang bulan ini (uangnya keluar saat aset dibeli, dicatat "Beli aset" yang bukan biaya). Untung jual aset mengurangi baris ini.',
@@ -94,7 +95,7 @@ const ORIGIN: Record<BridgeLineKey, { meaning: string; origin: string }> = {
 const LEVEL_CLASS: Record<Level, string> = { ok: '', yellow: 'bg-amber-100 text-amber-900', red: 'bg-red-100 text-red-800' };
 
 function scopeOf(c: Column) {
-  return c.key === TOTAL_KEY ? 'semua cabang (biaya & pendapatan Kantor ikut di baris B)' : c.name;
+  return c.key === TOTAL_KEY ? 'semua toko (biaya & pendapatan Kantor ikut di kelompok B)' : c.name;
 }
 
 function rincian(month: string, col: string, line: string) {
@@ -115,18 +116,18 @@ function lineExplain(b: Bridge, key: BridgeLineKey, c: Column, monthLabel: strin
 function unexplainedExplain(b: Bridge, c: Column, monthLabel: string): Explanation {
   const parts = b.lines.map((l) => rupiah(value(l.values, c.key))).join(' + ');
   return {
-    meaning: `bagian Setoran bebas ${scopeOf(c)}, ${monthLabel}, yang belum dijelaskan baris mana pun. Ditampilkan apa adanya, tidak disembunyikan.`,
-    origin: 'Setoran bebas − (Laba bersih + jumlah semua baris A–D).',
+    meaning: `bagian Setoran bersih ${scopeOf(c)}, ${monthLabel}, yang belum dijelaskan baris mana pun. Ditampilkan apa adanya, tidak disembunyikan.`,
+    origin: 'Setoran bersih − (Untung bersih + jumlah semua baris A–D).',
     calc: `${rupiah(value(b.free, c.key))} − (${rupiah(value(b.net, c.key))} + ${parts || '0'}) = ${rupiah(value(b.unexplained, c.key))}`,
     notes: [
-      `Kuning bila lebih dari ${rupiah(YELLOW_MIN)} dan lebih dari ${YELLOW_RATIO * 100}% penjualan bersih; merah bila lebih dari ${RED_RATIO * 100}%.`,
+      `Kuning bila lebih dari ${rupiah(YELLOW_MIN)} dan lebih dari ${YELLOW_RATIO * 100}% uang penjualan; merah bila lebih dari ${RED_RATIO * 100}%.`,
       'Kemungkinan sebab: shift dibuka di bulan lalu dan ditutup bulan ini (nota dan kas beda bulan), nota dibatalkan/diubah sesudah shift ditutup atau setoran diverifikasi, retur yang uangnya tidak keluar dari laci, setoran dikoreksi bulan berikutnya, pembulatan, data lama sebelum alur Setoran.',
       'Bila besar, buka rincian baris C dan bandingkan dengan Back Office › Setoran sebelum mengambil kesimpulan.',
     ],
   };
 }
 
-export default async function SetoranVsLabaPage({ searchParams }: { searchParams: Promise<{ bulan?: string; kolom?: string }> }) {
+export default async function DepositsVsProfitPage({ searchParams }: { searchParams: Promise<{ bulan?: string; kolom?: string }> }) {
   const g = await gate();
   if (g.denied) return g.denied;
 
@@ -150,11 +151,11 @@ export default async function SetoranVsLabaPage({ searchParams }: { searchParams
     <div>
       <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold">Setoran vs Laba</h1>
+          <PageTitle item={MENU.depositsVsProfit} />
           <p className="mt-0.5 max-w-2xl text-sm text-muted-foreground">
-            Kenapa Setoran bebas {monthLabel} tidak sama dengan Laba bersih: baris paling atas = Laba bersih di Laba Rugi,
-            baris paling bawah = Setoran bebas di Utang Antar Cabang. Di antaranya setiap jalan uang yang berbeda; sisanya
-            tampil terbuka sebagai <strong>Selisih belum terjelaskan</strong>.
+            Kenapa setoran {monthLabel} tidak sama dengan untung: baris paling atas = Untung bersih di Untung / Rugi,
+            baris paling bawah = Setoran bersih (sesudah potong utang antar toko) di Utang Antar Toko. Di antaranya setiap jalan uang
+            yang berbeda; sisanya tampil terbuka sebagai <strong>Selisih yang belum ketemu sebabnya</strong>.
           </p>
         </div>
         <form className="flex flex-wrap items-end gap-2 text-sm">
@@ -196,11 +197,11 @@ export default async function SetoranVsLabaPage({ searchParams }: { searchParams
           </thead>
           <tbody>
             <tr className="border-b border-border align-top font-semibold">
-              <td className="sticky left-0 bg-card px-3 py-2">Laba bersih (Laba Rugi)</td>
+              <td className="sticky left-0 bg-card px-3 py-2">Untung bersih (Untung / Rugi)</td>
               {shown.map((c) => (
                 <td key={c.key} className={cellCls(c)}>
                   <div className="tabular-nums">{rupiah(value(b.net, c.key))}</div>
-                  <a className="text-xs font-normal text-primary hover:underline" href={`/profit-loss?bulan=${month}`}>Laba Rugi</a>
+                  <a className="text-xs font-normal text-primary hover:underline" href={`/profit-loss?bulan=${month}`}>Untung / Rugi</a>
                 </td>
               ))}
             </tr>
@@ -208,20 +209,20 @@ export default async function SetoranVsLabaPage({ searchParams }: { searchParams
               <GroupRows key={gk} gk={gk} b={b} shown={shown} month={month} monthLabel={monthLabel} cellCls={cellCls} />
             ))}
             <tr className="border-b border-border align-top">
-              <td className="sticky left-0 bg-card px-3 py-2 font-medium">± Selisih belum terjelaskan</td>
+              <td className="sticky left-0 bg-card px-3 py-2 font-medium">± Selisih yang belum ketemu sebabnya <span className="text-xs font-normal text-muted-foreground">(selisih tak terjelaskan)</span></td>
               {shown.map((c) => (
                 <td key={c.key} className={cellCls(c)}>
                   <span className={`rounded px-1.5 py-0.5 tabular-nums ${LEVEL_CLASS[b.levels[c.key]]}`}>{rupiah(value(b.unexplained, c.key))}</span>
-                  <CaraMembaca title={`Selisih belum terjelaskan — ${c.name}, ${monthLabel}`} e={unexplainedExplain(b, c, monthLabel)} />
+                  <CaraMembaca title={`Selisih yang belum ketemu sebabnya — ${c.name}, ${monthLabel}`} e={unexplainedExplain(b, c, monthLabel)} />
                 </td>
               ))}
             </tr>
             <tr className="align-top font-semibold">
-              <td className="sticky left-0 bg-card px-3 py-2">= Setoran bebas (Utang Antar Cabang)</td>
+              <td className="sticky left-0 bg-card px-3 py-2">= Setoran bersih, sesudah potong utang antar toko <span className="text-xs font-normal text-muted-foreground">(setoran bebas)</span></td>
               {shown.map((c) => (
                 <td key={c.key} className={cellCls(c)}>
                   <div className="tabular-nums">{rupiah(value(b.free, c.key))}</div>
-                  <a className="text-xs font-normal text-primary hover:underline" href={`/inter-branch-debts?bulan=${month}`}>Utang Antar Cabang</a>
+                  <a className="text-xs font-normal text-primary hover:underline" href={`/inter-branch-debts?bulan=${month}`}>Utang Antar Toko</a>
                 </td>
               ))}
             </tr>
