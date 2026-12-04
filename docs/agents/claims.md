@@ -21,7 +21,7 @@ klaimnya mengikuti integrasi aturan ke `staging`, tanpa update langsung ke `main
 
 | Aliran | Pemegang |
 |---|---|
-| `petshop` | `feat/putihkan-piutang` (Claude, migrasi 0081) |
+| `petshop` | — |
 | `auth` | — |
 | `logistics` | — |
 | `hris` | — |
@@ -38,7 +38,6 @@ pengambil = sudah dipetakan, belum dikerjakan.
 
 | Branch | Siapa | Domain | Path utama | Mulai |
 |---|---|---|---|---|
-| `feat/putihkan-piutang` | Claude (owner) | finance (piutang) | `packages/db/src/schema/finance.ts` + migrasi petshop `0081`, `packages/db-roles/src/roles.sql` (grant baca finance), `apps/backoffice/app/(dashboard)/reports/receivables/**`, `apps/backoffice/app/api/bo/customers/[id]/debts/**`, `apps/backoffice/lib/{retur-debt,debt-payment-alloc}.ts`, `apps/backoffice/lib/services/{debt-write-off-service,retur-service,transaction-edit-service}.ts` (bagian piutang), `apps/finance/modules/profit-loss/**` | 2026-12-04 |
 | `fix/utang-stok-tampilan` | Claude (owner) | inventory | `apps/backoffice/app/(dashboard)/inventory/stock-shortfalls/**`, label menu di `sidebar.tsx` | 2026-12-04 |
 
 
