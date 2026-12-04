@@ -38,6 +38,7 @@ pengambil = sudah dipetakan, belum dikerjakan.
 
 | Branch | Siapa | Domain | Path utama | Mulai |
 |---|---|---|---|---|
+| `feat/finance-start-december` | Claude (owner) | finance | `apps/finance/modules/{money,profit-loss,pending-funds,month-close,inter-branch-debts}/**`, `apps/finance/app/**` (teks tanggal mulai), `apps/backoffice/lib/services/{cash-count-rules,money-place-opening-balance-service}.ts`, `apps/backoffice/app/(dashboard)/{cash-counts,settings/money-places}/_components/**` | 2026-12-04 |
 | `fix/utang-stok-tampilan` | Claude (owner) | inventory | `apps/backoffice/app/(dashboard)/inventory/stock-shortfalls/**`, label menu di `sidebar.tsx` | 2026-12-04 |
 
 
