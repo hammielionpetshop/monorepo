@@ -38,6 +38,7 @@ pengambil = sudah dipetakan, belum dikerjakan.
 
 | Branch | Siapa | Domain | Path utama | Mulai |
 |---|---|---|---|---|
+| `feat/barter-cash-noncash` | Claude (owner) | deposit (non-tunai) | `apps/backoffice/lib/services/deposit-service.ts` (`computeNoncashExpected`), `deposit-queries.ts` (`listNoncashRows`), `special-expense-*.ts`, `app/(dashboard)/deposits/_components/**` — PG-4, bertumpuk di atas `feat/pinjaman-gudang-laporan`, tanpa migrasi | 2026-12-04 |
 | `fix/utang-stok-tampilan` | Claude (owner) | inventory | `apps/backoffice/app/(dashboard)/inventory/stock-shortfalls/**`, label menu di `sidebar.tsx` | 2026-12-04 |
 
 
