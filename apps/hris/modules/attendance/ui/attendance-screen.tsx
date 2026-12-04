@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQueueClockInSent } from '@/components/queue';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
-import { Field, Select } from '@/components/ui/field';
+import { Field, Select, Textarea } from '@/components/ui/field';
 import { Alert, Badge, Card } from '@/components/ui/surface';
 import { postJson } from '@/lib/post-json';
 import { KIND_LABELS, type AttendanceKind, type ScreenState } from '../rules/attendance';
@@ -17,7 +17,12 @@ type Props = {
   /** Jabatan wajib absen istirahat dan shiftnya punya istirahat; selain itu dua baris istirahat disembunyikan. */
   breakApplies: boolean; breakWindow: { from: string; until: string } | null;
   breakEndsAt: string | null; breakOverMinutes: number | null;
+  /** Cabang dengan lebih dari satu shift: pilih shift yang dijalani hari ini sebelum Masuk (owner 4 Des 2026). */
+  swap?: { scheduledId: number; options: { id: number; name: string; hours: string; opensAt: string | null }[] } | null;
 };
+
+/** Sama dengan pengaturan "panjang alasan minimal" di produksi; server tetap memeriksa ulang. */
+const SWAP_REASON_MIN = 15;
 
 const TEGURAN = 'Anda berpotensi terkena teguran.';
 
@@ -73,7 +78,7 @@ type ScanData = {
   shiftOptions: { id: number; name: string; hours: string }[];
 };
 
-type Step = 'idle' | 'find' | 'ask' | 'scan' | 'assist' | 'locate' | 'photo' | 'confirm' | 'done';
+type Step = 'idle' | 'shift' | 'find' | 'ask' | 'scan' | 'assist' | 'locate' | 'photo' | 'confirm' | 'done';
 type Located = { attemptId: number; distanceM: number; inside: boolean; branchName: string };
 type Coords = { latitude: number | null; longitude: number | null; accuracy: number | null };
 type Choice = ScanData & { distanceM: number; qrRequired: boolean };
@@ -214,7 +219,7 @@ function readLocation(): Promise<GeolocationCoordinates | null> {
 }
 
 export function AttendanceScreen(props: Props) {
-  const { branchName, shiftName, hours, state, times, breakUntil, presetCode, breakEndsAt, breakOverMinutes } = props;
+  const { branchName, shiftName, hours, state, times, breakUntil, presetCode, breakEndsAt, breakOverMinutes, swap } = props;
   const router = useRouter();
   const queueAfterClockIn = useQueueClockInSent();
   const [step, setStep] = useState<Step>('idle');
@@ -236,6 +241,9 @@ export function AttendanceScreen(props: Props) {
   const [warning, setWarning] = useState<string | null>(null);
   const [confirmOut, setConfirmOut] = useState(false);
   const [confirmNoIn, setConfirmNoIn] = useState(false);
+  // Tukar shift: shift yang dipilih (null = belum memilih) dan alasannya bila bukan jadwal sendiri.
+  const [swapPick, setSwapPick] = useState<number | null>(null);
+  const [swapReason, setSwapReason] = useState('');
   // Istirahat lewat batas: cukup peringatan, absen tetap jalan (owner 2 Des 2026). Diperiksa tiap 30 detik.
   const [breakLate, setBreakLate] = useState(false);
   useEffect(() => {
@@ -257,6 +265,7 @@ export function AttendanceScreen(props: Props) {
   const reset = useCallback(() => {
     setStep('idle'); setScan(null); setShiftId(''); setLocated(null); setPhoto(null);
     setCoords(null); setFound(null); setChoiceId(null); setTarget(null); setQrNote(null);
+    setSwapPick(null); setSwapReason('');
   }, []);
 
   const finish = useCallback((text: string, wasOut = false, warn: string | null = null) => {
@@ -345,9 +354,23 @@ export function AttendanceScreen(props: Props) {
     setError(null);
     setMessage(null);
     setWarning(null);
+    // Cabang dua shift: tanya dulu shift yang dijalani hari ini (owner 4 Des 2026).
+    if (nextKind === 'IN' && swap) {
+      const scheduledOpen = !swap.options.find((row) => row.id === swap.scheduledId)?.opensAt;
+      setSwapPick(scheduledOpen ? swap.scheduledId : null);
+      setSwapReason('');
+      return setStep('shift');
+    }
+    go(nextKind);
+  }
+
+  function go(nextKind: AttendanceKind) {
     if (code) return void afterScan(code, nextKind);
     void findBranch(nextKind);
   }
+
+  const swapped = Boolean(swap && swapPick != null && swapPick !== swap.scheduledId);
+  const swapReady = swapPick != null && (!swapped || swapReason.trim().replace(/\s+/g, ' ').length >= SWAP_REASON_MIN);
 
   const choice = found?.mode === 'ASK' ? found.choices.find((row) => row.branchId === choiceId) ?? null : null;
   const needsShift = Boolean(choice && !choice.matchedShift && choice.shiftOptions.length > 0);
@@ -405,6 +428,10 @@ export function AttendanceScreen(props: Props) {
     form.set('attemptId', String(located.attemptId));
     form.set('kind', kind);
     form.set('photo', new File([photo], 'absen.jpg', { type: 'image/jpeg' }));
+    if (kind === 'IN' && swapped && swapPick != null) {
+      form.set('swapShiftId', String(swapPick));
+      form.set('swapReason', swapReason);
+    }
     const result = await postJson('/api/attendance/submit', form);
     setBusy(false);
     if (!result.ok) {
@@ -415,11 +442,44 @@ export function AttendanceScreen(props: Props) {
   }
 
   if (step !== 'idle') {
-    const stepNumber = step === 'find' || step === 'ask' || step === 'scan' || step === 'assist' ? 1 : step === 'locate' ? 2 : step === 'photo' ? 3 : 4;
+    const stepNumber = step === 'shift' || step === 'find' || step === 'ask' || step === 'scan' || step === 'assist' ? 1 : step === 'locate' ? 2 : step === 'photo' ? 3 : 4;
+    const scheduled = swap?.options.find((row) => row.id === swap.scheduledId) ?? null;
+    const picked = swap?.options.find((row) => row.id === swapPick) ?? null;
     return (
       <div className="mx-auto max-w-md space-y-4">
         <p className="text-sm text-ink-muted">{KIND_LABELS[kind]} · Langkah {stepNumber} dari 4</p>
         {error && <Alert tone="danger">{error}</Alert>}
+
+        {step === 'shift' && swap && (
+          <Card className="space-y-3">
+            <h2 className="font-semibold">Hari ini Anda masuk shift apa?</h2>
+            <p className="text-sm">Jadwal Anda hari ini: <b>{scheduled?.name} ({scheduled?.hours})</b></p>
+            <div className="space-y-2">
+              {swap.options.map((row) => (
+                <Button
+                  key={row.id} block className="min-h-12" variant={swapPick === row.id ? 'primary' : 'secondary'} disabled={Boolean(row.opensAt)}
+                  onClick={() => setSwapPick(row.id)}
+                >
+                  {row.name} ({row.hours}){row.id === swap.scheduledId ? ' · sesuai jadwal' : ' · beda jadwal'}
+                  {row.opensAt ? ` · dibuka ${row.opensAt}` : ''}
+                </Button>
+              ))}
+            </div>
+            {swapped && (
+              <Field
+                id="swap-reason" label={`Kenapa Anda masuk shift ${picked?.name}, bukan ${scheduled?.name}? (wajib)`}
+                hint={`Paling sedikit ${SWAP_REASON_MIN} huruf. Alasan dikirim ke kepala cabang & HR; telat dihitung dari jam shift yang Anda pilih.`}
+              >
+                <Textarea
+                  id="swap-reason" rows={3} maxLength={500} value={swapReason} onChange={(event) => setSwapReason(event.target.value)}
+                  placeholder="Contoh: tukar shift dengan rekan karena ..."
+                />
+              </Field>
+            )}
+            <Button block className="min-h-12" disabled={!swapReady} onClick={() => go(kind)}>Lanjut</Button>
+            <Button block variant="secondary" onClick={reset}>Batal</Button>
+          </Card>
+        )}
 
         {step === 'find' && (
           <Card className="space-y-3">
