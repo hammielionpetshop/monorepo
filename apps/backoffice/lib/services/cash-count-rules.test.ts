@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { checkAdjustment, checkCount, countFreshness } from './cash-count-rules'
 
 const place = { kind: 'CASH', isActive: true }
-const base = { place, countedOn: '2026-11-12', today: '2026-11-12', amount: 1_500_000 }
+const base = { place, countedOn: '2026-12-12', today: '2026-12-12', amount: 1_500_000 }
 
 describe('checkCount', () => {
   it('menerima hitungan Tunai/Rekening yang sah, termasuk 0', () => {
@@ -14,10 +14,10 @@ describe('checkCount', () => {
     expect(checkCount({ ...base, place: { kind: 'CASH', isActive: false } })).toMatch(/nonaktif/)
     expect(checkCount({ ...base, place: null })).toMatch(/tidak ditemukan/)
   })
-  it('menolak tanggal sebelum 1 Nov 2026, masa depan, dan tanggal rusak', () => {
-    expect(checkCount({ ...base, countedOn: '2026-10-31' })).toMatch(/1 November/)
-    expect(checkCount({ ...base, countedOn: '2026-11-13' })).toMatch(/melewati/)
-    expect(checkCount({ ...base, countedOn: '2026-11-31' })).toMatch(/tidak valid/)
+  it('menolak tanggal sebelum 5 Des 2026, masa depan, dan tanggal rusak', () => {
+    expect(checkCount({ ...base, countedOn: '2026-12-04' })).toMatch(/5 Desember/)
+    expect(checkCount({ ...base, countedOn: '2026-12-13' })).toMatch(/melewati/)
+    expect(checkCount({ ...base, countedOn: '2026-12-32' })).toMatch(/tidak valid/)
   })
   it('menolak jumlah minus atau pecahan', () => {
     expect(checkCount({ ...base, amount: -1 })).toMatch(/bulat/)

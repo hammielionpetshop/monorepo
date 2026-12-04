@@ -89,7 +89,7 @@ export default async function MutasiPage({
               <td className="px-4 py-2">{tanggal(from)}</td>
               <td className="px-4 py-2 font-medium" colSpan={4}>
                 {from === START_DATE
-                  ? place.opening == null ? 'Saldo awal 1 Nov 2026 (belum diisi, dihitung 0)' : 'Saldo awal 1 Nov 2026'
+                  ? `Saldo awal ${tanggal(START_DATE)}${place.opening == null ? ' (belum diisi, dihitung 0)' : ''}`
                   : 'Saldo awal periode (akhir hari sebelumnya)'}
               </td>
               <td className="px-4 py-2 text-right font-semibold tabular-nums">{rupiah(result.startBalance)}</td>

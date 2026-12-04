@@ -1,6 +1,6 @@
 import { CaraMembaca, COMMON_NOTES } from '@/components/explain';
 import { getSql } from '@/lib/db';
-import { bulan, rupiah } from '@/lib/format';
+import { bulan, rupiah, tanggal } from '@/lib/format';
 import { gate } from '@/lib/gate';
 import { originLink } from '@/lib/links';
 import {
@@ -72,7 +72,8 @@ export default async function ArusUangPage({ searchParams }: { searchParams: Pro
   const today = todayWib();
   const thisMonth = `${today.slice(0, 7)}-01`;
   let month = q.bulan && /^\d{4}-(0[1-9]|1[0-2])$/.test(q.bulan) ? `${q.bulan}-01` : thisMonth;
-  if (month < START_DATE) month = START_DATE;
+  const firstMonth = `${START_DATE.slice(0, 7)}-01`;
+  if (month < firstMonth) month = firstMonth;
   if (month > thisMonth) month = thisMonth;
   const end = lastDayOfMonth(month) < today ? lastDayOfMonth(month) : today;
 
@@ -94,7 +95,7 @@ export default async function ArusUangPage({ searchParams }: { searchParams: Pro
   const report = flowReport(chosen, lines, month);
   const monthLabel = bulan(month);
   const months: string[] = [];
-  for (let m = thisMonth; m >= START_DATE; m = `${new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5, 7)) - 2, 1)).toISOString().slice(0, 10)}`) {
+  for (let m = thisMonth; m >= firstMonth; m = `${new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5, 7)) - 2, 1)).toISOString().slice(0, 10)}`) {
     months.push(m);
   }
 
@@ -154,7 +155,7 @@ export default async function ArusUangPage({ searchParams }: { searchParams: Pro
             title={`Saldo akhir — ${scopeLabel}, ${monthLabel}`}
             e={{
               meaning: 'uang di Tempat Uang lingkup ini pada akhir bulan (atau hari ini untuk bulan berjalan); sama dengan halaman Saldo pada tanggal itu.',
-              origin: 'saldo awal bulan (saldo awal 1 Nov atau saldo akhir bulan sebelumnya) ditambah uang masuk, dikurangi uang keluar, ditambah/dikurangi pindahan dari/ke tempat di luar lingkup.',
+              origin: `saldo awal bulan (saldo awal ${tanggal(START_DATE)} atau saldo akhir bulan sebelumnya) ditambah uang masuk, dikurangi uang keluar, ditambah/dikurangi pindahan dari/ke tempat di luar lingkup.`,
               calc: `${rupiah(report.opening)} + ${rupiah(report.inTotal)} − ${rupiah(report.outTotal)} + ${rupiah(report.transferIn)} − ${rupiah(report.transferOut)} = ${rupiah(report.closing)}`,
               notes: [
                 'Pindah dana antar tempat di dalam lingkup yang sama saling meniadakan (uangnya tidak keluar dari lingkup).',
