@@ -3,6 +3,7 @@ import { todayWibDate } from '../payment-date'
 import type { SettlementLine } from './deposit-settlement-service'
 import { LEGACY_DEPOSIT_FROM, ageInDays, undepositedLevel, type DepositSettings, type UndepositedLevel } from './deposit-rules'
 import { getDepositSettings } from './deposit-service'
+import { getSpecialExpenseSettings } from './special-expense-service'
 
 // F2-2 Setoran — semua bacaan untuk layar POS › Setor Tunai, BO › Setoran, dan Detail Shift.
 
@@ -259,6 +260,8 @@ export interface NoncashRow {
   paymentMethodName: string
   /** Angka sistem saat ini. */
   expected: number
+  /** Bagian `expected` dari barter cash di shift itu (PG-4) — 0 bila tidak ada. */
+  barter: number
   status: NoncashRowStatus
   verificationId: number | null
   /** Angka sistem yang disalin saat diverifikasi. */
@@ -290,9 +293,19 @@ export async function listNoncashRows(params: {
   shiftId?: number | null
   paymentMethodId?: number | null
 }): Promise<NoncashRow[]> {
-  const settings = await getDepositSettings()
+  const [settings, special] = await Promise.all([getDepositSettings(), getSpecialExpenseSettings()])
   const today = todayWibDate()
   const from = params.from ?? settings.startDate
+  // PG-4: barter cash = pengeluaran laci yang uangnya masuk rekening lewat metode non-tunai.
+  const barterRows = special.barters.length
+    ? sql`
+        UNION ALL
+        SELECT se.shift_id, cfg.payment_method_id, se.amount, se.amount
+        FROM petshop.shift_expenses se
+        JOIN (VALUES ${sql.join(special.barters.map((b) => sql`(${b.categoryId}::int, ${b.paymentMethodId}::int)`), sql`, `)})
+          AS cfg(category_id, payment_method_id) ON cfg.category_id = se.category_id
+        WHERE se.shift_id IN (SELECT id FROM sh)`
+    : sql``
   const to = params.to ?? today
   const shiftOnly = params.shiftId != null
   const shiftFilter = shiftOnly
@@ -311,21 +324,22 @@ export async function listNoncashRows(params: {
     ),
     computed AS (
       SELECT 'S' || x.shift_id || ':' || x.payment_method_id AS k, x.shift_id, sh.branch_id, sh.business_date,
-        x.payment_method_id, SUM(x.amount)::bigint AS expected
+        x.payment_method_id, SUM(x.amount)::bigint AS expected, SUM(x.barter)::bigint AS barter
       FROM (
-        SELECT t.shift_id, tp.payment_method_id, tp.amount
+        SELECT t.shift_id, tp.payment_method_id, tp.amount, 0 AS barter
         FROM petshop.transaction_payments tp JOIN petshop.transactions t ON t.id = tp.transaction_id
         WHERE t.status = 'COMPLETED' AND t.shift_id IN (SELECT id FROM sh)
         UNION ALL
-        SELECT dp.shift_id, dp.payment_method_id, dp.amount
+        SELECT dp.shift_id, dp.payment_method_id, dp.amount, 0
         FROM petshop.debt_payments dp
         WHERE dp.voided_at IS NULL AND dp.shift_id IN (SELECT id FROM sh)
+        ${barterRows}
       ) x JOIN sh ON sh.id = x.shift_id
       GROUP BY x.shift_id, sh.branch_id, sh.business_date, x.payment_method_id
       ${shiftOnly ? sql`` : sql`
       UNION ALL
       SELECT 'B' || COALESCE(dp.branch_id, cd.branch_id) || ':' || ${boDate} || ':' || dp.payment_method_id,
-        NULL::int, COALESCE(dp.branch_id, cd.branch_id), ${boDate}, dp.payment_method_id, SUM(dp.amount)::bigint
+        NULL::int, COALESCE(dp.branch_id, cd.branch_id), ${boDate}, dp.payment_method_id, SUM(dp.amount)::bigint, 0::bigint
       FROM petshop.debt_payments dp JOIN petshop.customer_debts cd ON cd.id = dp.debt_id
       WHERE dp.shift_id IS NULL AND dp.voided_at IS NULL
         AND COALESCE(dp.branch_id, cd.branch_id) IS NOT NULL
@@ -342,7 +356,7 @@ export async function listNoncashRows(params: {
     )
     SELECT COALESCE(c.k, v.k) AS k, COALESCE(c.shift_id, v.shift_id) AS shift_id,
       COALESCE(c.branch_id, v.branch_id) AS branch_id, COALESCE(c.business_date, v.business_date_s) AS business_date,
-      COALESCE(c.payment_method_id, v.payment_method_id) AS payment_method_id, COALESCE(c.expected, 0) AS expected,
+      COALESCE(c.payment_method_id, v.payment_method_id) AS payment_method_id, COALESCE(c.expected, 0) AS expected, COALESCE(c.barter, 0) AS barter,
       v.id AS verification_id, v.status AS v_status, v.expected_amount AS v_expected, v.received_amount, v.variance, v.cause,
       v.note, v.verified_at, vu.name AS verified_by_name, cu.name AS cashier_name, vmp.name AS money_place_name,
       pm.name AS payment_method_name, b.name AS branch_name, s.shift_number, lmp.name AS linked_place_name,
@@ -385,6 +399,7 @@ export async function listNoncashRows(params: {
       paymentMethodId: num(r.payment_method_id),
       paymentMethodName: String(r.payment_method_name),
       expected,
+      barter: num(r.barter),
       status,
       verificationId: numOrNull(r.verification_id),
       verifiedExpected: numOrNull(r.v_expected),
