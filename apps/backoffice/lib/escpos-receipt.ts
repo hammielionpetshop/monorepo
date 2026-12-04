@@ -85,6 +85,8 @@ export interface EscposReceiptData {
   /** Sudah diformat oleh pemanggil — penyusun ini sengaja tidak tahu-menahu soal zona waktu. */
   transactionDate: string
   cashierName: string
+  /** Multi laci: nama laci (toko 2 laci saja). */
+  drawerName?: string | null
   customerName?: string | null
   items: EscposReceiptItem[]
   discountAmount: number
@@ -234,6 +236,7 @@ export function buildReceiptEscpos(
   out.push(padEnd('No', 6) + ': ' + truncate(data.receiptNumber, columns - 8) + LF)
   out.push(padEnd('Tgl', 6) + ': ' + truncate(data.transactionDate, columns - 8) + LF)
   out.push(padEnd('Kasir', 6) + ': ' + truncate(data.cashierName, columns - 8) + LF)
+  if (data.drawerName) out.push(padEnd('Laci', 6) + ': ' + truncate(data.drawerName, columns - 8) + LF)
   out.push(padEnd('Plgn', 6) + ': ' + truncate(data.customerName || 'Umum', columns - 8) + LF)
   if (data.delivery) {
     if (data.delivery.bold) out.push(BOLD_ON)

@@ -3,8 +3,8 @@ import { cookies } from 'next/headers'
 import { z } from 'zod'
 import { requirePermission } from '@/lib/authz'
 import { getPosBranchId } from '@/lib/pos-branch'
-import { db, shiftCashierSessions, eq, and } from '@/lib/db'
-import { findOpenShiftId } from '@/lib/services/shift-resolver'
+import { db } from '@/lib/db'
+import { findCashierOpenShift } from '@/lib/services/pos-drawer-shift'
 import { getPaymentMethodForDebt, payCustomerDebtsAtPos } from '@/lib/services/pos-debt-service'
 
 export const dynamic = 'force-dynamic'
@@ -61,34 +61,13 @@ export async function POST(
     // Uang pelunasan masuk laci kasir, jadi wajib ada shift terbuka di cabang POS ini dan
     // penerimanya harus kasir aktif di shift itu — sama seperti syarat mencatat transaksi.
     const branchId = getPosBranchId(payload, await cookies())
-    let shiftId: number | null
-    try {
-      shiftId = await findOpenShiftId(db, branchId)
-    } catch (e) {
-      if (e instanceof Error && e.message === 'MULTIPLE_OPEN_SHIFTS') {
-        return NextResponse.json(
-          { error: 'Ada lebih dari satu shift aktif di cabang ini, tutup salah satunya dulu' },
-          { status: 409 }
-        )
-      }
-      throw e
-    }
-    if (shiftId === null) {
+    // Multi laci Tahap 2: masuk laci (shift) tempat kasir ini bergabung.
+    const { shift: openShift, isCashierInShift } = await findCashierOpenShift(db, branchId, payload.userId)
+    if (!openShift) {
       return NextResponse.json({ error: 'Belum ada shift aktif di cabang ini. Buka shift dulu.' }, { status: 409 })
     }
-
-    const [session] = await db
-      .select({ cashierId: shiftCashierSessions.cashierId })
-      .from(shiftCashierSessions)
-      .where(
-        and(
-          eq(shiftCashierSessions.shiftId, shiftId),
-          eq(shiftCashierSessions.cashierId, payload.userId),
-          eq(shiftCashierSessions.status, 'ACTIVE'),
-        ),
-      )
-      .limit(1)
-    if (!session) {
+    const shiftId = openShift.id
+    if (!isCashierInShift) {
       return NextResponse.json({ error: 'Anda belum bergabung di shift yang sedang berjalan' }, { status: 403 })
     }
 

@@ -13,6 +13,8 @@ interface SettlementPrintProps {
   storePhone?: string | null
   closedByName: string
   shiftNumber: number
+  /** Multi laci: nama laci (toko 2 laci saja). */
+  drawerName?: string | null
 }
 
 function formatRupiahSimple(value: number): string {
@@ -50,6 +52,7 @@ export default function SettlementPrint({
   storePhone,
   closedByName,
   shiftNumber,
+  drawerName = null,
 }: SettlementPrintProps) {
   const { shift, breakdowns } = summary
   const nonCashPayments = summary.nonCashPayments ?? []
@@ -169,6 +172,7 @@ export default function SettlementPrint({
 
         {/* Info */}
         <div style={{ marginBottom: '8px' }}>
+          {drawerName && <p style={{ fontWeight: 'bold' }}>{drawerName.toUpperCase()}</p>}
           <p>Shift #{shiftNumber}</p>
           <p>Buka: {formatDate(shift.openedAt)}</p>
           <p>Tutup: {formatDate(shift.closedAt)}</p>
