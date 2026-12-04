@@ -35,6 +35,14 @@ describe('groupEstafetShifts', () => {
     expect(groupEstafetShifts([pagi, malam])).toHaveLength(2)
   })
 
+  it('multi laci: estafet dikelompokkan per laci, laci berbeda tidak digabung', () => {
+    const retail1 = shift({ moneyPlaceId: 11, openedAt: '2026-10-10T00:07:00.000Z' })
+    const reseller = shift({ moneyPlaceId: 12, openedAt: '2026-10-10T01:00:00.000Z' })
+    const retail2 = shift({ moneyPlaceId: 11, openedAt: '2026-10-10T10:05:00.000Z' })
+    const groups = groupEstafetShifts([retail2, reseller, retail1])
+    expect(groups.map((g) => g.shifts.map((s) => s.id))).toEqual([[retail1.id, retail2.id], [reseller.id]])
+  })
+
   it('shift backoffice (penjualan grosir) tidak pernah digabung', () => {
     const pos = shift()
     const bo = shift({ origin: 'BACKOFFICE', openedAt: '2026-10-10T13:00:00.000Z' })

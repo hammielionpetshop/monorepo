@@ -75,6 +75,8 @@ async function DashboardContent({ branchId }: { branchId?: number }) {
     ? new Big(data.totalRevenue).div(data.totalTransactions).round(0).toString()
     : '0'
   const openShiftCount = data.shiftStatuses.filter((s) => s.status === 'OPEN').length
+  // Multi laci: cabang 2 laci punya dua kartu (satu per laci), jadi cabang dihitung unik.
+  const branchCount = new Set(data.shiftStatuses.map((s) => s.branchId)).size
 
   return (
     <div className="space-y-8">
@@ -121,7 +123,7 @@ async function DashboardContent({ branchId }: { branchId?: number }) {
           <MetricCard
             title="Shift Aktif"
             value={openShiftCount.toString()}
-            subtitle={`dari ${data.shiftStatuses.length} cabang`}
+            subtitle={`dari ${branchCount} cabang`}
           />
         </div>
 
@@ -148,7 +150,7 @@ async function DashboardContent({ branchId }: { branchId?: number }) {
           <div className="flex flex-wrap gap-2">
             {data.shiftStatuses.map((branch) => (
               <div
-                key={branch.branchId}
+                key={`${branch.branchId}-${branch.shiftId ?? 0}`}
                 className="flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 shadow-xs"
               >
                 <span className="text-sm font-semibold text-card-foreground">{branch.branchName}</span>

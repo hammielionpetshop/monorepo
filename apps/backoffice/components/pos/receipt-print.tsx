@@ -23,6 +23,8 @@ interface ReceiptPrintProps {
   storePhone?: string | null
   transactionDate: Date
   cashierName: string
+  /** Multi laci: nama laci (toko 2 laci saja). */
+  drawerName?: string | null
   discountAmount?: string
   customerName?: string
   isReprint?: boolean
@@ -80,6 +82,7 @@ export default function ReceiptPrint({
   storePhone,
   transactionDate,
   cashierName,
+  drawerName = null,
   discountAmount,
   customerName,
   isReprint = false,
@@ -175,6 +178,7 @@ export default function ReceiptPrint({
           <p>No: {receiptNumber}</p>
           <p>Tgl: {formatDate(transactionDate)}</p>
           <p>Kasir: {cashierName}</p>
+          {drawerName && <p>Laci: {drawerName}</p>}
           {customerName && <p>Pelanggan: {customerName}</p>}
           {delivery && <p style={delivery.bold ? { fontWeight: 'bold' } : undefined}>{delivery.text}</p>}
         </div>

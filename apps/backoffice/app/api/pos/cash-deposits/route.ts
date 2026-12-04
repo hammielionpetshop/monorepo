@@ -28,7 +28,7 @@ export async function GET() {
     const defaultId = defaults.find((d) => d.branchId === branchId)?.moneyPlaceId ?? null
     return NextResponse.json({
       summary: summarizeUndeposited(shifts, settings)[0] ?? null,
-      shifts: shifts.map((s) => ({ shiftId: s.shiftId, shiftNumber: s.shiftNumber, openedOn: s.openedOn, closedOn: s.closedOn, cash: s.cash, ageDays: s.ageDays, legacy: s.legacy })),
+      shifts: shifts.map((s) => ({ shiftId: s.shiftId, shiftNumber: s.shiftNumber, openedOn: s.openedOn, closedOn: s.closedOn, cash: s.cash, ageDays: s.ageDays, legacy: s.legacy, moneyPlaceId: s.moneyPlaceId, drawerName: s.drawerName })),
       deposits: deposits.map((d) => ({
         id: d.id, depositNumber: d.depositNumber, status: d.status, depositDate: d.depositDate, destinationName: d.destinationName,
         reportedAmount: d.reportedAmount, receivedAmount: d.receivedAmount, reportChannel: d.reportChannel,

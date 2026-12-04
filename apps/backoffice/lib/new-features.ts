@@ -31,6 +31,8 @@ export const NEW_FEATURES: Record<string, string> = {
   'fitur/ganti-satuan-dasar': '2026-11-02', // Migrasi Satuan Stok jadi Ganti Satuan Dasar 1 klik (samakan dengan tanggal rilis saat merge)
   'fitur/riwayat-satuan': '2026-11-19', // tab Riwayat Satuan di detail produk (samakan dengan tanggal rilis saat merge)
   'fitur/po-diskon': '2026-11-25', // kolom Diskon (Rp) di Buat/Edit PO & Cocokkan Harga Faktur (rilis produksi 1.107.140)
+  'fitur/pengaturan-laci': '2026-12-04', // Pengaturan Laci Kasir (1/2 laci) di Pengaturan Cabang, multi laci Tahap 1 (samakan dengan tanggal rilis saat merge)
+  'fitur/pengeluaran-susulan': '2026-12-04', // Pengeluaran Susulan di detail Riwayat Shift (samakan dengan tanggal rilis saat merge)
   'fitur/po-total-diterima': '2026-11-25', // Total Diterima + penjelasan Total Diterima vs Total pesanan di detail PO (rilis produksi 1.107.141)
   // Back Office — menu samping
   '/purchase-orders': '2026-10-10', // alur PO baru (tahap PO, harga menyusul)

@@ -5,20 +5,16 @@ import { getPosBranchId, getPosBranchName } from '@/lib/pos-branch'
 import { getReceiptStoreInfo } from '@/lib/receipt-info'
 import {
   db,
-  shifts,
   shiftCashierSessions,
   shiftExpenses,
-  users,
   eq,
   and,
-  gte,
-  desc,
   sql,
 } from '@/lib/db'
 import { autoCloseOverdueShifts, isShiftAutoCloseEnabled } from '@/lib/services/shift-auto-close'
-import { wibDayStart } from '@/lib/shift-auto-close-time'
 import { getCachedPaymentMethods, getCachedUnitsOfMeasure } from '@/lib/pos-master-data'
 import PosClient from '@/components/pos/pos-client'
+import { getPosShiftContext } from '@/lib/services/pos-drawer-shift'
 
 /**
  * Tanpa ini berlaku plafon Vercel 300 detik, dan request yang menggantung menahan slot
@@ -47,56 +43,26 @@ export default async function PosHomePage() {
   // kelewatan tetap tertutup begitu ada yang membuka kasir.
   if (isShiftAutoCloseEnabled()) await autoCloseOverdueShifts({ branchId })
 
-  // Shift aktif + total pengeluarannya digabung jadi SATU query lewat subquery skalar —
-  // trik yang sama seperti di `nav-badges/route.ts`. Dua query terpisah yang dijalankan
-  // serentak merebut dua slot pool sekaligus, dan pool-nya cuma berukuran 3.
-  const [shiftRow] = await db
-    .select({
-      shift: shifts,
-      expenseTotal: sql<number>`COALESCE((
-        SELECT SUM(${shiftExpenses.amount})
-        FROM ${shiftExpenses}
-        WHERE ${shiftExpenses.shiftId} = ${shifts.id}
-      ), 0)`,
-    })
-    .from(shifts)
-    .where(and(eq(shifts.branchId, branchId), eq(shifts.status, 'OPEN')))
-    .limit(1)
-
-  const [uoms, payments] = await Promise.all([
+  // Multi laci Tahap 2: "shift saya" dari sesi kasir (toko 1 laci tetap shift OPEN cabang).
+  const [ctx, uoms, payments] = await Promise.all([
+    getPosShiftContext(branchId, payload.userId),
     getCachedUnitsOfMeasure(),
     getCachedPaymentMethods(),
   ])
 
-  const activeShift = shiftRow?.shift ?? null
-  const expenseTotal = shiftRow?.expenseTotal ?? 0
+  const activeShift = ctx.shift
+  const [expenseRow] = activeShift
+    ? await db
+        .select({ total: sql<number>`COALESCE(SUM(${shiftExpenses.amount}), 0)` })
+        .from(shiftExpenses)
+        .where(eq(shiftExpenses.shiftId, activeShift.id))
+    : []
+  const expenseTotal = Number(expenseRow?.total ?? 0)
 
   let shiftWithSessions = null
-  let isCashierInShift = false
-  // Serah terima: modal shift yang baru ditutup hari ini jadi saran modal awal shift berikutnya.
-  let handover: { openingCash: number; shiftNumber: number; closedByName: string | null; closedAt: string } | null = null
-  if (!activeShift) {
-    const [last] = await db
-      .select({
-        openingCash: shifts.openingCash,
-        shiftNumber: shifts.shiftNumber,
-        closedAt: shifts.closedAt,
-        closedByName: users.name,
-      })
-      .from(shifts)
-      .leftJoin(users, eq(shifts.closedById, users.id))
-      .where(and(eq(shifts.branchId, branchId), eq(shifts.status, 'CLOSED'), gte(shifts.closedAt, wibDayStart())))
-      .orderBy(desc(shifts.closedAt))
-      .limit(1)
-    if (last?.closedAt) {
-      handover = {
-        openingCash: Number(last.openingCash),
-        shiftNumber: last.shiftNumber,
-        closedByName: last.closedByName,
-        closedAt: last.closedAt.toISOString(),
-      }
-    }
-  }
+  const isCashierInShift = ctx.isCashierInShift
+  // Serah terima: modal shift laci yang baru ditutup hari ini jadi saran modal awal shift berikutnya.
+  const handover = !activeShift && ctx.drawerCount === 1 ? (ctx.drawers[0]?.handover ?? null) : null
   if (activeShift) {
     const sessions = await db
       .select({ cashierId: shiftCashierSessions.cashierId })
@@ -110,10 +76,10 @@ export default async function PosHomePage() {
     const joinedCashierIds = sessions.map((s) => s.cashierId)
     shiftWithSessions = {
       ...activeShift,
+      openingCash: Number(activeShift.openingCash),
       assignedCashiers: (activeShift.assignedCashiers as number[]) ?? [],
       joinedCashierIds,
     }
-    isCashierInShift = joinedCashierIds.includes(payload.userId)
   }
 
   return (
@@ -130,6 +96,10 @@ export default async function PosHomePage() {
       userRole={payload.role}
       totalExpenses={expenseTotal}
       handover={handover}
+      drawerCount={ctx.drawerCount}
+      drawerName={ctx.drawerCount === 2 ? (ctx.drawer?.name ?? null) : null}
+      drawerSlot={ctx.drawer?.slot ?? 1}
+      drawers={ctx.drawers}
       canProcessInternalPo={payload.permissions?.includes('internal_transfer.process_pos') ?? false}
       canReceiveDebtPayment={payload.permissions?.includes('debt.pay') ?? false}
       canReportDeposit={payload.permissions?.includes('deposit.report') ?? false}

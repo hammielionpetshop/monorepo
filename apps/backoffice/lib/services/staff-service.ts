@@ -60,7 +60,7 @@ async function countWhere(table: PgTable, condition: SQL | undefined): Promise<n
 
 async function getManagerSummary(branchId: number): Promise<ManagerSummary> {
   const [shiftRow, txRow, pendingPo] = await Promise.all([
-    // Shift terbaru cabang: hari ini atau yang masih OPEN
+    // Shift terbaru cabang: hari ini atau yang masih OPEN (shift OPEN didahulukan)
     db
       .select({ id: shifts.id, status: shifts.status })
       .from(shifts)
@@ -70,7 +70,8 @@ async function getManagerSummary(branchId: number): Promise<ManagerSummary> {
           or(todayJkt(shifts.openedAt), eq(shifts.status, 'OPEN')),
         ),
       )
-      .orderBy(desc(shifts.id))
+      // Multi laci: bila salah satu laci masih buka, tampilkan OPEN walau laci lain sudah tutup belakangan.
+      .orderBy(sql`(${shifts.status} = 'OPEN') DESC`, desc(shifts.id))
       .limit(1),
 
     // Transaksi selesai hari ini di cabang (omzet cabang sendiri, tanpa laba)

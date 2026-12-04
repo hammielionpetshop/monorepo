@@ -112,15 +112,29 @@ async function getDestination(tx: Tx, id: number, kinds: ('BANK' | 'CASH')[]) {
   return place
 }
 
-async function getDrawer(tx: Tx, branchId: number) {
+/**
+ * Laci asal uang setoran = laci shift-shift di dalamnya (multi laci Tahap 3: satu setoran = satu laci).
+ * Tanpa shift (tidak terjadi di alur biasa) jatuh ke laci 1 cabang.
+ */
+async function getDrawer(tx: Tx, branchId: number, shiftIds: number[]) {
+  if (shiftIds.length > 0) {
+    const idList = sql.join(shiftIds.map((id) => sql`${id}`), sql`, `)
+    const rows = (await tx.execute(sql`
+      SELECT DISTINCT money_place_id FROM petshop.shifts WHERE id IN (${idList})
+    `)) as Record<string, unknown>[]
+    if (rows.length > 1) throw new DepositError(DRAWER_MIX_ERROR)
+    if (rows.length === 1) return Number(rows[0].money_place_id)
+  }
   const [drawer] = await tx
     .select({ id: moneyPlaces.id })
     .from(moneyPlaces)
-    .where(and(eq(moneyPlaces.branchId, branchId), eq(moneyPlaces.kind, 'DRAWER')))
+    .where(and(eq(moneyPlaces.branchId, branchId), eq(moneyPlaces.kind, 'DRAWER'), eq(moneyPlaces.drawerSlot, 1)))
     .limit(1)
   if (!drawer) throw new DepositError('Laci kasir cabang ini belum ada di Tempat Uang', 409)
   return drawer.id
 }
+
+const DRAWER_MIX_ERROR = 'Satu setoran hanya untuk satu laci — setor laci yang berbeda secara terpisah'
 
 interface EligibleShift {
   id: number
@@ -140,7 +154,7 @@ async function lockEligibleShifts(tx: Tx, branchId: number, shiftIds: number[], 
   if (unique.length !== shiftIds.length) throw new DepositError('Shift yang sama terpilih dua kali')
   const idList = sql.join(unique.map((id) => sql`${id}`), sql`, `)
   const rows = (await tx.execute(sql`
-    SELECT s.id, s.branch_id, s.origin, s.status, s.total_closing_cash_real, s.total_closing_cash_expected,
+    SELECT s.id, s.branch_id, s.money_place_id, s.origin, s.status, s.total_closing_cash_real, s.total_closing_cash_expected,
       s.deposit_verified_at IS NOT NULL AS legacy_verified, s.assigned_cashiers,
       to_char(COALESCE(s.closed_at, s.force_closed_at, s.opened_at) AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD') AS closed_on,
       EXISTS (SELECT 1 FROM petshop.cash_deposit_shifts ds WHERE ds.shift_id = s.id AND ds.released_at IS NULL) AS in_deposit,
@@ -152,8 +166,10 @@ async function lockEligibleShifts(tx: Tx, branchId: number, shiftIds: number[], 
   `)) as Record<string, unknown>[]
   if (rows.length !== unique.length) throw new DepositError('Ada shift yang tidak ditemukan', 404)
 
+  if (rows.some((r) => Number(r.branch_id) !== branchId)) throw new DepositError('Semua shift dalam satu setoran harus dari cabang yang sama')
+  if (new Set(rows.map((r) => Number(r.money_place_id))).size > 1) throw new DepositError(DRAWER_MIX_ERROR)
+
   return rows.map((r) => {
-    if (Number(r.branch_id) !== branchId) throw new DepositError('Semua shift dalam satu setoran harus dari cabang yang sama')
     if (r.status === 'OPEN') throw new DepositError('Shift masih berjalan — tutup shift dulu sebelum disetor')
     if (r.in_deposit === true) throw new DepositError('Ada shift yang sudah masuk setoran lain', 409, 'SHIFT_TAKEN')
     const isNew = String(r.closed_on) >= settings.startDate
@@ -320,7 +336,7 @@ async function applyVerification(
 
   if (input.receivedAmount > 0) {
     await tx.insert(moneyMovements).values({
-      fromMoneyPlaceId: await getDrawer(tx, deposit.branchId),
+      fromMoneyPlaceId: await getDrawer(tx, deposit.branchId, shifts.map((s) => s.shiftId)),
       toMoneyPlaceId: destinationId,
       amount: input.receivedAmount,
       occurredOn: deposit.depositDate,

@@ -5,10 +5,14 @@ import Link from 'next/link'
 import { ArrowLeft, Landmark, Loader2 } from 'lucide-react'
 import { formatRupiahInput, parseRupiahInput } from '@/lib/number-input'
 import { ProofPhotoField } from '@/components/ui/proof-photo-field'
+import { depositDrawerGroups } from '@/lib/deposit-drawers'
 
 // POS › Setor Tunai (F2-2): tim cabang melapor setor tunai ke bank → Menunggu verifikasi Finance.
 
-interface QueueShift { shiftId: number; shiftNumber: number; openedOn: string; closedOn: string; cash: number; ageDays: number; legacy: boolean }
+interface QueueShift {
+  shiftId: number; shiftNumber: number; openedOn: string; closedOn: string; cash: number; ageDays: number; legacy: boolean
+  moneyPlaceId: number; drawerName: string | null
+}
 interface DepositRow {
   id: number; depositNumber: string; status: string; depositDate: string; destinationName: string
   reportedAmount: number; receivedAmount: number | null; reportChannel: string; shiftCount: number
@@ -54,6 +58,8 @@ export default function CashDepositClient() {
   const [notes, setNotes] = useState('')
   const [busy, setBusy] = useState(false)
   const [formOpen, setFormOpen] = useState(false)
+  // Multi laci: satu setoran = satu laci. null = belum dipilih / hanya satu laci.
+  const [drawerId, setDrawerId] = useState<number | null>(null)
 
   const load = useCallback(async () => {
     try {
@@ -71,8 +77,10 @@ export default function CashDepositClient() {
 
   function openForm() {
     if (!data) return
-    // Bawaan: semua shift tercentang (urut tertua dulu dari server).
-    setSelected(new Set(data.shifts.map((s) => s.shiftId)))
+    // Bawaan: semua shift laci pertama tercentang (urut tertua dulu dari server).
+    const first = data.shifts[0]?.moneyPlaceId ?? null
+    setDrawerId(first)
+    setSelected(new Set(data.shifts.filter((s) => s.moneyPlaceId === first).map((s) => s.shiftId)))
     setBankId(data.defaultBankId ?? (data.banks.length === 1 ? data.banks[0].id : ''))
     setAmountTouched(false)
     setDate(todayWib())
@@ -81,7 +89,16 @@ export default function CashDepositClient() {
     setFormOpen(true)
   }
 
-  const picked = useMemo(() => data?.shifts.filter((s) => selected.has(s.shiftId)) ?? [], [data, selected])
+  const drawerGroups = useMemo(() => depositDrawerGroups(data?.shifts ?? []), [data])
+  const visibleShifts = useMemo(
+    () => data?.shifts.filter((s) => drawerId == null || s.moneyPlaceId === drawerId) ?? [],
+    [data, drawerId],
+  )
+  function chooseDrawer(id: number) {
+    setDrawerId(id)
+    setSelected(new Set(data?.shifts.filter((s) => s.moneyPlaceId === id).map((s) => s.shiftId) ?? []))
+  }
+  const picked = useMemo(() => visibleShifts.filter((s) => selected.has(s.shiftId)), [visibleShifts, selected])
   const total = picked.reduce((sum, s) => sum + s.cash, 0)
   useEffect(() => { if (!amountTouched) setAmount(formatRupiahInput(total)) }, [total, amountTouched])
 
@@ -158,8 +175,26 @@ export default function CashDepositClient() {
           {formOpen && (
             <div className="rounded-lg border border-border bg-card p-4 space-y-3">
               <h2 className="font-semibold text-foreground">Laporkan Setoran</h2>
+              {drawerGroups.length > 1 && (
+                <div className="space-y-1">
+                  <p className="text-sm text-muted-foreground">Satu setoran untuk satu laci. Pilih laci yang disetor:</p>
+                  <div className="flex flex-wrap gap-2">
+                    {drawerGroups.map((g) => (
+                      <button
+                        key={g.moneyPlaceId}
+                        type="button"
+                        onClick={() => chooseDrawer(g.moneyPlaceId)}
+                        className={`min-h-[44px] rounded-lg border px-3 py-2 text-left text-sm ${drawerId === g.moneyPlaceId ? 'border-primary bg-primary/10 font-semibold text-primary' : 'border-border bg-background text-foreground hover:bg-muted'}`}
+                      >
+                        {g.name}
+                        <span className="block text-xs font-normal text-muted-foreground">{g.shiftCount} shift · {rupiah(g.total)}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
               <div className="max-h-64 overflow-y-auto rounded-lg border border-border">
-                {data.shifts.map((s) => (
+                {visibleShifts.map((s) => (
                   <label key={s.shiftId} className="flex items-center gap-3 border-b border-border px-3 py-2 last:border-0 text-sm">
                     <input
                       type="checkbox"

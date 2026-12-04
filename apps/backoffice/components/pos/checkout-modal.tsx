@@ -29,6 +29,8 @@ interface CheckoutModalProps {
   shiftId: number
   cashierId: number
   cashierName: string
+  /** Multi laci: nama laci tercetak di struk (toko 2 laci saja). */
+  drawerName?: string | null
   branchId: number
   branchName: string
   storeInfo: ReceiptStoreInfo
@@ -84,6 +86,7 @@ export default function CheckoutModal({
   shiftId,
   cashierId,
   cashierName,
+  drawerName = null,
   branchId,
   branchName,
   storeInfo,
@@ -626,6 +629,7 @@ export default function CheckoutModal({
         storePhone: storeInfo.storePhone,
         transactionDate: new Date(),
         cashierName,
+        drawerName,
         delivery: printDelivery,
       },
       () => window.print()
@@ -655,6 +659,7 @@ export default function CheckoutModal({
             storePhone={storeInfo.storePhone}
             transactionDate={new Date()}
             cashierName={cashierName}
+            drawerName={drawerName}
             delivery={printDelivery}
           />
         )}

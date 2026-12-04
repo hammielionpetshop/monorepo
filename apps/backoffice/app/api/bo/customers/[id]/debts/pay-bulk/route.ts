@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { verifyAccessToken } from '@/lib/auth'
 import { db, customerDebts, debtPayments, paymentMethods, eq, and, notInArray, asc } from '@/lib/db'
 import { findOpenShiftId, resolveShiftId } from '@/lib/services/shift-resolver'
+import { BranchDrawerError } from '@/lib/services/branch-drawer-service'
 import { proofPhotoUrlSchema } from '@/lib/proof-photo'
 import { alokasiPembayaranHutang } from '@/lib/debt-payment-alloc'
 
@@ -118,11 +119,8 @@ export async function POST(
         shiftByBranch.set(branchId, shiftId)
       }
     } catch (e) {
-      if (e instanceof Error && e.message === 'MULTIPLE_OPEN_SHIFTS') {
-        return NextResponse.json(
-          { error: 'Ada lebih dari satu shift aktif di cabang ini, tutup salah satunya dulu' },
-          { status: 409 }
-        )
+      if (e instanceof BranchDrawerError) {
+        return NextResponse.json({ error: e.message }, { status: e.status })
       }
       throw e
     }
