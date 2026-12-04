@@ -6,7 +6,7 @@ import { db, customerDebts, debtPayments, paymentMethods, eq, and, notInArray, a
 import { findOpenShiftId, resolveShiftId } from '@/lib/services/shift-resolver'
 import { BranchDrawerError } from '@/lib/services/branch-drawer-service'
 import { proofPhotoUrlSchema } from '@/lib/proof-photo'
-import { alokasiPembayaranHutang } from '@/lib/debt-payment-alloc'
+import { alokasiPembayaranHutang, pickSelectedDebts } from '@/lib/debt-payment-alloc'
 
 export const dynamic = 'force-dynamic'
 
@@ -22,7 +22,15 @@ const paySchema = z.object({
   paymentMethodId: z.number().int('Metode pembayaran tidak valid').positive('Metode pembayaran tidak valid'),
   note: z.string().trim().max(255, 'Keterangan maksimal 255 karakter').optional(),
   proofPhotoUrl: proofPhotoUrlSchema,
+  // Layar kerja Laporan Piutang: hanya nota yang dicentang. Kosong = semua hutang aktif (FIFO).
+  debtIds: z
+    .array(z.number().int('Nota tidak valid').positive('Nota tidak valid'))
+    .min(1, 'Centang minimal satu nota')
+    .max(500, 'Terlalu banyak nota sekaligus')
+    .optional(),
 })
+
+const GLOBAL_ROLES = ['OWNER', 'GM']
 
 const activeColumns = {
   id: customerDebts.id,
@@ -68,15 +76,33 @@ export async function POST(
     if (!parsed.success) {
       return NextResponse.json({ error: parsed.error.issues[0]?.message ?? 'Data tidak valid' }, { status: 400 })
     }
-    const { amount, paymentMethodId, note, proofPhotoUrl } = parsed.data
+    const { amount, paymentMethodId, note, proofPhotoUrl, debtIds } = parsed.data
+    const isGlobal = GLOBAL_ROLES.includes(payload.role)
 
     // Validasi & penentuan shift dilakukan sebelum transaksi DB dibuka: resolveShiftId
     // membuka transaksinya sendiri, jadi tidak boleh dipanggil sambil memegang lock baris.
-    const active = await db
+    const allActive = await db
       .select(activeColumns)
       .from(customerDebts)
       .where(and(eq(customerDebts.customerId, customerId), notInArray(customerDebts.status, ['PAID', 'VOIDED'])))
       .orderBy(asc(customerDebts.createdAt), asc(customerDebts.id))
+
+    let active = allActive
+    if (debtIds) {
+      const picked = pickSelectedDebts(allActive, debtIds)
+      if (picked.missingIds.length > 0) {
+        return NextResponse.json(
+          { error: 'Ada nota yang sudah lunas atau berubah. Muat ulang halaman.' },
+          { status: 409 }
+        )
+      }
+      // Karyawan cabang hanya boleh melunasi nota cabangnya sendiri (hutang lama tanpa cabang
+      // tetap boleh, mengikuti Laporan Piutang yang menampilkannya untuk Owner/GM saja).
+      if (!isGlobal && picked.selected.some((d) => d.branchId !== payload.branchId)) {
+        return NextResponse.json({ error: 'Nota cabang lain tidak bisa dilunasi dari akun ini' }, { status: 403 })
+      }
+      active = picked.selected
+    }
 
     if (active.length === 0) {
       return NextResponse.json({ error: 'Tidak ada hutang aktif untuk dilunasi' }, { status: 400 })
@@ -85,7 +111,7 @@ export async function POST(
     const totalOutstanding = active.reduce((sum, d) => sum + d.remainingAmount, 0)
     if (amount > totalOutstanding) {
       return NextResponse.json(
-        { error: `Nominal melebihi total hutang (${IDR.format(totalOutstanding)})` },
+        { error: `Nominal melebihi total ${debtIds ? 'nota yang dicentang' : 'hutang'} (${IDR.format(totalOutstanding)})` },
         { status: 400 }
       )
     }
@@ -133,10 +159,17 @@ export async function POST(
         .orderBy(asc(customerDebts.createdAt), asc(customerDebts.id))
         .for('update')
 
-      const outstandingNow = locked.reduce((sum, d) => sum + d.remainingAmount, 0)
+      let lockedTarget = locked
+      if (debtIds) {
+        const picked = pickSelectedDebts(locked, debtIds)
+        if (picked.missingIds.length > 0) throw new Error('SELECTED_DEBT_CHANGED')
+        lockedTarget = picked.selected
+      }
+
+      const outstandingNow = lockedTarget.reduce((sum, d) => sum + d.remainingAmount, 0)
       if (amount > outstandingNow) throw new Error('AMOUNT_EXCEEDS_REMAINING')
 
-      const { alokasi } = alokasiPembayaranHutang(locked, amount)
+      const { alokasi } = alokasiPembayaranHutang(lockedTarget, amount)
       if (alokasi.length === 0) throw new Error('NO_ACTIVE_DEBT')
 
       const lockedById = new Map(locked.map((d) => [d.id, d]))
@@ -194,6 +227,12 @@ export async function POST(
       if (error.message === 'AMOUNT_EXCEEDS_REMAINING') {
         return NextResponse.json(
           { error: 'Total hutang berubah, nominal kini melebihi sisa. Muat ulang halaman.' },
+          { status: 409 }
+        )
+      }
+      if (error.message === 'SELECTED_DEBT_CHANGED') {
+        return NextResponse.json(
+          { error: 'Ada nota yang sudah lunas atau berubah. Muat ulang halaman.' },
           { status: 409 }
         )
       }
