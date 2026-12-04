@@ -38,7 +38,6 @@ pengambil = sudah dipetakan, belum dikerjakan.
 
 | Branch | Siapa | Domain | Path utama | Mulai |
 |---|---|---|---|---|
-| `feat/hris-pulang-cepat-per-jam` | Claude (owner) | Potongan pulang cepat per jam (HR Setujui = penuh, tolak = dipotong); dasar `fix/hris-tombol-penjelasan`; tanpa migrasi | `apps/hris/modules/attendance/{rules/clarification*.ts,server/clarification.ts,server/pay-facts.ts}`, `apps/hris/modules/payroll/{rules/attendance-pay*.ts,server/attendance-pay.ts}`, `apps/hris/changelog.d/feat-hris-pulang-cepat-per-jam.md`, `docs/work/specs/2026-12-04-hris-pulang-cepat-per-jam-design.md` | 2026-12-04 |
 | `feat/multi-laci-backoffice` | Claude (owner) | shift/kas — multi laci Tahap 3 (Backoffice per laci); dasar `feat/multi-laci-kasir`; tanpa migrasi | `apps/backoffice/lib/services/{shift-resolver,shift-auto-close,shift-force-close,dashboard-service,staff-service,deposit-service}.ts`, `apps/backoffice/app/api/bo/{shifts,bulk-sales,customers/[id]/debts,deposits}/**`, `apps/backoffice/app/api/{auth/switch-branch,pos/set-branch}/route.ts`, `apps/backoffice/app/(dashboard)/{shift-history,dashboard,staff,deposits}/**`, `apps/backoffice/changelog.d/feat-multi-laci-backoffice.md`, `docs/work/specs/2026-12-04-multi-laci-design.md` | 2026-12-04 |
 | `fix/utang-stok-tampilan` | Claude (owner) | inventory | `apps/backoffice/app/(dashboard)/inventory/stock-shortfalls/**`, label menu di `sidebar.tsx` | 2026-12-04 |
 
