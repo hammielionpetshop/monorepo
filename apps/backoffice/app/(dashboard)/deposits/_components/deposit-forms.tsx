@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { formatRupiah } from '@petshop/shared'
 import { formatRupiahInput, parseRupiahInput } from '@/lib/number-input'
 import type { DepositDestination, DepositListItem, NoncashRow, UndepositedShift } from '@/lib/services/deposit-queries'
+import { depositDrawerGroups } from '@/lib/deposit-drawers'
 import type { CashVarianceCause, DepositSettings } from '@/lib/services/deposit-rules'
 import type { SettlementLine } from '@/lib/services/deposit-settlement-service'
 
@@ -340,7 +341,15 @@ export function ReceiveModal({ branches, shifts, destinations, defaults, initial
   onDone: (message: string) => void
 }) {
   const [branchId, setBranchId] = useState<number | ''>(initialBranchId ?? '')
-  const branchShifts = useMemo(() => shifts.filter((s) => s.branchId === branchId), [shifts, branchId])
+  const allBranchShifts = useMemo(() => shifts.filter((s) => s.branchId === branchId), [shifts, branchId])
+  // Multi laci: satu setoran = satu laci. Cabang 2 laci memilih laci dulu.
+  const drawerGroups = useMemo(() => depositDrawerGroups(allBranchShifts), [allBranchShifts])
+  const [drawerId, setDrawerId] = useState<number | null>(null)
+  useEffect(() => { setDrawerId(drawerGroups[0]?.moneyPlaceId ?? null) }, [drawerGroups])
+  const branchShifts = useMemo(
+    () => allBranchShifts.filter((s) => drawerId == null || s.moneyPlaceId === drawerId),
+    [allBranchShifts, drawerId],
+  )
   const [selected, setSelected] = useState<Set<number>>(new Set())
   const [destinationId, setDestinationId] = useState<number | ''>('')
   const [date, setDate] = useState(todayWib())
@@ -397,6 +406,24 @@ export function ReceiveModal({ branches, shifts, destinations, defaults, initial
             <input type="date" value={date} max={todayWib()} onChange={(e) => setDate(e.target.value)} className={inputClass} />
           </label>
         </div>
+        {branchId !== '' && drawerGroups.length > 1 && (
+          <div className="space-y-1">
+            <p className="text-muted-foreground">Satu setoran untuk satu laci. Pilih laci yang uangnya diterima:</p>
+            <div className="flex flex-wrap gap-2">
+              {drawerGroups.map((g) => (
+                <button
+                  key={g.moneyPlaceId}
+                  type="button"
+                  onClick={() => setDrawerId(g.moneyPlaceId)}
+                  className={`rounded-md border px-3 py-1.5 text-left ${drawerId === g.moneyPlaceId ? 'border-primary bg-primary/10 font-semibold text-primary' : 'border-border hover:bg-muted'}`}
+                >
+                  {g.name}
+                  <span className="block text-xs font-normal text-muted-foreground">{g.shiftCount} shift · {formatRupiah(g.total)}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         {branchId !== '' && (
           branchShifts.length === 0 ? (
             <p className="text-muted-foreground">Tidak ada tunai belum disetor di cabang ini.</p>
@@ -421,6 +448,7 @@ export function ReceiveModal({ branches, shifts, destinations, defaults, initial
                       </td>
                       <td className="px-3 py-1.5">
                         {s.openedOn} · Shift #{s.shiftNumber}
+                        {s.drawerName && <span className="ml-1 text-xs font-medium">· {s.drawerName}</span>}
                         {s.origin === 'BACKOFFICE' && <span className="ml-1 text-xs text-blue-700">Bulk Sale</span>}
                         {s.legacy && <span className="ml-1 text-xs text-muted-foreground">(lama)</span>}
                       </td>

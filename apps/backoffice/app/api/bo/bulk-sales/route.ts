@@ -17,6 +17,7 @@ import {
 } from "@/lib/db";
 import { TransactionService } from "@/lib/services/transaction-service";
 import { resolveShiftId } from "@/lib/services/shift-resolver";
+import { BranchDrawerError } from "@/lib/services/branch-drawer-service";
 import { DeliveryMethodError, resolveSaleDeliveryMethod } from "@/lib/delivery-method";
 import { getDeliverySettings } from "@/lib/delivery-method-server";
 import { BelowCostSaleError } from "@/lib/below-cost";
@@ -410,11 +411,8 @@ export async function POST(request: Request) {
       shiftId = await resolveShiftId(body.branchId, payload.userId);
     } catch (error) {
     if (error instanceof StockConflictError) return NextResponse.json({ error: error.message }, { status: 409 })
-      if (error instanceof Error && error.message === "MULTIPLE_OPEN_SHIFTS") {
-        return NextResponse.json(
-          { error: "Ada lebih dari satu shift aktif, pilih shift di POS terlebih dahulu" },
-          { status: 409 },
-        );
+      if (error instanceof BranchDrawerError) {
+        return NextResponse.json({ error: error.message }, { status: error.status });
       }
       throw error;
     }
