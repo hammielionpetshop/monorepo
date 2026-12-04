@@ -10,6 +10,8 @@ import { KIND_LABELS, type AttendanceKind } from '../rules/attendance';
 type Row = {
   id: number; name: string; kind: AttendanceKind; clock: string; branch: string; latitude: number | null; longitude: number | null;
   accuracyM: number | null; distanceM: number | null; needsReview: boolean; available: boolean;
+  /** Pulang tanpa absen Masuk hari itu. */
+  noIn: boolean;
 };
 
 function Caption({ row }: { row: Row }) {
@@ -63,6 +65,7 @@ function PhotoViewer({ rows, index, onIndex, onClose }: { rows: Row[]; index: nu
         <Caption row={row} />
         <div className="flex flex-wrap items-center gap-2 text-xs text-white/80">
           {row.needsReview && <Badge tone="warn">Perlu ditinjau</Badge>}
+          {row.noIn && <Badge tone="danger">Tanpa absen Masuk</Badge>}
           {row.accuracyM != null && <span>Akurasi GPS ±{row.accuracyM} m</span>}
           <span className="ml-auto">{index + 1} dari {rows.length}</span>
         </div>
@@ -118,6 +121,7 @@ export function PhotosScreen({ today, date, earliest, branchId, branches, rows }
               </button>
               <div className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
                 {row.needsReview && <Badge tone="warn">Perlu ditinjau</Badge>}
+                {row.noIn && <Badge tone="danger">Tanpa absen Masuk</Badge>}
                 {row.accuracyM != null && <span>Akurasi GPS ±{row.accuracyM} m</span>}
               </div>
             </Card>
