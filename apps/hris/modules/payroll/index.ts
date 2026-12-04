@@ -147,3 +147,4 @@ export { MyUnloadingCard, UnloadingOverpaymentsTab, UnloadingPayForm, UnloadingP
 // L9b Uji banding (spec L9 §4).
 export { canCompare, comparisonDownload, comparisonScreen, computeComparison, saveComparisonCause, type CauseInput } from './server/comparison';
 export { ComparisonScreen } from './ui/comparison-screen';
+export { payslipLockFor } from './server/payslip-lock';
