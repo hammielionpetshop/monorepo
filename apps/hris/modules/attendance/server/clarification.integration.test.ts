@@ -240,15 +240,22 @@ describe.skipIf(!ADMIN_URL)('L3g: Perlu Dijelaskan dan alpha', () => {
     expect((await eventOf(ids.ani, d(-3), 'FORGOT_OUT')).state).toBe('OPEN');
   });
 
-  it('KEH-155: ditolak → kejadian kembali terbuka dan bisa diajukan ulang', async () => {
+  it('owner 4 Des 2026: Telat "Alasan diterima, potongan tetap" = keputusan akhir, tidak dibuka lagi, potongan tetap', async () => {
     const event = await eventOf(ids.dedi, d(-3), 'LATE');
     const sent = await submit(ids.dedi, { eventIds: [event.id], cause: 'REASON' });
     expect(sent.ok).toBe(true);
     if (!sent.ok) return;
+    expect(await clarification.clarificationHandler.decisionLabels(sent.data.id)).toMatchObject({
+      approve: 'Setujui & hapus potongan', reject: 'Alasan diterima, potongan tetap',
+    });
     expect((await decide(ids.hr, sent.data.id, 'REJECT')).ok).toBe(true);
-    expect((await eventOf(ids.dedi, d(-3), 'LATE')).state).toBe('OPEN');
+    expect((await eventOf(ids.dedi, d(-3), 'LATE')).state).toBe('EXPIRED');
+    expect(await clarification.clarificationHandler.resubmitBlocked(sent.data.id)).toBe(true);
     const again = await submit(ids.dedi, { eventIds: [event.id], cause: 'REASON' }, sent.data.id);
-    expect(again.ok).toBe(true);
+    expect(again.ok).toBe(false);
+    expect((await clarification.payClarificationFacts(ids.dedi, d(-3), d(-3))).lateExplained.has(d(-3))).toBe(false);
+    const [note] = await sql`select title from hris.notifications where kind = 'request.rejected' order by id desc limit 1`;
+    expect(note.title).toContain('Alasan diterima, potongan tetap');
   });
 
   it('alasan telat dari layar Absen: kejadian hari ini lahir saat dikirim, tidak dobel, disetujui → potongan ditiadakan', async () => {

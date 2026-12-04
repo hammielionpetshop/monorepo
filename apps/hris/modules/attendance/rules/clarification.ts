@@ -15,6 +15,12 @@ export type Cause = (typeof CAUSES)[number];
  */
 export const CLARIFY_MARKS_FROM: IsoDate = '2026-11-02';
 
+/**
+ * Potongan pulang cepat per jam berlaku untuk hari kerja mulai tanggal ini (owner 4 Des 2026: "langsung berlaku" saat
+ * rilis, tanpa hitung mundur). Ganti ke tanggal rilis produksi di branch rilis bila berbeda.
+ */
+export const EARLY_LEAVE_PAY_FROM: IsoDate = '2026-12-05';
+
 export const EVENT_KIND_LABELS: Record<EventKind, string> = {
   ALPHA: 'Alpha', FORGOT_OUT: 'Lupa absen pulang', FORGOT_RETURN: 'Lupa Selesai Istirahat', LATE: 'Telat', EARLY_LEAVE: 'Pulang cepat',
 };
@@ -36,10 +42,45 @@ export function isCause(value: unknown): value is Cause {
   return typeof value === 'string' && (CAUSES as readonly string[]).includes(value);
 }
 
-/** "Telat 42 menit", "Alpha". */
+/** "45 menit", "2 jam", "2 jam 10 menit". */
+export function durationText(minutes: number): string {
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  if (!hours) return `${rest} menit`;
+  return rest ? `${hours} jam ${rest} menit` : `${hours} jam`;
+}
+
+/** "Telat 42 menit", "Pulang cepat 2 jam 10 menit", "Alpha". */
 export function eventTitle(kind: EventKind, minutes: number | null): string {
-  if ((kind === 'LATE' || kind === 'EARLY_LEAVE') && minutes != null) return `${EVENT_KIND_LABELS[kind]} ${minutes} menit`;
+  if (kind === 'LATE' && minutes != null) return `${EVENT_KIND_LABELS[kind]} ${minutes} menit`;
+  if (kind === 'EARLY_LEAVE' && minutes != null) return `${EVENT_KIND_LABELS[kind]} ${durationText(minutes)}`;
   return EVENT_KIND_LABELS[kind];
+}
+
+const clockMinutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
+
+export type EarlyLeaveShortfall = {
+  /** Jam kerja shift tanpa istirahat, dalam menit (pembagi upah per jam). */
+  workMinutes: number;
+  /** Jam kerja yang kurang, dibulatkan ke atas per jam penuh (= jam kerja dibulatkan ke bawah). */
+  shortHours: number;
+};
+
+/**
+ * Jam kerja yang kurang karena pulang cepat (owner 4 Des 2026). Dihitung dari jam pulang sampai jam selesai shift saja,
+ * jadi telat tidak ikut terhitung dua kali. Istirahat yang belum diambil tidak termasuk jam kurang. Contoh: shift
+ * 08.00–17.00 istirahat 60 menit = 8 jam kerja; pulang 15.00 sesudah istirahat → kurang 2 jam; pulang 11.00 sebelum
+ * istirahat → kurang 5 jam; pulang 16.50 → kurang 1 jam.
+ */
+export function earlyLeaveShortfall(input: {
+  startTime: string; endTime: string; breakMinutes: number | null; breakTaken: boolean; earlyMinutes: number;
+}): EarlyLeaveShortfall {
+  const span = (clockMinutes(input.endTime) - clockMinutes(input.startTime) + 1440) % 1440 || 1440;
+  const breakMinutes = input.breakMinutes ?? 0;
+  const workMinutes = Math.max(span - breakMinutes, 0);
+  const counted = input.earlyMinutes - (input.breakTaken ? 0 : breakMinutes);
+  const shortHours = counted > 0 ? Math.min(Math.ceil(counted / 60), Math.ceil(workMinutes / 60)) : 0;
+  return { workMinutes, shortHours };
 }
 
 /** Akibat bila dibiarkan, satu kalimat tanpa nominal (PRI-07, KEH-L35). */
@@ -49,7 +90,7 @@ export function consequenceText(kind: EventKind): string {
     case 'FORGOT_OUT': return 'Kalau tidak dijelaskan, jam pulang hari ini kosong. Lupa absen dikenai denda lupa absen.';
     case 'FORGOT_RETURN': return 'Kalau tidak dijelaskan, istirahat Anda tercatat tanpa Selesai Istirahat. Lupa absen dikenai denda lupa absen.';
     case 'LATE': return 'Kalau tidak dijelaskan, potongan telat tetap berlaku.';
-    case 'EARLY_LEAVE': return 'Kalau tidak dijelaskan, HR melihatnya sebagai pulang cepat yang belum dijelaskan.';
+    case 'EARLY_LEAVE': return 'Kalau tidak dijelaskan atau HR memutuskan potongan tetap, upah hari itu dipotong per jam kerja yang kurang.';
   }
 }
 
