@@ -55,6 +55,7 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
             branchName={data.branchName} shiftName={data.shiftName} hours={data.hours} state={data.state} times={data.times}
             breakUntil={data.breakUntil} aloneNoBreak={data.aloneNoBreak} breakApplies={data.breakApplies}
             breakWindow={data.breakWindow} breakEndsAt={data.breakEndsAt} breakOverMinutes={data.breakOverMinutes} presetCode={status === 'ALIVE' ? c! : null}
+            swap={data.swap}
           />
         )}
       </div>

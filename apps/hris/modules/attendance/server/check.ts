@@ -4,12 +4,12 @@ import {
   dayOffPicks, dayOffWorkRequests, replacementDaysOff,
 } from '@petshop/hris-db/schema/attendance';
 import { db } from '@/lib/db';
-import { can, getOrgLookup, hasAction, type Actor, type ServiceResult, type Tx } from '@/modules/access';
+import { can, getOrgLookup, hasAction, recordAudit, type Actor, type ServiceResult, type Tx } from '@/modules/access';
 import { activeHrisAccounts } from '@/modules/accounts';
 import { removeStoredBytes, saveUpload } from '@/modules/files';
 import { runningSelfTripNumber } from '@/modules/logistics';
 import { notify } from '@/modules/notifications';
-import { settingOn } from '@/modules/settings';
+import { checkReason, settingOn } from '@/modules/settings';
 import {
   KIND_LABELS, breakOverMinutes, distanceMeters, earliestIn, earliestOut, earlyLeaveMinutes, guardDecision, lateMinutes, locationFresh,
   matchAssistShift, screenState, validPoint, wibClock, wibDate, wibInstant, withinOutCutoff, type AttendanceKind, type DayHours,
@@ -175,6 +175,17 @@ async function branchShiftOptions(branchId: number, on: IsoDate, executor: Execu
   })).filter((shift) => shift.hours);
 }
 
+/**
+ * Tukar shift (owner 4 Des 2026): di cabang yang punya lebih dari satu shift, orang boleh masuk shift lain dari jadwalnya
+ * asal menjelaskan alasannya. Daftar ini = shift aktif lain di cabang asal; kosong bila orang itu tidak punya shift terjadwal.
+ */
+async function swapShifts(person: RosterPerson, ownShiftId: number | null, on: IsoDate, executor: Executor = db) {
+  if (ownShiftId == null) return [];
+  return (await branchShiftOptions(person.branchId, on, executor)).filter((shift) => shift.id !== ownShiftId) as { id: number; name: string; hours: Hours }[];
+}
+
+const SWAP_HINT = 'Bila hari ini Anda masuk shift lain, pilih shift itu dan jelaskan alasannya.';
+
 async function logAttempt(values: typeof attendanceAttempts.$inferInsert, executor: Executor = db) {
   const [row] = await executor.insert(attendanceAttempts).values(values).returning({ id: attendanceAttempts.id });
   return row.id;
@@ -196,6 +207,7 @@ export async function attendanceScreen(actor: Actor, now: Date = new Date()) {
   const branchId = day?.branchId ?? person.branchId;
   let hours: Hours | null;
   let shiftName: string | null;
+  let ownShiftId: number | null = null;
   if (day) {
     const shift = day.shiftId ? (await loadShifts([branchId])).find((row) => row.id === day.shiftId) : null;
     shiftName = shift?.name ?? null;
@@ -204,6 +216,7 @@ export async function attendanceScreen(actor: Actor, now: Date = new Date()) {
     const own = await ownShift(person, workDate);
     shiftName = own.shiftName;
     hours = own.hours;
+    ownShiftId = own.shiftId;
   }
   const [breakRequired, closed, point, earliestInMinutes, minOutMinutes, gate, absenceNote] = await Promise.all([
     settingOn<string>('position.break_required', workDate, { positionId: day?.positionId ?? person.positionId }),
@@ -214,10 +227,25 @@ export async function attendanceScreen(actor: Actor, now: Date = new Date()) {
     dayOffGate(person.employeeId, workDate),
     absenceToday(person.employeeId, workDate),
   ]);
-  const state = screenState({
+  let state = screenState({
     now, workDate, times, hours, breakRequired: yes(breakRequired), closed, hasPoint: Boolean(point), earliestInMinutes, minOutMinutes,
     dayOff: gate.dayOff && gate.requestId == null,
   });
+  // Tukar shift: pilihan shift muncul sebelum Masuk; jadwal sendiri belum dibuka tidak menutup tombol bila shift lain sudah buka.
+  let swap: SwapChoice | null = null;
+  if (!day && hours && ownShiftId != null) {
+    const others = await swapShifts(person, ownShiftId, workDate);
+    if (others.length) {
+      const option = (id: number, name: string, h: Hours) => {
+        const opens = earliestIn(workDate, h.startTime, earliestInMinutes);
+        return { id, name, hours: `${clockOf(h.startTime)}–${clockOf(h.endTime)}`, opensAt: now < opens ? wibClock(opens) : null };
+      };
+      swap = { scheduledId: ownShiftId, options: [option(ownShiftId, shiftName ?? '-', hours), ...others.map((row) => option(row.id, row.name, row.hours))] };
+      if (state.status === 'TOO_EARLY' && swap.options.some((row) => row.id !== ownShiftId && !row.opensAt)) {
+        state = { status: 'NOT_IN', buttons: ['IN', 'OUT'], opensAt: null, outLocked: false };
+      }
+    }
+  }
   const breakApplies = yes(breakRequired) && hours?.breakMinutes != null;
   const breakEndsAt = times.BREAK && hours?.breakMinutes != null ? new Date(times.BREAK.getTime() + hours.breakMinutes * 60_000) : null;
   return {
@@ -238,8 +266,11 @@ export async function attendanceScreen(actor: Actor, now: Date = new Date()) {
     aloneNoBreak: day?.aloneNoBreak ?? false,
     requestedToWork: gate.dayOff && gate.requestId != null,
     absenceNote,
+    swap,
   };
 }
+
+export type SwapChoice = { scheduledId: number; options: { id: number; name: string; hours: string; opensAt: string | null }[] };
 
 /** Hari kerja kemarin yang punya Masuk tetapi belum Pulang, untuk pita peringatan di layar Absen (owner 2 Des 2026). */
 async function missedOutBefore(employeeId: number, workDate: IsoDate): Promise<IsoDate | null> {
@@ -315,8 +346,14 @@ async function inBlocked(person: RosterPerson, branchId: number, workDate: IsoDa
     const own = await ownShift(person, workDate);
     const problem = await tooEarly(own.hours, workDate, now);
     if (problem) {
-      await logAttempt({ ...attempt, result: 'TOO_EARLY' });
-      return fail(409, problem);
+      // Tukar shift: lolos bila ada shift lain di cabang asal yang sudah buka; shiftnya dipilih & dijelaskan di layar.
+      const others = await swapShifts(person, own.shiftId, workDate);
+      let otherOpen = false;
+      for (const other of others) if (!(await tooEarly(other.hours, workDate, now))) otherOpen = true;
+      if (!otherOpen) {
+        await logAttempt({ ...attempt, result: 'TOO_EARLY' });
+        return fail(409, problem);
+      }
     }
   }
   return null;
@@ -502,7 +539,7 @@ async function lockBranch(tx: Tx, branchId: number) {
 
 const successText = (kind: AttendanceKind, clock: string, name: string) => `Absen ${KIND_LABELS[kind].toLowerCase()} Anda tercatat pukul ${clock} di ${name}.`;
 
-export type SubmitInput = { attemptId: number; kind: AttendanceKind; photo: File | null };
+export type SubmitInput = { attemptId: number; kind: AttendanceKind; photo: File | null; swapShiftId?: number | null; swapReason?: string | null };
 
 /**
  * Mencatat Masuk, Selesai Istirahat, atau Pulang. Semua diperiksa ulang di server; jam = jam server saat foto diterima (KEH-16).
@@ -532,6 +569,15 @@ export async function submitAttendance(actor: Actor, input: SubmitInput, now: Da
     return fail(409, 'Cabang ini wajib pindai QR. Ulangi dari awal.');
   }
 
+  // Tukar shift wajib beralasan; diperiksa sebelum foto disimpan.
+  const swapShiftId = input.kind === 'IN' && input.swapShiftId != null ? input.swapShiftId : null;
+  let swapReason: string | null = null;
+  if (swapShiftId != null) {
+    const reason = await checkReason(input.swapReason ?? '', 'Alasan masuk shift lain');
+    if (!reason.ok) return fail(400, reason.error);
+    swapReason = reason.reason;
+  }
+
   const upload = await saveUpload(actor, input.photo);
   if (!upload.ok) return upload;
 
@@ -543,6 +589,7 @@ export async function submitAttendance(actor: Actor, input: SubmitInput, now: Da
   };
   const name = await branchName(branchId);
   let notifyChosen: { shift: string } | null = null;
+  let notifySwap: { from: string; to: string; reason: string } | null = null;
   let warning: string | null = null;
   const outcome = await db.transaction(async (tx): Promise<ServiceResult<{ recordId: number; at: Date }>> => {
     await lockPerson(tx, person.employeeId);
@@ -556,12 +603,14 @@ export async function submitAttendance(actor: Actor, input: SubmitInput, now: Da
       if (await branchClosedOn(branchId, fresh.workDate, tx)) return fail(409, 'Hari ini cabang tutup.');
       const gate = await dayOffGate(person.employeeId, fresh.workDate, tx);
       if (gate.dayOff && gate.requestId == null) return fail(409, DAY_OFF_TEXT);
-      const shift = await shiftForIn(person, attempt, fresh.workDate, tx);
+      const shift = await shiftForIn(person, attempt, fresh.workDate, tx, swapShiftId);
       if (!shift.ok) return shift;
       const problem = await tooEarly(shift.data.hours, fresh.workDate, now);
       if (problem) {
         await logAttempt({ employeeId: person.employeeId, kind: 'IN', qrCodeId: attempt.qrCodeId, branchId, result: 'TOO_EARLY' }, tx);
-        return fail(409, problem);
+        const canSwap = !attempt.isAssist && shift.data.source !== 'SWAP_CHOSEN'
+          && (await swapShifts(person, shift.data.shiftId, fresh.workDate, tx)).length > 0;
+        return fail(409, canSwap ? `${problem} ${SWAP_HINT}` : problem);
       }
       const applies = yes(await settingOn<string>('position.late_applies', fresh.workDate, { positionId: person.positionId }, tx));
       const [created] = await tx.insert(attendanceDays).values({
@@ -570,6 +619,15 @@ export async function submitAttendance(actor: Actor, input: SubmitInput, now: Da
         lateMinutes: applies && shift.data.hours ? lateMinutes(fresh.workDate, shift.data.hours.startTime, now) : null,
       }).returning({ id: attendanceDays.id });
       const [record] = await tx.insert(attendanceRecords).values({ dayId: created.id, kind: 'IN', branchId, recordedAt: now, ...point }).returning({ id: attendanceRecords.id });
+      if (shift.data.source === 'SWAP_CHOSEN') {
+        const from = shift.data.scheduled ?? '-';
+        const to = shift.data.name ?? '-';
+        await recordAudit(tx, {
+          actorAccountId: actor.accountId, entity: 'attendance_day', entityId: created.id, action: 'shift_swap',
+          before: { shift: from }, after: { shiftId: shift.data.shiftId, shift: to }, reason: swapReason,
+        });
+        notifySwap = { from, to, reason: swapReason ?? '' };
+      }
       if (gate.requestId != null) {
         // Libur pengganti lahir hanya bila benar-benar absen Masuk di tanggal yang diminta (KEH-138).
         const days = await settingOn<number>('attendance.replacement_days', fresh.workDate, {}, tx);
@@ -646,7 +704,12 @@ export async function submitAttendance(actor: Actor, input: SubmitInput, now: Da
   });
   if (!outcome.ok) return outcome;
   if (notifyChosen) await notifyTargetHeads(person, branchId, name, (notifyChosen as { shift: string }).shift);
+  if (notifySwap) await notifySwapHeads(person, branchId, notifySwap);
   const message = successText(input.kind, wibClock(outcome.data.at), name);
+  if (notifySwap && !warning) {
+    const swap = notifySwap as { from: string; to: string };
+    warning = `Anda masuk shift ${swap.to}, bukan jadwal ${swap.from}. Alasan Anda dikirim ke kepala cabang & HR.`;
+  }
   return { ok: true, data: { recordId: outcome.data.recordId, message, ...(warning ? { warning } : {}) } };
 }
 
@@ -657,10 +720,17 @@ async function versionOfDay(day: Day, executor: Executor) {
 }
 
 async function shiftForIn(
-  person: RosterPerson, attempt: typeof attendanceAttempts.$inferSelect, workDate: IsoDate, executor: Executor,
-): Promise<ServiceResult<{ shiftId: number | null; name: string | null; hours: Hours | null; source: string }>> {
+  person: RosterPerson, attempt: typeof attendanceAttempts.$inferSelect, workDate: IsoDate, executor: Executor, swapShiftId: number | null = null,
+): Promise<ServiceResult<{ shiftId: number | null; name: string | null; hours: Hours | null; source: string; scheduled?: string | null }>> {
   const own = await ownShift(person, workDate, executor);
-  if (!attempt.isAssist) return { ok: true, data: { shiftId: own.shiftId, name: own.shiftName, hours: own.hours, source: own.source } };
+  if (!attempt.isAssist) {
+    if (swapShiftId != null && swapShiftId !== own.shiftId) {
+      const other = (await swapShifts(person, own.shiftId, workDate, executor)).find((shift) => shift.id === swapShiftId);
+      if (!other) return fail(400, 'Shift yang dipilih tidak ada di cabang Anda. Ulangi dari awal.');
+      return { ok: true, data: { shiftId: other.id, name: other.name, hours: other.hours, source: 'SWAP_CHOSEN', scheduled: own.shiftName } };
+    }
+    return { ok: true, data: { shiftId: own.shiftId, name: own.shiftName, hours: own.hours, source: own.source } };
+  }
   const options = await branchShiftOptions(attempt.branchId!, workDate, executor);
   const matched = matchAssistShift(own.shiftName, options);
   if (matched) return { ok: true, data: { shiftId: matched.id, name: matched.name, hours: matched.hours, source: 'ASSIST_SAME' } };
@@ -685,6 +755,28 @@ async function notifyTargetHeads(person: RosterPerson, branchId: number, name: s
     body: `Shift dipilih sendiri: ${shift}. Mohon dicek.`,
     link: '/attendance/assistance',
   }, null));
+}
+
+/** Tukar shift (owner 4 Des 2026): kepala cabang dan pemegang semua cabang diberi tahu beserta alasannya. Gagal memberi tahu tidak membatalkan absen. */
+async function notifySwapHeads(person: RosterPerson, branchId: number, swap: { from: string; to: string; reason: string }) {
+  try {
+    const heads = await db.execute<{ employee_id: number }>(sql`
+      select distinct cp.employee_id from hris.current_placements cp
+      join hris.positions p on p.id = cp.position_id and p.active
+      join hris.position_grants g on g.position_id = p.id and g.action = 'attendance.assist.view'
+      where cp.active and cp.employee_id <> ${person.employeeId}
+        and (g.scope = 'ALL' or (cp.branch_id = ${branchId} and g.scope in ('BRANCH', 'DEPARTMENT')))`);
+    const accounts = await activeHrisAccounts(heads.map((row) => Number(row.employee_id)));
+    if (!accounts.size) return;
+    await db.transaction(async (tx) => notify(tx, [...accounts.values()], {
+      kind: 'attendance.shift_swap',
+      title: `${person.name} masuk shift ${swap.to} (jadwal ${swap.from})`,
+      body: `Alasan: ${swap.reason}`,
+      link: '/attendance/recap',
+    }, null));
+  } catch (error) {
+    console.error('notifySwapHeads', error);
+  }
 }
 
 // ---- Istirahat (KEH-L09) ----
