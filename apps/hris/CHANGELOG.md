@@ -5,6 +5,44 @@ Semua perubahan HRIS yang sudah dirilis ke produksi. Ditulis otomatis oleh
 Perubahan yang sudah tayang di staging tetapi belum dirilis tampil di halaman **Apa yang baru**
 sebagai "Sedang diuji".
 
+## [1.8.0] - 2026-12-04
+
+### Changed
+- Cabang yang punya dua shift (mis. Toko Raja Pagi & Siang): saat menekan **Masuk**, Anda ditanya **"Hari ini Anda masuk shift apa?"**. Bila masuk shift lain dari jadwal (mis. jadwal Siang tetapi datang pagi), Anda tetap bisa absen asal menulis **alasannya** (paling sedikit 15 huruf). Telat dihitung dari jam shift yang Anda pilih. Alasan dikirim ke kepala cabang & HR dan tercatat di riwayat.
+
+## [1.7.0] - 2026-12-04
+
+### Changed
+- Lupa absen **Masuk** tidak lagi membuat Anda tidak bisa absen **Pulang**. Tombol Pulang tetap muncul; jam pulang dicatat apa adanya di cabang Anda, lalu hari itu muncul di **Perlu Dijelaskan**: pilih Lupa absen dan isi jam masuk yang sebenarnya (jam pulang sudah terisi). Tanpa penjelasan hari itu dihitung alpha; denda lupa absen masuk tetap berlaku.
+- Foto Absen Hari Ini menandai foto pulang yang **Tanpa absen Masuk**.
+- Kamera foto diri saat absen tidak lagi seperti cermin: yang terlihat saat membidik sama persis dengan foto yang tersimpan (kotak).
+
+## [1.6.0] - 2026-12-04
+
+### Added
+- **Tugas Hitung Bantuan (gudang)**: kepala gudang (cabang bermode Satu penanggung) bisa menugaskan helper menghitung sebagian barangnya di Hitung SO › Tugas Bantuan. Satu tugas paling sedikit 20 barang (bisa diubah di pengaturan), dan satu helper boleh mendapat beberapa tugas. Helper menghitung tanpa melihat stok. Selisih barang tetap ditanggung kepala gudang.
+- **Bonus Hitung SO**: saat semua barang tugas disetujui kantor, bonus per tugas (Pengaturan › Tanggungan Kehilangan › Selisih SO Bulanan, "Bonus Hitung SO"; Rp0 = mati) lahir Disahkan di Buku Bonus dan masuk slip. Bila tugas dipindah, bonus dibagi sebanding barang yang dihitung tiap helper. Bonus ini tidak hangus walau berhenti tanpa pemberitahuan; dibayar lewat tagihan luar slip.
+- Kepala gudang bisa membatalkan atau mengganti helper selama helper belum mengirim hitungan. Sesudah itu hanya kantor yang bisa memindah, lewat Penjaga Produk › Tugas Hitung Bantuan dengan alasan.
+- **Selisih SO masuk slip gaji**: barang SO Bulanan yang disetujui kantor dihitung dengan harga modal. Per orang per periode: lebih dikurangi kurang. Hasil lebih atau nol berarti Rp0, sedangkan hasil kurang dipotong di kelompok "Kehilangan barang dan minus kas". Persen kantor dari Tanggungan Kehilangan ikut mengurangi potongan. Barang penjaga training ditanggung kantor. Barang yang disetujui sesudah tanggal 25 masuk periode berikutnya.
+- Di slip, rincian baris Selisih SO menampilkan daftar barang yang selisih (jumlah dan nilai modal), tanpa angka stok.
+- **Potongan › Selisih SO** (kantor): siapa menanggung berapa per cabang per periode, barang yang ditanggung kantor, dan siapa yang terlambat menghitung.
+- **Tanggungan Kehilangan › Selisih SO Bulanan**: pilih cara menanggung (Per penjaga atau Dibagi rata) dan denda terlambat SO (Rp0 = mati), berlaku mulai tanggal 26.
+- **Hitung ulang SO** di Hitung SO: bila kantor meminta barang dihitung ulang (dari Back Office), barang itu bertanda "Hitung ulang diminta" dengan alasan dan batas waktunya. Penjaga menghitung sekali lagi tanpa melihat isian pertama; hitungan ke-2 adalah yang terakhir. Gagal kirim bisa dikirim ulang.
+- **Hitung SO** (HP karyawan): penjaga produk menghitung barang jagaannya untuk SO bulanan tanpa melihat stok sistem (hitung buta). Isi per satuan (mis. Dus + Pcs), kirim satu per satu; hitungan yang terkirim tidak bisa diubah, gagal kirim bisa dikirim ulang.
+- **Buka SO Bulanan** di Penjaga Produk (kantor): membuka SO periode berjalan untuk cabang dan melihat berapa barang yang sudah dikirim tiap penjaga. Selisih diperiksa di Back Office › Stock Opname.
+- **Penjaga Produk** (Kantor): setiap barang cabang dibagi ke semua karyawan cabang dengan pola ular (barang paling laku dan bernilai tersebar merata). Kantor bisa membagi otomatis, memindah barang ke penjaga lain dengan alasan, dan melihat riwayatnya. Gudang bisa memakai mode satu penanggung.
+- Barang baru otomatis diberikan ke penjaga dengan beban teringan; barang penjaga yang keluar atau pindah cabang dibagi ke yang teringan; karyawan baru mendapat bagian mulai tanggal 26 berikutnya.
+- **Produk Saya**: karyawan melihat daftar barang yang dijaganya (tanpa angka stok), persiapan SO bulanan lewat HP.
+- **Saya › Lapor Barang Rusak.** Karyawan aktif melapor barang rusak atau kedaluwarsa di cabang penempatannya lewat HP:
+  cari barang, isi jumlah dan satuan, foto wajib per barang. Laporan dikirim ke kantor (Back Office) untuk disetujui
+  atau ditolak; statusnya tampil di **Laporan Saya**, termasuk alasan bila ditolak. Alasan "Hilang" tidak ada lagi.
+- **Hitung SO:** barang yang laporan rusaknya belum diputuskan diberi tanda "ikut hitung barang rusaknya".
+
+### Changed
+- Penjaga Produk: bagi otomatis sekarang dua putaran — putaran 1 barang yang laku 30 hari terakhir, putaran 2 barang
+  yang jarang laku — sehingga tiap karyawan mendapat bagian yang sama dari barang laku **dan** dari barang jarang laku.
+  Pratinjau dan kartu penjaga menampilkan jumlah barang laku dan jarang laku tiap orang.
+
 ## [1.5.1] - 2026-12-03
 
 ### Fixed

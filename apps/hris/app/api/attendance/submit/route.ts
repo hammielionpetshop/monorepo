@@ -19,6 +19,12 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'Data tidak valid.' }, { status: 400 });
   }
   const actor = await actorForSession(session.accountId, session.localUserId);
-  const result = await submitAttendance(actor, { attemptId, kind, photo: photo instanceof File ? photo : null });
+  // Tukar shift (owner 4 Des 2026): shift lain di cabang asal + alasan wajib.
+  const swapRaw = form?.get('swapShiftId');
+  const swapShiftId = typeof swapRaw === 'string' && /^\d+$/.test(swapRaw) ? Number(swapRaw) : null;
+  const swapReason = form?.get('swapReason');
+  const result = await submitAttendance(actor, {
+    attemptId, kind, photo: photo instanceof File ? photo : null, swapShiftId, swapReason: typeof swapReason === 'string' ? swapReason : null,
+  });
   return result.ok ? NextResponse.json({ ok: true, ...result.data }) : NextResponse.json({ error: result.error }, { status: result.status });
 }
