@@ -138,6 +138,13 @@ rekening ikut terhitung dan saldo rekening benar (perpindahan uang yang sudah ad
 terpisah di layar verifikasi ("termasuk barter Rp…"). Catatan: verifikasi non-tunai **belum
 pernah dipakai** di produksi — manfaat PG-4 baru terasa setelah Finance mulai memakainya.
 
+**Status 2026-12-04:** dikerjakan lebih dulu dari PG-2/PG-3 atas keputusan owner (temuan verifikasi
+non-tunai "lebih transfer" harus beres lewat PG-4, tanpa penolong sementara). Branch
+`feat/barter-cash-noncash` bertumpuk di atas PG-1, rilis produksi bersama PG-1. Hanya baris shift
+(pelunasan BO tanpa shift tidak punya laci → tanpa barter); shift yang masih berjalan tidak
+diantrekan. Barter yang sudah diverifikasi lalu dihapus/diubah kasir tampil "angka sistem berubah
+sesudah diverifikasi" (perilaku yang sudah ada).
+
 ## 7. Keputusan owner 2026-12-03
 
 1. **PG-3**: **Ya** (owner: "ikuti saran anda") — pinjaman Gudang yang lunas dihitung sebagai
