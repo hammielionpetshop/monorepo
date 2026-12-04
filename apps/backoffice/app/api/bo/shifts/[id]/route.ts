@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import {
-  db, shifts, branches, users, shiftCashierBreakdown, shiftExpenses,
+  db, shifts, branches, moneyPlaces, users, shiftCashierBreakdown, shiftExpenses,
   shiftCashierSessions, expenseCategories, transactions, transactionPayments,
   paymentMethods, eq, and, ne, inArray,
 } from '@/lib/db'
@@ -36,9 +36,15 @@ export async function GET(
 
     // Branch & user names via separate queries to avoid alias complexity
     const [branchRow] = await db
-      .select({ name: branches.name })
+      .select({ name: branches.name, drawerCount: branches.drawerCount })
       .from(branches)
       .where(eq(branches.id, shiftData.branchId))
+    // Multi laci: nama laci untuk cabang 2 laci (atau shift yang memang di laci 2).
+    const [drawerRow] = await db
+      .select({ name: moneyPlaces.name, slot: moneyPlaces.drawerSlot })
+      .from(moneyPlaces)
+      .where(eq(moneyPlaces.id, shiftData.moneyPlaceId))
+    const drawerName = drawerRow && (branchRow?.drawerCount === 2 || drawerRow.slot === 2) ? drawerRow.name : null
 
     const userIds = Array.from(
       new Set([
@@ -241,6 +247,7 @@ export async function GET(
         totalVariance: shiftData.totalVariance != null ? Number(shiftData.totalVariance) : null,
         cashierCount: Array.isArray(shiftData.assignedCashiers) ? (shiftData.assignedCashiers as number[]).length : 0,
         branchName: branchRow?.name ?? null,
+        drawerName,
         openedByName: userMap[shiftData.openedById] ?? null,
         closedByName: shiftData.closedById ? (userMap[shiftData.closedById] ?? null) : null,
         forceClosedByName: shiftData.forceClosedById ? (userMap[shiftData.forceClosedById] ?? null) : null,

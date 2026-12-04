@@ -22,6 +22,9 @@ type ShiftListItem = {
   shiftNumber: number
   branchId: number
   branchName: string | null
+  /** Multi laci: laci shift ini; `drawerName` hanya diisi untuk cabang 2 laci. */
+  moneyPlaceId?: number
+  drawerName?: string | null
   openedByName: string | null
   openedAt: string
   closedAt: string | null
@@ -230,6 +233,16 @@ function GroupDepositCell({ totals }: { totals: ShiftGroupTotals }) {
   return <VarianceCell variance={totals.depositVariance} />
 }
 
+/** Kolom Cabang: nama cabang, plus nama laci untuk cabang 2 laci (multi laci). */
+function BranchDrawer({ shift, muted = false }: { shift: ShiftListItem; muted?: boolean }) {
+  return (
+    <span className={muted ? 'text-muted-foreground' : undefined}>
+      {shift.branchName ?? '-'}
+      {shift.drawerName && <span className="ml-1 text-xs font-medium text-primary">· {shift.drawerName}</span>}
+    </span>
+  )
+}
+
 function DepositCell({ shift }: { shift: ShiftListItem }) {
   if (shift.status === 'OPEN') return <span className="text-muted-foreground">-</span>
   if (shift.depositFlow) {
@@ -385,6 +398,7 @@ export function ShiftHistoryClient({
           summary: buildPrintSummary(d),
           closedByName: d.shift.closedByName ?? d.shift.forceClosedByName ?? '-',
           shiftNumber: d.shift.shiftNumber,
+          drawerName: d.shift.drawerName ?? null,
         },
         () => window.print()
       )
@@ -535,10 +549,10 @@ export function ShiftHistoryClient({
       cell: ({ row }) =>
         cellLines(
           row.original,
-          <span>{row.original.shifts[0].branchName ?? '-'}</span>,
+          <BranchDrawer shift={row.original.shifts[0]} />,
           () => null,
           'left',
-          (s) => <span className="text-muted-foreground">{s.branchName ?? '-'}</span>,
+          (s) => <BranchDrawer shift={s} muted />,
         ),
     },
     {
@@ -762,11 +776,12 @@ export function ShiftHistoryClient({
               summary={buildPrintSummary(dayDetail)}
               branchName={dayDetail.shift.branchName ?? '-'}
               closedByName={dayDetail.shift.closedByName ?? dayDetail.shift.forceClosedByName ?? '-'}
+              drawerName={dayDetail.shift.drawerName ?? null}
               shiftNumber={dayDetail.shift.shiftNumber}
             />
           )}
           <ShiftDayDetail
-            branchName={dayGroup.shifts[0].branchName ?? '-'}
+            branchName={`${dayGroup.shifts[0].branchName ?? '-'}${dayGroup.shifts[0].drawerName ? ` · ${dayGroup.shifts[0].drawerName}` : ''}`}
             dayRecap={dayDetail?.dayRecap}
             isLoading={isDayLoading}
             error={dayError}
@@ -792,6 +807,7 @@ export function ShiftHistoryClient({
                 summary={buildPrintSummary(detail)}
                 branchName={detail.shift.branchName ?? '-'}
                 closedByName={detail.shift.closedByName ?? detail.shift.forceClosedByName ?? '-'}
+                drawerName={detail.shift.drawerName ?? null}
                 shiftNumber={detail.shift.shiftNumber}
               />
             )}
@@ -799,7 +815,7 @@ export function ShiftHistoryClient({
             {/* Modal header */}
             <div className="flex items-center justify-between px-6 py-4 border-b border-border flex-shrink-0">
               <h3 className="text-lg font-semibold text-foreground">
-                {detail ? `Detail Shift #${detail.shift.shiftNumber} — ${detail.shift.branchName ?? ''}` : 'Detail Shift'}
+                {detail ? `Detail Shift #${detail.shift.shiftNumber} — ${detail.shift.branchName ?? ''}${detail.shift.drawerName ? ` · ${detail.shift.drawerName}` : ''}` : 'Detail Shift'}
               </h3>
               <div className="flex items-center gap-3">
                 {detail && detail.shift.status !== 'OPEN' && (
@@ -847,6 +863,7 @@ export function ShiftHistoryClient({
                     <div>
                       <p className="text-xs text-muted-foreground mb-0.5">Cabang</p>
                       <p className="text-foreground">{detail.shift.branchName ?? '-'}</p>
+                      {detail.shift.drawerName && <p className="text-xs font-semibold text-primary">{detail.shift.drawerName}</p>}
                     </div>
                     <div>
                       <p className="text-xs text-muted-foreground mb-0.5">Jumlah Kasir</p>

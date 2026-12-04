@@ -202,3 +202,21 @@ Data (migrasi petshop `0079`):
 - Belum (Tahap 3): pelunasan & bulk sale Backoffice (`findOpenShiftId` masih melempar `MULTIPLE_OPEN_SHIFTS` bila 2
   laci terbuka), Riwayat Shift/Dashboard/Tutup Paksa/Tutup Otomatis/Setoran per laci.
 - Tes: `lib/services/pos-drawer-shift.integration.test.ts` (4 tes).
+
+## Catatan implementasi Tahap 3 (`feat/multi-laci-backoffice`, bercabang dari `feat/multi-laci-kasir`, tanpa migrasi)
+
+- `lib/services/shift-resolver.ts`: `getBackofficeDrawerId` (toko 1 laci = laci 1; toko 2 laci = `branches.backoffice_drawer_slot`),
+  `findOpenShiftId` mencari shift OPEN di laci itu saja (tidak lagi `MULTIPLE_OPEN_SHIFTS`), `resolveShiftId` membuka shift
+  BACKOFFICE di laci itu bila belum ada; tabrakan dengan kasir yang membuka laci yang sama pada saat bersamaan (indeks unik
+  satu shift OPEN per laci) dibaca ulang. Dipakai Bulk Sale & pelunasan piutang Backoffice.
+- Setoran: `lockEligibleShifts` menolak shift dari laci berbeda dalam satu setoran; perpindahan uang setoran keluar dari laci
+  shift-nya (bukan selalu laci 1). `listUndepositedShifts` membawa `moneyPlaceId` + `drawerName` (cabang 2 laci); POS Setor
+  Tunai & BO Terima Setoran memilih laci dulu bila ada lebih dari satu (`lib/deposit-drawers.ts`).
+- Riwayat Shift: API daftar & detail membawa `drawerName` (cabang 2 laci atau shift di laci 2); kolom Cabang, judul detail,
+  Detail Hari, cetak struk settlement memuat nama laci; estafet dikelompokkan per (cabang, laci, hari).
+- Dashboard: kartu status per laci untuk cabang 2 laci; Kas di tangan dari semua shift OPEN. Staf: shift OPEN didahulukan.
+- POS Piutang: `hasOpenShift` dari shift laci kasir (`findCashierOpenShift`).
+- Tutup Paksa & Tutup Otomatis 23.59 sudah per shift (tidak diubah). Laporan Minus Kasir & HRIS Kurang Kas: rumus tidak
+  berubah; nama laci di tampilan HRIS ditunda (butuh view HRIS baru, tidak perlu untuk pembagian per laci).
+- Tes: `lib/services/multi-laci-backoffice.integration.test.ts` (5 tes), `lib/deposit-drawers.test.ts`, tambahan di
+  `shift-history-groups.test.ts`; mock `app/api/bo/bulk-sales/route.test.ts` disesuaikan.

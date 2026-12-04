@@ -4,6 +4,8 @@ import { formatWIB } from '@petshop/shared'
 export interface GroupableShift {
   id: number
   branchId: number
+  /** Laci shift (multi laci): estafet dikelompokkan per laci. */
+  moneyPlaceId?: number
   openedAt: string
   closedAt: string | null
   forceClosedAt: string | null
@@ -18,7 +20,7 @@ export interface GroupableShift {
   cashDepositStatus?: string | null
 }
 
-/** Satu baris tabel: satu shift biasa, atau beberapa shift estafet di hari & cabang yang sama. */
+/** Satu baris tabel: satu shift biasa, atau beberapa shift estafet di hari, cabang & laci yang sama. */
 export interface ShiftRowGroup<T extends GroupableShift> {
   key: string
   /** Urut dari shift pertama hari itu (#1, #2, ...). */
@@ -44,7 +46,7 @@ function wibDay(iso: string): string {
 }
 
 /**
- * Kelompokkan shift kasir cabang yang dibuka di hari WIB yang sama (estafet). Shift buatan
+ * Kelompokkan shift kasir cabang yang dibuka di hari WIB yang sama di laci yang sama (estafet per laci). Shift buatan
  * backoffice (penjualan grosir) bukan laci kasir, jadi selalu berdiri sendiri. Urutan baris
  * mengikuti data masuk (terbaru dulu); kelompok menempati posisi shift terbarunya.
  */
@@ -56,7 +58,7 @@ export function groupEstafetShifts<T extends GroupableShift>(rows: T[]): ShiftRo
       groups.push({ key: `s${row.id}`, shifts: [row] })
       continue
     }
-    const key = `d${row.branchId}-${wibDay(row.openedAt)}`
+    const key = `d${row.branchId}-${row.moneyPlaceId ?? 0}-${wibDay(row.openedAt)}`
     const existing = byKey.get(key)
     if (existing) {
       existing.shifts.push(row)
