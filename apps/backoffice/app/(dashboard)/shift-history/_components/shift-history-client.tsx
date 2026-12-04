@@ -10,6 +10,7 @@ import SettlementPrint from '@/components/pos/settlement-print'
 import { printSettlement } from '@/lib/print-settlement'
 import { warmUpQz } from '@/lib/print-receipt'
 import { DepositVerification, type DepositInfo } from './deposit-verification'
+import { LateExpensePanel, LateExpensePendingBanner } from './late-expense-panel'
 import { DepositStatusPanel, type ShiftDepositStatusView } from './deposit-status-panel'
 import Link from 'next/link'
 import { groupEstafetShifts, groupTotals, type ShiftGroupTotals, type ShiftRowGroup } from './shift-history-groups'
@@ -303,6 +304,7 @@ export function ShiftHistoryClient({
   const [dayDetail, setDayDetail] = useState<ShiftDetail | null>(null)
   const [isDayLoading, setIsDayLoading] = useState(false)
   const [dayError, setDayError] = useState<string | null>(null)
+  const [lateExpenseRefresh, setLateExpenseRefresh] = useState(0)
 
   const rowGroups = useMemo<ShiftRowGroup<ShiftListItem>[]>(
     () => groupEstafet
@@ -660,6 +662,7 @@ export function ShiftHistoryClient({
 
   return (
     <div className="space-y-4">
+      <LateExpensePendingBanner onOpenShift={(id) => void openDetail(id)} refreshKey={lateExpenseRefresh} />
       {/* Filter bar */}
       <div className="bg-card border border-border rounded-lg p-4 shadow-sm">
         <div className="flex flex-wrap gap-3 items-end">
@@ -945,6 +948,18 @@ export function ShiftHistoryClient({
                     onSaved={(dep) => {
                       setDetail((d) => (d ? { ...d, shift: { ...d.shift, ...dep } } : d))
                       setData((rows) => rows.map((r) => (r.id === detail.shift.id ? { ...r, ...dep } : r)))
+                    }}
+                  />
+                )}
+
+                {detail.shift.status !== 'OPEN' && detail.shift.origin !== 'BACKOFFICE' && (
+                  <LateExpensePanel
+                    key={`late-${detail.shift.id}`}
+                    shiftId={detail.shift.id}
+                    onChanged={() => {
+                      setLateExpenseRefresh((n) => n + 1)
+                      void openDetail(detail.shift.id)
+                      applyFilters()
                     }}
                   />
                 )}

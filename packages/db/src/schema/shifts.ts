@@ -31,6 +31,8 @@ export const shifts = petshop.table('shifts', {
   depositVerifiedById: integer('deposit_verified_by_id').references(() => users.id),
   depositVerifiedAt: timestamp('deposit_verified_at'),
   depositNotes: text('deposit_notes'),
+  /** Kas sistem saat settle; diisi saat Pengeluaran Susulan pertama disetujui (migrasi 0078). */
+  settledCashExpected: integer('settled_cash_expected'),
 }, (t) => [
   index('idx_shifts_branch_status').on(t.branchId, t.status),
 ]);
@@ -68,9 +70,40 @@ export const shiftExpenses = petshop.table('shift_expenses', {
   amount: integer('amount').notNull(),
   note: text('note').notNull(),
   proofImage: text('proof_image'),
+  /** Terisi bila baris ini hasil Pengeluaran Susulan yang disetujui (migrasi 0078). */
+  lateExpenseId: integer('late_expense_id'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 }, (t) => [
   index('idx_shift_expenses_shift').on(t.shiftId),
+]);
+
+/**
+ * Pengeluaran Susulan (multi laci Tahap 0, spec 2026-12-04-multi-laci-design.md): pengeluaran yang lupa
+ * dicatat untuk shift yang sudah tutup. Disetujui OWNER/GM → baris `shift_expenses` + kas sistem shift
+ * dikurangi. Tidak pernah dihapus (trigger migrasi 0078); salah = batal beralasan.
+ */
+export const shiftLateExpenses = petshop.table('shift_late_expenses', {
+  id: serial('id').primaryKey(),
+  shiftId: integer('shift_id').references(() => shifts.id).notNull(),
+  cashierId: integer('cashier_id').references(() => users.id).notNull(),
+  categoryId: integer('category_id').references(() => expenseCategories.id),
+  categoryCustom: varchar('category_custom', { length: 100 }),
+  amount: integer('amount').notNull(),
+  note: text('note').notNull(),
+  proofImage: text('proof_image'),
+  /** PENDING | APPROVED | REJECTED | CANCELLED */
+  status: varchar('status', { length: 12 }).default('PENDING').notNull(),
+  requestedBy: integer('requested_by').references(() => users.id).notNull(),
+  requestedAt: timestamp('requested_at').defaultNow().notNull(),
+  decidedBy: integer('decided_by').references(() => users.id),
+  decidedAt: timestamp('decided_at'),
+  decisionReason: text('decision_reason'),
+  shiftExpenseId: integer('shift_expense_id').references(() => shiftExpenses.id),
+  cancelledBy: integer('cancelled_by').references(() => users.id),
+  cancelledAt: timestamp('cancelled_at'),
+  cancelReason: text('cancel_reason'),
+}, (t) => [
+  index('idx_shift_late_expenses_shift').on(t.shiftId),
 ]);
 
 export const shiftCashierSessions = petshop.table('shift_cashier_sessions', {
