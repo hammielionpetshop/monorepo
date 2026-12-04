@@ -1,9 +1,9 @@
 import Link from 'next/link';
-import { CaraMembaca, COMMON_NOTES } from '@/components/explain';
 import { getSql } from '@/lib/db';
 import { rupiah, tanggal } from '@/lib/format';
 import { gate } from '@/lib/gate';
 import { originLink } from '@/lib/links';
+import { MovementsGuide } from './guide';
 import { countCheck, isDate, ledger, loadCashCounts, loadLines, loadPlaces, START_DATE, todayWib, type LedgerRow } from '@/modules/money';
 
 export const dynamic = 'force-dynamic';
@@ -54,7 +54,10 @@ export default async function MovementsPage({
       <Link href={`/balances?tanggal=${to}`} className="text-sm text-primary hover:underline">← Dana Perusahaan</Link>
       <div className="mb-5 mt-2 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold">Riwayat masuk-keluar — {place.name} <span className="ml-1 text-sm font-normal text-muted-foreground">(Mutasi)</span></h1>
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="text-xl font-semibold">Riwayat masuk-keluar — {place.name} <span className="ml-1 text-sm font-normal text-muted-foreground">(Mutasi)</span></h1>
+            <MovementsGuide />
+          </div>
           <p className="mt-0.5 text-sm text-muted-foreground">
             {place.branchName} · {place.kind === 'BANK' ? 'Rekening' : 'Tunai'} · {tanggal(from)} s.d. {tanggal(to)}, menurut tanggal uang.
           </p>
@@ -138,19 +141,10 @@ export default async function MovementsPage({
 
       <div className="mt-4 rounded-lg border border-border bg-card p-4 text-sm">
         Uang yang ada akhir {tanggal(to)}: <span className={`font-semibold tabular-nums ${result.endBalance < 0 ? 'text-red-600' : ''}`}>{rupiah(result.endBalance)}</span>
-        <CaraMembaca
-          title={`Saldo akhir ${place.name}`}
-          e={{
-            meaning: 'uang di tempat ini pada akhir tanggal "Sampai".',
-            origin: 'saldo awal periode ditambah semua baris masuk dan dikurangi semua baris keluar di tabel di atas (urut tanggal uang).',
-            calc: `${rupiah(result.startBalance)} + ${rupiah(inSum)} − ${rupiah(outSum)} = ${rupiah(result.endBalance)}`,
-            notes: [
-              'Baris "(koreksi)" / "(batal)" adalah pembalikan dari Back Office; ia meniadakan baris asalnya.',
-              'Catatan yang dibatalkan di layar asal tidak tampil di sini.',
-              ...COMMON_NOTES,
-            ],
-          }}
-        />
+        <div className="mt-1 text-xs text-muted-foreground tabular-nums">
+          = uang di awal {rupiah(result.startBalance)} + masuk {rupiah(inSum)} − keluar {rupiah(outSum)}. Sama dengan &quot;Uang yang ada&quot; tempat ini
+          di Dana Perusahaan per {tanggal(to)}.
+        </div>
       </div>
     </div>
   );
