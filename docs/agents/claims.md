@@ -21,7 +21,7 @@ klaimnya mengikuti integrasi aturan ke `staging`, tanpa update langsung ke `main
 
 | Aliran | Pemegang |
 |---|---|
-| `petshop` | `feat/finance-start-december` (Claude, 2026-12-04) — migrasi `0080` |
+| `petshop` | — |
 | `auth` | — |
 | `logistics` | — |
 | `hris` | — |
@@ -38,7 +38,6 @@ pengambil = sudah dipetakan, belum dikerjakan.
 
 | Branch | Siapa | Domain | Path utama | Mulai |
 |---|---|---|---|---|
-| `feat/finance-start-december` | Claude (owner) | finance | `apps/finance/modules/{money,profit-loss,pending-funds,month-close,inter-branch-debts}/**`, `apps/finance/app/**` (teks tanggal mulai), `apps/backoffice/lib/services/{cash-count-rules,money-place-opening-balance-service}.ts`, `apps/backoffice/app/(dashboard)/{cash-counts,settings/money-places}/_components/**` | 2026-12-04 |
 | `fix/utang-stok-tampilan` | Claude (owner) | inventory | `apps/backoffice/app/(dashboard)/inventory/stock-shortfalls/**`, label menu di `sidebar.tsx` | 2026-12-04 |
 | `feat/multi-laci-kasir` | Claude (owner) | pos / shift | `apps/backoffice/app/pos/**`, `apps/backoffice/app/api/pos/**`, `apps/backoffice/components/pos/**`, `apps/backoffice/app/api/auth/switch-branch/**`, `apps/backoffice/lib/services/{pos-drawer-shift,shift-day-recap,shift-live-breakdown}.ts` (multi laci Tahap 2, tanpa migrasi; bercabang dari `feat/multi-laci-pengaturan`) | 2026-12-04 |
 
