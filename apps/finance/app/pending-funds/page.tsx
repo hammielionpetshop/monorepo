@@ -1,33 +1,13 @@
-import { CaraMembaca } from '@/components/explain';
 import { backofficeUrl } from '@/lib/access';
 import { getSql } from '@/lib/db';
 import { rupiah, tanggal } from '@/lib/format';
 import { gate } from '@/lib/gate';
 import { MENU, PageTitle } from '@/lib/terms';
+import { PendingFundsGuide } from './guide';
 import { todayWib } from '@/modules/money';
-import { AWAITING_FUNDS_DAYS, loadPendingFunds, NONCASH_START, pendingByPlace, type PendingGroup } from '@/modules/pending-funds';
+import { AWAITING_FUNDS_DAYS, loadPendingFunds, NONCASH_START, pendingByPlace } from '@/modules/pending-funds';
 
 export const dynamic = 'force-dynamic';
-
-const NOTES = [
-  `Non-tunai baru dihitung sejak tanggal mulai Setoran (${tanggal(NONCASH_START)}); penjualan sebelum itu tidak diantrekan.`,
-  `Merah = lebih dari ${AWAITING_FUNDS_DAYS} hari sejak tanggal shift/hari penjualan — biasanya dana tertahan di bank/penyedia QRIS atau lupa diverifikasi.`,
-  'Angka ini belum masuk saldo rekening; saldo baru bertambah saat Finance memverifikasi di Back Office › Setoran › Non-tunai.',
-];
-
-function explain(g: PendingGroup, link: { href: string; label: string } | null) {
-  return {
-    meaning:
-      g.placeId == null
-        ? 'penjualan non-tunai yang metode bayarnya belum ditautkan ke rekening di cabangnya, jadi belum jelas masuk rekening mana.'
-        : `penjualan non-tunai yang semestinya masuk ke ${g.placeName} tetapi belum dipastikan masuk.`,
-    origin:
-      'nota kasir Selesai dan pelunasan piutang non-tunai (QRIS, transfer, debit) per shift dan metode, dikurangi yang sudah diverifikasi Finance di Back Office › Setoran › Non-tunai.',
-    calc: `belum cair ${rupiah(g.awaiting.amount)} (${g.awaiting.count} baris) + belum diverifikasi ${rupiah(g.unverified.amount)} (${g.unverified.count} baris) = ${rupiah(g.total)}`,
-    notes: [...(g.placeId == null ? ['Tautkan metode bayar di Back Office › Pengaturan › Tempat Uang supaya bisa diverifikasi.'] : []), ...NOTES],
-    detail: link,
-  };
-}
 
 export default async function PendingFundsPage() {
   const g = await gate();
@@ -44,7 +24,10 @@ export default async function PendingFundsPage() {
   return (
     <div>
       <div className="mb-5">
-        <PageTitle item={MENU.pendingFunds} />
+        <div className="flex flex-wrap items-center gap-3">
+          <PageTitle item={MENU.pendingFunds} />
+          <PendingFundsGuide limitDays={AWAITING_FUNDS_DAYS} startLabel={tanggal(NONCASH_START)} />
+        </div>
         <p className="mt-0.5 text-sm text-muted-foreground">
           Penjualan non-tunai per <strong>{tanggal(today)}</strong> yang uangnya belum dipastikan masuk rekening, per rekening tujuan.
           <strong> Sudah dicek, belum masuk rekening</strong> = Finance sudah menandai &quot;Dana belum cair&quot;; <strong>belum dicek Finance</strong> = belum diverifikasi.
@@ -54,16 +37,7 @@ export default async function PendingFundsPage() {
       <div className="mb-6 rounded-lg border border-border bg-card p-4">
         <div className="text-xs text-muted-foreground">Total dana non-tunai belum masuk saldo</div>
         <div className="text-2xl font-semibold tabular-nums">{rupiah(board.total)}</div>
-        <CaraMembaca
-          title="Total dana belum cair & belum diverifikasi"
-          e={{
-            meaning: 'semua penjualan non-tunai yang belum diverifikasi masuk rekening.',
-            origin: 'jumlah tiap rekening di bawah.',
-            calc: `${board.groups.map((x) => `${x.placeName} ${rupiah(x.total)}`).join(' + ') || '0'} = ${rupiah(board.total)}`,
-            notes: NOTES,
-            detail: link,
-          }}
-        />
+        {link && <a href={link.href} className="mt-1 inline-block text-xs font-medium text-primary hover:underline">Buka {link.label} →</a>}
       </div>
 
       <div className="space-y-6">
@@ -79,7 +53,7 @@ export default async function PendingFundsPage() {
               </div>
               <div className="text-right">
                 <div className="font-semibold tabular-nums">{rupiah(grp.total)}</div>
-                <CaraMembaca title={`Dana belum masuk — ${grp.placeName}`} e={explain(grp, link)} />
+                {grp.placeId == null && <div className="text-xs text-amber-800">Tautkan metode bayar di Back Office › Pengaturan › Tempat Uang</div>}
               </div>
             </div>
             <table className="w-full min-w-[640px] text-sm">
