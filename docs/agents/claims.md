@@ -21,7 +21,7 @@ klaimnya mengikuti integrasi aturan ke `staging`, tanpa update langsung ke `main
 
 | Aliran | Pemegang |
 |---|---|
-| `petshop` | — |
+| `petshop` | `feat/multi-laci-pengaturan` (0079) |
 | `auth` | — |
 | `logistics` | — |
 | `hris` | — |
@@ -38,6 +38,7 @@ pengambil = sudah dipetakan, belum dikerjakan.
 
 | Branch | Siapa | Domain | Path utama | Mulai |
 |---|---|---|---|---|
+| `feat/multi-laci-pengaturan` | Claude (owner) | Multi laci Tahap 1: pengaturan Jumlah laci (1/2) & laci uang Backoffice per cabang, laci kedua di Tempat Uang, shift menempel ke laci (satu shift OPEN per laci, nomor shift per laci); bercabang dari `feat/shift-late-expense` (butuh 0078); migrasi petshop `0079` | `packages/db/src/{migrations/0079_*,migrations/meta/**,schema/{money_places,branches,shifts}.ts}`, `apps/backoffice/lib/services/{branch-drawer*,money-place-service.ts,shift-resolver.ts}`, `apps/backoffice/lib/services/deposit-service.ts` (ambil laci), `apps/backoffice/app/api/pos/shifts/route.ts`, `apps/backoffice/app/api/bo/settings/branches/**`, `apps/backoffice/app/(dashboard)/settings/{branches,money-places}/**`, `apps/backoffice/changelog.d/feat-multi-laci-pengaturan.md`, `docs/work/specs/2026-12-04-multi-laci-design.md` | 2026-12-04 |
 | `fix/utang-stok-tampilan` | Claude (owner) | inventory | `apps/backoffice/app/(dashboard)/inventory/stock-shortfalls/**`, label menu di `sidebar.tsx` | 2026-12-04 |
 
 
