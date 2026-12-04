@@ -5,11 +5,12 @@ import { getSql } from '@/lib/db';
 import { bulan, rupiah } from '@/lib/format';
 import { gate } from '@/lib/gate';
 import { MENU, PageTitle } from '@/lib/terms';
+import { MonthCloseGuide } from './guide';
 import { todayWib } from '@/modules/money';
 import { addMonths, cell, TOTAL_KEY } from '@/modules/profit-loss';
 import {
   buildSnapshot, checkClose, closableMonth, confirmLabel, liveProfitLoss, loadClosings, loadOpenItems, monthStates,
-  NOTE_MIN, overdueMonths, insertClosing, type Closing, type MonthState, type OpenItem,
+  NOTE_MIN, overdueMonths, insertClosing, REMINDER_DAY, type Closing, type MonthState, type OpenItem,
 } from '@/modules/month-close';
 
 export const dynamic = 'force-dynamic';
@@ -145,7 +146,10 @@ export default async function TutupBulanPage({ searchParams }: {
   return (
     <div>
       <div className="mb-5">
-        <PageTitle item={MENU.monthClose} />
+        <div className="flex flex-wrap items-center gap-3">
+          <PageTitle item={MENU.monthClose} />
+          <MonthCloseGuide noteMin={NOTE_MIN} reminderDay={REMINDER_DAY} />
+        </div>
         <p className="mt-0.5 max-w-3xl text-sm text-muted-foreground">
           Mengunci bulan menyimpan salinan Untung / Rugi dan uang yang ada di akhir bulan, sehingga angkanya tidak berubah diam-diam. Sesudah
           dikunci, Back Office menolak catatan uang bertanggal di bulan itu; biaya/pendapatan yang terlewat dicatat sebagai

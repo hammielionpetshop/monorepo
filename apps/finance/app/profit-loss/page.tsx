@@ -1,13 +1,13 @@
-import { CaraMembaca, type Explanation } from '@/components/explain';
 import { backofficeUrl } from '@/lib/access';
 import { getSql } from '@/lib/db';
 import { bulan, rupiah } from '@/lib/format';
 import { gate } from '@/lib/gate';
 import { MENU, PageTitle } from '@/lib/terms';
+import { ProfitLossGuide } from './guide';
 import { todayWib } from '@/modules/money';
 import {
   addMonths, buildProfitLoss, cell, FIRST_MONTH, isMonth, loadBranches, loadCosts, loadFlags, loadInternalSales, loadSales,
-  monthRange, OFFICE_KEY, TOTAL_KEY, type Column, type Line, type ProfitLoss,
+  monthRange, OFFICE_KEY, TOTAL_KEY, type Column, type Line,
 } from '@/modules/profit-loss';
 import {
   correctionEffect, liveProfitLoss, loadClosings, loadCorrections, netChange, profitLossChanges, restatement, type Change,
@@ -15,82 +15,20 @@ import {
 
 export const dynamic = 'force-dynamic';
 
-/** Catatan baku Laba Rugi (spec F2-6b §2.1). */
-const PL_NOTES = [
-  'Gaji, bongkaran, bensin dan sewa mobil berasal dari HRIS/Logistik; baru ikut bila sudah dicatat di sana (gaji: slip yang sudah ditutup).',
-  'Biaya dihitung untuk bulannya, bukan tanggal bayar (sewa Oktober dibayar 1 November masuk Oktober).',
-  'Bulan yang sudah dikunci (Finance › Kunci Bulan) menampilkan salinan angka saat dikunci. Kesalahan bulan itu (lupa/salah catat) dicatat di Back Office sebagai Koreksi bulan lalu dan menyajikan kembali bulan asalnya — laba bulan berjalan tidak ikut berubah (PSAK 25). Retur dan kejadian baru masuk bulan terjadinya. Bulan yang belum dikunci bisa berubah bila ada pembatalan atau catatan susulan. Beli aset tidak masuk biaya; harganya dibagi rata per bulan selama umur pakai (Penyusutan aset).',
-];
-
 /** Istilah resmi kecil di belakang nama baris (Kamus Istilah Finance, bagian C). */
 const FORMAL: Record<string, string> = {
   sales: 'Penjualan Bersih', cogs: 'HPP', gross: 'Laba Kotor', damaged: 'Kerugian Persediaan', adjustment: 'Penyesuaian HPP',
   'cost-total': 'Beban Operasional', net: 'Laba Bersih',
 };
 
-const ORIGIN: Record<string, string> = {
-  sales: 'nota kasir Selesai bulan ini (Back Office › Laporan Laba Rugi), dikurangi retur penjualan bulan ini dan koreksi omzet Revisi Harga Beli kiriman internal.',
-  cogs: 'modal (HPP) tiap baris nota yang terjual bulan ini, dikurangi modal barang yang diretur — sama dengan Laporan Laba Rugi Back Office.',
-  damaged: 'laporan Barang Rusak/Expired/Hilang yang disetujui bulan ini (Back Office).',
-  adjustment: 'Revisi Harga Beli kiriman internal: modal barang yang sudah terpakai sebelum harganya dibetulkan (Back Office › Retur Internal).',
-  CATEGORY: 'Arus Kas (Back Office) dengan Untuk bulan ini dan kategori jenis Biaya, termasuk pembayaran Biaya Rutin, ditambah Pengeluaran Kasir dari laci yang kategorinya dipasangkan ke kategori ini.',
-  INCOME: 'Arus Kas (Back Office) jenis Pendapatan lain dengan Untuk bulan ini.',
-  PAYROLL: 'slip gaji yang sudah ditutup di HRIS: pendapatan slip (gaji kotor, termasuk ritase & bonus) — slip bulanan periode 26 bulan lalu s.d. 25, slip mingguan yang hari terakhirnya di bulan ini.',
-  UNLOADING: 'laporan bongkaran aktif/dibayar di HRIS dengan tanggal kerja bulan ini, sebesar upahnya.',
-  FUEL: 'pengisian bensin yang berlaku di Logistik, dibebankan ke cabang garasi saat dicatat.',
-  VEHICLE_RENTAL: 'pembayaran sewa mobil (termasuk susulan) untuk bulan ini di Logistik › Sewa Mobil, dibebankan ke cabang garasi.',
-  DEPRECIATION: 'aset di Back Office › Keuangan › Aset: harga ÷ umur pakai (bulan), mulai bulan beli, sampai umur habis atau bulan sebelum aset rusak/hilang/dijual. Bukan uang keluar bulan ini.',
-  ASSET_LOSS: 'aset yang rusak, hilang, atau dijual bulan ini sebelum umurnya habis: sisa nilainya dikurangi uang hasil jual (Back Office › Keuangan › Aset).',
-  ASSET_GAIN: 'aset yang dijual bulan ini dengan uang hasil jual lebih besar dari sisa nilainya (Back Office › Keuangan › Aset).',
-  BAD_DEBT: 'sisa piutang pelanggan yang diputihkan Owner/GM bulan ini (Back Office › Laporan Piutang › Buka pelanggan). Pembatalan pemutihan atau retur atas nota yang diputihkan mengurangi baris ini di bulan kejadiannya. Bukan uang keluar.',
-};
-
-function explain(pl: ProfitLoss, l: Line, c: Column, monthLabel: string, month: string): Explanation {
-  const v = cell(l, c.key);
-  const at = (key: string) => cell(pl.lines.find((x) => x.key === key)!, c.key);
-  const scope = c.key === TOTAL_KEY ? 'semua toko dan Kantor' : c.key === OFFICE_KEY ? 'Kantor (biaya Bersama / tanpa cabang)' : c.name;
-  const detail = { href: `/profit-loss/details?bulan=${month}&kolom=${c.key}&baris=${encodeURIComponent(l.key)}`, label: 'Lihat rincian' };
-  const notes = [...PL_NOTES];
-  if (c.key === TOTAL_KEY) notes.unshift(`Semua toko = jumlah semua cabang − Kantor. Penjualan ke cabang sendiri ${rupiah(pl.internalSales)} dikeluarkan dari Uang penjualan dan Modal barang yang terjual dengan jumlah sama, jadi Untung dari jualan tidak berubah; laba dari barang yang dikirim Gudang tetapi belum terjual toko sudah terhitung di Gudang.`);
-  const bo = backofficeUrl(`/reports/profit-loss?startDate=${monthRange(month).from}&endDate=${monthRange(month).to}`);
-
-  switch (l.key) {
-    case 'gross':
-      return { meaning: `selisih uang penjualan dan modal barang yang terjual ${scope}, ${monthLabel}.`, origin: 'Uang penjualan − Modal barang yang terjual.', calc: `${rupiah(at('sales'))} − ${rupiah(at('cogs'))} = ${rupiah(v)}`, notes, detail: bo ? { href: bo, label: 'Laporan Laba Rugi Back Office' } : null };
-    case 'cost-total':
-      return { meaning: `semua biaya yang ditanggung ${scope}, ${monthLabel}.`, origin: 'jumlah baris biaya di atas.', calc: pl.lines.filter((x) => x.kind === 'COST').map((x) => rupiah(cell(x, c.key))).join(' + ') + ` = ${rupiah(v)}`, notes };
-    case 'net': {
-      const incomes = pl.lines.filter((x) => x.kind === 'INCOME').reduce((s, x) => s + cell(x, c.key), 0);
-      return {
-        meaning: `untung bersih ${scope}, ${monthLabel}: yang tersisa sesudah modal barang yang terjual, barang rusak, dan semua biaya. Minus = rugi.`,
-        origin: 'Untung dari jualan − Barang rusak ± Koreksi modal barang kiriman antar toko − Total biaya + Pemasukan di luar jualan.',
-        calc: `${rupiah(at('gross'))} − ${rupiah(at('damaged'))} + ${rupiah(at('adjustment'))} − ${rupiah(at('cost-total'))} + ${rupiah(incomes)} = ${rupiah(v)}`,
-        notes,
-        detail: { href: `/profit-loss/details?bulan=${month}&kolom=${c.key}&baris=all`, label: 'Lihat semua biaya & pendapatan' },
-      };
-    }
-    case 'sales':
-    case 'cogs':
-    case 'damaged':
-    case 'adjustment':
-      return {
-        meaning: `${l.label.toLowerCase()} ${scope}, ${monthLabel}.`,
-        origin: ORIGIN[l.key],
-        calc: c.key === TOTAL_KEY && (l.key === 'sales' || l.key === 'cogs')
-          ? `jumlah semua cabang − penjualan ke cabang sendiri ${rupiah(pl.internalSales)} = ${rupiah(v)}`
-          : `${rupiah(v)} (angka yang sama dengan Laporan Laba Rugi Back Office untuk bulan dan cabang ini).`,
-        notes,
-        detail: bo ? { href: bo, label: 'Laporan Laba Rugi Back Office' } : null,
-      };
-    default:
-      return {
-        meaning: `${l.kind === 'INCOME' ? 'pendapatan lain' : 'biaya'} "${l.label}" yang ditanggung ${scope}, ${monthLabel}.`,
-        origin: l.group === 'ASSET_LOSS' && l.kind === 'INCOME' ? ORIGIN.ASSET_GAIN : l.kind === 'INCOME' ? ORIGIN.INCOME : ORIGIN[l.group ?? 'CATEGORY'],
-        calc: `jumlah catatannya = ${rupiah(v)}${c.key === TOTAL_KEY ? ' (semua cabang + Kantor)' : ''}.`,
-        notes,
-        detail,
-      };
+/** Tujuan klik angka: baris penjualan/modal ke Laporan Laba Rugi Back Office, baris biaya/pendapatan ke daftar catatan asal. */
+function cellHref(l: Line, c: Column, month: string): string | null {
+  if (['sales', 'cogs', 'gross', 'damaged', 'adjustment'].includes(l.key)) {
+    const r = monthRange(month);
+    return backofficeUrl(`/reports/profit-loss?startDate=${r.from}&endDate=${r.to}`);
   }
+  const row = l.key === 'net' || l.key === 'cost-total' ? 'all' : encodeURIComponent(l.key);
+  return `/profit-loss/details?bulan=${month}&kolom=${c.key}&baris=${row}`;
 }
 
 export default async function ProfitLossPage({ searchParams }: { searchParams: Promise<{ bulan?: string; kolom?: string }> }) {
@@ -130,7 +68,10 @@ export default async function ProfitLossPage({ searchParams }: { searchParams: P
     <div>
       <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <PageTitle item={MENU.profitLoss} />
+          <div className="flex flex-wrap items-center gap-3">
+            <PageTitle item={MENU.profitLoss} />
+            <ProfitLossGuide />
+          </div>
           <p className="mt-0.5 max-w-2xl text-sm text-muted-foreground">
             Untung bersih {monthLabel} per toko yang menanggung. <strong>Kantor</strong> = biaya Bersama / tanpa cabang;{' '}
             <strong>Semua toko</strong> = jumlah toko − Kantor. Ini bukan uang di tangan — untuk itu lihat Dana Perusahaan dan Uang Masuk &amp; Keluar.
@@ -267,10 +208,13 @@ export default async function ProfitLossPage({ searchParams }: { searchParams: P
                 </td>
                 {shown.map((c) => {
                   const v = cell(l, c.key);
+                  const href = cellHref(l, c, month);
+                  const red = v < 0 && (l.key === 'net' || l.key === 'gross') ? 'text-red-600' : '';
                   return (
                     <td key={c.key} className={`px-3 py-2 text-right ${c.key === TOTAL_KEY ? 'bg-muted' : ''}`}>
-                      <div className={`tabular-nums ${v < 0 && (l.key === 'net' || l.key === 'gross') ? 'text-red-600' : ''}`}>{rupiah(v)}</div>
-                      <CaraMembaca title={`${l.label} — ${c.name}, ${monthLabel}`} e={explain(pl, l, c, monthLabel, month)} />
+                      {href
+                        ? <a href={href} title="Lihat asal angka" className={`tabular-nums hover:text-primary hover:underline ${red}`}>{rupiah(v)}</a>
+                        : <div className={`tabular-nums ${red}`}>{rupiah(v)}</div>}
                       {l.key === 'net' && c.key !== OFFICE_KEY && (
                         <a className="mt-1 block text-xs font-normal text-primary hover:underline" href={`/deposits-vs-profit?bulan=${month}${c.key === TOTAL_KEY ? '' : `&kolom=${c.key}`}`}>Kenapa setoran beda? →</a>
                       )}
