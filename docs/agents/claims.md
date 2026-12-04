@@ -21,7 +21,7 @@ klaimnya mengikuti integrasi aturan ke `staging`, tanpa update langsung ke `main
 
 | Aliran | Pemegang |
 |---|---|
-| `petshop` | — |
+| `petshop` | `feat/shift-late-expense` (0078) |
 | `auth` | — |
 | `logistics` | — |
 | `hris` | — |
@@ -38,6 +38,8 @@ pengambil = sudah dipetakan, belum dikerjakan.
 
 | Branch | Siapa | Domain | Path utama | Mulai |
 |---|---|---|---|---|
+| `feat/shift-late-expense` | Claude (owner) | Multi laci Tahap 0: Pengeluaran Susulan untuk shift tutup (ajuan OWNER/GM/MANAGER/FINANCE, keputusan OWNER/GM, kas sistem shift dihitung ulang, batas slip gaji HRIS); migrasi petshop `0078` | `packages/db/src/{migrations/0078_*,migrations/meta/**,schema/shifts.ts,seed/permissions.ts}`, `apps/backoffice/lib/services/shift-late-expense*`, `apps/backoffice/lib/hris-payslip-lock.ts`, `apps/backoffice/app/api/bo/{shifts/**,late-expenses/**}`, `apps/backoffice/app/(dashboard)/shift-history/**`, `apps/backoffice/changelog.d/feat-shift-late-expense.md`, `docs/work/specs/2026-12-04-multi-laci-design.md` | 2026-12-04 |
+| `feat/hris-payslip-lock` | Claude (owner) | Pintu internal HRIS: apakah slip gaji periode shift POS sudah ditutup (untuk Pengeluaran Susulan); tanpa migrasi | `apps/hris/app/api/internal/payslip-lock/**`, `apps/hris/modules/payroll/server/payslip-lock*.ts`, `apps/hris/modules/payroll/index.ts`, `apps/hris/changelog.d/feat-hris-payslip-lock.md` | 2026-12-04 |
 | `fix/utang-stok-tampilan` | Claude (owner) | inventory | `apps/backoffice/app/(dashboard)/inventory/stock-shortfalls/**`, label menu di `sidebar.tsx` | 2026-12-04 |
 
 
