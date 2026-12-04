@@ -84,7 +84,7 @@ export default async function SaldoPage({ searchParams }: { searchParams: Promis
         <div>
           <h1 className="text-xl font-semibold">Saldo Tempat Uang</h1>
           <p className="mt-0.5 text-sm text-muted-foreground">
-            Uang di setiap kas tunai dan rekening per <strong>{tanggal(to)}</strong> (akhir hari), dihitung sejak saldo awal
+            Uang di setiap kas tunai dan rekening per <strong>{tanggal(to)}</strong> (akhir hari), dihitung sejak saldo awal{' '}
             {tanggal(START_DATE)}. Laci kasir tidak di sini — uang laci dihitung per shift.
           </p>
         </div>
