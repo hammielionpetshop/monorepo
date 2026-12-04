@@ -1,3 +1,0 @@
-<!-- tayang: 2026-12-04 12:00 -->
-### Changed
-- Persetujuan **Perlu Dijelaskan** kini memakai kalimat tombol yang jelas per jenis. **Telat:** "Setujui & hapus potongan" atau "Alasan diterima, potongan tetap". Pilihan kedua adalah keputusan akhir: potongan telat tetap masuk gaji dan karyawan tidak diminta menjelaskan lagi (begitu juga Pulang cepat: "Alasan diterima, tetap tercatat pulang cepat"). **Alpha:** "Setujui" / "Tolak, tetap alpha"; **lupa absen pulang/Selesai Istirahat:** "Setujui" / "Tolak, tetap tercatat lupa" — untuk keduanya karyawan masih boleh menjelaskan ulang selama belum lewat batas 3 hari.

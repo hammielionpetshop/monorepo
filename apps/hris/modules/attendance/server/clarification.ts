@@ -445,6 +445,65 @@ async function prepareLateToday(tx: Tx, actor: Actor, input: Record<string, unkn
   };
 }
 
+// ---- Alasan pulang cepat langsung saat menekan Pulang (owner 4 Des 2026, Tahap 2) ----
+
+/**
+ * Pulang cepat yang wajib beralasan saat menekan Pulang: aturan sama dengan mesin harian (WAJ-04), yaitu lebih dari
+ * ambang `attendance.clarify_early_threshold_minutes`, absen QR, bukan Pemilik/GM, dan tanggalnya sudah ditandai.
+ */
+export async function earlyLeaveNeedsReason(employeeId: number, workDate: IsoDate, minutes: number | null, executor: Executor = db): Promise<boolean> {
+  if (minutes == null || minutes <= 0 || workDate < marksFrom()) return false;
+  const subject = await subjectOn(employeeId, workDate, executor);
+  if (!subject || subject.fullAccess || subject.mode !== 'QR' || subject.joinedOn > workDate) return false;
+  const rules = await clarifyRules(workDate, executor);
+  return minutes > rules.early;
+}
+
+const isIsoDate = (value: unknown): value is IsoDate => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value);
+
+/**
+ * Penjelasan pulang cepat yang dikirim bersama absen Pulang. Kejadian Perlu Dijelaskan dibuat sekarang juga (bukan
+ * besok pagi) dan langsung menunggu keputusan HR. Hanya untuk hari kerja hari ini atau kemarin (shift lewat tengah malam).
+ */
+async function prepareEarlyLeaveToday(tx: Tx, actor: Actor, input: Record<string, unknown>, today: IsoDate, now: Date) {
+  const reason = await checkReason(typeof input.reason === 'string' ? input.reason : '', 'Alasan pulang cepat');
+  if (!reason.ok) return fail(400, reason.error);
+  const workDate = input.workDate;
+  if (!isIsoDate(workDate) || (workDate !== today && workDate !== addDays(today, -1))) return fail(400, 'Tanggal kerja tidak valid. Muat ulang.');
+  await lockPerson(tx, actor.personId);
+  const { born } = await detectOn(workDate, [actor.personId], tx, now);
+  const found = (born.get(actor.personId) ?? []).find((event) => event.kind === 'EARLY_LEAVE' && event.minutes != null);
+  if (!found || workDate < marksFrom()) return fail(409, 'Hari ini Anda tidak tercatat pulang cepat yang perlu dijelaskan. Muat ulang.');
+  const existing = (await eventsOf([actor.personId], workDate, workDate, tx)).find((event) => event.kind === 'EARLY_LEAVE') ?? null;
+  if (existing) {
+    if (activeLink((await linksOf([existing.id], tx)).get(existing.id))) {
+      return fail(409, 'Pulang cepat hari ini sudah dijelaskan dan menunggu keputusan atau sudah disetujui.');
+    }
+    if (existing.state !== 'OPEN') return fail(409, 'Pulang cepat hari ini sudah dibereskan. Muat ulang.');
+  }
+  const rules = await clarifyRules(workDate, tx);
+  const minutes = existing?.minutes ?? found.minutes;
+  return {
+    ok: true as const,
+    data: {
+      subjectEmployeeId: actor.personId,
+      summary: `${eventTitle('EARLY_LEAVE', minutes)} ${shortDate(workDate)}: ${CAUSE_LABELS.REASON} (saat absen Pulang)`,
+      dedupeKey: null,
+      requiredAttachment: null,
+      save: async (inner: Tx, requestId: number) => {
+        const eventId = existing?.id ?? (await inner.insert(clarificationEvents).values({
+          employeeId: actor.personId, workDate, kind: 'EARLY_LEAVE', minutes, deadlineAt: deadlineAfter(workDate, rules.deadlineDays),
+        }).returning({ id: clarificationEvents.id }))[0].id;
+        const [row] = await inner.insert(clarifications).values({
+          requestId, employeeId: actor.personId, cause: 'REASON', inAt: null, outAt: null, returnAt: null, reason: reason.reason, late: false,
+          lateReason: null, absenceRequestId: null, createdByAccountId: actor.accountId,
+        }).returning();
+        await inner.insert(clarificationEventLinks).values({ clarificationId: row.id, eventId });
+      },
+    },
+  };
+}
+
 /** Bentuknya mengikuti `RequestHandler`; dirangkai di `lib/request-handlers.ts`. */
 export const clarificationHandler = {
   async prepare(tx: Tx, actor: Actor, input: Record<string, unknown>) {
@@ -453,6 +512,7 @@ export const clarificationHandler = {
     const problem = await eligibility(actor, today, tx);
     if (problem) return fail(403, problem);
     if (input.lateToday === true) return prepareLateToday(tx, actor, input, today, now);
+    if (input.earlyLeaveToday === true) return prepareEarlyLeaveToday(tx, actor, input, today, now);
     const draft = parseDraft(input);
     if ('ok' in draft) return draft;
     await lockPerson(tx, actor.personId);
