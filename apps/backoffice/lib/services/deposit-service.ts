@@ -116,7 +116,8 @@ async function getDrawer(tx: Tx, branchId: number) {
   const [drawer] = await tx
     .select({ id: moneyPlaces.id })
     .from(moneyPlaces)
-    .where(and(eq(moneyPlaces.branchId, branchId), eq(moneyPlaces.kind, 'DRAWER')))
+    // Multi laci: sampai Tahap 3 (setoran per laci) uang setoran keluar dari laci slot 1.
+    .where(and(eq(moneyPlaces.branchId, branchId), eq(moneyPlaces.kind, 'DRAWER'), eq(moneyPlaces.drawerSlot, 1)))
     .limit(1)
   if (!drawer) throw new DepositError('Laci kasir cabang ini belum ada di Tempat Uang', 409)
   return drawer.id

@@ -65,6 +65,13 @@ vi.mock("@/lib/db", () => ({
     branchId: "shifts.branchId",
     status: "shifts.status",
     openedAt: "shifts.openedAt",
+    moneyPlaceId: "shifts.moneyPlaceId",
+  },
+  moneyPlaces: {
+    id: "moneyPlaces.id",
+    branchId: "moneyPlaces.branchId",
+    kind: "moneyPlaces.kind",
+    drawerSlot: "moneyPlaces.drawerSlot",
   },
   interBranchTransfers: {
     id: "interBranchTransfers.id",
@@ -124,6 +131,7 @@ function mockShiftAutoOpen({ createdShiftId = 21, shiftsToday = 0 } = {}) {
       select: vi
         .fn()
         .mockReturnValueOnce(selectChain([]))
+        .mockReturnValueOnce(selectChain([{ id: 5 }])) // laci slot 1 (multi laci)
         .mockReturnValueOnce(selectChain([{ total: shiftsToday }])),
       insert: vi.fn(() => ({
         values: (values: Record<string, unknown>) => {
@@ -413,6 +421,7 @@ describe("POST /api/bo/bulk-sales", () => {
     expect(insertedShifts).toEqual([
       {
         branchId: 2,
+        moneyPlaceId: 5,
         openedById: 7,
         shiftNumber: 3,
         assignedCashiers: [7],

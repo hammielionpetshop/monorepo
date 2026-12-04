@@ -1,12 +1,19 @@
 import { serial, integer, timestamp, varchar, text, jsonb, boolean, uniqueIndex, index } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
 import { petshop } from './_schema';
 import { branches } from './branches';
 import { users } from './users';
+import { moneyPlaces } from './money_places';
 import { expenseCategories } from './master';
 
 export const shifts = petshop.table('shifts', {
   id: serial('id').primaryKey(),
   branchId: integer('branch_id').references(() => branches.id).notNull(),
+  /**
+   * Laci kasir shift ini (money_places DRAWER cabang yang sama). Boleh tidak diisi saat insert: trigger
+   * `shifts_drawer_guard` (migrasi 0079) mengisi laci slot 1 cabangnya. `.default` hanya agar opsional di TS.
+   */
+  moneyPlaceId: integer('money_place_id').references(() => moneyPlaces.id).notNull().default(sql`NULL`),
   openedById: integer('opened_by_id').references(() => users.id).notNull(),
   shiftNumber: integer('shift_number').notNull(),
   assignedCashiers: jsonb('assigned_cashiers').notNull(), // number[] — user IDs
@@ -35,6 +42,8 @@ export const shifts = petshop.table('shifts', {
   settledCashExpected: integer('settled_cash_expected'),
 }, (t) => [
   index('idx_shifts_branch_status').on(t.branchId, t.status),
+  uniqueIndex('uq_shifts_open_per_drawer').on(t.moneyPlaceId).where(sql`${t.status} = 'OPEN'`),
+  index('idx_shifts_money_place').on(t.moneyPlaceId, t.openedAt),
 ]);
 
 export const shiftCashierBreakdown = petshop.table('shift_cashier_breakdown', {

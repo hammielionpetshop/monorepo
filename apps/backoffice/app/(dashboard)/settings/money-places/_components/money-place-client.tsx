@@ -371,7 +371,7 @@ export default function MoneyPlaceClient({
                           {canManage && (
                             <td className="px-4 py-2 text-right whitespace-nowrap">
                               {p.kind === 'DRAWER' ? (
-                                <span className="text-xs text-muted-foreground">otomatis</span>
+                                <span className="text-xs text-muted-foreground" title="Jumlah &amp; nama laci diatur di Pengaturan › Cabang">atur di Cabang</span>
                               ) : (
                                 <>
                                   <button onClick={() => openEdit(p)} className="mr-3 text-xs font-medium text-primary hover:underline">Ubah</button>

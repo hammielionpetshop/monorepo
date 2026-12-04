@@ -160,3 +160,24 @@ Data (migrasi petshop `0079`):
   halaman; menu Riwayat Shift dibuka untuk MANAGER (cakupan cabang sendiri).
 - Tes: `lib/services/shift-late-expense.integration.test.ts` (setujui/batal/tolak/hapus ditolak/
   shift OPEN ditolak/kasir tanpa penjualan).
+
+## Catatan implementasi Tahap 1 (`feat/multi-laci-pengaturan`, bercabang dari `feat/shift-late-expense`)
+
+- Migrasi petshop `0079_multi_drawer`: `money_places.drawer_slot` (1/2, wajib untuk DRAWER; laci lama = 1; insert DRAWER
+  tanpa slot diisi 1 oleh trigger), indeks unik laci jadi per (cabang, slot); `branches.drawer_count` &
+  `branches.backoffice_drawer_slot` (CHECK slot ≤ jumlah laci); `shifts.money_place_id` NOT NULL (shift lama → laci slot 1;
+  trigger `shifts_drawer_guard` mengisi slot 1 bila kosong dan menolak laci cabang lain); indeks unik
+  `uq_shifts_open_per_drawer` (satu shift OPEN per laci). Trigger nama laci: ganti nama cabang hanya mengubah laci bernama
+  bawaan (Laci Kasir/Retail/Reseller <cabang>).
+- Layanan `lib/services/branch-drawer-service.ts` + `PUT /api/bo/settings/branches/[id]/drawers` (hak `branch.manage`):
+  ubah ke 2 laci membuat/mengaktifkan laci slot 2 ("Laci Reseller <cabang>"), laci 1 bernama bawaan jadi "Laci Retail
+  <cabang>"; kembali ke 1 laci menonaktifkan slot 2 (tidak dihapus) dan uang Backoffice kembali ke laci 1. Jumlah laci
+  & laci Backoffice ditolak bila ada shift OPEN di cabang; nama boleh diganti kapan saja. Dicatat di Audit Log
+  (`BRANCH_DRAWER_SETTINGS`).
+- Tampilan: kotak **Laci Kasir** di Pengaturan › Cabang (popup Atur Laci wajib pilih Simpan/Batal). Tempat Uang
+  menampilkan laci "atur di Cabang".
+- Pembuka shift (POS `POST /api/pos/shifts`, `resolveShiftId` Backoffice) menempelkan shift ke laci slot 1 dan menghitung
+  nomor shift per laci. Setoran mengambil laci slot 1. Pencarian "shift OPEN per cabang" belum diubah (Tahap 2–3), jadi
+  cabang yang diubah ke 2 laci sebelum Tahap 2–3 tayang tetap berjalan seperti 1 laci. **Tahap 1 dirilis ke produksi
+  bersama Tahap 2–3**, bukan sendiri.
+- Tes: `lib/services/branch-drawer.integration.test.ts` (7 tes).
