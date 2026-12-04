@@ -50,6 +50,8 @@ export type PayInput = {
   days: PayDay[];
   lateTolerance: (date: IsoDate) => number;
   lateExplained: ReadonlySet<IsoDate>;
+  /** Pulang cepat wajib dijelaskan (owner 4 Des 2026): jam kerja yang kurang + keputusan HR. */
+  earlyLeave?: EarlyLeaveFact[];
   overtime: { workDate: IsoDate; hours: number }[];
   forgot: { eventId: number; kind: ForgotKind; workDate: IsoDate; nth: number }[];
   dayOffMissing: boolean;
@@ -59,7 +61,10 @@ export type PayInput = {
   rules: PayRules;
 };
 
-export type LineKey = 'BASE' | 'LATE' | 'PERMIT_SICK' | 'SUDDEN' | 'ALPHA' | 'SICK_LETTER' | 'OVERTIME' | 'COMPENSATION' | 'FINE';
+/** APPROVED = "Setujui & hapus potongan" (dihitung penuh); PENDING = menunggu keputusan HR; CUT = potongan tetap/tidak dijelaskan. */
+export type EarlyLeaveFact = { workDate: IsoDate; minutes: number; shortHours: number; workMinutes: number; decision: 'APPROVED' | 'PENDING' | 'CUT' };
+
+export type LineKey = 'BASE' | 'LATE' | 'EARLY_LEAVE' | 'PERMIT_SICK' | 'SUDDEN' | 'ALPHA' | 'SICK_LETTER' | 'OVERTIME' | 'COMPENSATION' | 'FINE';
 export type FineKind = ForgotKind | 'DAY_OFF_MISSING';
 
 export type PayDetail = {
@@ -92,6 +97,7 @@ export type PayResult = {
 export const LINE_LABELS: Record<LineKey, string> = {
   BASE: 'Gaji tetap',
   LATE: 'Potongan telat',
+  EARLY_LEAVE: 'Potongan pulang cepat',
   PERMIT_SICK: 'Izin dan sakit tanpa surat',
   SUDDEN: 'Izin mendadak',
   ALPHA: 'Alpha',
@@ -147,6 +153,22 @@ export function proratedBase(monthly: number, period: { start: IsoDate; end: Iso
 }
 
 export const multiplierLabel = (value: number) => `${String(value).replace('.', ',')}×`;
+/**
+ * Potongan pulang cepat (owner 4 Des 2026): upah sehari ÷ jam kerja shift × jam yang kurang, dibulatkan ,5 ke atas.
+ * Upah sehari = gaji sebulan ÷ pembagi. Contoh Rp2.600.000 ÷ 26 = Rp100.000; shift 8 jam → Rp12.500/jam; kurang 2 jam → Rp25.000.
+ */
+export function earlyLeaveAmount(monthly: number, divisor: number, workMinutes: number, shortHours: number): number {
+  if (divisor <= 0 || workMinutes <= 0 || shortHours <= 0) return 0;
+  return Number(new Big(monthly).times(shortHours).times(60).div(new Big(divisor).times(workMinutes)).round(0, Big.roundHalfUp).toFixed(0));
+}
+
+const hoursLabel = (minutes: number) => String(Number((minutes / 60).toFixed(2))).replace('.', ',');
+const durationLabel = (minutes: number) => {
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return hours ? (rest ? `${hours} jam ${rest} menit` : `${hours} jam`) : `${rest} menit`;
+};
+
 const rp = (amount: number) => `Rp${new Intl.NumberFormat('id-ID').format(amount)}`;
 
 const ABSENCE_LINE: Record<string, LineKey | null> = {
@@ -200,6 +222,24 @@ export function attendancePay(input: PayInput): PayResult {
     late.amount += amount;
   }
   lines.push(late);
+
+  // Pulang cepat per jam (owner 4 Des 2026). Berlaku juga untuk Training.
+  const early: PayLine = { key: 'EARLY_LEAVE', sign: -1, amount: 0, details: [] };
+  for (const row of [...(input.earlyLeave ?? [])].sort((a, b) => (a.workDate < b.workDate ? -1 : 1))) {
+    if (!inRange(row.workDate)) continue;
+    const full = earlyLeaveAmount(monthly, rules.divisor, row.workMinutes, row.shortHours);
+    const perHour = earlyLeaveAmount(monthly, rules.divisor, row.workMinutes, 1);
+    const amount = row.decision === 'APPROVED' ? 0 : full;
+    const note = row.decision === 'APPROVED' ? 'Disetujui HR: dihitung penuh'
+      : row.decision === 'PENDING' ? 'Menunggu keputusan HR'
+      : !row.shortHours ? 'Istirahat belum diambil: jam kerja tidak kurang' : null;
+    early.details.push({
+      workDate: row.workDate, amount, full, note, waived: false, waive: null,
+      text: `Pulang cepat ${durationLabel(row.minutes)}: kurang ${row.shortHours} dari ${hoursLabel(row.workMinutes)} jam kerja × ${rp(perHour)}/jam`,
+    });
+    early.amount += amount;
+  }
+  lines.push(early);
 
   // R4 Tidak hadir: tiga tangga terpisah + sakit dengan surat per periode (K1); Training rata (K2).
   const ladders: Record<'PERMIT_SICK' | 'SUDDEN' | 'ALPHA' | 'SICK_LETTER', PayLine> = {
