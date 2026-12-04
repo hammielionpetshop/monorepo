@@ -15,7 +15,8 @@ export default async function ShiftHistoryPage() {
 
   const canRead = !!payload && hasPermission(payload, 'shift.read')
   const canVerify = !!payload && hasPermission(payload, 'shift.deposit.verify')
-  if (!payload || (!canRead && !canVerify)) {
+  const canRequestLateExpense = !!payload && hasPermission(payload, 'shift.late_expense.request')
+  if (!payload || (!canRead && !canVerify && !canRequestLateExpense)) {
     redirect('/dashboard')
   }
 
