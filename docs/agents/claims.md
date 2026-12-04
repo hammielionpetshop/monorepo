@@ -21,7 +21,7 @@ klaimnya mengikuti integrasi aturan ke `staging`, tanpa update langsung ke `main
 
 | Aliran | Pemegang |
 |---|---|
-| `petshop` | — |
+| `petshop` | `feat/deposit-pelanggan` (Claude, migrasi 0082) |
 | `auth` | — |
 | `logistics` | — |
 | `hris` | — |
@@ -38,6 +38,7 @@ pengambil = sudah dipetakan, belum dikerjakan.
 
 | Branch | Siapa | Domain | Path utama | Mulai |
 |---|---|---|---|---|
+| `feat/deposit-pelanggan` | Claude (owner) | finance (piutang/deposit pelanggan) | `packages/db/src/schema/finance.ts` + migrasi petshop `0082`, `packages/db-roles/src/roles.sql` (grant baca finance), `packages/shared/src/types/shift.ts` (baris pelunasan), `apps/backoffice/app/(dashboard)/reports/receivables/**`, `apps/backoffice/app/api/bo/customers/[id]/{debts,deposit}/**`, `apps/backoffice/lib/services/{customer-deposit-service,shift-debt-cash,shift-day-recap,cashier-variance-service,dashboard-service,deposit-service,deposit-queries}.ts` (bagian pelunasan/deposit), tampilan baris pelunasan di settlement (`lib/escpos-settlement.ts`, `components/pos/settlement-print.tsx`, `app/(dashboard)/shift-history/**`), `apps/finance/modules/{deposit-bridge,pending-funds}/**` | 2026-12-05 |
 | `fix/utang-stok-tampilan` | Claude (owner) | inventory | `apps/backoffice/app/(dashboard)/inventory/stock-shortfalls/**`, label menu di `sidebar.tsx` | 2026-12-04 |
 
 
