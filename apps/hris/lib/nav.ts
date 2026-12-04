@@ -80,6 +80,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: '/meeting-notes/office', label: 'Catatan Rapat', icon: 'list', action: 'meeting.manage' },
       { href: '/announcements', label: 'Pengumuman', icon: 'bell', action: ['announcement.view', 'announcement.emergency.send', 'announcement.rule.draft', 'announcement.rule.publish'] },
       { href: '/payroll', label: 'Gaji Karyawan', icon: 'table', action: ['salary.view', 'salary.change'] },
+      { href: '/payroll/weekly-rates', label: 'Gaji & Uang Mingguan', icon: 'table', action: ['salary.view', 'salary.change'] },
       { href: '/payroll/periods', label: 'Periode Slip', icon: 'list', action: ['payslip.view', 'payslip.view_periods'] },
       { href: '/payroll/pay-schedule', label: 'Jadwal Bayar', icon: 'history', action: ['payslip.pay', 'pay_schedule.view'] },
       { href: '/payroll/total-received', label: 'Total Diterima per Orang', icon: 'table', action: 'payroll_totals.view' },

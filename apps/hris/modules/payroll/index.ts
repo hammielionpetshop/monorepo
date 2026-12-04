@@ -148,3 +148,6 @@ export { MyUnloadingCard, UnloadingOverpaymentsTab, UnloadingPayForm, UnloadingP
 export { canCompare, comparisonDownload, comparisonScreen, computeComparison, saveComparisonCause, type CauseInput } from './server/comparison';
 export { ComparisonScreen } from './ui/comparison-screen';
 export { payslipLockFor } from './server/payslip-lock';
+export { loadWeeklyRates, saveWeeklySetup, weeklySetupScreen, type WeeklySetupInput } from './server/weekly-rates';
+export { WeeklySetupScreen } from './ui/weekly-setup-screen';
+export { maxDailyRate, rateOn, weeklyRateProblem } from './rules/weekly-rate';

@@ -289,7 +289,8 @@ export const NEW_FEATURES: Record<string, string> = {
   'fitur/bonus-terukur-resmi': '2026-12-02', // F4-4b Persetujuan Bonus › tab Bonus Terukur + Rapor › Hasil Penilaian
   '/meeting-notes': '2026-12-02', // F4-6 Saya › Catatan Rapat
   '/meeting-notes/office': '2026-12-02', // F4-6 Kantor › Catatan Rapat (tulis, terbit, versi, tarik, tindak lanjut)
-  'fitur/bensin-nominal': '2026-12-02', // Finance isi nominal + foto struk bensin, Catat bensin tanpa permintaan, Ubah / Batal
+  'fitur/bensin-nominal': '2026-12-02',
+  '/payroll/weekly-rates': '2026-12-05', // Gaji 2 jenis tahap 1: isian gaji total + tarif harian uang mingguan di satu layar // Finance isi nominal + foto struk bensin, Catat bensin tanpa permintaan, Ubah / Batal
 };
 
 function addDays(date: string, days: number): string {
