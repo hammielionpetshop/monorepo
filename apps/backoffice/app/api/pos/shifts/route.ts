@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { db, shifts, shiftCashierSessions, eq, and, sql, desc, count } from '@/lib/db';
 import { Shift } from '@petshop/shared';
+import { getDrawerId } from '@/lib/services/branch-drawer-service';
 
 export const dynamic = 'force-dynamic';
 
@@ -71,16 +72,15 @@ export async function POST(req: Request) {
     // In a real app, we'd get this from the JWT session.
     // For this context, we proceed with insertion.
 
-    // Calculate shiftNumber: COUNT(shifts for branch today) + 1
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    
+    // Multi laci Tahap 1: shift menempel ke laci; nomor shift = jumlah shift laci itu hari ini + 1.
+    // Pilihan laci oleh kasir menyusul di Tahap 2; sampai itu shift POS di laci slot 1.
+    const moneyPlaceId = await getDrawerId(db, branchId, 1);
     const countResult = await db
       .select({ count: count() })
       .from(shifts)
       .where(
         and(
-          eq(shifts.branchId, branchId),
+          eq(shifts.moneyPlaceId, moneyPlaceId),
           sql`DATE(opened_at) = CURRENT_DATE`
         )
       );
@@ -101,6 +101,7 @@ export async function POST(req: Request) {
 
     const [newShift] = await db.insert(shifts).values({
       branchId,
+      moneyPlaceId,
       openedById,
       shiftNumber,
       assignedCashiers,

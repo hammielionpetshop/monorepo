@@ -1,4 +1,5 @@
 import { db, shifts, and, count, eq, sql } from '@/lib/db';
+import { getDrawerId } from './branch-drawer-service';
 
 // Kunci advisory agar dua proses bersamaan di cabang yang sama tidak sama-sama
 // membuka shift baru. Angka pertama hanya namespace bebas, yang kedua branchId.
@@ -33,17 +34,21 @@ export async function resolveShiftId(branchId: number, userId: number) {
     const afterLock = await findOpenShiftId(trx, branchId);
     if (afterLock !== null) return afterLock;
 
+    // Multi laci Tahap 1: shift menempel ke laci & nomor shift dihitung per laci. Sampai Tahap 3,
+    // shift Backoffice tetap di laci slot 1 (pencarian shift terbuka masih per cabang).
+    const moneyPlaceId = await getDrawerId(trx, branchId, 1);
     const [todayCount] = await trx
       .select({ total: count() })
       .from(shifts)
       .where(
-        and(eq(shifts.branchId, branchId), sql`DATE(${shifts.openedAt}) = CURRENT_DATE`),
+        and(eq(shifts.moneyPlaceId, moneyPlaceId), sql`DATE(${shifts.openedAt}) = CURRENT_DATE`),
       );
 
     const [created] = await trx
       .insert(shifts)
       .values({
         branchId,
+        moneyPlaceId,
         openedById: userId,
         shiftNumber: Number(todayCount?.total ?? 0) + 1,
         assignedCashiers: [userId],

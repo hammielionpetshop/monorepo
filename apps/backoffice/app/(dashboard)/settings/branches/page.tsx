@@ -1,7 +1,9 @@
 import { db, branches } from '@/lib/db'
 import BranchClient from './_components/branch-client'
 import DeliveryMethodSetting from './_components/delivery-method-setting'
-import { getAuth } from '@/lib/authz'
+import DrawerSettings from './_components/drawer-settings'
+import { getAuth, hasPermission } from '@/lib/authz'
+import { listBranchDrawerSettings } from '@/lib/services/branch-drawer-service'
 import { getDeliverySettings } from '@/lib/delivery-method-server'
 import type { BranchListItem } from './_components/types'
 
@@ -45,6 +47,11 @@ export default async function BranchesPage() {
   const payload = await getAuth()
   const canSetDelivery = payload != null && ['OWNER', 'GM'].includes(payload.role)
   const deliverySettings = canSetDelivery ? await getDeliverySettings() : null
+  // Pengaturan laci kasir (multi laci Tahap 1) untuk pemegang hak Kelola Cabang; cabang aktif saja.
+  const activeIds = new Set(branchList.filter((b) => b.isActive).map((b) => b.id))
+  const drawerSettings = payload != null && hasPermission(payload, 'branch.manage')
+    ? (await listBranchDrawerSettings()).filter((b) => activeIds.has(b.branchId))
+    : null
 
   return (
     <div className="p-6">
@@ -59,6 +66,7 @@ export default async function BranchesPage() {
           branches={branchList.filter((b) => b.isActive).map((b) => ({ id: b.id, name: b.name }))}
         />
       )}
+      {drawerSettings && <DrawerSettings initial={drawerSettings} />}
       <BranchClient branches={branchList} />
     </div>
   )
