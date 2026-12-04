@@ -128,6 +128,32 @@ export const salaryStandardLines = hrisSchema.table(
   ],
 );
 
+// Tarif harian uang mingguan staf (gaji 2 jenis, owner 5 Des 2026): dibayar tiap Selasa = tarif × hari masuk; sisanya
+// gaji bulanan tgl 1. Bertanggal seperti paket gaji (mulai tanggal 26); 0 = tidak menerima uang mingguan. Ganti = baris baru.
+export const weeklyPayRates = hrisSchema.table(
+  'weekly_pay_rates',
+  {
+    id: serial('id').primaryKey(),
+    employeeId: integer('employee_id').notNull().references(() => employees.id),
+    effectiveFrom: date('effective_from', { mode: 'string' }).notNull(),
+    dailyRate: integer('daily_rate').notNull(),
+    reason: text('reason').notNull(),
+    createdByAccountId: integer('created_by_account_id').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
+    cancelledByAccountId: integer('cancelled_by_account_id'),
+    cancelReason: text('cancel_reason'),
+  },
+  (t) => [
+    index('weekly_pay_rates_person_idx').on(t.employeeId, t.effectiveFrom),
+    uniqueIndex('weekly_pay_rates_one_per_date').on(t.employeeId, t.effectiveFrom).where(sql`${t.cancelledAt} is null`),
+    check('weekly_pay_rates_period_start', sql`extract(day from ${t.effectiveFrom}) = 26`),
+    check('weekly_pay_rates_rate', sql`${t.dailyRate} >= 0 and ${t.dailyRate} <= 10000000`),
+    check('weekly_pay_rates_reason_not_blank', sql`btrim(${t.reason}) <> ''`),
+    check('weekly_pay_rates_cancel_complete', sql`(${t.cancelledAt} is null) = (${t.cancelReason} is null)`),
+  ],
+);
+
 // Isi khas pengajuan "Usulan ubah gaji" (GAJ-62). Status di hris.requests; paket baru lahir saat disetujui.
 export const salaryChangeProposals = hrisSchema.table(
   'salary_change_proposals',

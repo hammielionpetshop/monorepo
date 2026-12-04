@@ -1,3 +1,5 @@
+import Link from 'next/link';
+import { buttonClass } from '@/components/ui/button';
 import { NewBadge } from '@/components/ui/new-badge';
 import { PageHeader } from '@/components/ui/surface';
 import { requirePageAnyAction } from '@/lib/authz';
@@ -15,7 +17,13 @@ export default async function SalaryListPage({ searchParams }: { searchParams: P
   const data = await salaryListScreen(actor, filter);
   return (
     <>
-      <PageHeader title="Gaji Karyawan" description="Gaji tetap sebulan semua orang bergaji bulanan, yang belum ada gaji, dan perubahan terjadwal." actions={<NewBadge feature="/payroll" />} />
+      <PageHeader title="Gaji Karyawan" description="Gaji tetap sebulan semua orang bergaji bulanan, yang belum ada gaji, dan perubahan terjadwal." actions={(
+        <span className="flex items-center gap-2">
+          <NewBadge feature="/payroll" />
+          <Link className={buttonClass({ variant: 'secondary', size: 'sm' })} href="/payroll/weekly-rates">Isi gaji & tarif mingguan</Link>
+          <NewBadge feature="/payroll/weekly-rates" />
+        </span>
+      )} />
       <SalaryListScreen {...data} filter={filter} />
     </>
   );
