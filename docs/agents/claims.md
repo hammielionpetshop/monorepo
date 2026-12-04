@@ -24,7 +24,7 @@ klaimnya mengikuti integrasi aturan ke `staging`, tanpa update langsung ke `main
 | `petshop` | — |
 | `auth` | — |
 | `logistics` | — |
-| `hris` | — |
+| `hris` | `feat/hris-gaji-mingguan` (Claude, owner) — migrasi `0085` |
 
 Satu pemegang per aliran; branch HRIS terintegrasi ke `dev_hris`, lainnya ke `staging`.
 Pembaruan pemegang dilakukan melalui batch koordinasi lokal ke `staging`.
@@ -38,6 +38,7 @@ pengambil = sudah dipetakan, belum dikerjakan.
 
 | Branch | Siapa | Domain | Path utama | Mulai |
 |---|---|---|---|---|
+| `feat/hris-gaji-mingguan` | Claude (owner) | payroll HRIS | `apps/hris/modules/payroll/**` (isian gaji + tarif harian mingguan), `apps/hris/app/(app)/payroll/weekly-rates/**`, `packages/hris-db/src/schema/payroll.ts`, migrasi hris `0085` | 2026-12-05 |
 | `fix/utang-stok-tampilan` | Claude (owner) | inventory | `apps/backoffice/app/(dashboard)/inventory/stock-shortfalls/**`, label menu di `sidebar.tsx` | 2026-12-04 |
 
 
