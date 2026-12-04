@@ -88,6 +88,14 @@ export function specialCategoryIds(s: SpecialExpenseSettings): number[] {
 }
 
 /**
+ * PG-4 (spec §6): kategori kasir barter yang uang masuknya lewat metode bayar ini.
+ * Dipakai hitungan verifikasi non-tunai — barter di shift itu ikut "angka sistem" metode tersebut.
+ */
+export function barterCategoryIdsForMethod(s: SpecialExpenseSettings, paymentMethodId: number): number[] {
+  return s.barters.filter((b) => b.paymentMethodId === paymentMethodId).map((b) => b.categoryId)
+}
+
+/**
  * Pesan penolakan bila kategori pinjaman dipakai di laci cabang peminjamnya sendiri
  * (kasir Gudang membayar supplier Gudang = bukan pinjaman), atau null bila boleh.
  */

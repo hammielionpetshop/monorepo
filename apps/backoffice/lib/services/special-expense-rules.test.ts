@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  EMPTY_SPECIAL_EXPENSE_SETTINGS, loanCategoryRejection, loanStatus, parseSpecialExpenseSettings,
+  EMPTY_SPECIAL_EXPENSE_SETTINGS, barterCategoryIdsForMethod, loanCategoryRejection, loanStatus, parseSpecialExpenseSettings,
   specialCategoryIds, summarizeLoans, validateSpecialExpenseSettings, type SpecialExpenseSettings,
 } from './special-expense-rules'
 
@@ -83,5 +83,19 @@ describe('ringkasan saldo pinjaman', () => {
       { ...base, branchId: 4, branchName: 'Toko B', amount: 20, status: 'OPEN_SHIFT' },
     ])
     expect(rows.map((r) => r.branchName)).toEqual(['Toko B', 'Toko A'])
+  })
+})
+
+describe('barter per metode (PG-4)', () => {
+  it('hanya kategori barter yang metodenya sama', () => {
+    expect(barterCategoryIdsForMethod(settings, 5)).toEqual([17])
+    expect(barterCategoryIdsForMethod(settings, 6)).toEqual([18])
+  })
+  it('metode tanpa barter / pengaturan kosong = tidak ada', () => {
+    expect(barterCategoryIdsForMethod(settings, 99)).toEqual([])
+    expect(barterCategoryIdsForMethod(EMPTY_SPECIAL_EXPENSE_SETTINGS, 5)).toEqual([])
+  })
+  it('kategori pinjaman tidak pernah ikut', () => {
+    expect(barterCategoryIdsForMethod({ ...settings, barters: [] }, 5)).toEqual([])
   })
 })

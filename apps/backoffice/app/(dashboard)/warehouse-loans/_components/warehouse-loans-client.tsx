@@ -167,6 +167,10 @@ function BarterTab({ barters, from, to }: { barters: BarterRow[]; from: string; 
         <button type="submit" className={btnSecondary}>Tampilkan</button>
         <div className="ml-auto text-sm">Total barter: <strong>{formatRupiah(total)}</strong></div>
       </form>
+      <p className="text-xs text-muted-foreground">
+        Barter otomatis ikut <strong>angka sistem</strong> metode bayarnya di Setoran › Non-tunai (shift yang sama), jadi saat Finance
+        memverifikasi mutasi rekening, uang barter yang masuk tidak dianggap selisih.
+      </p>
       {unmapped.length > 0 && (
         <div className="bg-amber-500/10 border border-amber-500/20 text-amber-800 dark:text-amber-300 px-4 py-3 rounded-md text-sm">
           ⚠️ {unmapped.length} baris memakai metode yang belum dipetakan ke rekening untuk cabangnya — atur di Pengaturan › Tempat Uang.
