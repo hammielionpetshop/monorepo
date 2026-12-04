@@ -15,9 +15,12 @@ import { digitsOnly, formatRupiahInput } from '@/lib/number-input'
 import { DatePeriodFilter } from '@/components/ui/date-period-filter'
 import { EMPTY_DATE_PERIOD, getDatePeriodRange, matchesDatePeriod } from '@/lib/date-period'
 import { groupReceivablesByCustomer, isOverdue, type CustomerReceivableGroup } from '../_lib/group-by-customer'
+import type { WrittenOffGroup } from '../_lib/receivable-rows'
 
 interface Props {
   rows: ReceivableRow[]
+  /** Akumulasi diputihkan per pelanggan per cabang (Tahap 3). */
+  writtenOff: WrittenOffGroup[]
   /** Kosong untuk user non-global — datanya sudah dikunci ke cabangnya di server. */
   branches: BranchOption[]
   paymentMethods: PaymentMethod[]
@@ -53,7 +56,7 @@ function statusBadge(status: string): { label: string; className: string } {
   }
 }
 
-export default function ReceivablesClient({ rows: initialRows, branches, paymentMethods, today }: Props) {
+export default function ReceivablesClient({ rows: initialRows, writtenOff, branches, paymentMethods, today }: Props) {
   const [rows, setRows] = useState<ReceivableRow[]>(initialRows)
   const [search, setSearch] = usePersistedFilterState(FILTERS_STORAGE_KEY, 'search', '')
   const [statusFilter, setStatusFilter] = usePersistedFilterState<'ALL' | 'UNPAID' | 'PARTIAL' | 'OVERDUE'>(
@@ -131,12 +134,30 @@ export default function ReceivablesClient({ rows: initialRows, branches, payment
         if (hay.includes(q)) matchedKeys.add(`${r.customerId}:${r.branchId ?? 'NONE'}`)
       }
     }
-    return groupReceivablesByCustomer(branchRows).filter((g) => {
+    const result = groupReceivablesByCustomer(branchRows).filter((g) => {
       if (q && !matchedKeys.has(g.key)) return false
       if (statusFilter === 'OVERDUE') return g.overdueCount > 0
       return true
     })
-  }, [rows, search, statusFilter, matchesBranch])
+    // Pelanggan yang semua notanya sudah tertutup tapi pernah diputihkan hanya muncul saat dicari,
+    // supaya Riwayat Pemutihan (dan tombol Batalkan) tetap bisa dibuka tanpa memenuhi daftar.
+    if (q && statusFilter !== 'OVERDUE') {
+      const shown = new Set(result.map((g) => g.key))
+      for (const w of writtenOff) {
+        if (shown.has(w.key)) continue
+        if (!matchesBranch({ branchId: w.branchId } as ReceivableRow)) continue
+        if (!`${w.customerName} ${w.customerCode ?? ''}`.toLowerCase().includes(q)) continue
+        result.push({
+          key: w.key, customerId: w.customerId, customerName: w.customerName, customerCode: w.customerCode,
+          branchId: w.branchId, branchName: w.branchName, noteCount: 0, oldestAt: '',
+          overdueCount: 0, overdueAmount: 0, totalRemaining: 0,
+        })
+      }
+    }
+    return result
+  }, [rows, search, statusFilter, matchesBranch, writtenOff])
+
+  const writtenOffByKey = useMemo(() => new Map(writtenOff.map((w) => [w.key, w.total])), [writtenOff])
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -375,7 +396,7 @@ export default function ReceivablesClient({ rows: initialRows, branches, payment
     {
       accessorKey: 'oldestAt',
       header: 'Nota Tertua',
-      cell: ({ row }) => formatDateOnly(row.original.oldestAt),
+      cell: ({ row }) => (row.original.noteCount > 0 ? formatDateOnly(row.original.oldestAt) : '-'),
     },
     {
       accessorKey: 'overdueAmount',
@@ -394,6 +415,18 @@ export default function ReceivablesClient({ rows: initialRows, branches, payment
       accessorKey: 'totalRemaining',
       header: () => <div className="text-right">Total Sisa Piutang</div>,
       cell: ({ row }) => <div className="text-right font-semibold">{IDR.format(row.original.totalRemaining)}</div>,
+    },
+    {
+      id: 'writtenOff',
+      header: () => (
+        <div className="text-right">
+          Akumulasi Diputihkan <NewBadge feature="fitur/putihkan-piutang" className="ml-1" />
+        </div>
+      ),
+      cell: ({ row }) => {
+        const v = writtenOffByKey.get(row.original.key) ?? 0
+        return <div className="text-right text-muted-foreground">{v > 0 ? IDR.format(v) : '-'}</div>
+      },
     },
     {
       id: 'actions',

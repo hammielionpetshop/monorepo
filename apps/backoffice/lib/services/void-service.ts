@@ -40,6 +40,7 @@ export class VoidError extends Error {
       | 'NO_ITEMS'
       | 'CONVERSION_MISSING'
       | 'DEBT_HAS_PAYMENT'
+      | 'DEBT_WRITTEN_OFF'
       | 'IBT_ALREADY_PROGRESSED',
     message: string,
   ) {
@@ -170,6 +171,7 @@ export async function performVoidWithinTx(
     .select({
       id: customerDebts.id,
       paidAmount: customerDebts.paidAmount,
+      writtenOffAmount: customerDebts.writtenOffAmount,
       status: customerDebts.status,
     })
     .from(customerDebts)
@@ -181,6 +183,13 @@ export async function performVoidWithinTx(
     throw new VoidError(
       'DEBT_HAS_PAYMENT',
       'Transaksi tidak dapat dibatalkan karena hutang customer sudah menerima pembayaran. Batalkan atau koreksi pembayaran hutang terlebih dahulu.',
+    )
+  }
+  // Pemutihan sudah tercatat sebagai beban di Laba Rugi; nota hilang tanpa membatalkannya = beban yatim.
+  if (activeDebts.some((d) => d.writtenOffAmount > 0)) {
+    throw new VoidError(
+      'DEBT_WRITTEN_OFF',
+      'Transaksi tidak dapat dibatalkan karena sisa piutangnya sudah diputihkan. Minta Owner/GM membatalkan pemutihan di Laporan Piutang terlebih dahulu.',
     )
   }
 

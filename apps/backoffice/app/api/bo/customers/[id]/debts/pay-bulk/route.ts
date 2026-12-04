@@ -6,6 +6,7 @@ import { db, customerDebts, debtPayments, paymentMethods, eq, and, notInArray, a
 import { findOpenShiftId, resolveShiftId } from '@/lib/services/shift-resolver'
 import { proofPhotoUrlSchema } from '@/lib/proof-photo'
 import { alokasiPembayaranHutang, pickSelectedDebts } from '@/lib/debt-payment-alloc'
+import { DebtWriteOffError, WRITE_OFF_ROLES, writeOffDebtsInTx } from '@/lib/services/debt-write-off-service'
 
 export const dynamic = 'force-dynamic'
 
@@ -26,6 +27,10 @@ const paySchema = z.object({
     .array(z.number().int('Nota tidak valid').positive('Nota tidak valid'))
     .min(1, 'Centang minimal satu nota')
     .max(500, 'Terlalu banyak nota sekaligus')
+    .optional(),
+  // Tahap 3: "Simpan & putihkan sisanya" — sisa nota dicentang sesudah pembayaran jadi beban (Owner/GM).
+  writeOffRemainder: z
+    .object({ reason: z.string().trim().min(1, 'Alasan pemutihan wajib diisi').max(255, 'Alasan maksimal 255 karakter') })
     .optional(),
 })
 
@@ -75,8 +80,16 @@ export async function POST(
     if (!parsed.success) {
       return NextResponse.json({ error: parsed.error.issues[0]?.message ?? 'Data tidak valid' }, { status: 400 })
     }
-    const { amount, paymentMethodId, note, proofPhotoUrl, debtIds } = parsed.data
+    const { amount, paymentMethodId, note, proofPhotoUrl, debtIds, writeOffRemainder } = parsed.data
     const isGlobal = GLOBAL_ROLES.includes(payload.role)
+    if (writeOffRemainder) {
+      if (!WRITE_OFF_ROLES.includes(payload.role)) {
+        return NextResponse.json({ error: 'Hanya Owner/GM yang boleh memutihkan piutang' }, { status: 403 })
+      }
+      if (!debtIds) {
+        return NextResponse.json({ error: 'Pemutihan hanya untuk nota yang dicentang' }, { status: 400 })
+      }
+    }
 
     // Validasi & penentuan shift dilakukan sebelum transaksi DB dibuka: resolveShiftId
     // membuka transaksinya sendiri, jadi tidak boleh dipanggil sambil memegang lock baris.
@@ -209,7 +222,13 @@ export async function POST(
         payments.push(createdPayment)
       }
 
+      const writeOff = writeOffRemainder && debtIds
+        ? await writeOffDebtsInTx(trx, { customerId, debtIds, reason: writeOffRemainder.reason, userId: payload.userId })
+        : null
+
       return {
+        writtenOffCount: writeOff?.count ?? 0,
+        writtenOffTotal: writeOff?.total ?? 0,
         totalPaid: alokasi.reduce((sum, a) => sum + a.bayar, 0),
         settledCount: alokasi.filter((a) => a.statusBaru === 'PAID').length,
         touchedCount: alokasi.length,
@@ -225,6 +244,9 @@ export async function POST(
 
     return NextResponse.json(result, { status: 201 })
   } catch (error: unknown) {
+    if (error instanceof DebtWriteOffError) {
+      return NextResponse.json({ error: error.message }, { status: 409 })
+    }
     if (error instanceof Error) {
       if (error.message === 'AMOUNT_EXCEEDS_REMAINING') {
         return NextResponse.json(

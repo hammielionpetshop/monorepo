@@ -281,9 +281,47 @@ async function assetItems(sql: Sql, month: string): Promise<ItemRow[]> {
   return out;
 }
 
+/**
+ * Piutang pelanggan yang diputihkan (Tahap 3 piutang, migrasi 0081). Penjualan kredit sudah diakui saat nota, jadi
+ * sisa yang tidak ditagih lagi = beban. Dicatat menurut tanggal kejadian supaya bulan yang sudah lewat tidak berubah:
+ * pemutihan = beban di bulan dibuat; pembatalannya dan potongan retur = pengurang beban di bulan kejadiannya.
+ */
+async function badDebtItems(sql: Sql, month: string): Promise<ItemRow[]> {
+  if (!(await hasTable(sql, 'petshop.customer_debt_write_offs'))) return [];
+  const { from, to } = monthRange(month);
+  return sql<ItemRow[]>`
+    select w.branch_id, 'BAD_DEBT' as grp, 'COST' as kind, null as category, w.amount,
+      to_char(${sql.unsafe(wib('w.created_at'))}, 'YYYY-MM-DD') as date,
+      case when w.kind = 'RETURN' then 'Dipotong ' || w.reason || ' — ' else 'Putihkan ' end
+        || c.name || coalesce(' ' || t.trx_number, '') || ' (' || coalesce(b.name, 'Tanpa cabang') || ')'
+        || case when w.kind = 'WRITE_OFF' then ': ' || w.reason else '' end as label,
+      'BO' as source, 'wo:' || w.id as ref
+    from petshop.customer_debt_write_offs w
+    join petshop.customers c on c.id = w.customer_id
+    join petshop.customer_debts d on d.id = w.debt_id
+    left join petshop.transactions t on t.id = d.transaction_id
+    left join petshop.branches b on b.id = w.branch_id
+    where ${sql.unsafe(wib('w.created_at'))} between ${from}::date and ${to}::date
+
+    union all
+    select w.branch_id, 'BAD_DEBT', 'COST', null, -w.amount,
+      to_char(${sql.unsafe(wib('w.voided_at'))}, 'YYYY-MM-DD'),
+      'Batal ' || case when w.kind = 'RETURN' then 'potongan retur ' else 'putihkan ' end
+        || c.name || coalesce(' ' || t.trx_number, '') || ' (' || coalesce(b.name, 'Tanpa cabang') || '): ' || w.void_reason,
+      'BO', 'wov:' || w.id
+    from petshop.customer_debt_write_offs w
+    join petshop.customers c on c.id = w.customer_id
+    join petshop.customer_debts d on d.id = w.debt_id
+    left join petshop.transactions t on t.id = d.transaction_id
+    left join petshop.branches b on b.id = w.branch_id
+    where w.voided_at is not null and ${sql.unsafe(wib('w.voided_at'))} between ${from}::date and ${to}::date`;
+}
+
 export async function loadCosts(sql: Sql, month: string): Promise<CostItem[]> {
-  const [bo, hris, logistics, assets] = await Promise.all([backofficeItems(sql, month), hrisItems(sql, month), logisticsItems(sql, month), assetItems(sql, month)]);
-  return [...bo, ...hris, ...logistics, ...assets].map(toItem);
+  const [bo, hris, logistics, assets, badDebt] = await Promise.all([
+    backofficeItems(sql, month), hrisItems(sql, month), logisticsItems(sql, month), assetItems(sql, month), badDebtItems(sql, month),
+  ]);
+  return [...bo, ...hris, ...logistics, ...assets, ...badDebt].map(toItem);
 }
 
 export type Flag = { key: string; label: string; count: number; amount: number | null };

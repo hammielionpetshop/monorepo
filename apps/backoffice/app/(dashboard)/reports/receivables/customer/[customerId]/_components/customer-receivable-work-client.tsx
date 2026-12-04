@@ -12,13 +12,34 @@ import { digitsOnly, formatRupiahInput } from '@/lib/number-input'
 import { alokasiPembayaranHutang } from '@/lib/debt-payment-alloc'
 import { isOverdue } from '../../../_lib/group-by-customer'
 import type { ReceivableRow, PaymentMethod } from '../../../_components/types'
+import { NewBadge } from '@/components/ui/new-badge'
+
+/** Satu baris buku pemutihan (Tahap 3). RETURN = potongan retur atas bagian yang diputihkan (angka negatif). */
+export interface WriteOffEntry {
+  id: number
+  kind: string
+  amount: number
+  reason: string
+  createdAt: Date | string
+  createdByName: string | null
+  voidedAt: Date | string | null
+  voidedByName: string | null
+  voidReason: string | null
+  trxNumber: string | null
+  debtNote: string | null
+}
 
 interface Props {
   customerId: number
   customerName: string
   rows: ReceivableRow[]
   paymentMethods: PaymentMethod[]
+  writeOffs: WriteOffEntry[]
+  /** Owner/GM saja (keputusan owner 4 Des). */
+  canWriteOff: boolean
 }
+
+type WriteOffMode = 'WITH_PAYMENT' | 'ONLY'
 
 const IDR = new Intl.NumberFormat('id-ID', {
   style: 'currency',
@@ -35,7 +56,7 @@ function noteLabel(r: ReceivableRow): string {
   return r.trxNumber ?? (r.note ? `Manual: ${r.note}` : 'Piutang manual')
 }
 
-export default function CustomerReceivableWorkClient({ customerId, customerName, rows, paymentMethods }: Props) {
+export default function CustomerReceivableWorkClient({ customerId, customerName, rows, paymentMethods, writeOffs, canWriteOff }: Props) {
   const router = useRouter()
 
   // Nota paling lama di atas: urutan yang sama dengan pembagian uang.
@@ -59,6 +80,12 @@ export default function CustomerReceivableWorkClient({ customerId, customerName,
   const [successMsg, setSuccessMsg] = useState<string | null>(null)
   const [confirmShort, setConfirmShort] = useState(false)
   const [detailTrx, setDetailTrx] = useState<string | null>(null)
+  const [writeOffMode, setWriteOffMode] = useState<WriteOffMode | null>(null)
+  const [writeOffReason, setWriteOffReason] = useState('')
+  const [writeOffError, setWriteOffError] = useState<string | null>(null)
+  const [voidTarget, setVoidTarget] = useState<WriteOffEntry | null>(null)
+  const [voidReason, setVoidReason] = useState('')
+  const [voidError, setVoidError] = useState<string | null>(null)
 
   const showsPhoto = isNonCashMethod(paymentMethods.find((m) => m.id === methodId))
 
@@ -123,9 +150,93 @@ export default function CustomerReceivableWorkClient({ customerId, customerName,
     void submit()
   }
 
-  async function submit() {
+  function handleWriteOffOnly() {
+    if (selected.length === 0) {
+      setFormError('Centang dulu nota yang akan diputihkan')
+      return
+    }
+    if (amountNum > 0) {
+      setFormError('Ada uang diterima: pakai "Simpan Pembayaran" lalu pilih "Simpan & putihkan sisanya". Untuk memutihkan tanpa uang, kosongkan Uang Diterima.')
+      return
+    }
+    setFormError(null)
+    setWriteOffReason('')
+    setWriteOffError(null)
+    setWriteOffMode('ONLY')
+  }
+
+  function closeWriteOff() {
+    setWriteOffMode(null)
+    setWriteOffError(null)
+  }
+
+  async function submitWriteOffOnly() {
+    if (submitting) return
+    if (!writeOffReason.trim()) {
+      setWriteOffError('Alasan pemutihan wajib diisi')
+      return
+    }
+    setSubmitting(true)
+    setWriteOffError(null)
+    try {
+      const res = await fetch(`/api/bo/customers/${customerId}/debts/write-off`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ debtIds: selected.map((n) => n.id), reason: writeOffReason.trim() }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        setWriteOffError(typeof data.error === 'string' ? data.error : 'Terjadi kesalahan')
+        if (res.status === 409) router.refresh()
+        return
+      }
+      setWriteOffMode(null)
+      setSuccessMsg(`${data.count} nota diputihkan, total ${IDR.format(Number(data.total) || 0)} dicatat sebagai beban "Piutang diputihkan".`)
+      setChecked(new Set())
+      router.refresh()
+    } catch {
+      setWriteOffError('Terjadi kesalahan jaringan, silakan coba lagi')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  async function submitVoid() {
+    if (!voidTarget || submitting) return
+    if (!voidReason.trim()) {
+      setVoidError('Alasan pembatalan wajib diisi')
+      return
+    }
+    setSubmitting(true)
+    setVoidError(null)
+    try {
+      const res = await fetch(`/api/bo/customers/${customerId}/debts/write-offs/${voidTarget.id}/void`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reason: voidReason.trim() }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        setVoidError(typeof data.error === 'string' ? data.error : 'Terjadi kesalahan')
+        return
+      }
+      setVoidTarget(null)
+      setSuccessMsg(`Pemutihan ${IDR.format(voidTarget.amount)} dibatalkan — sisa itu kembali menjadi piutang.`)
+      router.refresh()
+    } catch {
+      setVoidError('Terjadi kesalahan jaringan, silakan coba lagi')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  async function submit(writeOffRemainder = false) {
     setConfirmShort(false)
     if (submitting) return
+    if (writeOffRemainder && !writeOffReason.trim()) {
+      setWriteOffError('Alasan pemutihan wajib diisi')
+      return
+    }
     setSubmitting(true)
     setFormError(null)
     try {
@@ -138,20 +249,27 @@ export default function CustomerReceivableWorkClient({ customerId, customerName,
           note: note.trim() || undefined,
           proofPhotoUrl: showsPhoto ? photo ?? undefined : undefined,
           debtIds: selected.map((n) => n.id),
+          writeOffRemainder: writeOffRemainder ? { reason: writeOffReason.trim() } : undefined,
         }),
       })
       const data = await res.json().catch(() => ({}))
       if (!res.ok) {
-        setFormError(typeof data.error === 'string' ? data.error : 'Terjadi kesalahan')
+        const msg = typeof data.error === 'string' ? data.error : 'Terjadi kesalahan'
+        if (writeOffRemainder) setWriteOffError(msg)
+        else setFormError(msg)
         if (res.status === 409) router.refresh()
         return
       }
+      setWriteOffMode(null)
       const settled = typeof data.settledCount === 'number' ? data.settledCount : 0
       const touched = typeof data.touchedCount === 'number' ? data.touchedCount : 0
       const partial = touched - settled
+      const woCount = Number(data.writtenOffCount) || 0
       setSuccessMsg(
-        `Pembayaran ${IDR.format(amountNum)} tersimpan: ${settled} nota lunas` +
-          (partial > 0 ? `, ${partial} nota masih bersisa (menggantung).` : '.')
+        `Pembayaran ${IDR.format(amountNum)} tersimpan` +
+          (woCount > 0
+            ? `; sisa ${woCount} nota (${IDR.format(Number(data.writtenOffTotal) || 0)}) diputihkan jadi beban.`
+            : `: ${settled} nota lunas` + (partial > 0 ? `, ${partial} nota masih bersisa (menggantung).` : '.'))
       )
       setAmount('')
       setNote('')
@@ -159,7 +277,8 @@ export default function CustomerReceivableWorkClient({ customerId, customerName,
       setChecked(new Set())
       router.refresh()
     } catch {
-      setFormError('Terjadi kesalahan jaringan, silakan coba lagi')
+      if (writeOffRemainder) setWriteOffError('Terjadi kesalahan jaringan, silakan coba lagi')
+      else setFormError('Terjadi kesalahan jaringan, silakan coba lagi')
     } finally {
       setSubmitting(false)
     }
@@ -280,14 +399,26 @@ export default function CustomerReceivableWorkClient({ customerId, customerName,
               <p className="text-xs text-muted-foreground">
                 Uang dibagi ke nota yang dicentang mulai dari yang paling lama. Kolom &quot;Sesudah dibayar&quot; di tabel menunjukkan hasilnya.
               </p>
-              <button
-                type="button"
-                onClick={handleSave}
-                disabled={submitting}
-                className="px-4 py-2 text-sm rounded-md bg-primary text-primary-foreground hover:bg-primary/90 transition-colors disabled:opacity-50"
-              >
-                {submitting ? 'Menyimpan...' : 'Simpan Pembayaran'}
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                {canWriteOff && (
+                  <button
+                    type="button"
+                    onClick={handleWriteOffOnly}
+                    disabled={submitting}
+                    className="px-4 py-2 text-sm rounded-md border border-amber-400 text-amber-800 hover:bg-amber-50 transition-colors disabled:opacity-50"
+                  >
+                    Putihkan nota dicentang <NewBadge feature="fitur/putihkan-piutang" className="ml-1" />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={handleSave}
+                  disabled={submitting}
+                  className="px-4 py-2 text-sm rounded-md bg-primary text-primary-foreground hover:bg-primary/90 transition-colors disabled:opacity-50"
+                >
+                  {submitting ? 'Menyimpan...' : 'Simpan Pembayaran'}
+                </button>
+              </div>
             </div>
           </div>
 
@@ -364,7 +495,19 @@ export default function CustomerReceivableWorkClient({ customerId, customerName,
           tone="warning"
           actions={[
             { label: 'Periksa lagi', onClick: () => setConfirmShort(false) },
-            { label: 'Ya, simpan', onClick: () => void submit(), variant: 'primary', disabled: submitting },
+            ...(canWriteOff
+              ? [{
+                  label: 'Simpan & putihkan sisanya',
+                  onClick: () => {
+                    setConfirmShort(false)
+                    setWriteOffReason('')
+                    setWriteOffError(null)
+                    setWriteOffMode('WITH_PAYMENT')
+                  },
+                  disabled: submitting,
+                }]
+              : []),
+            { label: 'Ya, simpan (sisa tetap piutang)', onClick: () => void submit(), variant: 'primary' as const, disabled: submitting },
           ]}
         >
           <p>
@@ -388,6 +531,147 @@ export default function CustomerReceivableWorkClient({ customerId, customerName,
             ))}
           </ul>
         </RequiredChoiceDialog>
+      )}
+
+      {writeOffMode && (
+        <RequiredChoiceDialog
+          title={writeOffMode === 'ONLY' ? 'Putihkan sisa nota dicentang' : 'Simpan pembayaran & putihkan sisanya'}
+          tone="danger"
+          actions={[
+            { label: 'Batal', onClick: closeWriteOff, disabled: submitting },
+            {
+              label: submitting ? 'Menyimpan...' : 'Ya, putihkan',
+              onClick: () => void (writeOffMode === 'ONLY' ? submitWriteOffOnly() : submit(true)),
+              variant: 'destructive',
+              disabled: submitting,
+            },
+          ]}
+        >
+          {writeOffMode === 'WITH_PAYMENT' ? (
+            <p>
+              Uang {IDR.format(amountNum)} dicatat sebagai pembayaran. Sisa{' '}
+              <span className="font-semibold">{IDR.format(shortBy)}</span> dari nota berikut{' '}
+              <span className="font-semibold">tidak ditagih lagi</span> dan dicatat sebagai beban &quot;Piutang diputihkan&quot; di Laba Rugi:
+            </p>
+          ) : (
+            <p>
+              Seluruh sisa <span className="font-semibold">{IDR.format(selectedTotal)}</span> dari nota berikut{' '}
+              <span className="font-semibold">tidak ditagih lagi</span> dan dicatat sebagai beban &quot;Piutang diputihkan&quot; di Laba Rugi:
+            </p>
+          )}
+          <ul className="list-disc pl-5">
+            {writeOffMode === 'WITH_PAYMENT'
+              ? [
+                  ...shortNotes.map((a) => {
+                    const n = selected.find((s) => s.id === a.debtId)
+                    return (
+                      <li key={a.debtId}>{n ? noteLabel(n) : `Nota #${a.debtId}`}: diputihkan {IDR.format(a.remainingAmountBaru)}</li>
+                    )
+                  }),
+                  ...untouched.map((n) => (
+                    <li key={n.id}>{noteLabel(n)}: diputihkan {IDR.format(n.remainingAmount)}</li>
+                  )),
+                ]
+              : selected.map((n) => (
+                  <li key={n.id}>{noteLabel(n)}: diputihkan {IDR.format(n.remainingAmount)}</li>
+                ))}
+          </ul>
+          <label className="block text-sm font-medium text-foreground mt-2">
+            Alasan pemutihan <span className="text-destructive">*</span>
+          </label>
+          <input
+            type="text"
+            value={writeOffReason}
+            onChange={(e) => { setWriteOffReason(e.target.value); setWriteOffError(null) }}
+            placeholder="Mis. sisa kembalian kecil, pelanggan pindah kota"
+            maxLength={255}
+            className="w-full px-3 py-2 rounded-md border border-border bg-background text-foreground text-sm"
+          />
+          {writeOffError && <p className="text-sm text-destructive">{writeOffError}</p>}
+          <p className="text-xs text-muted-foreground">Salah putihkan? Owner/GM bisa membatalkannya di Riwayat Pemutihan di bawah.</p>
+        </RequiredChoiceDialog>
+      )}
+
+      {voidTarget && (
+        <RequiredChoiceDialog
+          title="Batalkan pemutihan"
+          tone="warning"
+          actions={[
+            { label: 'Tutup', onClick: () => setVoidTarget(null), disabled: submitting },
+            { label: submitting ? 'Menyimpan...' : 'Ya, batalkan pemutihan', onClick: () => void submitVoid(), variant: 'primary', disabled: submitting },
+          ]}
+        >
+          <p>
+            Pemutihan {IDR.format(voidTarget.amount)} untuk {voidTarget.trxNumber ?? voidTarget.debtNote ?? 'nota ini'} dibatalkan:
+            sisa itu <span className="font-semibold">kembali menjadi piutang</span> pelanggan dan bebannya di Laba Rugi dikurangi.
+          </p>
+          <label className="block text-sm font-medium text-foreground mt-2">
+            Alasan pembatalan <span className="text-destructive">*</span>
+          </label>
+          <input
+            type="text"
+            value={voidReason}
+            onChange={(e) => { setVoidReason(e.target.value); setVoidError(null) }}
+            maxLength={255}
+            className="w-full px-3 py-2 rounded-md border border-border bg-background text-foreground text-sm"
+          />
+          {voidError && <p className="text-sm text-destructive">{voidError}</p>}
+        </RequiredChoiceDialog>
+      )}
+
+      {writeOffs.length > 0 && (
+        <div className="rounded-lg border border-border bg-card overflow-x-auto">
+          <div className="px-4 py-3 border-b border-border">
+            <h2 className="text-sm font-semibold text-foreground">Riwayat Pemutihan</h2>
+            <p className="text-xs text-muted-foreground">Sisa piutang yang tidak ditagih lagi dan dicatat sebagai beban.</p>
+          </div>
+          <table className="w-full text-sm">
+            <thead className="bg-muted/50 text-xs text-muted-foreground">
+              <tr>
+                <th className="px-3 py-2 text-left">Tanggal</th>
+                <th className="px-3 py-2 text-left">No. Nota</th>
+                <th className="px-3 py-2 text-right">Jumlah</th>
+                <th className="px-3 py-2 text-left">Alasan</th>
+                <th className="px-3 py-2 text-left">Oleh</th>
+                <th className="px-3 py-2 text-left">Status</th>
+                <th className="px-3 py-2"></th>
+              </tr>
+            </thead>
+            <tbody>
+              {writeOffs.map((w) => (
+                <tr key={w.id} className={`border-t border-border ${w.voidedAt ? 'text-muted-foreground' : ''}`}>
+                  <td className="px-3 py-2">{formatDateOnly(w.createdAt)}</td>
+                  <td className="px-3 py-2 font-mono text-xs">{w.trxNumber ?? (w.debtNote ? `Manual: ${w.debtNote}` : 'Piutang manual')}</td>
+                  <td className={`px-3 py-2 text-right ${w.voidedAt ? 'line-through' : ''}`}>{IDR.format(w.amount)}</td>
+                  <td className="px-3 py-2">{w.kind === 'RETURN' ? `Dipotong ${w.reason}` : w.reason}</td>
+                  <td className="px-3 py-2">{w.createdByName ?? '-'}</td>
+                  <td className="px-3 py-2">
+                    {w.voidedAt ? (
+                      <span title={w.voidReason ?? ''}>
+                        Dibatalkan {formatDateOnly(w.voidedAt)}{w.voidedByName ? ` oleh ${w.voidedByName}` : ''}{w.voidReason ? `: ${w.voidReason}` : ''}
+                      </span>
+                    ) : w.kind === 'RETURN' ? (
+                      'Potongan retur'
+                    ) : (
+                      'Aktif'
+                    )}
+                  </td>
+                  <td className="px-3 py-2 text-right">
+                    {canWriteOff && w.kind === 'WRITE_OFF' && !w.voidedAt && (
+                      <button
+                        type="button"
+                        onClick={() => { setVoidReason(''); setVoidError(null); setVoidTarget(w) }}
+                        className="text-xs px-2 py-1 rounded-md border border-border hover:bg-muted"
+                      >
+                        Batalkan
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
 
       {detailTrx && <TransactionDetailModal trxNumber={detailTrx} onClose={() => setDetailTrx(null)} />}

@@ -546,6 +546,13 @@
       "when": 1796242313834,
       "tag": "0077_damaged_goods_hris",
       "breakpoints": true
+    },
+    {
+      "idx": 81,
+      "version": "7",
+      "when": 1796242553834,
+      "tag": "0081_customer_debt_write_offs",
+      "breakpoints": true
     }
   ]
 }
