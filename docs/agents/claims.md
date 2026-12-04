@@ -21,7 +21,7 @@ klaimnya mengikuti integrasi aturan ke `staging`, tanpa update langsung ke `main
 
 | Aliran | Pemegang |
 |---|---|
-| `petshop` | — |
+| `petshop` | `feat/finance-start-december` (Claude, 2026-12-04) — migrasi `0080` |
 | `auth` | — |
 | `logistics` | — |
 | `hris` | — |
