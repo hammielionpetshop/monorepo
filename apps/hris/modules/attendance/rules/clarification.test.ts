@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { wibInstant } from './attendance';
 import {
-  causesFor, daysLeft, deadlineAfter, detectEvents, earliestInProblem, forgotKindOf, forgotSequence, isContiguous, lastDayOf,
+  causesFor, daysLeft, durationText, earlyLeaveShortfall, eventTitle, deadlineAfter, detectEvents, earliestInProblem, forgotKindOf, forgotSequence, isContiguous, lastDayOf,
   lateSubmitAllowed, returnProblem, seriesAllowed, streakHits, urgencyOf, type DayFacts,
 } from './clarification';
 import { dayStatus, summarizeDays } from './review';
@@ -120,5 +120,28 @@ describe('Status hari Alpha (KEH-118)', () => {
     expect(dayStatus(false, false, false, 'SICK', true)).toBe('SICK');
     expect(dayStatus(false, false, false, null, false)).toBe('UNDETERMINED');
     expect(summarizeDays([{ status: 'ALPHA', lateMinutes: null, earlyLeaveMinutes: null, pendingReviews: 0 }]).alpha).toBe(1);
+  });
+});
+
+describe('pulang cepat per jam (owner 4 Des 2026)', () => {
+  const shift = { startTime: '08:00', endTime: '17:00', breakMinutes: 60 };
+  it('jam kurang dari jam pulang ke selesai shift, dibulatkan ke atas per jam', () => {
+    expect(earlyLeaveShortfall({ ...shift, breakTaken: true, earlyMinutes: 120 })).toEqual({ workMinutes: 480, shortHours: 2 });
+    expect(earlyLeaveShortfall({ ...shift, breakTaken: true, earlyMinutes: 10 }).shortHours).toBe(1);
+    expect(earlyLeaveShortfall({ ...shift, breakTaken: true, earlyMinutes: 130 }).shortHours).toBe(3);
+  });
+  it('istirahat yang belum diambil tidak dihitung kurang', () => {
+    expect(earlyLeaveShortfall({ ...shift, breakTaken: false, earlyMinutes: 360 }).shortHours).toBe(5);
+    expect(earlyLeaveShortfall({ ...shift, breakTaken: false, earlyMinutes: 30 }).shortHours).toBe(0);
+  });
+  it('shift lewat tengah malam dan tanpa istirahat; jam kurang tidak melebihi jam kerja', () => {
+    expect(earlyLeaveShortfall({ startTime: '22:00', endTime: '06:00', breakMinutes: null, breakTaken: false, earlyMinutes: 90 })).toEqual({ workMinutes: 480, shortHours: 2 });
+    expect(earlyLeaveShortfall({ ...shift, breakTaken: true, earlyMinutes: 600 }).shortHours).toBe(8);
+  });
+  it('judul memakai jam dan menit', () => {
+    expect(durationText(45)).toBe('45 menit');
+    expect(durationText(120)).toBe('2 jam');
+    expect(eventTitle('EARLY_LEAVE', 130)).toBe('Pulang cepat 2 jam 10 menit');
+    expect(eventTitle('LATE', 130)).toBe('Telat 130 menit');
   });
 });

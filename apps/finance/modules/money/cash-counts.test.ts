@@ -11,17 +11,17 @@ const count = (id: number, countedOn: string, amount: number, placeId = 1): Cash
 });
 
 describe('Hitung Kas — selisih', () => {
-  const lines = [line('2026-11-03', -200_000, 'cf:1'), line('2026-11-10', -100_000, 'cf:2')];
+  const lines = [line('2026-12-07', -200_000, 'cf:1'), line('2026-12-14', -100_000, 'cf:2')];
 
   it('kurang, lebih, dan cocok dihitung terhadap saldo akhir hari hitung (baris sesudahnya tidak ikut)', () => {
-    expect(countCheck(place, lines, count(1, '2026-11-05', 4_750_000))).toMatchObject({ systemBalance: 4_800_000, variance: -50_000 });
-    expect(countCheck(place, lines, count(2, '2026-11-05', 4_810_000)).variance).toBe(10_000);
-    expect(countCheck(place, lines, count(3, '2026-11-10', 4_700_000)).variance).toBe(0);
+    expect(countCheck(place, lines, count(1, '2026-12-09', 4_750_000))).toMatchObject({ systemBalance: 4_800_000, variance: -50_000 });
+    expect(countCheck(place, lines, count(2, '2026-12-09', 4_810_000)).variance).toBe(10_000);
+    expect(countCheck(place, lines, count(3, '2026-12-14', 4_700_000)).variance).toBe(0);
   });
 
   it('selisih hidup: catatan terlupa bertanggal ≤ hari hitung, atau penyesuaian, meniadakan selisih', () => {
-    const late = [...lines, line('2026-11-04', -50_000, 'cf:3')];
-    expect(countCheck(place, late, count(1, '2026-11-05', 4_750_000)).variance).toBe(0);
+    const late = [...lines, line('2026-12-08', -50_000, 'cf:3')];
+    expect(countCheck(place, late, count(1, '2026-12-09', 4_750_000)).variance).toBe(0);
   });
 
   it('hitungan terakhir s.d. tanggal pilihan dan tanda 7 hari', () => {

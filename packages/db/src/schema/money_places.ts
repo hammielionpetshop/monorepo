@@ -1,4 +1,4 @@
-import { serial, integer, timestamp, varchar, boolean, date, text, index, uniqueIndex, primaryKey } from 'drizzle-orm/pg-core';
+import { serial, integer, smallint, timestamp, varchar, boolean, date, text, index, uniqueIndex, primaryKey } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 import { petshop } from './_schema';
 import { branches } from './branches';
@@ -26,13 +26,15 @@ export const moneyPlaces = petshop.table('money_places', {
   holderNote: varchar('holder_note', { length: 100 }),
   isActive: boolean('is_active').notNull().default(true),
   sortOrder: integer('sort_order').notNull().default(0),
+  /** Nomor laci kasir di cabangnya (1 | 2), hanya untuk DRAWER (multi laci, migrasi 0079). */
+  drawerSlot: smallint('drawer_slot'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   createdBy: integer('created_by').references(() => users.id),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
   updatedBy: integer('updated_by').references(() => users.id),
 }, (t) => [
   uniqueIndex('uq_money_places_name').on(sql`lower(${t.name})`).where(sql`${t.kind} <> 'DRAWER'`),
-  uniqueIndex('uq_money_places_drawer_branch').on(t.branchId).where(sql`${t.kind} = 'DRAWER'`),
+  uniqueIndex('uq_money_places_drawer_branch_slot').on(t.branchId, t.drawerSlot).where(sql`${t.kind} = 'DRAWER'`),
   index('idx_money_places_branch').on(t.branchId),
 ]);
 
@@ -59,7 +61,7 @@ export const paymentMethodMoneyPlaces = petshop.table('payment_method_money_plac
 export const moneyPlaceOpeningBalances = petshop.table('money_place_opening_balances', {
   id: serial('id').primaryKey(),
   moneyPlaceId: integer('money_place_id').references(() => moneyPlaces.id).notNull(),
-  asOf: date('as_of').notNull().default('2026-11-01'),
+  asOf: date('as_of').notNull().default('2026-12-05'), // migrasi 0080: Finance mulai 5 Des 2026
   amount: integer('amount').notNull(),
   note: text('note'),
   proofPhotoUrl: varchar('proof_photo_url', { length: 300 }),

@@ -10,7 +10,7 @@ import {
   type AnnounceChoice,
 } from '@/modules/settings';
 import {
-  FINE_LABELS, LINE_LABELS, attendancePay, escalationSeries, multiplierLabel, waiverKey,
+  FINE_LABELS, LINE_LABELS, attendancePay, earlyLeaveAmount, escalationSeries, multiplierLabel, waiverKey,
   type Escalation, type FineKind, type PayDay, type PayResult, type PayRules, type SickLetter,
 } from '../rules/attendance-pay';
 import { scheduleInstallments, takeDeductions } from '../rules/deductions';
@@ -86,6 +86,19 @@ async function toleranceReader() {
   return (date: IsoDate) => Number([...versions].reverse().find((v) => v.from <= date)?.value ?? 0);
 }
 
+/**
+ * Perkiraan potongan pulang cepat untuk jendela peringatan di layar Absen (owner 4 Des 2026, Tahap 2): rumus yang sama
+ * dengan slip. Hanya untuk dilihat karyawan sendiri; null bila gajinya belum diisi.
+ */
+export async function earlyLeaveEstimate(employeeId: number, workDate: IsoDate, workMinutes: number, shortHours: number): Promise<number | null> {
+  if (shortHours <= 0) return 0;
+  const packages = await loadPackages([employeeId]);
+  const pkg = packageOn(packages.get(employeeId) ?? [], workDate);
+  if (!pkg) return null;
+  const divisor = Number(await settingOn('payroll.daily_divisor', workDate));
+  return earlyLeaveAmount(monthlyTotal(pkg.lines), divisor, workMinutes, shortHours);
+}
+
 /** Hitungan kehadiran satu orang untuk satu periode (spec L4b §3.2). Null bila belum ada gaji. */
 export async function computeAttendancePay(person: PayrollPerson, periodStart: IsoDate, now: Date = new Date()): Promise<PayResult | null> {
   const period = { start: periodStart, end: periodEnd(periodStart) };
@@ -104,7 +117,7 @@ export async function computeAttendancePay(person: PayrollPerson, periodStart: I
   return attendancePay({
     monthly: monthlyTotal(pkg.lines), period, workedFrom, workedUntil: stop,
     ownerPosition: person.isOwnerPosition, training: person.workStatus === 'TRAINING', compensationApplies: compensation === 'YES',
-    tracked: facts.tracked, days: facts.days as PayDay[], lateTolerance: tolerance, lateExplained: new Set(facts.lateExplained),
+    tracked: facts.tracked, days: facts.days as PayDay[], lateTolerance: tolerance, lateExplained: new Set(facts.lateExplained), earlyLeave: facts.earlyLeave,
     overtime: facts.overtime, forgot: facts.forgot, dayOffMissing: facts.dayOffMissing, workRequests: facts.workRequests, waived, rules,
   });
 }
@@ -333,6 +346,12 @@ export async function deductionRulesScreen(actor: Actor | null, now: Date = new 
     { key: 'join', title: 'Masuk di tengah periode', text: 'Gaji tetap dihitung sebanding hari kalender sejak tanggal masuk.', example: `Masuk tanggal 11 di periode 31 hari: ${rupiah(run([], { workedFrom: addDaysIso(period.start, 16) }).lines[0].amount)}`, next: null },
   ];
   if (all || flags.late) cards.push({ key: 'late', title: 'Telat', text: `Telat sampai ${tolerance} menit tidak dipotong. Lebih dari itu dipotong seluruh menitnya, ${rupiah(rules.lateRate)} per menit. Telat yang penjelasannya disetujui tidak dipotong.`, example: `Telat ${tolerance} menit: Rp0. Telat ${Number(tolerance) + 1} menit: ${rupiah(lineOf(late, 'LATE')?.amount ?? 0)}`, next: nextText((r) => r.lateRate, (r) => `${rupiah(r.lateRate)} per menit`) });
+  cards.push({
+    key: 'early_leave', title: 'Pulang cepat',
+    text: 'Pulang sebelum jam selesai shift (lebih dari batas wajib dijelaskan) masuk Perlu Dijelaskan dan diputus HR. "Setujui & hapus potongan" = upah hari itu penuh. "Alasan diterima, potongan tetap" atau tidak dijelaskan = dipotong per jam: gaji harian ÷ jam kerja shift (tanpa istirahat) × jam yang kurang. Jam kurang dihitung dari jam pulang sampai jam selesai shift, dibulatkan ke atas per jam; istirahat yang belum diambil tidak dihitung. Berlaku juga untuk Training.',
+    example: `Shift 8 jam, pulang 2 jam lebih awal: ${rupiah(lineOf(run([], { earlyLeave: [{ workDate: dates[0], minutes: 120, shortHours: 2, workMinutes: 480, decision: 'CUT' }] }), 'EARLY_LEAVE')?.amount ?? 0)}`,
+    next: nextText((r) => r.divisor, (r) => `gaji harian ÷ ${r.divisor}`),
+  });
   cards.push(
     { key: 'permit', title: 'Izin, izin duka, dan sakit tanpa surat', text: `Dihitung bersama dalam satu periode; tiap hari dipotong pengali × gaji harian: ${ladderShow(rules.permitSick)}.`, example: `3 hari: ${ladderText(run(absent('PERMIT', 'PERMIT', 3)), 'PERMIT_SICK')}`, next: nextText((r) => r.permitSick, (r) => ladderShow(r.permitSick)) },
     { key: 'sudden', title: 'Izin mendadak', text: `Hitungan harinya sendiri: ${ladderShow(rules.sudden)}.`, example: `2 hari: ${ladderText(run(absent('PERMIT', 'PERMIT_SUDDEN', 2)), 'SUDDEN')}`, next: nextText((r) => r.sudden, (r) => ladderShow(r.sudden)) },

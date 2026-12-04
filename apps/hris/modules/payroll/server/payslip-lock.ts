@@ -1,7 +1,7 @@
 import { and, eq, inArray, isNull, or, sql } from 'drizzle-orm';
-import { employees } from '@petshop/hris-db/schema/employees';
 import { payslips, posCashierLinks } from '@petshop/hris-db/schema/payroll';
 import { db } from '@/lib/db';
+import { getEmployeeBasic } from '@/modules/employees';
 import { periodStartOf, type IsoDate } from '../rules/salary';
 
 /**
@@ -15,8 +15,7 @@ export async function payslipLockFor(closedOn: IsoDate, posUserIds: number[]): P
     .where(and(inArray(posCashierLinks.posUserId, posUserIds), isNull(posCashierLinks.releasedAt)));
   const employeeIds = [...new Set(links.map((l) => l.employeeId))];
   if (employeeIds.length === 0) return { locked: false, names: [] };
-  const rows = await db.selectDistinct({ name: employees.name }).from(payslips)
-    .innerJoin(employees, eq(employees.id, payslips.employeeId))
+  const rows = await db.selectDistinct({ employeeId: payslips.employeeId }).from(payslips)
     .where(and(
       inArray(payslips.employeeId, employeeIds),
       eq(payslips.status, 'CLOSED'),
@@ -25,5 +24,8 @@ export async function payslipLockFor(closedOn: IsoDate, posUserIds: number[]): P
         and(sql`${payslips.kind} <> 'MONTHLY'`, sql`${closedOn}::date between ${payslips.periodStart} and ${payslips.periodEnd}`),
       ),
     ));
-  return { locked: rows.length > 0, names: rows.map((r) => r.name) };
+  if (rows.length === 0) return { locked: false, names: [] };
+  // Nama lewat pintu modul employees (batas modul HRIS); biasanya hanya 1–2 kasir.
+  const people = await Promise.all(rows.map((r) => getEmployeeBasic(r.employeeId)));
+  return { locked: true, names: people.map((p, i) => p?.name ?? `Karyawan #${rows[i].employeeId}`) };
 }

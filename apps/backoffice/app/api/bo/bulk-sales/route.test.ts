@@ -60,11 +60,23 @@ vi.mock("@/lib/db", () => ({
     productId: "productUomConversions.productId",
     uomId: "productUomConversions.uomId",
   },
+  branches: {
+    id: "branches.id",
+    drawerCount: "branches.drawerCount",
+    backofficeDrawerSlot: "branches.backofficeDrawerSlot",
+  },
   shifts: {
     id: "shifts.id",
     branchId: "shifts.branchId",
     status: "shifts.status",
     openedAt: "shifts.openedAt",
+    moneyPlaceId: "shifts.moneyPlaceId",
+  },
+  moneyPlaces: {
+    id: "moneyPlaces.id",
+    branchId: "moneyPlaces.branchId",
+    kind: "moneyPlaces.kind",
+    drawerSlot: "moneyPlaces.drawerSlot",
   },
   interBranchTransfers: {
     id: "interBranchTransfers.id",
@@ -111,6 +123,9 @@ function mockDbValidation({
     .mockReturnValueOnce(selectChain(productRows))
     .mockReturnValueOnce(selectChain(priceRows))
     .mockReturnValueOnce(selectChain(conversionRows))
+    // Multi laci Tahap 3: pengaturan laci cabang → laci uang Backoffice → shift OPEN di laci itu.
+    .mockReturnValueOnce(selectChain([{ drawerCount: 1, slot: 1 }]))
+    .mockReturnValueOnce(selectChain([{ id: 5 }]))
     .mockReturnValueOnce(selectChain(openShiftRows));
 }
 
@@ -123,7 +138,13 @@ function mockShiftAutoOpen({ createdShiftId = 21, shiftsToday = 0 } = {}) {
       execute: vi.fn(async () => undefined),
       select: vi
         .fn()
+        // periksa ulang shift OPEN di laci Backoffice (pengaturan, laci, shift)
+        .mockReturnValueOnce(selectChain([{ drawerCount: 1, slot: 1 }]))
+        .mockReturnValueOnce(selectChain([{ id: 5 }]))
         .mockReturnValueOnce(selectChain([]))
+        // laci tempat shift baru dibuka
+        .mockReturnValueOnce(selectChain([{ drawerCount: 1, slot: 1 }]))
+        .mockReturnValueOnce(selectChain([{ id: 5 }]))
         .mockReturnValueOnce(selectChain([{ total: shiftsToday }])),
       insert: vi.fn(() => ({
         values: (values: Record<string, unknown>) => {
@@ -413,6 +434,7 @@ describe("POST /api/bo/bulk-sales", () => {
     expect(insertedShifts).toEqual([
       {
         branchId: 2,
+        moneyPlaceId: 5,
         openedById: 7,
         shiftNumber: 3,
         assignedCashiers: [7],
@@ -434,18 +456,6 @@ describe("POST /api/bo/bulk-sales", () => {
     expect(db.transaction).not.toHaveBeenCalled();
     expect(insertedShifts).toEqual([]);
     expect(createTransaction).toHaveBeenCalledWith(expect.objectContaining({ shiftId: 10 }));
-  });
-
-  it("rejects branch with multiple active shifts", async () => {
-    mockDbValidation({ openShiftRows: [{ id: 10 }, { id: 11 }] });
-    const { POST } = await import("./route");
-
-    const res = await POST(jsonRequest(validPayload()));
-    const json = await res.json();
-
-    expect(res.status).toBe(409);
-    expect(json.error).toContain("lebih dari satu shift aktif");
-    expect(createTransaction).not.toHaveBeenCalled();
   });
 
   it("creates transaction using JWT cashier and resolved shift", async () => {
@@ -486,6 +496,8 @@ describe("POST /api/bo/bulk-sales", () => {
       .mockReturnValueOnce(selectChain([{ id: 1, name: "Produk A", baseUomId: 1, isActive: true }])) // products
       .mockReturnValueOnce(selectChain([{ productId: 1, uomId: 1, tierType: "RETAIL", price: 10000 }])) // prices
       .mockReturnValueOnce(selectChain([])) // conversions
+      .mockReturnValueOnce(selectChain([{ drawerCount: 1, slot: 1 }])) // pengaturan laci
+      .mockReturnValueOnce(selectChain([{ id: 5 }])) // laci uang Backoffice
       .mockReturnValueOnce(selectChain([{ id: 10 }])); // shift aktif
 
     const { POST } = await import("./route");
@@ -542,6 +554,8 @@ describe("POST /api/bo/bulk-sales", () => {
       .mockReturnValueOnce(selectChain([{ productId: 1, uomId: 1, tierType: "RETAIL", price: 10000 }])) // prices
       .mockReturnValueOnce(selectChain([])) // conversions
       .mockReturnValueOnce(selectChain([{ id: 4 }])) // DEBT method lookup
+      .mockReturnValueOnce(selectChain([{ drawerCount: 1, slot: 1 }])) // pengaturan laci
+      .mockReturnValueOnce(selectChain([{ id: 5 }])) // laci uang Backoffice
       .mockReturnValueOnce(selectChain([{ id: 10 }])); // shift aktif
 
     const { POST } = await import("./route");

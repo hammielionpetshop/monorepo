@@ -3,7 +3,8 @@ import { z } from 'zod';
 import { checkMutation, currentHrisSession } from '@/lib/auth';
 import { type ServiceResult } from '@/modules/access';
 import { actorForSession } from '@/lib/authz';
-import { checkLocation, checkLocationAtBranch, findBranch, reportWrongScan, scanQr, startBreak } from '@/modules/attendance';
+import { checkLocation, checkLocationAtBranch, earlyLeaveCheck, findBranch, reportWrongScan, scanQr, startBreak } from '@/modules/attendance';
+import { earlyLeaveEstimate, rupiah } from '@/modules/payroll';
 
 export const dynamic = 'force-dynamic';
 
@@ -18,6 +19,8 @@ const bodySchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('break'), ...point }),
   // Tanpa QR: cabang dikenali dari GPS (owner 2 Des 2026).
   z.object({ action: z.literal('find'), kind, ...point }),
+  // Pulang sebelum shift selesai: jendela peringatan + perkiraan potongan (owner 4 Des 2026, Tahap 2).
+  z.object({ action: z.literal('early_leave') }),
   z.object({ action: z.literal('locate_branch'), kind, branchId: z.number().int().positive(), assist: z.boolean(), shiftId: z.number().int().positive().nullable(), ...point }),
 ]);
 
@@ -42,5 +45,12 @@ export async function POST(req: Request) {
     case 'break': return respond(await startBreak(actor, body));
     case 'find': return respond(await findBranch(actor, body));
     case 'locate_branch': return respond(await checkLocationAtBranch(actor, body));
+    case 'early_leave': {
+      const result = await earlyLeaveCheck(actor);
+      if (!result.ok || !result.data.early) return respond(result);
+      const early = result.data.early;
+      const amount = await earlyLeaveEstimate(actor.personId, early.workDate, early.workMinutes, early.shortHours).catch(() => null);
+      return respond({ ok: true, data: { early: { ...early, amountText: amount != null && amount > 0 ? rupiah(amount) : null } } });
+    }
   }
 }

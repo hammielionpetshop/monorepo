@@ -1,6 +1,7 @@
 import Big from 'big.js'
 import {
   db,
+  moneyPlaces,
   transactions,
   transactionItems,
   transactionPayments,
@@ -23,6 +24,7 @@ import { getInternalReturnPLAdjustments } from './internal-return-report'
 
 export interface ShiftStatusItem {
   branchId: number
+  /** Cabang 2 laci: satu item per laci, nama "Cabang · Nama Laci". */
   branchName: string
   shiftId: number | null
   status: 'OPEN' | 'CLOSED' | 'FORCE_CLOSED' | null
@@ -80,6 +82,9 @@ export async function getDailySummary(branchId?: number): Promise<DailySummaryDa
       .select({
         branchId: branches.id,
         branchName: branches.name,
+        drawerCount: branches.drawerCount,
+        moneyPlaceId: shifts.moneyPlaceId,
+        drawerName: moneyPlaces.name,
         shiftId: shifts.id,
         shiftStatus: shifts.status,
         expenseAmount: shiftExpenses.amount,
@@ -95,6 +100,7 @@ export async function getDailySummary(branchId?: number): Promise<DailySummaryDa
           ),
         ),
       )
+      .leftJoin(moneyPlaces, eq(moneyPlaces.id, shifts.moneyPlaceId))
       .leftJoin(shiftExpenses, eq(shiftExpenses.shiftId, shifts.id))
       .where(
         and(
@@ -164,16 +170,22 @@ export async function getDailySummary(branchId?: number): Promise<DailySummaryDa
     totalExpenses: Big
   }
 
-  const branchMap = new Map<number, BranchEntry>()
+  const branchMap = new Map<string, BranchEntry>()
+  // Kas di tangan: semua shift yang masih OPEN (cabang 2 laci bisa punya dua sekaligus).
+  const openShiftIdSet = new Set<number>()
 
   for (const row of shiftRows) {
-    const existing = branchMap.get(row.branchId)
+    if (row.shiftId != null && row.shiftStatus === 'OPEN') openShiftIdSet.add(row.shiftId)
+    // Multi laci: cabang 2 laci ditampilkan per laci; cabang 1 laci tetap satu kartu per cabang.
+    const perDrawer = row.drawerCount === 2 && row.moneyPlaceId != null
+    const key = perDrawer ? `${row.branchId}-${row.moneyPlaceId}` : String(row.branchId)
+    const existing = branchMap.get(key)
 
     if (!existing) {
-      // Baris pertama per cabang = shift paling baru (ORDER BY shifts.id DESC)
-      branchMap.set(row.branchId, {
+      // Baris pertama per cabang/laci = shift paling baru (ORDER BY shifts.id DESC)
+      branchMap.set(key, {
         branchId: row.branchId,
-        branchName: row.branchName,
+        branchName: perDrawer && row.drawerName ? `${row.branchName} · ${row.drawerName}` : row.branchName,
         shiftId: row.shiftId ?? null,
         status: (row.shiftStatus as BranchEntry['status']) ?? null,
         totalExpenses: row.expenseAmount ? new Big(row.expenseAmount) : new Big(0),
@@ -202,9 +214,7 @@ export async function getDailySummary(branchId?: number): Promise<DailySummaryDa
 
   // Kas di tangan: hanya dihitung dari shift yang masih OPEN sekarang, bukan shift hari ini
   // yang sudah ditutup (yang sudah ditutup kasnya sudah disetor, tidak lagi "di laci").
-  const openShiftIds = shiftStatuses
-    .filter((s) => s.status === 'OPEN' && s.shiftId != null)
-    .map((s) => s.shiftId as number)
+  const openShiftIds = [...openShiftIdSet]
 
   let expectedCashOnHand = new Big(0)
   if (openShiftIds.length > 0) {

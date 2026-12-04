@@ -42,7 +42,7 @@ export default async function RincianPage({ searchParams }: { searchParams: Prom
   const sql = getSql();
   const [branches, costs] = await Promise.all([loadBranches(sql), loadCosts(sql, month)]);
   const branchName = new Map(branches.map((b) => [columnKey(b.id), b.name]));
-  const colName = (k: string) => (k === OFFICE_KEY ? 'Kantor' : k === TOTAL_KEY ? 'Gabungan' : branchName.get(k) ?? k);
+  const colName = (k: string) => (k === OFFICE_KEY ? 'Kantor' : k === TOTAL_KEY ? 'Semua toko' : branchName.get(k) ?? k);
 
   let items = costs;
   let title = '';
@@ -59,8 +59,8 @@ export default async function RincianPage({ searchParams }: { searchParams: Prom
         <h1 className="text-xl font-semibold">Belum jelas jenisnya — {bulan(`${month}-01`)}</h1>
         <p className="mt-2 text-muted-foreground">
           Catatan Arus Kas dengan kategori yang jenis laporannya belum dipilih, dan Pengeluaran Kasir yang kategorinya belum
-          dipasangkan ke kategori Arus Kas, tidak dihitung di Laba Rugi sampai jenisnya jelas. Pilih jenis laporan / pasangkan
-          kategorinya di Back Office, lalu buka Laba Rugi lagi.
+          dipasangkan ke kategori Arus Kas, tidak dihitung di Untung / Rugi sampai jenisnya jelas. Pilih jenis laporan / pasangkan
+          kategorinya di Back Office, lalu buka Untung / Rugi lagi.
         </p>
         {link && <a className="mt-3 inline-block font-medium text-primary hover:underline" href={link}>Kategori Arus Kas (Back Office) →</a>}
       </div>
@@ -78,7 +78,7 @@ export default async function RincianPage({ searchParams }: { searchParams: Prom
 
   return (
     <div>
-      <a href={`/profit-loss?bulan=${month}`} className="text-sm text-primary hover:underline">← Laba Rugi {bulan(`${month}-01`)}</a>
+      <a href={`/profit-loss?bulan=${month}`} className="text-sm text-primary hover:underline">← Untung / Rugi {bulan(`${month}-01`)}</a>
       <h1 className="mt-2 text-xl font-semibold">{title}</h1>
       <p className="mb-4 text-sm text-muted-foreground">
         {items.length} catatan · jumlah biaya{items.some((c) => c.kind === 'INCOME') ? ' − pendapatan lain' : ''}{' '}

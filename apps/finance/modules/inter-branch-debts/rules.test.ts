@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ageBucket, debtorSummaries, freeDeposits, openDebts, paymentGroup, remainingAt, trend, weekEnds,
+  ageBucket, debtorSummaries, freeDeposits, monthFlows, openDebts, paymentGroup, remainingAt, trend, weekEnds,
   type Payable, type Payment, type SettlementPiece,
 } from './rules';
 
@@ -104,5 +104,37 @@ describe('Utang Antar Cabang — aturan', () => {
     ]);
     for (const r of f.rows) expect(r.ownDeposits + r.received).toBe(r.settled + r.free);
     expect(f.totalFree).toBe(5_000_000);
+  });
+
+  it('ringkasan bulanan: sisa awal + utang baru − dibayar − dihapuskan = sisa akhir, per toko', () => {
+    const payables = [
+      payable({ id: 1, bornOn: '2026-11-20', total: 1_000_000, paid: 600_000, status: 'PARTIAL' }),
+      payable({ id: 2, bornOn: '2026-12-03', total: 500_000, paid: 0 }),
+      payable({ id: 3, bornOn: '2026-11-25', total: 200_000, paid: 50_000, status: 'WAIVED', updatedOn: '2026-12-02' }),
+      payable({ id: 4, debtorId: 2, debtorName: 'Toko B', bornOn: '2026-12-01', total: 300_000, paid: 300_000, status: 'PAID' }),
+    ];
+    const payments: Payment[] = [
+      { payableId: 1, date: '2026-11-28', amount: 100_000, group: 'MANUAL' },
+      { payableId: 1, date: '2026-12-02', amount: 400_000, group: 'AUTO' },
+      { payableId: 1, date: '2026-12-03', amount: 100_000, group: 'RETURN' },
+      { payableId: 3, date: '2026-11-26', amount: 50_000, group: 'AUTO' },
+      { payableId: 4, date: '2026-12-02', amount: 300_000, group: 'AUTO' },
+    ];
+    const { rows, total } = monthFlows(payables, payments, '2026-12', '2026-12-04');
+    expect(rows.map((r) => r.debtorName)).toEqual(['Toko A', 'Toko B']);
+    const a = rows[0];
+    expect([a.opening, a.newDebt, a.paid, a.waived, a.other, a.closing]).toEqual([
+      900_000 + 150_000, 500_000, { AUTO: 400_000, MANUAL: 0, RETURN: 100_000 }, 150_000, 0, 400_000 + 500_000,
+    ]);
+    expect([rows[1].opening, rows[1].newDebt, rows[1].paid.AUTO, rows[1].closing]).toEqual([0, 300_000, 300_000, 0]);
+    expect(total.closing).toBe(900_000);
+    expect(total.opening + total.newDebt - total.paid.AUTO - total.paid.MANUAL - total.paid.RETURN - total.waived - total.other).toBe(total.closing);
+  });
+
+  it('ringkasan bulanan: kelebihan bayar tampil di lain-lain, bulan lalu memakai akhir bulan', () => {
+    const payables = [payable({ id: 1, bornOn: '2026-11-02', total: 100_000, paid: 120_000, status: 'PAID' })];
+    const payments: Payment[] = [{ payableId: 1, date: '2026-11-05', amount: 120_000, group: 'MANUAL' }];
+    const { total } = monthFlows(payables, payments, '2026-11', '2026-12-04');
+    expect([total.opening, total.newDebt, total.paid.MANUAL, total.other, total.closing]).toEqual([0, 100_000, 120_000, -20_000, 0]);
   });
 });

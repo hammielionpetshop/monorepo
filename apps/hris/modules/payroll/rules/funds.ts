@@ -15,7 +15,7 @@ export const ABSENCE_REPORT_NOTE = 'Ini laporan. Lembur dan kompensasi libur tet
 export const MIN_REASON = 15;
 
 /** Baris hitungan kehadiran yang menjadi mutasi dana saat slip ditutup (spec L4d §3.4). */
-export const DISCIPLINE_IN: readonly LineKey[] = ['LATE', 'FINE'];
+export const DISCIPLINE_IN: readonly LineKey[] = ['LATE', 'EARLY_LEAVE', 'FINE'];
 export const ABSENCE_IN: readonly LineKey[] = ['ALPHA', 'PERMIT_SICK', 'SUDDEN', 'SICK_LETTER'];
 export const ABSENCE_OUT: readonly LineKey[] = ['OVERTIME', 'COMPENSATION'];
 

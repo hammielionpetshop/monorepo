@@ -14,6 +14,9 @@ import type { DeliveryChoice } from './delivery-step-model'
 import { isOngkirItem } from '@/lib/ongkir'
 import type { CartItem } from './cart-store'
 import ShiftGateClient from './shift-gate-client'
+import DrawerPickerClient from './drawer-picker-client'
+import { RequiredChoiceDialog } from '@/components/ui/required-choice-dialog'
+import type { PosDrawerCard } from '@/lib/services/pos-drawer-shift'
 import ExpenseDialog from './expense-dialog'
 import CustomerSearchDialog from './customer-search-dialog'
 import HoldBillDialog from './hold-bill-dialog'
@@ -110,7 +113,15 @@ interface PosClientProps {
   /** F2-2: POS › Setor Tunai (hak deposit.report). */
   canReportDeposit?: boolean
   handover?: ShiftHandover | null
+  /** Multi laci Tahap 2: jumlah laci toko, laci kasir ini, dan kartu laci untuk layar Pilih Laci. */
+  drawerCount?: 1 | 2
+  drawerName?: string | null
+  drawerSlot?: 1 | 2
+  drawers?: PosDrawerCard[]
 }
+
+/** Harga yang memicu peringatan bila dipakai di Laci Retail (toko 2 laci). */
+const NON_RETAIL_TIERS = new Set(['RESELLER', 'GROSIR'])
 
 /** Shift terakhir yang ditutup hari ini — modalnya disarankan untuk shift berikutnya. */
 export interface ShiftHandover {
@@ -136,9 +147,14 @@ export default function PosClient({
   canReceiveDebtPayment,
   canReportDeposit = false,
   handover = null,
+  drawerCount = 1,
+  drawerName = null,
+  drawerSlot = 1,
+  drawers = [],
 }: PosClientProps) {
   const router = useRouter()
   const [checkoutOpen, setCheckoutOpen] = useState(false)
+  const [tierWarningOpen, setTierWarningOpen] = useState(false)
   // Langkah Pengiriman sebelum layar bayar: jawabannya (+ baris ongkir untuk kurir cabang) dipakai
   // layar bayar. Dikosongkan setiap isi keranjang / pelanggan berubah.
   const [deliveryStepOpen, setDeliveryStepOpen] = useState(false)
@@ -203,10 +219,18 @@ export default function PosClient({
   // Keranjang dari tab Grooming (antar-jemput diatur di sana) dan PO Internal (cara kirim dipilih saat
   // Kirim) langsung ke layar bayar. Selain itu langkah Pengiriman wajib dijawab dulu.
   const skipDeliveryStep = Boolean(sourceIbt) || cartHasGrooming || items.some((i) => i.delivery)
-  const startCheckout = useCallback(() => {
+  const proceedCheckout = useCallback(() => {
     if (skipDeliveryStep) setCheckoutOpen(true)
     else setDeliveryStepOpen(true)
   }, [skipDeliveryStep])
+  // Multi laci: Laci Retail (laci 1 di toko 2 laci) yang memakai harga Reseller/Grosir cukup diberi
+  // peringatan — tidak diblokir (keputusan owner 4 Des).
+  const usesNonRetailTier =
+    (customerTier !== null && NON_RETAIL_TIERS.has(customerTier)) || items.some((i) => NON_RETAIL_TIERS.has(i.priceTier))
+  const startCheckout = useCallback(() => {
+    if (drawerCount === 2 && drawerSlot === 1 && usesNonRetailTier) setTierWarningOpen(true)
+    else proceedCheckout()
+  }, [drawerCount, drawerSlot, usesNonRetailTier, proceedCheckout])
   const checkoutItems = delivery?.ongkirLine ? [...items, delivery.ongkirLine] : items
 
   const refreshOpenBillCount = useCallback(async () => {
@@ -278,6 +302,18 @@ export default function PosClient({
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
   }, [items.length, isOnline, openHold, openCustomerSearch, startCheckout])
+
+  if (drawerCount === 2 && (!shift || !isCashierInShift)) {
+    return (
+      <DrawerPickerClient
+        drawers={drawers}
+        cashierId={cashierId}
+        branchId={branchId}
+        branchName={branchName}
+        userRole={userRole}
+      />
+    )
+  }
 
   if (!shift || !isCashierInShift) {
     return (
@@ -466,6 +502,28 @@ export default function PosClient({
         </div>
       </div>
 
+      {tierWarningOpen && (
+        <RequiredChoiceDialog
+          title={`Ini ${drawerName ?? 'Laci Retail'}`}
+          tone="warning"
+          actions={[
+            {
+              label: 'Lanjutkan dengan harga ini',
+              variant: 'primary',
+              onClick: () => {
+                setTierWarningOpen(false)
+                proceedCheckout()
+              },
+            },
+            { label: 'Kembali', variant: 'secondary', onClick: () => setTierWarningOpen(false) },
+          ]}
+        >
+          <p className="text-sm text-muted-foreground">
+            Nota ini memakai harga Reseller/Grosir, padahal laci ini untuk pelanggan retail. Lanjutkan di laci ini?
+          </p>
+        </RequiredChoiceDialog>
+      )}
+
       {deliveryStepOpen && (
         <DeliveryStep
           hasCustomer={selectedCustomer != null}
@@ -498,6 +556,7 @@ export default function PosClient({
           shiftId={shift.id}
           cashierId={cashierId}
           cashierName={cashierName}
+          drawerName={drawerName}
           branchId={branchId}
           branchName={branchName}
           storeInfo={storeInfo}

@@ -50,7 +50,7 @@ describe('jembatan Setoran bebas vs laba', () => {
     expect(value(bridge.free, TOTAL_KEY)).toBe(880_000);
     expect(value(bridge.lines.find((l) => l.key === 'costs-elsewhere')!.values, TOTAL_KEY)).toBe(1_200_000);
     expect(value(bridge.unexplained, TOTAL_KEY)).toBe(0);
-    expect(bridge.columns.map((c) => c.name)).toEqual(['Toko A', 'Gudang', 'Gabungan']);
+    expect(bridge.columns.map((c) => c.name)).toEqual(['Toko A', 'Gudang', 'Semua toko']);
   });
 
   it('baris nol di semua kolom disembunyikan; rincian per kolom', () => {

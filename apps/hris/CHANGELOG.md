@@ -5,6 +5,26 @@ Semua perubahan HRIS yang sudah dirilis ke produksi. Ditulis otomatis oleh
 Perubahan yang sudah tayang di staging tetapi belum dirilis tampil di halaman **Apa yang baru**
 sebagai "Sedang diuji".
 
+## [1.11.0] - 2026-12-05
+
+### Added
+- Pengeluaran Susulan kasir di Back Office kini dibatasi sampai slip gaji periode shift itu ditutup di HRIS. Sesudah slip ditutup, koreksi minus kas lewat Keberatan Potongan.
+
+## [1.10.0] - 2026-12-04
+
+### Added
+- **Absen › Pulang sebelum shift selesai**: muncul jendela peringatan berisi jam selesai shift, lama pulang cepat, jam kerja yang terhitung, dan perkiraan potongan upah hari itu. Alasan wajib diisi; pilih "Batal, lanjut bekerja" atau "Tetap pulang".
+- Alasan pulang cepat langsung dikirim ke HR di Perlu Dijelaskan (tidak menunggu besok pagi). HR memilih "Setujui & hapus potongan" (upah penuh) atau "Alasan diterima, potongan tetap".
+
+## [1.9.0] - 2026-12-04
+
+### Added
+- **Potongan pulang cepat per jam.** Pulang sebelum jam selesai shift (lebih dari batas "Pulang cepat yang wajib dijelaskan") masuk **Perlu Dijelaskan** dan diputus HR berdasarkan alasannya. **"Setujui & hapus potongan"** = upah hari itu dihitung penuh. **"Alasan diterima, potongan tetap"** atau tidak dijelaskan = dipotong per jam: gaji harian ÷ jam kerja shift (tanpa istirahat) × jam yang kurang. Contoh: gaji harian Rp100.000, shift 8 jam → Rp12.500 per jam; pulang 2 jam lebih awal → dipotong Rp25.000. Jam kurang dihitung dari jam pulang sampai jam selesai shift dan dibulatkan ke atas per jam; telat tidak ikut terhitung lagi; istirahat yang belum diambil tidak dihitung. Berlaku juga untuk karyawan Training; jabatan Pemilik tidak. Mulai berlaku untuk pulang cepat sejak 5 Desember 2026 (masa uji coba Desember).
+
+### Changed
+- Di layar persetujuan pulang cepat, HR kini melihat **lama pulang cepat** dalam jam dan menit (mis. "2 jam 10 menit", shift selesai 17.00) serta berapa jam kerja yang akan dipotong bila memilih "potongan tetap". Hitungan Kehadiran dan slip gaji memuat baris baru **Potongan pulang cepat** beserta rumusnya; halaman Aturan Potongan memuat penjelasan dan contohnya.
+- Persetujuan **Perlu Dijelaskan** kini memakai kalimat tombol yang jelas per jenis. **Telat:** "Setujui & hapus potongan" atau "Alasan diterima, potongan tetap". Pilihan kedua adalah keputusan akhir: potongan telat tetap masuk gaji dan karyawan tidak diminta menjelaskan lagi (begitu juga Pulang cepat, lihat Potongan pulang cepat per jam). **Alpha:** "Setujui" / "Tolak, tetap alpha"; **lupa absen pulang/Selesai Istirahat:** "Setujui" / "Tolak, tetap tercatat lupa" — untuk keduanya karyawan masih boleh menjelaskan ulang selama belum lewat batas 3 hari.
+
 ## [1.8.1] - 2026-12-04
 
 ### Fixed
