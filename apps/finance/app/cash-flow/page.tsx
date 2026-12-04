@@ -2,6 +2,7 @@ import { CaraMembaca, COMMON_NOTES } from '@/components/explain';
 import { getSql } from '@/lib/db';
 import { bulan, rupiah, tanggal } from '@/lib/format';
 import { gate } from '@/lib/gate';
+import { MENU, PageTitle } from '@/lib/terms';
 import { originLink } from '@/lib/links';
 import {
   flowReport, KIND_LABELS, lastDayOfMonth, loadLines, loadPlaces, START_DATE, todayWib, type FlowItem, type Place,
@@ -81,7 +82,7 @@ export default async function ArusUangPage({ searchParams }: { searchParams: Pro
   const [places, lines] = await Promise.all([loadPlaces(sql), loadLines(sql, end)]);
   const scope = q.lingkup ?? 'semua';
   let chosen: Place[] = places;
-  let scopeLabel = 'Gabungan semua Tempat Uang';
+  let scopeLabel = 'semua Tempat Uang';
   const branches = [...new Map(places.map((p) => [p.branchId, p.branchName])).entries()].sort((a, b) => a[1].localeCompare(b[1], 'id'));
   if (scope.startsWith('c')) {
     const branchId = Number(scope.slice(1));
@@ -103,10 +104,10 @@ export default async function ArusUangPage({ searchParams }: { searchParams: Pro
     <div>
       <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold">Arus Uang</h1>
+          <PageTitle item={MENU.cashFlow} />
           <p className="mt-0.5 max-w-2xl text-sm text-muted-foreground">
-            Uang masuk dan keluar {monthLabel} menurut <strong>Tempat Uang</strong>: {scopeLabel}. Ini bukan laba rugi — biaya
-            per cabang yang menanggung (termasuk &quot;Kantor&quot;) ada di halaman Laba Rugi.
+            Uang masuk dan keluar {monthLabel} menurut <strong>Tempat Uang</strong>: {scopeLabel}. Ini bukan untung/rugi — biaya
+            per cabang yang menanggung (termasuk &quot;Kantor&quot;) ada di halaman Untung / Rugi.
           </p>
         </div>
         <form className="flex flex-wrap items-end gap-2 text-sm">
@@ -117,9 +118,9 @@ export default async function ArusUangPage({ searchParams }: { searchParams: Pro
             </select>
           </label>
           <label className="flex flex-col gap-1">
-            <span className="text-xs text-muted-foreground">Lingkup</span>
+            <span className="text-xs text-muted-foreground">Lihat untuk</span>
             <select name="lingkup" defaultValue={scope} className="rounded-md border border-border bg-background px-2 py-1.5">
-              <option value="semua">Gabungan</option>
+              <option value="semua">Semua toko</option>
               {branches.map(([id, name]) => <option key={`c${id}`} value={`c${id}`}>Cabang: {name}</option>)}
               {places.map((p) => <option key={`t${p.id}`} value={`t${p.id}`}>Tempat: {p.name}</option>)}
             </select>
@@ -130,7 +131,7 @@ export default async function ArusUangPage({ searchParams }: { searchParams: Pro
 
       <section className="mb-6 grid gap-3 rounded-lg border border-border bg-card p-4 text-sm sm:grid-cols-2 lg:grid-cols-5">
         <div>
-          <div className="text-xs text-muted-foreground">Saldo awal bulan</div>
+          <div className="text-xs text-muted-foreground">Uang di awal bulan</div>
           <div className="text-lg font-semibold tabular-nums">{rupiah(report.opening)}</div>
         </div>
         <div>
@@ -145,23 +146,23 @@ export default async function ArusUangPage({ searchParams }: { searchParams: Pro
           </div>
         </div>
         <div>
-          <div className="text-xs text-muted-foreground">Pindahan masuk / keluar</div>
+          <div className="text-xs text-muted-foreground">Pindah Dana masuk / keluar</div>
           <div className="text-lg font-semibold tabular-nums">{rupiah(report.transferIn)} / {rupiah(report.transferOut)}</div>
         </div>
         <div>
-          <div className="text-xs text-muted-foreground">Saldo akhir {end === lastDayOfMonth(month) ? 'bulan' : 'hari ini'}</div>
+          <div className="text-xs text-muted-foreground">Uang yang ada akhir {end === lastDayOfMonth(month) ? 'bulan' : 'hari ini'}</div>
           <div className={`text-lg font-semibold tabular-nums ${report.closing < 0 ? 'text-red-600' : ''}`}>{rupiah(report.closing)}</div>
           <CaraMembaca
-            title={`Saldo akhir — ${scopeLabel}, ${monthLabel}`}
+            title={`Uang yang ada di akhir — ${scopeLabel}, ${monthLabel}`}
             e={{
-              meaning: 'uang di Tempat Uang lingkup ini pada akhir bulan (atau hari ini untuk bulan berjalan); sama dengan halaman Saldo pada tanggal itu.',
+              meaning: 'uang di Tempat Uang lingkup ini pada akhir bulan (atau hari ini untuk bulan berjalan); sama dengan halaman Dana Perusahaan pada tanggal itu.',
               origin: `saldo awal bulan (saldo awal ${tanggal(START_DATE)} atau saldo akhir bulan sebelumnya) ditambah uang masuk, dikurangi uang keluar, ditambah/dikurangi pindahan dari/ke tempat di luar lingkup.`,
               calc: `${rupiah(report.opening)} + ${rupiah(report.inTotal)} − ${rupiah(report.outTotal)} + ${rupiah(report.transferIn)} − ${rupiah(report.transferOut)} = ${rupiah(report.closing)}`,
               notes: [
                 'Pindah dana antar tempat di dalam lingkup yang sama saling meniadakan (uangnya tidak keluar dari lingkup).',
                 ...COMMON_NOTES,
               ],
-              detail: { href: `/?tanggal=${end}`, label: 'Lihat Saldo per tanggal itu' },
+              detail: { href: `/balances?tanggal=${end}`, label: 'Lihat Dana Perusahaan per tanggal itu' },
             }}
           />
         </div>

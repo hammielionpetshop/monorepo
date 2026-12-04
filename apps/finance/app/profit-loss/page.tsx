@@ -3,6 +3,7 @@ import { backofficeUrl } from '@/lib/access';
 import { getSql } from '@/lib/db';
 import { bulan, rupiah } from '@/lib/format';
 import { gate } from '@/lib/gate';
+import { MENU, PageTitle } from '@/lib/terms';
 import { todayWib } from '@/modules/money';
 import {
   addMonths, buildProfitLoss, cell, FIRST_MONTH, isMonth, loadBranches, loadCosts, loadFlags, loadInternalSales, loadSales,
@@ -16,10 +17,16 @@ export const dynamic = 'force-dynamic';
 
 /** Catatan baku Laba Rugi (spec F2-6b §2.1). */
 const PL_NOTES = [
-  'Gaji, bongkaran, bensin dan sewa mobil berasal dari HRIS/Logistik yang baru ada di staging; di produksi belum berisi data nyata.',
+  'Gaji, bongkaran, bensin dan sewa mobil berasal dari HRIS/Logistik; baru ikut bila sudah dicatat di sana (gaji: slip yang sudah ditutup).',
   'Biaya dihitung untuk bulannya, bukan tanggal bayar (sewa Oktober dibayar 1 November masuk Oktober).',
-  'Bulan yang sudah ditutup (Finance › Tutup Bulan) menampilkan salinan angka saat ditutup. Kesalahan bulan itu (lupa/salah catat) dicatat di Back Office sebagai Koreksi bulan lalu dan menyajikan kembali bulan asalnya — laba bulan berjalan tidak ikut berubah (PSAK 25). Retur dan kejadian baru masuk bulan terjadinya. Bulan yang belum ditutup bisa berubah bila ada pembatalan atau catatan susulan. Beli aset tidak masuk biaya; harganya dibagi rata per bulan selama umur pakai (Penyusutan aset).',
+  'Bulan yang sudah dikunci (Finance › Kunci Bulan) menampilkan salinan angka saat dikunci. Kesalahan bulan itu (lupa/salah catat) dicatat di Back Office sebagai Koreksi bulan lalu dan menyajikan kembali bulan asalnya — laba bulan berjalan tidak ikut berubah (PSAK 25). Retur dan kejadian baru masuk bulan terjadinya. Bulan yang belum dikunci bisa berubah bila ada pembatalan atau catatan susulan. Beli aset tidak masuk biaya; harganya dibagi rata per bulan selama umur pakai (Penyusutan aset).',
 ];
+
+/** Istilah resmi kecil di belakang nama baris (Kamus Istilah Finance, bagian C). */
+const FORMAL: Record<string, string> = {
+  sales: 'Penjualan Bersih', cogs: 'HPP', gross: 'Laba Kotor', damaged: 'Kerugian Persediaan', adjustment: 'Penyesuaian HPP',
+  'cost-total': 'Beban Operasional', net: 'Laba Bersih',
+};
 
 const ORIGIN: Record<string, string> = {
   sales: 'nota kasir Selesai bulan ini (Back Office › Laporan Laba Rugi), dikurangi retur penjualan bulan ini dan koreksi omzet Revisi Harga Beli kiriman internal.',
@@ -40,22 +47,22 @@ const ORIGIN: Record<string, string> = {
 function explain(pl: ProfitLoss, l: Line, c: Column, monthLabel: string, month: string): Explanation {
   const v = cell(l, c.key);
   const at = (key: string) => cell(pl.lines.find((x) => x.key === key)!, c.key);
-  const scope = c.key === TOTAL_KEY ? 'semua cabang dan Kantor' : c.key === OFFICE_KEY ? 'Kantor (biaya Bersama / tanpa cabang)' : c.name;
+  const scope = c.key === TOTAL_KEY ? 'semua toko dan Kantor' : c.key === OFFICE_KEY ? 'Kantor (biaya Bersama / tanpa cabang)' : c.name;
   const detail = { href: `/profit-loss/details?bulan=${month}&kolom=${c.key}&baris=${encodeURIComponent(l.key)}`, label: 'Lihat rincian' };
   const notes = [...PL_NOTES];
-  if (c.key === TOTAL_KEY) notes.unshift(`Gabungan = jumlah semua cabang − Kantor. Penjualan ke cabang sendiri ${rupiah(pl.internalSales)} dikeluarkan dari Penjualan dan Harga pokok dengan jumlah sama, jadi laba kotor tidak berubah; laba dari barang yang dikirim Gudang tetapi belum terjual toko sudah terhitung di Gudang.`);
+  if (c.key === TOTAL_KEY) notes.unshift(`Semua toko = jumlah semua cabang − Kantor. Penjualan ke cabang sendiri ${rupiah(pl.internalSales)} dikeluarkan dari Uang penjualan dan Modal barang yang terjual dengan jumlah sama, jadi Untung dari jualan tidak berubah; laba dari barang yang dikirim Gudang tetapi belum terjual toko sudah terhitung di Gudang.`);
   const bo = backofficeUrl(`/reports/profit-loss?startDate=${monthRange(month).from}&endDate=${monthRange(month).to}`);
 
   switch (l.key) {
     case 'gross':
-      return { meaning: `selisih penjualan bersih dan harga pokok ${scope}, ${monthLabel}.`, origin: 'Penjualan bersih − Harga pokok.', calc: `${rupiah(at('sales'))} − ${rupiah(at('cogs'))} = ${rupiah(v)}`, notes, detail: bo ? { href: bo, label: 'Laporan Laba Rugi Back Office' } : null };
+      return { meaning: `selisih uang penjualan dan modal barang yang terjual ${scope}, ${monthLabel}.`, origin: 'Uang penjualan − Modal barang yang terjual.', calc: `${rupiah(at('sales'))} − ${rupiah(at('cogs'))} = ${rupiah(v)}`, notes, detail: bo ? { href: bo, label: 'Laporan Laba Rugi Back Office' } : null };
     case 'cost-total':
       return { meaning: `semua biaya yang ditanggung ${scope}, ${monthLabel}.`, origin: 'jumlah baris biaya di atas.', calc: pl.lines.filter((x) => x.kind === 'COST').map((x) => rupiah(cell(x, c.key))).join(' + ') + ` = ${rupiah(v)}`, notes };
     case 'net': {
       const incomes = pl.lines.filter((x) => x.kind === 'INCOME').reduce((s, x) => s + cell(x, c.key), 0);
       return {
-        meaning: `laba bersih ${scope}, ${monthLabel}: yang tersisa sesudah harga pokok, barang rusak, dan semua biaya. Minus = rugi.`,
-        origin: 'Laba kotor − Barang rusak ± Penyesuaian Modal − Jumlah biaya + Pendapatan lain.',
+        meaning: `untung bersih ${scope}, ${monthLabel}: yang tersisa sesudah modal barang yang terjual, barang rusak, dan semua biaya. Minus = rugi.`,
+        origin: 'Untung dari jualan − Barang rusak ± Koreksi modal barang kiriman antar toko − Total biaya + Pemasukan di luar jualan.',
         calc: `${rupiah(at('gross'))} − ${rupiah(at('damaged'))} + ${rupiah(at('adjustment'))} − ${rupiah(at('cost-total'))} + ${rupiah(incomes)} = ${rupiah(v)}`,
         notes,
         detail: { href: `/profit-loss/details?bulan=${month}&kolom=${c.key}&baris=all`, label: 'Lihat semua biaya & pendapatan' },
@@ -85,7 +92,7 @@ function explain(pl: ProfitLoss, l: Line, c: Column, monthLabel: string, month: 
   }
 }
 
-export default async function LabaRugiPage({ searchParams }: { searchParams: Promise<{ bulan?: string; kolom?: string }> }) {
+export default async function ProfitLossPage({ searchParams }: { searchParams: Promise<{ bulan?: string; kolom?: string }> }) {
   const g = await gate();
   if (g.denied) return g.denied;
 
@@ -122,10 +129,10 @@ export default async function LabaRugiPage({ searchParams }: { searchParams: Pro
     <div>
       <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold">Laba Rugi</h1>
+          <PageTitle item={MENU.profitLoss} />
           <p className="mt-0.5 max-w-2xl text-sm text-muted-foreground">
-            Laba bersih {monthLabel} per cabang yang menanggung. <strong>Kantor</strong> = biaya Bersama / tanpa cabang;{' '}
-            <strong>Gabungan</strong> = jumlah cabang − Kantor. Ini bukan uang di tangan — untuk itu lihat Saldo dan Arus Uang.
+            Untung bersih {monthLabel} per toko yang menanggung. <strong>Kantor</strong> = biaya Bersama / tanpa cabang;{' '}
+            <strong>Semua toko</strong> = jumlah toko − Kantor. Ini bukan uang di tangan — untuk itu lihat Dana Perusahaan dan Uang Masuk &amp; Keluar.
           </p>
         </div>
         <form className="flex flex-wrap items-end gap-2 text-sm">
@@ -148,21 +155,21 @@ export default async function LabaRugiPage({ searchParams }: { searchParams: Pro
 
       {closing && (
         <div className="mb-4 rounded-lg border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-900">
-          🔒 {monthLabel} sudah ditutup{closing.withNotes ? ' dengan catatan' : ''} oleh {closing.closedByName}. Angka di tabel adalah salinan saat ditutup.{' '}
-          <a className="font-medium text-primary hover:underline" href={`/month-close?bulan=${month}`}>Rincian tutup bulan</a>
+          🔒 {monthLabel} sudah dikunci{closing.withNotes ? ' dengan catatan' : ''} oleh {closing.closedByName}. Angka di tabel adalah salinan saat dikunci.{' '}
+          <a className="font-medium text-primary hover:underline" href={`/month-close?bulan=${month}`}>Rincian kunci bulan</a>
         </div>
       )}
       {closing && restated && (restated.corrections !== 0 || restated.other !== 0 || corrections.length > 0) && (
         <div className="mb-4 rounded-lg border border-blue-300 bg-card text-sm">
           <div className="border-b border-blue-300 bg-blue-50 px-3 py-2 text-blue-900">
-            <strong>Disajikan kembali</strong> — laba bersih Gabungan {monthLabel} sesudah koreksi. Tabel di bawah tetap angka saat ditutup.
+            <strong>Angka berubah sesudah bulan dikunci</strong> <span className="text-xs">(penyajian kembali)</span> — untung bersih semua toko {monthLabel} sesudah koreksi. Tabel di bawah tetap angka saat dikunci.
           </div>
           <dl className="grid grid-cols-2 gap-x-6 gap-y-1 px-3 py-2 sm:grid-cols-4">
             {([
-              ['Saat ditutup', restated.closed],
+              ['Saat dikunci', restated.closed],
               ['Koreksi bulan lalu', restated.corrections],
               ['Perubahan lain', restated.other],
-              ['Disajikan kembali', restated.restated],
+              ['Angka sekarang', restated.restated],
             ] as const).map(([label, v], i) => (
               <div key={label}>
                 <dt className="text-xs text-muted-foreground">{label}</dt>
@@ -182,7 +189,7 @@ export default async function LabaRugiPage({ searchParams }: { searchParams: Pro
                     <th className="px-3 py-2 font-semibold">Kategori</th>
                     <th className="px-3 py-2 font-semibold">Alasan</th>
                     <th className="px-3 py-2 font-semibold">Oleh</th>
-                    <th className="px-3 py-2 text-right font-semibold">Pengaruh ke laba</th>
+                    <th className="px-3 py-2 text-right font-semibold">Pengaruh ke untung</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -196,7 +203,7 @@ export default async function LabaRugiPage({ searchParams }: { searchParams: Pro
                         <td className="px-3 py-2">{c.reason}</td>
                         <td className="px-3 py-2">{c.createdByName}</td>
                         <td className={`px-3 py-2 text-right tabular-nums ${effect < 0 ? 'text-red-600' : effect > 0 ? 'text-blue-700' : 'text-muted-foreground'}`}>
-                          {effect === 0 ? 'tidak masuk laba' : `${effect > 0 ? '+' : '−'}${rupiah(Math.abs(effect))}`}
+                          {effect === 0 ? 'tidak masuk untung' : `${effect > 0 ? '+' : '−'}${rupiah(Math.abs(effect))}`}
                         </td>
                       </tr>
                     );
@@ -207,20 +214,20 @@ export default async function LabaRugiPage({ searchParams }: { searchParams: Pro
           )}
           <p className="px-3 py-2 text-xs text-muted-foreground">
             Koreksi bulan lalu dicatat di Back Office › Pendapatan &amp; Pengeluaran; uangnya tercatat di bulan dicatat, biayanya di bulan asal.
-            Perubahan lain = perubahan sesudah ditutup yang bukan koreksi (mis. nota bulan ini dibatalkan, slip gaji ditutup terlambat).
+            Perubahan lain = perubahan sesudah dikunci yang bukan koreksi (mis. nota bulan ini dibatalkan, slip gaji ditutup terlambat).
           </p>
         </div>
       )}
       {changedClosed.length > 0 && (
         <div className="mb-4 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
-          ⚠️ Bulan yang sudah ditutup berubah sesudah ditutup (laba bersih Gabungan):{' '}
+          ⚠️ Bulan yang sudah dikunci berubah sesudah dikunci (untung bersih semua toko):{' '}
           {changedClosed.map((x, i) => (
             <span key={x.month}>
               {i > 0 && ', '}
               <a className="font-medium text-primary hover:underline" href={`/profit-loss?bulan=${x.month}`}>{bulan(`${x.month}-01`)}</a>{' '}
               <span className="tabular-nums">{x.delta > 0 ? '+' : '−'}{rupiah(Math.abs(x.delta))}</span>
             </span>
-          ))}. Bulan itu disajikan kembali; laba bulan berjalan tidak ikut berubah.
+          ))}. Angka bulan itu disajikan kembali; untung bulan berjalan tidak ikut berubah.
         </div>
       )}
 
@@ -254,7 +261,8 @@ export default async function LabaRugiPage({ searchParams }: { searchParams: Pro
                 <td className={`sticky left-0 bg-card px-3 py-2 ${l.group && !l.total ? 'pl-6' : ''}`}>
                   {l.sign && <span className="mr-1 text-muted-foreground">{l.sign}</span>}
                   {l.label}
-                  {l.kind === 'INCOME' && <span className="ml-1 text-xs text-muted-foreground">(pendapatan lain)</span>}
+                  {FORMAL[l.key] && <span className="ml-1 text-xs font-normal text-muted-foreground">({FORMAL[l.key]})</span>}
+                  {l.kind === 'INCOME' && <span className="ml-1 text-xs font-normal text-muted-foreground">(pemasukan di luar jualan)</span>}
                 </td>
                 {shown.map((c) => {
                   const v = cell(l, c.key);
@@ -277,7 +285,7 @@ export default async function LabaRugiPage({ searchParams }: { searchParams: Pro
       {closing && changes.length > 0 && (
         <div className="mt-5 overflow-x-auto rounded-lg border border-amber-300 bg-card">
           <div className="border-b border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-            <strong>Perubahan sesudah ditutup</strong> — rincian per baris: angka disajikan kembali dibanding salinan saat ditutup
+            <strong>Perubahan sesudah dikunci</strong> — rincian per baris: angka sekarang dibanding salinan saat dikunci
             (koreksi bulan lalu, nota dibatalkan, slip gaji ditutup terlambat). Tabel di atas tidak ikut berubah.
           </div>
           <table className="w-full text-sm">
@@ -285,7 +293,7 @@ export default async function LabaRugiPage({ searchParams }: { searchParams: Pro
               <tr className="border-b border-border text-left">
                 <th className="px-3 py-2 font-semibold">Baris</th>
                 <th className="px-3 py-2 font-semibold">Kolom</th>
-                <th className="px-3 py-2 text-right font-semibold">Saat ditutup</th>
+                <th className="px-3 py-2 text-right font-semibold">Saat dikunci</th>
                 <th className="px-3 py-2 text-right font-semibold">Sekarang</th>
                 <th className="px-3 py-2 text-right font-semibold">Perubahan</th>
               </tr>

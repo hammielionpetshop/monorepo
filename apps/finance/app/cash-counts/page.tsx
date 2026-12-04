@@ -4,6 +4,7 @@ import { backofficeUrl } from '@/lib/access';
 import { getSql } from '@/lib/db';
 import { bulan, rupiah, tanggal } from '@/lib/format';
 import { gate } from '@/lib/gate';
+import { MENU, PageTitle } from '@/lib/terms';
 import { countCheck, lastDayOfMonth, loadCashCounts, loadLines, loadPlaces, START_DATE, todayWib } from '@/modules/money';
 
 export const dynamic = 'force-dynamic';
@@ -36,9 +37,9 @@ export default async function HitungKasPage({ searchParams }: { searchParams: Pr
     <div>
       <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold">Hitung Kas — {bulan(month)}</h1>
+          <PageTitle item={MENU.cashCounts} suffix={<> — {bulan(month)}</>} />
           <p className="mt-0.5 text-sm text-muted-foreground">
-            Uang nyata yang dicatat di Back Office › Keuangan › Hitung Kas, dibanding saldo menurut catatan pada akhir hari hitung.
+            Hasil hitung uang fisik yang dicatat di Back Office › Keuangan › Hitung Kas, dibanding uang menurut catatan pada akhir hari hitung.
             {boCounts && <> <a href={boCounts} className="font-medium text-primary hover:underline">Catat hitungan di Back Office →</a></>}
           </p>
         </div>
@@ -79,10 +80,10 @@ export default async function HitungKasPage({ searchParams }: { searchParams: Pr
             <tr className="border-b border-border">
               <th className="px-4 py-2 text-left font-medium">Tanggal</th>
               <th className="px-4 py-2 text-left font-medium">Tempat Uang</th>
-              <th className="px-4 py-2 text-right font-medium">Saldo menurut catatan</th>
-              <th className="px-4 py-2 text-right font-medium">Uang nyata</th>
+              <th className="px-4 py-2 text-right font-medium">Menurut catatan <span className="font-normal">(saldo buku)</span></th>
+              <th className="px-4 py-2 text-right font-medium">Hasil hitung <span className="font-normal">(saldo fisik)</span></th>
               <th className="px-4 py-2 text-right font-medium">Selisih</th>
-              <th className="px-4 py-2 text-left font-medium">Penyesuaian</th>
+              <th className="px-4 py-2 text-left font-medium">Koreksi selisih <span className="font-normal">(jurnal penyesuaian)</span></th>
             </tr>
           </thead>
           <tbody>
@@ -113,7 +114,7 @@ export default async function HitungKasPage({ searchParams }: { searchParams: Pr
                         title={`Selisih ${place.name} ${tanggal(count.countedOn)}`}
                         e={{
                           meaning: 'beda antara uang yang benar-benar dihitung dan uang yang semestinya ada menurut catatan, pada akhir hari hitung.',
-                          origin: 'uang nyata dari Back Office › Hitung Kas; saldo menurut catatan dengan rumus yang sama seperti halaman Saldo (termasuk penyesuaian yang sudah dicatat).',
+                          origin: 'hasil hitung dari Back Office › Hitung Kas; uang menurut catatan dengan rumus yang sama seperti halaman Dana Perusahaan (termasuk penyesuaian yang sudah dicatat).',
                           calc: `${rupiah(count.amount)} − ${rupiah(systemBalance)} = ${rupiah(variance)}`,
                           notes: [
                             'Selisih ikut berubah bila ada catatan uang yang diketik belakangan dengan tanggal uang sampai hari hitung — telusuri dulu catatan yang terlupa.',

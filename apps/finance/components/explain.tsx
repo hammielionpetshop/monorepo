@@ -43,7 +43,7 @@ export function CaraMembaca({ title, e }: { title: string; e: Explanation }) {
 
 /** Catatan baku yang berlaku untuk semua angka F2-6a. */
 export const COMMON_NOTES: ReactNode[] = [
-  'Gaji, kasbon, bongkaran (HRIS) dan sewa mobil (Logistik) baru ada di staging; di produksi bagian ini belum berisi data nyata.',
-  'Bensin Logistik dan catatan lama "belum diketahui" belum punya Tempat Uang, jadi belum ikut saldo (lihat kotak "Belum masuk saldo").',
-  'Belum ada tutup bulan: angka bulan lalu bisa berubah bila ada pembatalan atau koreksi.',
+  'Gaji, kasbon, bongkaran (HRIS) dan sewa mobil (Logistik) baru ikut bila sudah dicatat dan dibayar di HRIS/Logistik.',
+  'Bensin Logistik dan catatan lama "belum diketahui" belum punya Tempat Uang, jadi belum ikut saldo (lihat kotak "Belum jelas masuk ke uang mana" di Dana Perusahaan).',
+  'Bulan yang belum dikunci (Kunci Bulan) bisa berubah bila ada pembatalan atau koreksi.',
 ];

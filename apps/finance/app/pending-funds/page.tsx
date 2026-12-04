@@ -3,6 +3,7 @@ import { backofficeUrl } from '@/lib/access';
 import { getSql } from '@/lib/db';
 import { rupiah, tanggal } from '@/lib/format';
 import { gate } from '@/lib/gate';
+import { MENU, PageTitle } from '@/lib/terms';
 import { todayWib } from '@/modules/money';
 import { AWAITING_FUNDS_DAYS, loadPendingFunds, NONCASH_START, pendingByPlace, type PendingGroup } from '@/modules/pending-funds';
 
@@ -43,10 +44,10 @@ export default async function PendingFundsPage() {
   return (
     <div>
       <div className="mb-5">
-        <h1 className="text-xl font-semibold">Dana Belum Cair</h1>
+        <PageTitle item={MENU.pendingFunds} />
         <p className="mt-0.5 text-sm text-muted-foreground">
           Penjualan non-tunai per <strong>{tanggal(today)}</strong> yang uangnya belum dipastikan masuk rekening, per rekening tujuan.
-          <strong> Belum cair</strong> = Finance sudah menandai dana belum masuk; <strong>belum diverifikasi</strong> = belum diperiksa Finance.
+          <strong> Sudah dicek, belum masuk rekening</strong> = Finance sudah menandai &quot;Dana belum cair&quot;; <strong>belum dicek Finance</strong> = belum diverifikasi.
         </p>
       </div>
 
@@ -72,7 +73,7 @@ export default async function PendingFundsPage() {
               <div>
                 <h2 className={`text-sm font-semibold ${grp.placeId == null ? 'text-amber-800' : ''}`}>{grp.placeName}</h2>
                 <div className={`text-xs ${grp.overdue ? 'font-semibold text-red-600' : 'text-muted-foreground'}`}>
-                  Belum cair {rupiah(grp.awaiting.amount)} ({grp.awaiting.count}) · Belum diverifikasi {rupiah(grp.unverified.amount)} ({grp.unverified.count}) ·
+                  Sudah dicek, belum masuk rekening {rupiah(grp.awaiting.amount)} ({grp.awaiting.count}) · Belum dicek Finance {rupiah(grp.unverified.amount)} ({grp.unverified.count}) ·
                   tertua {tanggal(grp.oldestDate)} ({grp.oldestDays} hari)
                 </div>
               </div>
@@ -85,10 +86,10 @@ export default async function PendingFundsPage() {
               <thead className="text-xs text-muted-foreground">
                 <tr className="border-b border-border">
                   <th className="px-4 py-2 text-left font-medium">Tanggal</th>
-                  <th className="px-4 py-2 text-left font-medium">Cabang / shift</th>
+                  <th className="px-4 py-2 text-left font-medium">Toko / shift</th>
                   <th className="px-4 py-2 text-left font-medium">Metode</th>
                   <th className="px-4 py-2 text-left font-medium">Status</th>
-                  <th className="px-4 py-2 text-right font-medium">Angka sistem</th>
+                  <th className="px-4 py-2 text-right font-medium">Angka di kasir</th>
                 </tr>
               </thead>
               <tbody>
@@ -101,8 +102,8 @@ export default async function PendingFundsPage() {
                     <td className="px-4 py-2">{i.paymentMethodName}</td>
                     <td className="px-4 py-2">
                       {i.status === 'AWAITING'
-                        ? <span className="rounded bg-amber-100 px-1.5 py-0.5 text-xs text-amber-800">Belum cair</span>
-                        : <span className="rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-700">Belum diverifikasi</span>}
+                        ? <span className="rounded bg-amber-100 px-1.5 py-0.5 text-xs text-amber-800">Sudah dicek, belum masuk rekening</span>
+                        : <span className="rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-700">Belum dicek Finance</span>}
                     </td>
                     <td className="px-4 py-2 text-right tabular-nums">{rupiah(i.amount)}</td>
                   </tr>
