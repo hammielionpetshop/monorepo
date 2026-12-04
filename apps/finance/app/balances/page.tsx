@@ -1,5 +1,4 @@
 import Link from 'next/link';
-import { CaraMembaca, COMMON_NOTES } from '@/components/explain';
 import { backofficeUrl, hrisUrl } from '@/lib/access';
 import { getSql } from '@/lib/db';
 import { bulan, rupiah, tanggal } from '@/lib/format';
@@ -11,17 +10,12 @@ import {
 } from '@/modules/money';
 import { loadPendingFunds, pendingByPlace } from '@/modules/pending-funds';
 import { loadClosings, overdueMonths } from '@/modules/month-close';
+import { BalancesGuide } from './guide';
 
 
 export const dynamic = 'force-dynamic';
 
 const HELD_BY: Record<string, string> = { FINANCE: 'Finance', STORE: 'Toko', OTHER: 'Lainnya' };
-
-function calc(r: PlaceBalance) {
-  const parts = [`saldo awal ${rupiah(r.opening)}`, `+ masuk ${rupiah(r.inTotal)}`, `− keluar ${rupiah(r.outTotal)}`];
-  if (r.transferNet !== 0) parts.push(`${r.transferNet > 0 ? '+' : '−'} pindahan ${rupiah(Math.abs(r.transferNet))}`);
-  return `${parts.join(' ')} = ${rupiah(r.balance)}`;
-}
 
 /** Kolom Hitung terakhir (spec F2-6e §2): uang nyata, selisih pada hari hitung, tanda 7 hari. */
 function LastCount({ r, counts, lines, to }: { r: PlaceBalance; counts: CashCount[]; lines: MoneyLine[]; to: string }) {
@@ -83,7 +77,10 @@ export default async function BalancesPage({ searchParams }: { searchParams: Pro
       )}
       <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <PageTitle item={MENU.balances} />
+          <div className="flex flex-wrap items-center gap-3">
+            <PageTitle item={MENU.balances} />
+            <BalancesGuide />
+          </div>
           <p className="mt-0.5 text-sm text-muted-foreground">
             Uang di setiap kas tunai dan rekening per <strong>{tanggal(to)}</strong> (akhir hari), dihitung sejak saldo awal{' '}
             {tanggal(START_DATE)}. Laci kasir tidak di sini — uang laci dihitung per shift.
@@ -108,15 +105,7 @@ export default async function BalancesPage({ searchParams }: { searchParams: Pro
       <div className="mb-6 rounded-lg border border-border bg-card p-4">
         <div className="text-xs text-muted-foreground">Total semua Tunai & Rekening</div>
         <div className={`text-2xl font-semibold tabular-nums ${board.total < 0 ? 'text-red-600' : ''}`}>{rupiah(board.total)}</div>
-        <CaraMembaca
-          title={`Total semua per ${tanggal(to)}`}
-          e={{
-            meaning: 'jumlah uang di semua kas tunai dan rekening (bukan laci kasir) pada akhir hari itu.',
-            origin: 'jumlah saldo tiap cabang di bawah. Pindah dana antar tempat tidak mengubah total ini.',
-            calc: `${board.groups.map((gr) => `${gr.branchName} ${rupiah(gr.total)}`).join(' + ') || '0'} = ${rupiah(board.total)}`,
-            notes: COMMON_NOTES,
-          }}
-        />
+        <div className="mt-0.5 text-xs text-muted-foreground">Jumlah kolom &quot;Uang yang ada&quot; semua cabang di bawah. Bingung membaca? Tekan <strong>Panduan</strong> di atas.</div>
       </div>
 
       <div className="space-y-6">
@@ -128,15 +117,17 @@ export default async function BalancesPage({ searchParams }: { searchParams: Pro
                 Jumlah: <span className="font-semibold tabular-nums">{rupiah(group.total)}</span>
               </div>
             </div>
-            <table className="w-full min-w-[780px] text-sm">
+            <table className="w-full min-w-[980px] text-sm">
               <thead className="text-xs text-muted-foreground">
                 <tr className="border-b border-border">
                   <th className="px-4 py-2 text-left font-medium">Tempat Uang</th>
                   <th className="px-4 py-2 text-left font-medium">Pemegang</th>
+                  <th className="px-4 py-2 text-right font-medium">Uang awal {tanggal(START_DATE)}</th>
                   <th className="px-4 py-2 text-right font-medium">Masuk</th>
                   <th className="px-4 py-2 text-right font-medium">Keluar</th>
-                  <th className="px-4 py-2 text-left font-medium">Hitung terakhir</th>
+                  <th className="px-4 py-2 text-right font-medium">Pindah dana</th>
                   <th className="px-4 py-2 text-right font-medium">Uang yang ada <span className="font-normal">(saldo)</span></th>
+                  <th className="px-4 py-2 text-left font-medium">Cek fisik terakhir</th>
                 </tr>
               </thead>
               <tbody>
@@ -161,29 +152,14 @@ export default async function BalancesPage({ searchParams }: { searchParams: Pro
                       )}
                     </td>
                     <td className="px-4 py-2 text-muted-foreground">{HELD_BY[r.place.heldBy] ?? r.place.heldBy}</td>
+                    <td className="px-4 py-2 text-right tabular-nums">{r.place.opening == null ? <span className="text-muted-foreground">0</span> : rupiah(r.opening)}</td>
                     <td className="px-4 py-2 text-right tabular-nums">{rupiah(r.inTotal)}</td>
                     <td className="px-4 py-2 text-right tabular-nums">{rupiah(r.outTotal)}</td>
-                    <td className="px-4 py-2"><LastCount r={r} counts={counts} lines={lines} to={to} /></td>
+                    <td className="px-4 py-2 text-right tabular-nums">{r.transferNet === 0 ? <span className="text-muted-foreground">—</span> : `${r.transferNet > 0 ? '+' : ''}${rupiah(r.transferNet)}`}</td>
                     <td className="px-4 py-2 text-right">
                       <div className={`font-semibold tabular-nums ${r.balance < 0 ? 'text-red-600' : ''}`}>{rupiah(r.balance)}</div>
-                      <div className="flex justify-end">
-                        <CaraMembaca
-                          title={`Saldo ${r.place.name}`}
-                          e={{
-                            meaning: `uang yang semestinya ada di ${r.place.name} pada akhir ${tanggal(to)}.`,
-                            origin:
-                              'saldo awal (Back Office › Tempat Uang) ditambah setoran & non-tunai terverifikasi, Arus Kas masuk, uang kembali HRIS; dikurangi bayar supplier, Arus Kas keluar (termasuk Biaya Rutin), gaji, kasbon, bongkaran, sewa mobil; ditambah/dikurangi Pindah Dana. Masuk/Keluar di kolom ini sejak tanggal mulai.',
-                            calc: calc(r),
-                            notes: [
-                              ...(r.place.opening == null ? ['Uang awal (saldo awal) belum diisi, jadi dihitung dari 0.'] : []),
-                              ...(r.balance < 0 ? ['Saldo minus biasanya berarti ada catatan yang salah Tempat Uang atau belum dicatat.'] : []),
-                              ...COMMON_NOTES,
-                            ],
-                            detail: { href: `/movements/${r.place.id}?sampai=${to}`, label: 'Lihat riwayat masuk-keluar' },
-                          }}
-                        />
-                      </div>
                     </td>
+                    <td className="px-4 py-2"><LastCount r={r} counts={counts} lines={lines} to={to} /></td>
                   </tr>
                 ))}
               </tbody>
