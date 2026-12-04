@@ -2,6 +2,44 @@
 
 # Changelog
 
+## [1.107.147] - 2026-12-05
+
+### Added
+- Web Finance: tombol **Panduan** di halaman Dana Perusahaan dan Riwayat masuk-keluar. Panduan dibuka langkah demi langkah (1 dari n) memakai tabel contoh yang mirip tampilan asli: bagian yang dijelaskan diberi bingkai dan nomor, lalu diterangkan artinya dengan bahasa sederhana dan dari menu Back Office/HRIS mana angkanya berasal.
+- Web Finance: tombol **Panduan** (langkah bernomor dengan tampilan contoh, seperti di Dana Perusahaan) di halaman Untung / Rugi (15 langkah), QRIS & Transfer Belum Masuk (7 langkah), Uang Masuk & Keluar (8 langkah), Cek Uang Fisik (8 langkah), dan Kunci Bulan (6 langkah). Setiap langkah menyebut menu Back Office/HRIS asal angkanya.
+- Web Finance › Utang Antar Toko: bagian baru **Ringkasan per bulan** — per toko yang berutang: sisa awal bulan + utang baru − dipotong otomatis dari setoran − dibayar manual − dipotong retur/saldo (− dihapuskan bila ada) = sisa akhir, ditambah satu kalimat ringkas ("Awal Desember semua toko berutang … jadi sisanya …"). Pilihan bulan dipindah ke atas halaman.
+- Web Finance: tombol **Panduan** di halaman Utang Antar Toko (13 langkah) dan Kenapa Setoran Beda dengan Untung (12 langkah), memakai tampilan contoh bernomor seperti di Dana Perusahaan.
+- Web Finance: halaman baru **Ringkasan** sebagai halaman pertama. Menjawab empat pertanyaan dalam satu layar: uang perusahaan ada berapa (tunai & rekening), untung berapa bulan ini (dan bulan lalu), uang yang belum di tangan (QRIS/transfer belum masuk, utang antar toko), dan daftar yang belum beres — tiap butir bisa diklik ke halaman tempat membereskannya.
+- Kasir toko 2 laci: layar **Pilih Laci** saat masuk kasir — laci yang sudah terbuka bisa digabung (nama kasir di dalamnya ditampilkan), laci yang masih tertutup bisa dibuka dengan modal awal (saran modal dari serah terima laci yang sama). Nama laci tampil besar di kepala layar kasir dan tercetak di struk penjualan serta struk settlement.
+- Peringatan (tidak memblokir) saat nota di Laci Retail memakai harga Reseller/Grosir.
+- Pengaturan › Cabang › **Laci Kasir**: tiap cabang bisa diatur memakai 1 atau 2 laci kasir (bawaan Laci Retail & Laci Reseller), nama laci bisa diganti, dan dipilih laci tujuan uang dari Backoffice (pelunasan piutang & penjualan grosir). Jumlah laci hanya bisa diubah saat semua shift cabang itu sudah tutup.
+- **Pengeluaran Susulan** di Riwayat Shift › detail shift yang sudah tutup: pengeluaran kasir yang lupa dicatat bisa diajukan (Owner, GM, Admin/Manager, Finance) lengkap dengan keterangan dan foto bukti. Setelah disetujui Owner/GM, kas sistem shift berkurang sehingga minus dihitung ulang — Laporan Minus Kasir dan HRIS Kurang Kas ikut menyesuaikan. Penolakan dan pembatalan wajib beralasan; pembatalan sesudah disetujui mengembalikan angka persis seperti semula. Hanya bisa selama slip gaji periode shift itu belum ditutup di HRIS.
+- Pita kuning di atas Riwayat Shift menampilkan Pengeluaran Susulan yang menunggu keputusan Owner/GM.
+- Menu Riwayat Shift kini juga tampil untuk Admin/Manager (cabang sendiri) supaya bisa mengajukan Pengeluaran Susulan.
+
+### Changed
+- Dana Perusahaan: tabel kini memuat kolom **Uang awal 5 Des** dan **Pindah dana**, sehingga satu baris bisa dibaca dari kiri ke kanan: uang awal + masuk − keluar ± pindah dana = uang yang ada. Kolom Hitung terakhir menjadi **Cek fisik terakhir** dan dipindah ke paling kanan.
+- Dana Perusahaan dan Riwayat masuk-keluar: tombol kecil "Cara membaca" diganti tombol Panduan; Riwayat masuk-keluar menampilkan hitungan uang akhir langsung di bawah tabel.
+- Web Finance › Untung / Rugi: setiap angka di tabel bisa diklik — baris penjualan/modal membuka Laporan Laba Rugi Back Office, baris biaya/pendapatan membuka daftar catatan asalnya.
+- Web Finance › Uang Masuk & Keluar: nama tiap jenis uang masuk/keluar bisa diklik untuk membuka layar asalnya; rujukan "Arus Kas" ditulis sesuai nama menu Back Office "Pendapatan & Pengeluaran".
+- Kenapa Setoran Beda dengan Untung disederhanakan: kotak **Ringkasnya** di atas (untung bersih, setoran bersih, bedanya, 3 sebab terbesar, selisih yang belum ketemu sebabnya); tabel awalnya hanya menampilkan jumlah per kelompok A–D, rincian per baris dibuka lewat tombol **Tampilkan rincian per baris** dan memuat arti + asal angka setiap baris. Hitungannya tidak berubah.
+- Utang Antar Toko dan Kenapa Setoran Beda dengan Untung: tombol kecil "Cara membaca" diganti tombol Panduan.
+- Finance mulai Desember (keputusan owner 4 Des 2026: data uang November tidak dipakai). Saldo awal Tempat Uang kini per **5 Desember 2026** (hasil hitung uang 4 Des jam 17.00) di Pengaturan › Tempat Uang; Hitung Kas paling awal 5 Des 2026. Web Finance: Saldo, Mutasi, dan Arus Uang dihitung sejak 5 Des 2026; Laba Rugi, Setoran vs Laba, dan Tutup Bulan mulai Desember 2026; Dana non-tunai belum cair mulai 1 Des 2026. Utang Antar Cabang tetap bisa dilihat sejak November.
+- Web Finance memakai nama menu dan istilah sehari-hari sesuai Kamus Istilah yang disetujui owner (istilah resmi kecil dalam kurung): Saldo → **Dana Perusahaan** (pindah ke alamat `/balances`; tautan lama tetap diarahkan), Arus Uang → **Uang Masuk & Keluar**, Laba Rugi → **Untung / Rugi**, Setoran vs Laba → **Kenapa Setoran Beda dengan Untung**, Utang Antar Cabang → **Utang Antar Toko**, Dana Belum Cair → **QRIS & Transfer Belum Masuk**, Hitung Kas → **Cek Uang Fisik**, Tutup Bulan → **Kunci Bulan**. Baris Untung / Rugi: Penjualan bersih → Uang penjualan, Harga pokok → Modal barang yang terjual, Laba kotor → Untung dari jualan, Laba bersih → Untung bersih, kolom Gabungan → Semua toko. Nama menu Back Office/HRIS tidak berubah.
+- Toko 2 laci: pelunasan piutang dan penjualan grosir (Bulk Sale) dari Backoffice masuk ke laci sesuai pengaturan **Uang dari Backoffice masuk laci** (Pengaturan › Cabang › Laci Kasir). Bila laci itu belum dibuka kasir, Backoffice membuka shift sendiri di laci itu. Dua laci terbuka bersamaan tidak lagi membuat pelunasan/Bulk Sale gagal dengan pesan "lebih dari satu shift aktif".
+- Setoran tunai (Setor Tunai di kasir dan Terima Setoran di Backoffice): satu setoran hanya untuk satu laci. Toko 2 laci memilih laci dulu; uang tercatat keluar dari laci itu.
+- Riwayat Shift menampilkan nama laci di kolom Cabang, di detail shift, dan di struk settlement yang dicetak ulang; shift estafet dikelompokkan per laci.
+- Dashboard menampilkan status shift per laci untuk toko 2 laci, dan "Kas di tangan" menjumlah semua laci yang masih terbuka. Ringkasan Kepala Toko menampilkan shift Buka bila salah satu laci masih terbuka.
+- Toko dengan 1 laci tidak mengalami perubahan.
+- Halaman kasir, Shift, Settlement, Riwayat, Grooming, dan pelunasan piutang di kasir kini memakai shift laci tempat kasir bergabung. Di toko 2 laci, Keluar (juga keluar otomatis) = keluar dari laci; login lagi memilih laci lagi. Serah terima dan rekap hari di struk dihitung per laci. Toko dengan 1 laci tidak mengalami perubahan.
+- Setiap shift kini tercatat di laci kasirnya, nomor shift dihitung per laci, dan satu laci hanya boleh punya satu shift berjalan (dijaga database). Toko dengan 1 laci tidak mengalami perubahan.
+
+### Fixed
+- Halaman Piutang di kasir memeriksa shift laci kasir yang login (sebelumnya bisa menganggap tidak ada shift saat dua laci terbuka).
+
+### Removed
+- Web Finance: tombol kecil "Cara membaca" dihapus dari semua halaman, digantikan tombol Panduan.
+
 ## [1.107.146] - 2026-12-03
 
 ### Fixed
