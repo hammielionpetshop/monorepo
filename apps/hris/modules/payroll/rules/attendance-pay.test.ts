@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  attendancePay, dayAmount, escalationAt, escalationSeries, proratedBase, sickLetterAt, waiverKey, type PayDay, type PayInput, type PayRules,
+  attendancePay, dayAmount, earlyLeaveAmount, escalationAt, escalationSeries, proratedBase, sickLetterAt, waiverKey, type PayDay, type PayInput, type PayRules,
 } from './attendance-pay';
 
 // Angka HRIS lama yang berlaku sejak 26 September 2026 (spec L4b §3.1).
@@ -148,5 +148,31 @@ describe('attendancePay', () => {
   it('perkiraan = gaji tetap + tambahan − potongan', () => {
     const result = attendancePay(input({ rules: OLD_RULES, days: [day('2026-10-27', { status: 'ALPHA' })], overtime: [{ workDate: '2026-11-02', hours: 1 }] }));
     expect(result.estimate).toBe(2_600_000 + 10_000 - 100_000);
+  });
+});
+
+describe('pulang cepat per jam (owner 4 Des 2026)', () => {
+  it('contoh owner: Rp2,6 jt ÷ 26 = Rp100.000/hari, shift 8 jam = Rp12.500/jam, kurang 2 jam = Rp25.000', () => {
+    expect(earlyLeaveAmount(2_600_000, 26, 480, 1)).toBe(12_500);
+    expect(earlyLeaveAmount(2_600_000, 26, 480, 2)).toBe(25_000);
+    expect(earlyLeaveAmount(2_600_000, 26, 480, 0)).toBe(0);
+  });
+  it('Setujui = penuh, menunggu & potongan tetap = dipotong; Training ikut; di luar masa kerja diabaikan', () => {
+    const facts = (decision: 'APPROVED' | 'PENDING' | 'CUT', workDate = '2026-11-02') => ({ workDate, minutes: 130, shortHours: 3, workMinutes: 480, decision });
+    const result = attendancePay(input({
+      training: true,
+      earlyLeave: [facts('APPROVED', '2026-11-02'), facts('PENDING', '2026-11-03'), facts('CUT', '2026-11-04'), facts('CUT', '2026-10-20')],
+    }));
+    const early = line(result, 'EARLY_LEAVE')!;
+    expect(early.details.map((d) => d.amount)).toEqual([0, 37_500, 37_500]);
+    expect(early.details.map((d) => d.note)).toEqual(['Disetujui HR: dihitung penuh', 'Menunggu keputusan HR', null]);
+    expect(early.details[0].full).toBe(37_500);
+    expect(early.details[2].text).toBe('Pulang cepat 2 jam 10 menit: kurang 3 dari 8 jam kerja × Rp12.500/jam');
+    expect(early.amount).toBe(75_000);
+    expect(result.deductions).toBe(75_000);
+  });
+  it('jabatan Pemilik tidak dipotong', () => {
+    const result = attendancePay(input({ ownerPosition: true, earlyLeave: [{ workDate: '2026-11-02', minutes: 120, shortHours: 2, workMinutes: 480, decision: 'CUT' }] }));
+    expect(line(result, 'EARLY_LEAVE')).toBeUndefined();
   });
 });

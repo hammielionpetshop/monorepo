@@ -9,7 +9,7 @@ import { wibDate } from '../rules/attendance';
 import type { ForgotKind } from '../rules/clarification';
 import { payPeriodOf } from '../rules/review';
 import type { IsoDate } from '../rules/schedule';
-import { payClarificationFacts, type PayForgot } from './clarification';
+import { payClarificationFacts, type PayEarlyLeave, type PayForgot } from './clarification';
 import { overtimeByDay } from './overtime';
 import { payDayCards, type PayDayCard } from './review';
 
@@ -22,6 +22,8 @@ export type PayFacts = {
   tracked: boolean;
   days: PayDayCard[];
   lateExplained: IsoDate[];
+  /** Pulang cepat yang wajib dijelaskan, dengan jam kerja yang kurang dan keputusan HR (owner 4 Des 2026). */
+  earlyLeave: PayEarlyLeave[];
   overtime: { workDate: IsoDate; hours: number }[];
   forgot: PayForgot[];
   dayOffMissing: boolean;
@@ -29,14 +31,14 @@ export type PayFacts = {
   workRequests: { workDate: IsoDate; present: boolean }[];
 };
 
-export type { ForgotKind, PayForgot, PayDayCard };
+export type { ForgotKind, PayEarlyLeave, PayForgot, PayDayCard };
 
 export async function payFacts(employeeId: number, periodStart: IsoDate, now: Date = new Date()): Promise<PayFacts> {
   const period = payPeriodOf(periodStart);
   const today = wibDate(now);
   const until = period.end < today ? period.end : today;
   const days = await payDayCards(employeeId, period, now);
-  if (!days) return { tracked: false, days: [], lateExplained: [], overtime: [], forgot: [], dayOffMissing: false, workRequests: [] };
+  if (!days) return { tracked: false, days: [], lateExplained: [], earlyLeave: [], overtime: [], forgot: [], dayOffMissing: false, workRequests: [] };
   const [clarification, overtime, missing, requests] = await Promise.all([
     payClarificationFacts(employeeId, period.start, period.end),
     overtimeByDay([employeeId], period.start, period.end),
@@ -52,6 +54,7 @@ export async function payFacts(employeeId: number, periodStart: IsoDate, now: Da
     tracked: true,
     days,
     lateExplained: [...clarification.lateExplained].sort(),
+    earlyLeave: clarification.earlyLeave,
     overtime: [...overtime.entries()]
       .map(([key, totals]) => ({ workDate: key.split('|')[1], hours: totals.approved }))
       .filter((row) => row.hours > 0)
