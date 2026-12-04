@@ -38,7 +38,6 @@ pengambil = sudah dipetakan, belum dikerjakan.
 
 | Branch | Siapa | Domain | Path utama | Mulai |
 |---|---|---|---|---|
-| `feat/finance-panduan-lain` | Claude (owner) | finance | `apps/finance/**` (Tahap 4a: Panduan + ringkasan bulanan Utang Antar Toko, sederhanakan Kenapa Setoran Beda dengan Untung; dasar `feat/finance-guide`; tanpa migrasi) | 2026-12-04 |
 | `fix/utang-stok-tampilan` | Claude (owner) | inventory | `apps/backoffice/app/(dashboard)/inventory/stock-shortfalls/**`, label menu di `sidebar.tsx` | 2026-12-04 |
 
 
