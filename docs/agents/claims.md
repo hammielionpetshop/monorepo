@@ -38,6 +38,7 @@ pengambil = sudah dipetakan, belum dikerjakan.
 
 | Branch | Siapa | Domain | Path utama | Mulai |
 |---|---|---|---|---|
+| `fix/hris-tombol-penjelasan` | Claude (owner) | Kalimat tombol keputusan Perlu Dijelaskan + Telat/Pulang cepat tolak final; tanpa migrasi | `apps/hris/modules/attendance/server/clarification*.ts`, `apps/hris/modules/requests/{index.ts,server/handler.ts,server/queries.ts,server/engine.ts,ui/request-detail-screen.tsx}`, `apps/hris/changelog.d/fix-hris-tombol-penjelasan.md`, `docs/work/specs/2026-12-04-hris-tombol-keputusan-penjelasan-design.md` | 2026-12-04 |
 | `fix/utang-stok-tampilan` | Claude (owner) | inventory | `apps/backoffice/app/(dashboard)/inventory/stock-shortfalls/**`, label menu di `sidebar.tsx` | 2026-12-04 |
 
 
