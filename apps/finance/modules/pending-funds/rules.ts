@@ -9,7 +9,7 @@ import { daysBetween } from '@/modules/inter-branch-debts/rules';
  * Tanggal mulai Setoran non-tunai (hari rilis F2-2 di produksi, `deposit_settings.startDate`). Ditulis di sini karena
  * `app_settings` juga menyimpan rahasia, jadi `finance_app` tidak diberi akses ke tabel itu.
  */
-export const NONCASH_START = '2026-11-08';
+export const NONCASH_START = '2026-12-01'; // owner 2026-12-04: Finance mulai Desember (semula 2026-11-08)
 /** Batas hari dana belum cair, sama dengan bawaan BO (`deposit_settings.awaitingFundsDays`). */
 export const AWAITING_FUNDS_DAYS = 2;
 

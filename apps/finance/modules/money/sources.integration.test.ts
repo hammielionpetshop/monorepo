@@ -34,17 +34,17 @@ describe.skipIf(!local(ADMIN_URL) || !local(READER_URL))('Pembaca Finance (DB lo
     await admin`insert into petshop.money_place_opening_balances (money_place_id, amount, created_by) values (${bank}, 10000000, ${user.id})`;
     const [cat] = await admin`insert into petshop.cash_flow_categories (name, type, report_kind) values (${`Listrik ${run}`}, 'EXPENSE', 'COST') returning id`;
     await admin`insert into petshop.cash_flow_entries (type, category_id, branch_id, amount, occurred_on, for_month, money_place_id, created_by)
-      values ('EXPENSE', ${cat.id}, ${b.id}, 300000, '2026-11-05', '2026-11-01', ${bank}, ${user.id})`;
+      values ('EXPENSE', ${cat.id}, ${b.id}, 300000, '2026-12-09', '2026-12-01', ${bank}, ${user.id})`;
     // Batal: tidak dibaca.
     await admin`insert into petshop.cash_flow_entries (type, category_id, branch_id, amount, occurred_on, for_month, money_place_id, created_by, cancelled_at, cancelled_by, cancel_reason)
-      values ('EXPENSE', ${cat.id}, ${b.id}, 999, '2026-11-05', '2026-11-01', ${bank}, ${user.id}, now(), ${user.id}, 'salah')`;
+      values ('EXPENSE', ${cat.id}, ${b.id}, 999, '2026-12-09', '2026-12-01', ${bank}, ${user.id}, now(), ${user.id}, 'salah')`;
     // Tanpa Tempat Uang: masuk kotak "Belum masuk saldo".
     await admin`insert into petshop.cash_flow_entries (type, category_id, branch_id, amount, occurred_on, for_month, created_by)
-      values ('EXPENSE', ${cat.id}, ${b.id}, 7000, '2026-11-06', '2026-11-01', ${user.id})`;
+      values ('EXPENSE', ${cat.id}, ${b.id}, 7000, '2026-12-10', '2026-12-01', ${user.id})`;
     const [tr] = await admin`insert into petshop.money_transfers (from_money_place_id, to_money_place_id, amount, occurred_on, created_by)
-      values (${bank}, ${cash}, 2000000, '2026-11-07', ${user.id}) returning id`;
+      values (${bank}, ${cash}, 2000000, '2026-12-11', ${user.id}) returning id`;
     await admin`insert into petshop.money_movements (from_money_place_id, to_money_place_id, amount, occurred_on, source_type, source_id, created_by)
-      values (${bank}, ${cash}, 2000000, '2026-11-07', 'TRANSFER', ${tr.id}, ${user.id})`;
+      values (${bank}, ${cash}, 2000000, '2026-12-11', 'TRANSFER', ${tr.id}, ${user.id})`;
   });
 
   afterAll(async () => {
@@ -54,16 +54,16 @@ describe.skipIf(!local(ADMIN_URL) || !local(READER_URL))('Pembaca Finance (DB lo
   it('membaca saldo awal, Arus Kas, Pindah Dana; batal tidak dibaca; tanpa tempat dilaporkan terpisah', async () => {
     const places = (await loadPlaces(reader)).filter((p) => p.branchName === branchName);
     expect(places.map((p) => [p.kind, p.opening]).sort()).toEqual([['BANK', 10_000_000], ['CASH', null]].sort());
-    const lines = await loadLines(reader, '2026-11-30');
+    const lines = await loadLines(reader, '2026-12-31');
     const mine = lines.filter((l) => l.placeId === bank || l.placeId === cash);
     expect(mine.map((l) => [l.kind, l.amount]).sort()).toEqual([
       ['CASHFLOW_OUT', -300_000], ['TRANSFER_IN', 2_000_000], ['TRANSFER_OUT', -2_000_000],
     ]);
-    const board = balanceBoard(places, lines, '2026-11-30');
+    const board = balanceBoard(places, lines, '2026-12-31');
     expect(board.total).toBe(9_700_000);
-    const flow = flowReport(places, lines, '2026-11-01');
+    const flow = flowReport(places, lines, '2026-12-01');
     expect(flow).toMatchObject({ outTotal: 300_000, transferIn: 0, transferOut: 0, closing: 9_700_000 });
-    const unplaced = await loadUnplaced(reader, '2026-11-30');
+    const unplaced = await loadUnplaced(reader, '2026-12-31');
     expect(unplaced.find((u) => u.key === 'CASHFLOW')?.amount).toBeGreaterThanOrEqual(7000);
   });
 

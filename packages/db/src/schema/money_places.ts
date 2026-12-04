@@ -61,7 +61,7 @@ export const paymentMethodMoneyPlaces = petshop.table('payment_method_money_plac
 export const moneyPlaceOpeningBalances = petshop.table('money_place_opening_balances', {
   id: serial('id').primaryKey(),
   moneyPlaceId: integer('money_place_id').references(() => moneyPlaces.id).notNull(),
-  asOf: date('as_of').notNull().default('2026-11-01'),
+  asOf: date('as_of').notNull().default('2026-12-05'), // migrasi 0080: Finance mulai 5 Des 2026
   amount: integer('amount').notNull(),
   note: text('note'),
   proofPhotoUrl: varchar('proof_photo_url', { length: 300 }),
