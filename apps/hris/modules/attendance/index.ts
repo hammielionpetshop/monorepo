@@ -8,7 +8,7 @@ export {
 } from './server/write';
 export {
   assistsScreen, attendanceScreen, checkLocation, checkLocationAtBranch, findBranch, openAttendancePhoto, photosScreen, purgeAttendancePhotos, reportWrongScan, scanQr,
-  plannedShiftHours, startBreak, submitAttendance, tracksAttendance,
+  plannedShiftHours, startBreak, submitAttendance, tracksAttendance, earlyLeaveCheck, type EarlyLeavePreview,
 } from './server/check';
 export {
   correctionHistoryScreen, correctionScreen, dayRecordScreen, decideReview, markPatternSeen, myAttendanceScreen, pendingReviewCount,

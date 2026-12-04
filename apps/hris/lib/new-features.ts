@@ -11,6 +11,7 @@
 export const NEW_FEATURES: Record<string, string> = {
   // Alasan telat saat absen + foto absen bisa diperbesar (owner 3 Des 2026; tanggal = tayang staging)
   'fitur/alasan-telat-saat-absen': '2026-12-03', // kotak "Ada kendala?" di layar Absen sesudah Masuk telat
+  'fitur/alasan-pulang-cepat-saat-absen': '2026-12-04', // jendela peringatan + alasan wajib saat Pulang sebelum shift selesai
   'fitur/foto-absen-perbesar': '2026-12-03', // klik foto di Foto Absen Hari Ini untuk melihat besar
   // Buku Panduan di tiap menu Pengaturan + Gaji Standar per cabang (owner 3 Des 2026; tanggal = tayang staging)
   'fitur/buku-panduan-pengaturan': '2026-12-03', // tombol Buku Panduan + pop-up pertama kali buka di 24 halaman Pengaturan

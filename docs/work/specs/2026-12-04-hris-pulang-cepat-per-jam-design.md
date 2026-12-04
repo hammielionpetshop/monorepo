@@ -36,15 +36,28 @@ Tanggal: 2026-12-04 · Branch: `feat/hris-pulang-cepat-per-jam` (dasar `fix/hris
 - Tidak ada tombol Tiadakan untuk baris ini (enum `pay_waiver_kind` hanya LATE/FINE; menambahnya perlu migrasi). Jalur
   pembebasan = "Setujui & hapus potongan".
 
-## Belum (Tahap 2)
+## Tahap 2: jendela peringatan + alasan wajib saat Pulang (branch `feat/hris-pulang-cepat-tahap2`, 4 Des 2026)
 
-- Jendela peringatan wajib saat menekan Pulang sebelum shift selesai ("jam kerja terhitung X dari Y jam") + alasan wajib
-  yang langsung menjadi pengajuan Perlu Dijelaskan.
+- Tombol Pulang di layar Absen bertanya ke server dulu (`/api/attendance/check` aksi `early_leave` → `earlyLeaveCheck`).
+  Bila pulang sekarang melewati ambang `attendance.clarify_early_threshold_minutes` (aturan sama dengan mesin harian:
+  absen QR, bukan Pemilik/GM, tanggal ≥ mulai menandai; `earlyLeaveNeedsReason`), muncul jendela yang tidak bisa ditutup
+  dengan Esc: shift selesai jam berapa, lama pulang cepat, "jam kerja terhitung X dari Y jam", jumlah jam dipotong dan
+  perkiraan rupiah (rumus slip `earlyLeaveAmount`; rupiah tidak tampil bila gaji belum diisi). Alasan wajib
+  (≥ `shared.reason_min_length`). Pilihan: "Batal, lanjut bekerja" / "Tetap pulang".
+- Server mengulang pemeriksaan: `submitAttendance` OUT menolak tanpa alasan (409, sebelum foto disimpan, diulang di dalam
+  transaksi). Pulang tanpa Masuk tidak memakai jendela ini (harinya jadi alpha di Perlu Dijelaskan).
+- Sesudah Pulang tercatat, pintu `/api/attendance/submit` mengirim pengajuan Perlu Dijelaskan `earlyLeaveToday`
+  (`prepareEarlyLeaveToday`): kejadian EARLY_LEAVE lahir saat itu juga (bukan besok pagi), langsung menunggu keputusan HR
+  dengan tombol "Setujui & hapus potongan" / "Alasan diterima, potongan tetap". Mesin harian tidak melahirkan kejadian
+  kedua (kejadian bertaut penjelasan aktif tidak disentuh). Bila pengiriman gagal, absen tetap tercatat dan karyawan
+  diminta menjelaskan lewat menu Perlu Dijelaskan.
+- Tanpa migrasi. Tanda Baru: `fitur/alasan-pulang-cepat-saat-absen`.
 
 ## Draf pengumuman (dipasang HR/Pemilik lewat menu Pengumuman saat rilis)
 
 > **Aturan baru: Pulang cepat dipotong per jam (uji coba Desember)**
-> Mulai [tanggal rilis], pulang sebelum jam selesai shift wajib dijelaskan di menu Perlu Dijelaskan. HR akan memutuskan
+> Mulai [tanggal rilis], pulang sebelum jam selesai shift wajib diberi alasan: saat menekan Pulang muncul jendela
+> peringatan berisi perkiraan potongan dan kotak alasan, lalu alasan langsung dikirim ke HR. HR akan memutuskan
 > berdasarkan alasan Anda. Bila disetujui, gaji hari itu dihitung penuh. Bila tidak disetujui atau tidak dijelaskan,
 > gaji hari itu dipotong per jam kerja yang kurang (gaji harian ÷ jam kerja shift × jam yang kurang, dibulatkan per jam).
 > Contoh: gaji harian Rp100.000, shift 8 jam, pulang 2 jam lebih awal → dipotong Rp25.000. Aturan ini juga berlaku

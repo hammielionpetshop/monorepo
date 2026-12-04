@@ -14,8 +14,10 @@ import {
   KIND_LABELS, breakOverMinutes, distanceMeters, earliestIn, earliestOut, earlyLeaveMinutes, guardDecision, lateMinutes, locationFresh,
   matchAssistShift, screenState, validPoint, wibClock, wibDate, wibInstant, withinOutCutoff, type AttendanceKind, type DayHours,
 } from '../rules/attendance';
+import { earlyLeaveShortfall } from '../rules/clarification';
 import { addDays, mondayOf, versionOn, type AttendanceMode, type IsoDate } from '../rules/schedule';
 import { absenceToday } from './absence';
+import { earlyLeaveNeedsReason } from './clarification';
 import { buildBranchWeek, loadShifts, rosterOn, type Executor, type RosterPerson } from './read';
 
 const fail = (status: 400 | 403 | 404 | 409, error: string) => ({ ok: false as const, status, error });
@@ -539,13 +541,52 @@ async function lockBranch(tx: Tx, branchId: number) {
 
 const successText = (kind: AttendanceKind, clock: string, name: string) => `Absen ${KIND_LABELS[kind].toLowerCase()} Anda tercatat pukul ${clock} di ${name}.`;
 
-export type SubmitInput = { attemptId: number; kind: AttendanceKind; photo: File | null; swapShiftId?: number | null; swapReason?: string | null };
+export type SubmitInput = {
+  attemptId: number; kind: AttendanceKind; photo: File | null; swapShiftId?: number | null; swapReason?: string | null;
+  /** Alasan pulang cepat (Tahap 2): wajib bila Pulang sebelum shift selesai melewati ambang Perlu Dijelaskan. */
+  earlyReason?: string | null;
+};
+
+export type EarlyLeavePreview = {
+  workDate: IsoDate; minutes: number; endTime: string; workMinutes: number; shortHours: number; breakTaken: boolean; reasonMin: number;
+};
+
+/** Untuk layar Absen: jendela peringatan sebelum Pulang (Tahap 2). */
+export async function earlyLeaveCheck(actor: Actor, now: Date = new Date()): Promise<ServiceResult<{ early: EarlyLeavePreview | null }>> {
+  const { workDate } = await activeWorkDay(actor.personId, now);
+  if (!(await qrPerson(actor, workDate))) return fail(403, FORBIDDEN);
+  return { ok: true, data: { early: await earlyLeavePreview(actor.personId, now) } };
+}
+
+export const EARLY_REASON_REQUIRED = 'Pulang sebelum shift selesai wajib diberi alasan. Tekan Pulang lagi dan isi alasannya.';
+
+/**
+ * Pulang cepat bila tombol Pulang ditekan sekarang (owner 4 Des 2026, Tahap 2). Null bila tidak pulang cepat,
+ * di bawah ambang, belum Masuk, sudah Pulang, atau jam shift tidak diketahui. Jam kurang dihitung dengan rumus potongan yang sama.
+ */
+export async function earlyLeavePreview(employeeId: number, now: Date = new Date(), executor: Executor = db): Promise<EarlyLeavePreview | null> {
+  const { day } = await activeWorkDay(employeeId, now, executor);
+  if (!day) return null;
+  const records = await dayTimes(day.id, executor);
+  if (!records.IN || records.OUT) return null;
+  const hours = await versionOfDay(day, executor);
+  if (!hours) return null;
+  const minutes = earlyLeaveMinutes(day.workDate, hours.startTime, hours.endTime, now);
+  if (!(await earlyLeaveNeedsReason(employeeId, day.workDate, minutes, executor))) return null;
+  const breakTaken = Boolean(records.BREAK);
+  const shortfall = earlyLeaveShortfall({
+    startTime: hours.startTime, endTime: hours.endTime, breakMinutes: hours.breakMinutes, breakTaken, earlyMinutes: minutes,
+  });
+  const reasonMin = Number(await settingOn('shared.reason_min_length', day.workDate, {}, executor));
+  return { workDate: day.workDate, minutes, endTime: hours.endTime.slice(0, 5), breakTaken, reasonMin, ...shortfall };
+}
 
 /**
  * Mencatat Masuk, Selesai Istirahat, atau Pulang. Semua diperiksa ulang di server; jam = jam server saat foto diterima (KEH-16).
  * Tekan dua kali tercatat sekali (no 32).
  */
-export async function submitAttendance(actor: Actor, input: SubmitInput, now: Date = new Date()): Promise<ServiceResult<{ message: string; recordId: number; warning?: string }>> {
+export async function submitAttendance(actor: Actor, input: SubmitInput, now: Date = new Date())
+  : Promise<ServiceResult<{ message: string; recordId: number; warning?: string; earlyLeave?: { workDate: IsoDate; reason: string } }>> {
   if (input.kind === 'BREAK') return fail(400, 'Istirahat tidak memakai foto.');
   const { workDate, day } = await activeWorkDay(actor.personId, now);
   const person = await qrPerson(actor, workDate);
@@ -578,6 +619,15 @@ export async function submitAttendance(actor: Actor, input: SubmitInput, now: Da
     swapReason = reason.reason;
   }
 
+  // Pulang sebelum shift selesai wajib beralasan (Tahap 2); diperiksa sebelum foto disimpan, diulang di dalam transaksi.
+  let earlyReason: string | null = null;
+  if (input.kind === 'OUT' && (input.earlyReason ?? '').trim()) {
+    const reason = await checkReason(input.earlyReason, 'Alasan pulang cepat');
+    if (!reason.ok) return fail(400, reason.error);
+    earlyReason = reason.reason;
+  }
+  if (input.kind === 'OUT' && !earlyReason && await earlyLeavePreview(person.employeeId, now)) return fail(409, EARLY_REASON_REQUIRED);
+
   const upload = await saveUpload(actor, input.photo);
   if (!upload.ok) return upload;
 
@@ -591,6 +641,7 @@ export async function submitAttendance(actor: Actor, input: SubmitInput, now: Da
   let notifyChosen: { shift: string } | null = null;
   let notifySwap: { from: string; to: string; reason: string } | null = null;
   let warning: string | null = null;
+  let earlyLeave: { workDate: IsoDate; reason: string } | null = null;
   const outcome = await db.transaction(async (tx): Promise<ServiceResult<{ recordId: number; at: Date }>> => {
     await lockPerson(tx, person.employeeId);
     const fresh = await activeWorkDay(person.employeeId, now, tx);
@@ -695,10 +746,13 @@ export async function submitAttendance(actor: Actor, input: SubmitInput, now: Da
       return fail(409, `Absen pulang bisa mulai ${wibClock(opens)}.`);
     }
     const hours = await versionOfDay(current, tx);
+    const early = await earlyLeavePreview(person.employeeId, now, tx);
+    if (early && !earlyReason) return fail(409, EARLY_REASON_REQUIRED);
     const [record] = await tx.insert(attendanceRecords).values({ dayId: current.id, kind: 'OUT', branchId, recordedAt: now, ...point }).returning({ id: attendanceRecords.id });
     if (hours) {
       await tx.update(attendanceDays).set({ earlyLeaveMinutes: earlyLeaveMinutes(current.workDate, hours.startTime, hours.endTime, now) }).where(eq(attendanceDays.id, current.id));
     }
+    if (early && earlyReason) earlyLeave = { workDate: current.workDate, reason: earlyReason };
     if (missedReturn) warning = `Anda pulang tanpa absen Selesai Istirahat. ${TEGURAN} Jelaskan di menu Perlu Dijelaskan.`;
     return { ok: true, data: { recordId: record.id, at: now } };
   });
@@ -710,7 +764,8 @@ export async function submitAttendance(actor: Actor, input: SubmitInput, now: Da
     const swap = notifySwap as { from: string; to: string };
     warning = `Anda masuk shift ${swap.to}, bukan jadwal ${swap.from}. Alasan Anda dikirim ke kepala cabang & HR.`;
   }
-  return { ok: true, data: { recordId: outcome.data.recordId, message, ...(warning ? { warning } : {}) } };
+  const filed = earlyLeave as { workDate: IsoDate; reason: string } | null;
+  return { ok: true, data: { recordId: outcome.data.recordId, message, ...(warning ? { warning } : {}), ...(filed ? { earlyLeave: filed } : {}) } };
 }
 
 async function versionOfDay(day: Day, executor: Executor) {

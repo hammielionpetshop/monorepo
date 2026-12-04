@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQueueClockInSent } from '@/components/queue';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
+import { NewBadge } from '@/components/ui/new-badge';
 import { Field, Select, Textarea } from '@/components/ui/field';
 import { Alert, Badge, Card } from '@/components/ui/surface';
 import { postJson } from '@/lib/post-json';
@@ -88,6 +89,18 @@ type Found =
   | { mode: 'ASK'; homeBranchId: number; homeName: string; choices: Choice[] };
 /** Absen tanpa QR: cabang yang dituju dan jawaban perbantuan, dibawa ke "Coba lagi". */
 type Target = { branchId: number; assist: boolean; shiftId: number | null };
+/** Pulang sebelum shift selesai (owner 4 Des 2026, Tahap 2); dihitung server saat tombol Pulang ditekan. */
+type EarlyLeave = {
+  minutes: number; endTime: string; workMinutes: number; shortHours: number; breakTaken: boolean; reasonMin: number; amountText: string | null;
+};
+
+const hoursText = (minutes: number) => String(Number((minutes / 60).toFixed(2))).replace('.', ',');
+const durationText = (minutes: number) => {
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return hours ? (rest ? `${hours} jam ${rest} menit` : `${hours} jam`) : `${rest} menit`;
+};
+const cleanLength = (text: string) => text.trim().replace(/\s+/g, ' ').length;
 
 const STATUS_TEXT = (state: ScreenState, times: Props['times'], breakUntil: string | null): string => {
   switch (state.status) {
@@ -246,6 +259,10 @@ export function AttendanceScreen(props: Props) {
   const [warning, setWarning] = useState<string | null>(null);
   const [confirmOut, setConfirmOut] = useState(false);
   const [confirmNoIn, setConfirmNoIn] = useState(false);
+  // Pulang cepat: jendela peringatan wajib + alasan (dikirim bersama foto Pulang).
+  const [early, setEarly] = useState<EarlyLeave | null>(null);
+  const [earlyDraft, setEarlyDraft] = useState('');
+  const [earlyReason, setEarlyReason] = useState('');
   // Tukar shift: shift yang dipilih (null = belum memilih) dan alasannya bila bukan jadwal sendiri.
   const [swapPick, setSwapPick] = useState<number | null>(null);
   const [swapReason, setSwapReason] = useState('');
@@ -270,7 +287,7 @@ export function AttendanceScreen(props: Props) {
   const reset = useCallback(() => {
     setStep('idle'); setScan(null); setShiftId(''); setLocated(null); setPhoto(null);
     setCoords(null); setFound(null); setChoiceId(null); setTarget(null); setQrNote(null);
-    setSwapPick(null); setSwapReason('');
+    setSwapPick(null); setSwapReason(''); setEarlyReason('');
   }, []);
 
   const finish = useCallback((text: string, wasOut = false, warn: string | null = null) => {
@@ -425,6 +442,25 @@ export function AttendanceScreen(props: Props) {
     router.replace('/clock-in');
   }
 
+  /** Tombol Pulang: belum Selesai Istirahat / belum Masuk ditanya dulu, lalu server memeriksa pulang cepat. */
+  async function startOut(breakConfirmed = false) {
+    setError(null);
+    setMessage(null);
+    if (state.status === 'ON_BREAK' && !breakConfirmed) return setConfirmOut(true);
+    if (!times.IN) return setConfirmNoIn(true);
+    setBusy(true);
+    const result = await postJson('/api/attendance/check', { action: 'early_leave' });
+    setBusy(false);
+    if (!result.ok) return setError(result.error ?? 'Belum terkirim. Coba lagi.');
+    const found = (result.data?.early ?? null) as EarlyLeave | null;
+    if (found) {
+      setEarlyDraft('');
+      return setEarly(found);
+    }
+    setEarlyReason('');
+    begin('OUT');
+  }
+
   async function send() {
     if (!photo || !located) return;
     setError(null);
@@ -433,6 +469,7 @@ export function AttendanceScreen(props: Props) {
     form.set('attemptId', String(located.attemptId));
     form.set('kind', kind);
     form.set('photo', new File([photo], 'absen.jpg', { type: 'image/jpeg' }));
+    if (kind === 'OUT' && earlyReason) form.set('earlyReason', earlyReason);
     if (kind === 'IN' && swapped && swapPick != null) {
       form.set('swapShiftId', String(swapPick));
       form.set('swapReason', swapReason);
@@ -638,11 +675,10 @@ export function AttendanceScreen(props: Props) {
             {row.active && (
               <Button
                 className="min-h-12 shrink-0" variant={row.kind === 'OUT' && (state.status === 'ON_BREAK' || !times.IN) ? 'secondary' : 'primary'}
-                loading={busy && row.kind === 'BREAK'} disabled={busy || row.locked}
+                loading={busy && (row.kind === 'BREAK' || row.kind === 'OUT')} disabled={busy || row.locked}
                 onClick={() => {
                   if (row.kind === 'BREAK') return void takeBreak();
-                  if (row.kind === 'OUT' && state.status === 'ON_BREAK') return setConfirmOut(true);
-                  if (row.kind === 'OUT' && !times.IN) return setConfirmNoIn(true);
+                  if (row.kind === 'OUT') return void startOut();
                   begin(row.kind);
                 }}
               >
@@ -659,7 +695,7 @@ export function AttendanceScreen(props: Props) {
         footer={(
           <>
             <Button variant="secondary" onClick={() => setConfirmOut(false)}>Kembali</Button>
-            <Button variant="danger" onClick={() => { setConfirmOut(false); begin('OUT'); }}>Tetap pulang</Button>
+            <Button variant="danger" onClick={() => { setConfirmOut(false); void startOut(true); }}>Tetap pulang</Button>
           </>
         )}
       >
@@ -683,6 +719,51 @@ export function AttendanceScreen(props: Props) {
           isi jam masuk Anda yang sebenarnya. Tanpa penjelasan, hari ini dihitung alpha. Lupa absen masuk dikenai denda sesuai aturan. {TEGURAN}
         </p>
         <p className="mt-2 text-sm text-ink-muted">Pulang tanpa absen Masuk dicatat di cabang Anda sendiri.</p>
+      </Dialog>
+      <Dialog
+        open={early != null}
+        onClose={() => setEarly(null)}
+        dismissible={false}
+        title="Pulang sebelum shift selesai"
+        footer={(
+          <>
+            <Button variant="secondary" onClick={() => setEarly(null)}>Batal, lanjut bekerja</Button>
+            <Button
+              variant="danger" disabled={!early || cleanLength(earlyDraft) < early.reasonMin}
+              onClick={() => { setEarlyReason(earlyDraft.trim()); setEarly(null); begin('OUT'); }}
+            >
+              Tetap pulang
+            </Button>
+          </>
+        )}
+      >
+        {early && (
+          <div className="space-y-3">
+            <div className="flex items-center gap-2">
+              <NewBadge feature="fitur/alasan-pulang-cepat-saat-absen" />
+            </div>
+            <p className="text-sm">
+              Shift Anda selesai pukul <b>{early.endTime}</b>. Bila pulang sekarang, Anda pulang cepat <b>{durationText(early.minutes)}</b>.
+            </p>
+            {early.shortHours > 0 ? (
+              <Alert tone="warn">
+                Jam kerja terhitung {hoursText(Math.max(early.workMinutes - early.shortHours * 60, 0))} dari {hoursText(early.workMinutes)} jam.
+                Upah hari ini tidak penuh: dipotong {early.shortHours} jam{early.amountText ? ` (sekitar ${early.amountText})` : ''}, kecuali HR menyetujui alasan Anda.
+              </Alert>
+            ) : (
+              <Alert tone="info">Istirahat belum diambil, jadi jam kerja tidak kurang dan tidak ada potongan. Alasan tetap wajib diisi.</Alert>
+            )}
+            <Field
+              id="early-reason" label="Alasan pulang cepat (wajib)"
+              hint={`Paling sedikit ${early.reasonMin} huruf. Alasan langsung dikirim ke HR. Bila HR menyetujui, upah hari ini dihitung penuh.`}
+            >
+              <Textarea
+                id="early-reason" rows={3} maxLength={500} value={earlyDraft} onChange={(event) => setEarlyDraft(event.target.value)}
+                placeholder="Contoh: sakit kepala, sudah izin ke kepala cabang"
+              />
+            </Field>
+          </div>
+        )}
       </Dialog>
     </div>
   );

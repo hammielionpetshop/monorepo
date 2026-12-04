@@ -290,6 +290,44 @@ describe.skipIf(!ADMIN_URL)('L3g: Perlu Dijelaskan dan alpha', () => {
     }
   });
 
+  it('alasan pulang cepat saat absen Pulang (Tahap 2): kejadian lahir langsung menunggu HR, tidak dobel, hanya hari ini/kemarin', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(`${today}T20:00:00+07:00`));
+    try {
+      const hr = await actorOf(ids.hr);
+      const corrected = await review.saveCorrections(hr, {
+        workDate: today, batchBranchId: null, reasonCode: 'OTHER', note: REASON,
+        items: [{ employeeId: ids.eka, branchId: pusat, shiftId, inAt: `${today}T08:00`, outAt: `${today}T15:00`, baseCorrectionId: null }],
+      });
+      expect(corrected.ok).toBe(true);
+      // Ambang sama dengan mesin harian: 30 menit (isi awal) tidak wajib, 120 menit wajib; Pemilik tidak pernah.
+      expect(await clarification.earlyLeaveNeedsReason(ids.eka, today, 30)).toBe(false);
+      expect(await clarification.earlyLeaveNeedsReason(ids.eka, today, 120)).toBe(true);
+      expect(await clarification.earlyLeaveNeedsReason(ids.owner, today, 120)).toBe(false);
+
+      expect((await submit(ids.ani, { earlyLeaveToday: true, workDate: today, cause: 'REASON' })).ok).toBe(false);
+      expect((await submit(ids.eka, { earlyLeaveToday: true, workDate: d(-3), cause: 'REASON' })).ok).toBe(false);
+      expect((await submit(ids.eka, { earlyLeaveToday: true, workDate: today, cause: 'REASON', reason: 'x' })).ok).toBe(false);
+
+      const sent = await submit(ids.eka, { earlyLeaveToday: true, workDate: today, cause: 'REASON' });
+      expect(sent.ok).toBe(true);
+      if (!sent.ok) return;
+      expect((await events(ids.eka)).filter((e) => e.d === today).map((e) => `${e.kind}:${e.minutes}:${e.state}`)).toEqual(['EARLY_LEAVE:120:OPEN']);
+      const [request] = await sql`select status::text as status, summary from hris.requests where id = ${sent.data.id}`;
+      expect(request.status).toBe('PENDING');
+      expect(request.summary).toContain('saat absen Pulang');
+      expect(await clarification.clarificationHandler.decisionLabels(sent.data.id)).toMatchObject({
+        approve: 'Setujui & hapus potongan', reject: 'Alasan diterima, potongan tetap',
+      });
+      expect((await submit(ids.eka, { earlyLeaveToday: true, workDate: today, cause: 'REASON' })).ok).toBe(false);
+
+      expect((await decide(ids.hr, sent.data.id, 'APPROVE')).ok).toBe(true);
+      expect((await eventOf(ids.eka, today, 'EARLY_LEAVE')).state).toBe('EXPLAINED');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('koreksi HR yang mengisi hari alpha melepas kejadiannya (VOID)', async () => {
     const result = await review.saveCorrections(await actorOf(ids.hr), {
       workDate: d(-6), batchBranchId: null, reasonCode: 'OTHER', note: REASON,
