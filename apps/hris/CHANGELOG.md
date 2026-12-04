@@ -5,6 +5,11 @@ Semua perubahan HRIS yang sudah dirilis ke produksi. Ditulis otomatis oleh
 Perubahan yang sudah tayang di staging tetapi belum dirilis tampil di halaman **Apa yang baru**
 sebagai "Sedang diuji".
 
+## [1.8.1] - 2026-12-04
+
+### Fixed
+- Kamera foto absen kini **seperti cermin**, baik saat membidik maupun di foto hasilnya (bahu kiri tampil di kiri, seperti kamera depan WhatsApp). Foto lama tidak berubah.
+
 ## [1.8.0] - 2026-12-04
 
 ### Changed
