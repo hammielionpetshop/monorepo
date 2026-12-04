@@ -1,0 +1,91 @@
+import Link from 'next/link'
+import { notFound, redirect } from 'next/navigation'
+import { getAuth } from '@/lib/authz'
+import { db, branches, customers, paymentMethods, eq } from '@/lib/db'
+import { loadReceivableRows, NO_BRANCH_PARAM } from '../../_lib/receivable-rows'
+import type { ReceivableRow, PaymentMethod } from '../../_components/types'
+import CustomerReceivableWorkClient from './_components/customer-receivable-work-client'
+
+export const dynamic = 'force-dynamic'
+
+const GLOBAL_ROLES = ['OWNER', 'GM']
+
+export default async function CustomerReceivablePage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ customerId: string }>
+  searchParams: Promise<{ branch?: string }>
+}) {
+  const payload = await getAuth()
+  if (!payload) redirect('/login')
+
+  const { customerId: rawId } = await params
+  if (!/^\d+$/.test(rawId)) notFound()
+  const customerId = Number(rawId)
+
+  // User cabang selalu dikunci ke cabangnya sendiri, apa pun isi alamatnya.
+  const isGlobal = GLOBAL_ROLES.includes(payload.role)
+  const { branch: rawBranch } = await searchParams
+  let branchId: number | null
+  if (!isGlobal) {
+    branchId = payload.branchId
+  } else if (rawBranch === NO_BRANCH_PARAM) {
+    branchId = null
+  } else if (rawBranch && /^\d+$/.test(rawBranch)) {
+    branchId = Number(rawBranch)
+  } else {
+    redirect('/reports/receivables')
+  }
+
+  const [customer] = await db
+    .select({ id: customers.id, name: customers.name, code: customers.code, phone: customers.phone })
+    .from(customers)
+    .where(eq(customers.id, customerId))
+    .limit(1)
+  if (!customer) notFound()
+
+  let branchName = 'Tanpa Cabang'
+  if (branchId !== null) {
+    const [b] = await db.select({ name: branches.name }).from(branches).where(eq(branches.id, branchId)).limit(1)
+    branchName = b?.name ?? `Cabang #${branchId}`
+  }
+
+  let rows: ReceivableRow[] = []
+  let pmData: PaymentMethod[] = []
+  let error: string | null = null
+  try {
+    rows = await loadReceivableRows({ customerId, branch: branchId })
+    pmData = await db
+      .select({ id: paymentMethods.id, name: paymentMethods.name, type: paymentMethods.type })
+      .from(paymentMethods)
+  } catch (e) {
+    console.error('CustomerReceivablePage error:', e)
+    error = 'Terjadi kesalahan saat mengambil data piutang'
+  }
+
+  return (
+    <div className="p-6">
+      <Link href="/reports/receivables" className="text-sm text-primary hover:underline">
+        ← Kembali ke Laporan Piutang
+      </Link>
+      <div className="mt-2 mb-6">
+        <h1 className="text-xl font-semibold text-foreground">Pelunasan Piutang — {customer.name}</h1>
+        <p className="text-sm text-muted-foreground">
+          {customer.code ? <span className="font-mono">{customer.code}</span> : null}
+          {customer.code ? ' · ' : null}
+          Cabang <span className="font-medium text-foreground">{branchName}</span>
+          {' · '}
+          <Link href={`/master-data/customers/${customer.id}`} className="text-primary hover:underline">
+            Data pelanggan
+          </Link>
+        </p>
+      </div>
+      {error ? (
+        <div className="bg-destructive/10 border border-destructive/20 text-destructive px-4 py-3 rounded-md text-sm">{error}</div>
+      ) : (
+        <CustomerReceivableWorkClient customerId={customer.id} customerName={customer.name} rows={rows} paymentMethods={pmData} />
+      )}
+    </div>
+  )
+}

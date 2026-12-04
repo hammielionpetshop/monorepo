@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { alokasiPembayaranHutang, type BarisHutangBayar } from './debt-payment-alloc'
+import { alokasiPembayaranHutang, pickSelectedDebts, type BarisHutangBayar } from './debt-payment-alloc'
 
 function hutang(over: Partial<BarisHutangBayar> & { id: number; createdAt: string }): BarisHutangBayar {
   const total = over.totalAmount ?? 100_000
@@ -82,5 +82,34 @@ describe('alokasiPembayaranHutang', () => {
       totalDialokasikan: 0,
       sisaTakTeralokasi: 10_000,
     })
+  })
+})
+
+describe('pickSelectedDebts', () => {
+  const debts = [
+    hutang({ id: 1, createdAt: '2026-01-01', totalAmount: 30_000 }),
+    hutang({ id: 2, createdAt: '2026-02-01', totalAmount: 50_000 }),
+    hutang({ id: 3, createdAt: '2026-03-01', totalAmount: 20_000, paidAmount: 20_000, status: 'PAID' }),
+  ]
+
+  it('hanya mengambil nota yang dicentang; id ganda dihitung sekali', () => {
+    const hasil = pickSelectedDebts(debts, [2, 2])
+    expect(hasil.selected.map((d) => d.id)).toEqual([2])
+    expect(hasil.missingIds).toEqual([])
+  })
+
+  it('melaporkan id nota yang sudah lunas atau tidak dikenal', () => {
+    const hasil = pickSelectedDebts(debts, [1, 3, 99])
+    expect(hasil.selected.map((d) => d.id)).toEqual([1])
+    expect(hasil.missingIds).toEqual([3, 99])
+  })
+
+  it('pembagian uang hanya menyentuh nota terpilih, mulai dari yang paling lama', () => {
+    const { selected } = pickSelectedDebts(debts, [2, 1])
+    const hasil = alokasiPembayaranHutang(selected, 40_000)
+    expect(hasil.alokasi.map((a) => [a.debtId, a.bayar, a.statusBaru])).toEqual([
+      [1, 30_000, 'PAID'],
+      [2, 10_000, 'PARTIAL'],
+    ])
   })
 })

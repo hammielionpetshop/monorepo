@@ -1,0 +1,396 @@
+'use client'
+
+import { useEffect, useMemo, useState } from 'react'
+import Link from 'next/link'
+import { useRouter } from 'next/navigation'
+import { formatWIB } from '@petshop/shared'
+import TransactionDetailModal from '../../../../../transactions/_components/transaction-detail-modal'
+import { ProofPhotoField } from '@/components/ui/proof-photo-field'
+import { RequiredChoiceDialog } from '@/components/ui/required-choice-dialog'
+import { isNonCashMethod } from '@/lib/proof-photo'
+import { digitsOnly, formatRupiahInput } from '@/lib/number-input'
+import { alokasiPembayaranHutang } from '@/lib/debt-payment-alloc'
+import { isOverdue } from '../../../_lib/group-by-customer'
+import type { ReceivableRow, PaymentMethod } from '../../../_components/types'
+
+interface Props {
+  customerId: number
+  customerName: string
+  rows: ReceivableRow[]
+  paymentMethods: PaymentMethod[]
+}
+
+const IDR = new Intl.NumberFormat('id-ID', {
+  style: 'currency',
+  currency: 'IDR',
+  minimumFractionDigits: 0,
+  maximumFractionDigits: 0,
+})
+
+function formatDateOnly(value: Date | string | null): string {
+  return formatWIB(value, { day: '2-digit', month: 'short', year: 'numeric' })
+}
+
+function noteLabel(r: ReceivableRow): string {
+  return r.trxNumber ?? (r.note ? `Manual: ${r.note}` : 'Piutang manual')
+}
+
+export default function CustomerReceivableWorkClient({ customerId, customerName, rows, paymentMethods }: Props) {
+  const router = useRouter()
+
+  // Nota paling lama di atas: urutan yang sama dengan pembagian uang.
+  const notes = useMemo(
+    () =>
+      [...rows].sort(
+        (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime() || a.id - b.id
+      ),
+    [rows]
+  )
+
+  // Keputusan owner 4 Des: awalnya tidak ada yang tercentang, karyawan memilih sendiri.
+  const [checked, setChecked] = useState<Set<number>>(new Set())
+  const [amount, setAmount] = useState('')
+  const [methodId, setMethodId] = useState<number | ''>(paymentMethods[0]?.id ?? '')
+  const [note, setNote] = useState('')
+  const [photo, setPhoto] = useState<string | null>(null)
+  const [photoUploading, setPhotoUploading] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
+  const [formError, setFormError] = useState<string | null>(null)
+  const [successMsg, setSuccessMsg] = useState<string | null>(null)
+  const [confirmShort, setConfirmShort] = useState(false)
+  const [detailTrx, setDetailTrx] = useState<string | null>(null)
+
+  const showsPhoto = isNonCashMethod(paymentMethods.find((m) => m.id === methodId))
+
+  // Sesudah data dimuat ulang, buang centang nota yang sudah tidak ada (lunas).
+  useEffect(() => {
+    setChecked((prev) => {
+      const ids = new Set(notes.map((n) => n.id))
+      const next = new Set([...prev].filter((id) => ids.has(id)))
+      return next.size === prev.size ? prev : next
+    })
+  }, [notes])
+
+  const selected = useMemo(() => notes.filter((n) => checked.has(n.id)), [notes, checked])
+  const selectedTotal = useMemo(() => selected.reduce((s, n) => s + n.remainingAmount, 0), [selected])
+  const totalRemaining = useMemo(() => notes.reduce((s, n) => s + n.remainingAmount, 0), [notes])
+  const amountNum = amount ? parseInt(amount, 10) : 0
+
+  const plan = useMemo(() => alokasiPembayaranHutang(selected, amountNum), [selected, amountNum])
+  const allocById = useMemo(() => new Map(plan.alokasi.map((a) => [a.debtId, a])), [plan])
+  const shortBy = selectedTotal - amountNum
+  const overBy = amountNum - selectedTotal
+
+  const allChecked = notes.length > 0 && checked.size === notes.length
+
+  function toggle(id: number) {
+    setFormError(null)
+    setChecked((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
+  function toggleAll() {
+    setFormError(null)
+    setChecked(allChecked ? new Set() : new Set(notes.map((n) => n.id)))
+  }
+
+  function validate(): string | null {
+    if (selected.length === 0) return 'Centang dulu nota yang dibayar pelanggan'
+    if (!amountNum || amountNum <= 0) return 'Isi uang yang diterima'
+    if (overBy > 0) {
+      return `Uang diterima lebih ${IDR.format(overBy)} dari total nota yang dicentang. Centang nota lain atau kurangi nominal — deposit pelanggan belum tersedia.`
+    }
+    if (!methodId) return 'Pilih metode pembayaran'
+    if (photoUploading) return 'Tunggu foto selesai diunggah'
+    return null
+  }
+
+  function handleSave() {
+    const err = validate()
+    if (err) {
+      setFormError(err)
+      return
+    }
+    setFormError(null)
+    if (shortBy > 0) {
+      setConfirmShort(true)
+      return
+    }
+    void submit()
+  }
+
+  async function submit() {
+    setConfirmShort(false)
+    if (submitting) return
+    setSubmitting(true)
+    setFormError(null)
+    try {
+      const res = await fetch(`/api/bo/customers/${customerId}/debts/pay-bulk`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          amount: amountNum,
+          paymentMethodId: Number(methodId),
+          note: note.trim() || undefined,
+          proofPhotoUrl: showsPhoto ? photo ?? undefined : undefined,
+          debtIds: selected.map((n) => n.id),
+        }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        setFormError(typeof data.error === 'string' ? data.error : 'Terjadi kesalahan')
+        if (res.status === 409) router.refresh()
+        return
+      }
+      const settled = typeof data.settledCount === 'number' ? data.settledCount : 0
+      const touched = typeof data.touchedCount === 'number' ? data.touchedCount : 0
+      const partial = touched - settled
+      setSuccessMsg(
+        `Pembayaran ${IDR.format(amountNum)} tersimpan: ${settled} nota lunas` +
+          (partial > 0 ? `, ${partial} nota masih bersisa (menggantung).` : '.')
+      )
+      setAmount('')
+      setNote('')
+      setPhoto(null)
+      setChecked(new Set())
+      router.refresh()
+    } catch {
+      setFormError('Terjadi kesalahan jaringan, silakan coba lagi')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  const shortNotes = plan.alokasi.filter((a) => a.remainingAmountBaru > 0)
+  const untouched = selected.filter((n) => !allocById.has(n.id))
+
+  return (
+    <div className="space-y-6">
+      {successMsg && (
+        <div role="status" aria-live="polite" className="px-4 py-3 rounded-md text-sm bg-green-50 border border-green-200 text-green-800">
+          {successMsg}
+          {notes.length === 0 && (
+            <>
+              {' '}Semua piutang pelanggan ini di cabang ini sudah lunas.{' '}
+              <Link href="/reports/receivables" className="underline font-medium">
+                Kembali ke Laporan Piutang
+              </Link>
+            </>
+          )}
+        </div>
+      )}
+
+      {notes.length === 0 ? (
+        <div className="rounded-lg border border-border bg-card p-6 text-sm text-muted-foreground">
+          Tidak ada nota yang belum lunas untuk {customerName} di cabang ini.
+        </div>
+      ) : (
+        <>
+          <div className="rounded-lg border border-border bg-card p-4 space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
+              <div>
+                <p className="text-xs text-muted-foreground">Total sisa piutang</p>
+                <p className="text-lg font-semibold">{IDR.format(totalRemaining)}</p>
+                <p className="text-xs text-muted-foreground">{notes.length} nota belum lunas</p>
+              </div>
+              <div>
+                <p className="text-xs text-muted-foreground">Nota dicentang</p>
+                <p className="text-lg font-semibold">{IDR.format(selectedTotal)}</p>
+                <p className="text-xs text-muted-foreground">{selected.length} nota</p>
+              </div>
+              <div>
+                <p className="text-xs text-muted-foreground">Uang diterima</p>
+                <p className="text-lg font-semibold">{IDR.format(amountNum)}</p>
+                {amountNum > 0 && selected.length > 0 && shortBy > 0 && (
+                  <p className="text-xs text-amber-700">Kurang {IDR.format(shortBy)} — sisanya tetap piutang</p>
+                )}
+                {amountNum > 0 && overBy > 0 && (
+                  <p className="text-xs text-destructive">Lebih {IDR.format(overBy)} dari nota dicentang</p>
+                )}
+              </div>
+            </div>
+
+            {formError && (
+              <div role="alert" aria-live="assertive" className="px-3 py-2 rounded-md text-sm bg-destructive/10 border border-destructive/20 text-destructive">
+                {formError}
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-sm font-medium text-foreground mb-1">
+                  Uang Diterima <span className="text-destructive">*</span>
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={formatRupiahInput(amount)}
+                    onChange={(e) => { setAmount(digitsOnly(e.target.value)); setFormError(null) }}
+                    placeholder="Masukkan nominal"
+                    className="flex-1 px-3 py-2 rounded-md border border-border bg-background text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => { setAmount(selectedTotal > 0 ? String(selectedTotal) : ''); setFormError(null) }}
+                    disabled={selectedTotal === 0}
+                    className="px-3 py-2 text-xs rounded-md border border-border hover:bg-muted disabled:opacity-50"
+                  >
+                    Isi = total dicentang
+                  </button>
+                </div>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-foreground mb-1">
+                  Metode Pembayaran <span className="text-destructive">*</span>
+                </label>
+                <select
+                  value={methodId}
+                  onChange={(e) => setMethodId(Number(e.target.value))}
+                  className="w-full px-3 py-2 rounded-md border border-border bg-background text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
+                >
+                  {paymentMethods.map((pm) => (
+                    <option key={pm.id} value={pm.id}>{pm.name}</option>
+                  ))}
+                </select>
+              </div>
+              {showsPhoto && (
+                <div className="md:col-span-2">
+                  <ProofPhotoField value={photo} onChange={setPhoto} onUploadingChange={setPhotoUploading} disabled={submitting} />
+                </div>
+              )}
+              <div className="md:col-span-2">
+                <label className="block text-sm font-medium text-foreground mb-1">Keterangan</label>
+                <input
+                  type="text"
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                  placeholder="Opsional"
+                  maxLength={255}
+                  className="w-full px-3 py-2 rounded-md border border-border bg-background text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="text-xs text-muted-foreground">
+                Uang dibagi ke nota yang dicentang mulai dari yang paling lama. Kolom &quot;Sesudah dibayar&quot; di tabel menunjukkan hasilnya.
+              </p>
+              <button
+                type="button"
+                onClick={handleSave}
+                disabled={submitting}
+                className="px-4 py-2 text-sm rounded-md bg-primary text-primary-foreground hover:bg-primary/90 transition-colors disabled:opacity-50"
+              >
+                {submitting ? 'Menyimpan...' : 'Simpan Pembayaran'}
+              </button>
+            </div>
+          </div>
+
+          <div className="rounded-lg border border-border bg-card overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="bg-muted/50 text-xs text-muted-foreground">
+                <tr>
+                  <th className="px-3 py-2 text-left w-10">
+                    <input type="checkbox" checked={allChecked} onChange={toggleAll} aria-label="Centang semua nota" />
+                  </th>
+                  <th className="px-3 py-2 text-left">No. Nota</th>
+                  <th className="px-3 py-2 text-left">Tgl. Nota</th>
+                  <th className="px-3 py-2 text-left">Jatuh Tempo</th>
+                  <th className="px-3 py-2 text-right">Total</th>
+                  <th className="px-3 py-2 text-right">Sudah Dibayar</th>
+                  <th className="px-3 py-2 text-right">Sisa</th>
+                  <th className="px-3 py-2 text-right">Sesudah Dibayar</th>
+                </tr>
+              </thead>
+              <tbody>
+                {notes.map((n) => {
+                  const isChecked = checked.has(n.id)
+                  const alloc = allocById.get(n.id)
+                  const overdueRow = isOverdue(n.dueAt, n.status)
+                  return (
+                    <tr key={n.id} className={`border-t border-border ${isChecked ? 'bg-primary/5' : ''}`}>
+                      <td className="px-3 py-2">
+                        <input type="checkbox" checked={isChecked} onChange={() => toggle(n.id)} aria-label={`Centang ${noteLabel(n)}`} />
+                      </td>
+                      <td className="px-3 py-2">
+                        {n.trxNumber ? (
+                          <button type="button" onClick={() => setDetailTrx(n.trxNumber)} className="font-mono text-xs hover:underline text-left">
+                            {n.trxNumber}
+                          </button>
+                        ) : (
+                          <span className="italic text-muted-foreground">{noteLabel(n)}</span>
+                        )}
+                        {n.isGrooming && (
+                          <span className="ml-1.5 rounded bg-sky-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-sky-700">Grooming</span>
+                        )}
+                      </td>
+                      <td className="px-3 py-2">{formatDateOnly(n.trxCreatedAt ?? n.createdAt)}</td>
+                      <td className={`px-3 py-2 ${overdueRow ? 'text-destructive font-semibold' : ''}`}>
+                        {formatDateOnly(n.dueAt)}{overdueRow ? ' ⚠' : ''}
+                      </td>
+                      <td className="px-3 py-2 text-right">{IDR.format(n.totalAmount)}</td>
+                      <td className="px-3 py-2 text-right">{IDR.format(n.paidAmount)}</td>
+                      <td className="px-3 py-2 text-right font-semibold">{IDR.format(n.remainingAmount)}</td>
+                      <td className="px-3 py-2 text-right">
+                        {!isChecked || amountNum <= 0 ? (
+                          <span className="text-muted-foreground">-</span>
+                        ) : alloc ? (
+                          alloc.statusBaru === 'PAID' ? (
+                            <span className="text-green-700 font-medium">Lunas</span>
+                          ) : (
+                            <span className="text-amber-700 font-medium">Sisa {IDR.format(alloc.remainingAmountBaru)}</span>
+                          )
+                        ) : (
+                          <span className="text-amber-700">Belum terbayar</span>
+                        )}
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+
+      {confirmShort && (
+        <RequiredChoiceDialog
+          title="Uang kurang dari nota yang dicentang"
+          tone="warning"
+          actions={[
+            { label: 'Periksa lagi', onClick: () => setConfirmShort(false) },
+            { label: 'Ya, simpan', onClick: () => void submit(), variant: 'primary', disabled: submitting },
+          ]}
+        >
+          <p>
+            Uang diterima {IDR.format(amountNum)}, total nota dicentang {IDR.format(selectedTotal)}.
+            Kurang <span className="font-semibold">{IDR.format(shortBy)}</span>.
+          </p>
+          <p>Sisa ini <span className="font-semibold">tetap menjadi piutang</span> pelanggan (menggantung):</p>
+          <ul className="list-disc pl-5">
+            {shortNotes.map((a) => {
+              const n = selected.find((s) => s.id === a.debtId)
+              return (
+                <li key={a.debtId}>
+                  {n ? noteLabel(n) : `Nota #${a.debtId}`}: sisa {IDR.format(a.remainingAmountBaru)}
+                </li>
+              )
+            })}
+            {untouched.map((n) => (
+              <li key={n.id}>
+                {noteLabel(n)}: belum terbayar, sisa {IDR.format(n.remainingAmount)}
+              </li>
+            ))}
+          </ul>
+        </RequiredChoiceDialog>
+      )}
+
+      {detailTrx && <TransactionDetailModal trxNumber={detailTrx} onClose={() => setDetailTrx(null)} />}
+    </div>
+  )
+}
