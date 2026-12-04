@@ -1,6 +1,6 @@
 ### Added
 
-- Pengaturan › Cabang › **Laci Kasir**: tiap cabang bisa diatur memakai 1 atau 2 laci kasir (bawaan Laci Retail & Laci Reseller), nama laci bisa diganti, dan dipilih laci tujuan uang dari Backoffice (pelunasan piutang & penjualan grosir). Jumlah laci hanya bisa diubah saat semua shift cabang itu sudah tutup. Kasir baru bisa memilih laci pada tahap berikutnya; sampai itu semua shift tetap di laci pertama.
+- Pengaturan › Cabang › **Laci Kasir**: tiap cabang bisa diatur memakai 1 atau 2 laci kasir (bawaan Laci Retail & Laci Reseller), nama laci bisa diganti, dan dipilih laci tujuan uang dari Backoffice (pelunasan piutang & penjualan grosir). Jumlah laci hanya bisa diubah saat semua shift cabang itu sudah tutup.
 
 ### Changed
 
