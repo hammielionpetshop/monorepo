@@ -161,8 +161,9 @@ function QrScanner({ onCode, onError }: { onCode: (code: string) => void; onErro
 }
 
 /**
- * Foto diri hanya dari kamera langsung, tanpa pilihan berkas (KEH-15). Pratinjau tidak dicerminkan dan hasilnya dipotong
- * kotak di tengah, jadi yang terlihat saat membidik sama dengan foto tersimpan (owner 4 Des 2026: hasil jangan terbalik).
+ * Foto diri hanya dari kamera langsung, tanpa pilihan berkas (KEH-15). Pratinjau DAN hasil dicerminkan seperti kaca
+ * (bahu kiri tampil di kiri, seperti kamera depan WhatsApp), lalu dipotong kotak di tengah; yang terlihat saat membidik
+ * sama dengan foto tersimpan (owner 4 Des 2026, meralat 1.7.0 yang membuat keduanya tidak dicerminkan).
  */
 function SelfieCamera({ onPhoto, onError }: { onPhoto: (photo: Blob) => void; onError: (message: string) => void }) {
   const video = useRef<HTMLVideoElement>(null);
@@ -194,12 +195,16 @@ function SelfieCamera({ onPhoto, onError }: { onPhoto: (photo: Blob) => void; on
     const canvas = document.createElement('canvas');
     canvas.width = size;
     canvas.height = size;
-    canvas.getContext('2d')!.drawImage(element, (element.videoWidth - side) / 2, (element.videoHeight - side) / 2, side, side, 0, 0, size, size);
+    const context = canvas.getContext('2d')!;
+    // Dicerminkan seperti pratinjau.
+    context.translate(size, 0);
+    context.scale(-1, 1);
+    context.drawImage(element, (element.videoWidth - side) / 2, (element.videoHeight - side) / 2, side, side, 0, 0, size, size);
     canvas.toBlob((blob) => (blob ? onPhoto(blob) : onError('Foto gagal diambil. Coba lagi.')), 'image/jpeg', 0.75);
   }
   return (
     <div className="space-y-3">
-      <video ref={video} playsInline muted className="aspect-square w-full rounded-lg bg-black object-cover" />
+      <video ref={video} playsInline muted className="aspect-square w-full -scale-x-100 rounded-lg bg-black object-cover" />
       <Button block disabled={!ready} onClick={capture} className="min-h-12">Ambil foto</Button>
     </div>
   );
