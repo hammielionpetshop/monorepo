@@ -33,6 +33,9 @@ export function moneyDateProblem(input: { moneyDate: string; today: IsoDate; clo
   return null;
 }
 
+/** Mulai periode ini `payroll.pay_day` dibaca pada hari terakhir periode, bukan hari pertamanya (gaji 2 jenis tahap 3). */
+export const PAY_DAY_READ_AT_END_FROM: IsoDate = '2026-11-26';
+
 /** Tanggal bayar periode (GAJ-41): tanggal `payDay` pertama sesudah periode berakhir. */
 export function payDateOf(periodStart: IsoDate, payDay: number): IsoDate {
   const end = periodEndOf(periodStart);

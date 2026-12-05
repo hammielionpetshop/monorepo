@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { forfeited, isStaffWeekStart, lastEndedWeek, payOpen, previousWeek, staffWeekOf, weekLabel, weekSegments, weeklyPayLines } from './weekly-pay';
+import {
+  datesText, forfeited, isStaffWeekStart, lastEndedWeek, payOpen, previousWeek, staffWeekOf, weekLabel, weekSegments, weeklyPayLines,
+} from './weekly-pay';
 
 describe('minggu uang mingguan staf', () => {
   it('26 Nov–7 Des digabung satu minggu, dibayar Selasa 8 Des', () => {
@@ -75,5 +77,14 @@ describe('rincian uang mingguan', () => {
     expect(forfeited({ kind: 'DEACTIVATE', withoutNotice: false })).toBe(false);
     expect(forfeited({ kind: 'ACTIVATE' })).toBe(false);
     expect(forfeited(null)).toBe(false);
+  });
+});
+
+describe('datesText: tanggal ringkas di slip', () => {
+  it('tanggal berurutan digabung, lintas bulan ditulis jelas', () => {
+    expect(datesText(['2026-12-22', '2026-12-23', '2026-12-24', '2026-12-25'])).toBe('22–25 Des 2026');
+    expect(datesText(['2026-12-01', '2026-12-03', '2026-12-04'])).toBe('1, 3–4 Des 2026');
+    expect(datesText(['2026-11-29', '2026-11-30', '2026-12-01'])).toBe('29 Nov–1 Des 2026');
+    expect(datesText(['2026-11-26', '2026-12-02'])).toBe('26 Nov 2026, 2 Des 2026');
   });
 });

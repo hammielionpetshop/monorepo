@@ -1096,7 +1096,7 @@ export const SETTINGS = {
   'payroll.pay_day': {
     label: 'Tanggal bayar gaji bulanan',
     module: 'payroll',
-    explain: 'Gaji periode jatuh bayar tanggal ini sesudah periode berakhir (atau saat slip ditutup bila lebih lambat); mulai 07.00 hari berikutnya Pemilik dan GM diingatkan setiap hari sampai semua slip ditandai Dibayar (GAJ-41, 104).',
+    explain: 'Gaji periode jatuh bayar tanggal ini sesudah periode berakhir (atau saat slip ditutup bila lebih lambat); yang dipakai nilai yang berlaku pada hari terakhir periode (mulai periode 26 Nov 2026); mulai 07.00 hari berikutnya Pemilik dan GM diingatkan setiap hari sampai semua slip ditandai Dibayar (GAJ-41, 104).',
     type: { kind: 'integer', min: 1, max: 28 },
     unit: 'tanggal',
     targets: ['ALL'],

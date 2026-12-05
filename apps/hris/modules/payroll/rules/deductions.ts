@@ -20,6 +20,12 @@ export const GROUP_LABELS: Record<DeductionGroup, string> = {
   d: 'Kasbon',
 };
 
+/**
+ * Kelompok baris "Uang mingguan sudah diterima" di slip bulanan (gaji 2 jenis tahap 3). Bukan potongan: diambil paling dulu dari
+ * pendapatan, tidak pernah menjadi sisa potongan, dan ditampilkan terpisah dari kelompok (a)–(d).
+ */
+export const WEEKLY_PAID_GROUP = 'w' as const;
+
 export type DeductionItem = { group: DeductionGroup; key: string; label: string; date: IsoDate; amount: number; carried?: boolean };
 export type TakenItem = DeductionItem & { taken: number; left: number };
 

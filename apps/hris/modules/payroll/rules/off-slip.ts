@@ -1,5 +1,5 @@
 // Aturan murni L4f-2 (spec L4f §3.7, §3.8): potong Piutang Lain lebih dulu, tagihan koreksi, dan Ringkasan Gaji.
-import { GROUP_LABELS, type DeductionGroup } from './deductions';
+import { GROUP_LABELS, WEEKLY_PAID_GROUP, type DeductionGroup } from './deductions';
 
 export type ClaimStatus = 'WAITING' | 'PAID' | 'CANCELLED';
 export const CLAIM_STATUS_LABELS: Record<ClaimStatus, string> = { WAITING: 'Menunggu dibayar', PAID: 'Dibayar', CANCELLED: 'Dibatalkan' };
@@ -56,6 +56,8 @@ export type SummaryTotals = {
   incomeTotal: number;
   taken: { group: DeductionGroup; label: string; amount: number }[];
   takenTotal: number;
+  /** Uang mingguan yang sudah diterima sebelum slip (gaji 2 jenis): bukan potongan. pendapatan − terpotong − mingguan = bersih. */
+  weeklyPaid: number;
   carried: number; uncollectible: number; receivables: number;
   funds: { fund: 'DISCIPLINE' | 'ABSENCE'; in: number; out: number }[];
   net: number; paid: { source: string; amount: number }[]; paidTotal: number; unpaid: number; zero: number;
@@ -70,7 +72,7 @@ export function incomeLabelOf(line: Pick<SummaryLine, 'sourceKey' | 'lineKind' |
 
 /**
  * Jumlah Ringkasan satu kelompok slip. Hanya slip Ditutup/Dibayar yang dijumlah (Perkiraan dan Tertahan hanya dihitung orangnya).
- * Selalu: pendapatan − terpotong = bersih = dibayar + belum dibayar (+ Rp0 tanpa uang).
+ * Selalu: pendapatan − terpotong − uang mingguan sudah diterima = bersih = dibayar + belum dibayar (+ Rp0 tanpa uang).
  */
 export function summarize(
   slips: readonly SummarySlip[], funds: readonly { fund: 'DISCIPLINE' | 'ABSENCE'; amount: number }[],
@@ -80,7 +82,7 @@ export function summarize(
   const income = new Map<string, number>();
   const taken = new Map<DeductionGroup, number>();
   const paid = new Map<string, number>();
-  let carried = 0, uncollectible = 0, receivables = 0, net = 0, unpaid = 0, zero = 0, incomeTotal = 0, takenTotal = 0;
+  let carried = 0, uncollectible = 0, receivables = 0, net = 0, unpaid = 0, zero = 0, incomeTotal = 0, takenTotal = 0, weeklyPaid = 0;
   for (const s of slips) {
     counts[s.status] += 1;
     if (s.status !== 'CLOSED' && s.status !== 'PAID') continue;
@@ -92,6 +94,9 @@ export function summarize(
       if (l.section === 'INCOME') {
         const key = incomeLabelOf(l, kindLabels, bonusLabel);
         income.set(key, (income.get(key) ?? 0) + l.amount);
+      } else if (l.section === 'DEDUCTION' && l.group === WEEKLY_PAID_GROUP) {
+        weeklyPaid += l.taken;
+        takenTotal -= l.taken;
       } else if (l.section === 'DEDUCTION' && l.group) {
         const g = l.group as DeductionGroup;
         taken.set(g, (taken.get(g) ?? 0) + l.taken);
@@ -122,6 +127,7 @@ export function summarize(
     incomeTotal,
     taken: (['a', 'b', 'c', 'd'] as const).map((group) => ({ group, label: GROUP_LABELS[group], amount: taken.get(group) ?? 0 })),
     takenTotal,
+    weeklyPaid,
     carried, uncollectible, receivables,
     funds: fundTotals,
     net, paid: paidList, paidTotal: paidList.reduce((a, p) => a + p.amount, 0), unpaid, zero,

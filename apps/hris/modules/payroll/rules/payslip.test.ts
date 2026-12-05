@@ -140,3 +140,43 @@ describe('slip L4e-2 (spec L4e §3.7)', () => {
     expect(reasonProblem('Salah hitung lembur tanggal 3')).toBeNull();
   });
 });
+
+describe('gaji 2 jenis tahap 3: uang mingguan sudah diterima', () => {
+  const week = (key: string, amount: number) => ({ sourceKey: key, label: `Uang mingguan ${key}`, amount, date: '2026-12-08', details: {} });
+
+  it('diambil paling dulu; potongan dari sisanya; bersih = gaji bulanan; pendapatan tetap penuh', () => {
+    const r = buildSlip(
+      [income('att:BASE', 'BASE', 2_000_000)],
+      [deduction('a', 'att:LATE', 'LATE', 40_000), deduction('d', 'adv:1', 'ADVANCE', 500_000)],
+      [week('weekly:1', 600_000), week('weekly:2', 300_000)],
+    );
+    expect(r.income).toBe(2_000_000);
+    expect(r.net).toBe(2_000_000 - 900_000 - 540_000);
+    expect(r.carried).toBe(0);
+    const weekly = r.lines.filter((l) => l.lineKind === 'WEEKLY_PAID');
+    expect(weekly.map((l) => [l.group, l.taken, l.remaining])).toEqual([['w', 600_000, 0], ['w', 300_000, 0]]);
+    const totalTaken = r.lines.filter((l) => l.section === 'DEDUCTION').reduce((s, l) => s + l.taken, 0);
+    expect(r.income - totalTaken).toBe(r.net);
+  });
+
+  it('pendapatan kurang: potongan dibawa ke slip berikutnya, uang mingguan tidak', () => {
+    const r = buildSlip([income('att:BASE', 'BASE', 1_000_000)], [deduction('b', 'loss:1', 'LOSS', 300_000)], [week('weekly:1', 800_000)]);
+    expect(r.net).toBe(0);
+    expect(r.lines.find((l) => l.sourceKey === 'loss:1')).toMatchObject({ taken: 200_000, remaining: 100_000 });
+    expect(r.carried).toBe(100_000);
+  });
+
+  it('uang mingguan melebihi pendapatan: kelebihannya jadi sisa kelompok (d)', () => {
+    const r = buildSlip([income('att:BASE', 'BASE', 500_000)], [], [week('weekly:1', 700_000)]);
+    expect(r.net).toBe(0);
+    expect(r.lines.find((l) => l.sourceKey === 'weekly:1')).toMatchObject({ amount: 500_000, taken: 500_000, remaining: 0 });
+    expect(r.lines.find((l) => l.sourceKey === 'weekly:1:lebih')).toMatchObject({ group: 'd', lineKind: 'WEEKLY_EXCESS', taken: 0, remaining: 200_000 });
+    expect(r.carried).toBe(200_000);
+  });
+
+  it('tanpa uang mingguan hasilnya sama seperti sebelumnya', () => {
+    const a = buildSlip([income('att:BASE', 'BASE', 1_000_000)], [deduction('a', 'att:LATE', 'LATE', 10_000)]);
+    const b = buildSlip([income('att:BASE', 'BASE', 1_000_000)], [deduction('a', 'att:LATE', 'LATE', 10_000)], []);
+    expect(b).toEqual(a);
+  });
+});
