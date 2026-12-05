@@ -156,6 +156,7 @@ export const ACTIONS = {
   'receivable.manage': { label: 'Hapuskan Piutang Lain dan Hapuskan sisa Potongan Lain', group: PAYROLL, ownerOnly: true },
   'payslip.pay': { label: 'Bayar slip yang ditutup (tidak untuk slip sendiri kecuali GM)', group: PAYROLL, ownerOnly: true },
   'payslip.cancel_payment': { label: 'Batalkan pembayaran slip', group: PAYROLL, ownerOnly: true },
+  'weekly_pay.pay': { label: 'Bayar dan batalkan bayar uang mingguan staf (tanpa jabatan bertanda)', group: PAYROLL, selfForbidden: true },
   'pay_schedule.view': { label: 'Lihat Jadwal Bayar (tanpa hak Bayar: jumlah slip per periode tanpa nama)', group: PAYROLL },
   'transfer_list.view': { label: 'Lihat dan unduh Daftar Transfer slip yang belum Dibayar (tanpa jabatan bertanda)', group: PAYROLL },
   'payment_sources.manage': { label: 'Ubah daftar Sumber Uang pembayaran gaji', group: PAYROLL, ownerOnly: true },

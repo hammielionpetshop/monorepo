@@ -206,6 +206,8 @@ const LATER_GRANTS = {
     'logistics.vehicle_rental.pay': 'ALL', 'logistics.vehicle_rental.view': 'ALL',
     // 0075_f4_6_meeting_notes
     'meeting.read': 'SELF',
+    // 0086_weekly_pay_payments (bayar uang mingguan, keputusan owner 5 Des 2026)
+    'weekly_pay.pay': 'ALL',
   },
   Groomer: {
     // 0010_review

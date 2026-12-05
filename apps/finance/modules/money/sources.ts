@@ -20,6 +20,11 @@ async function hasTable(sql: Sql, name: string): Promise<boolean> {
   return Boolean(row?.ok);
 }
 
+async function canRead(sql: Sql, name: string): Promise<boolean> {
+  const [row] = await sql<{ ok: boolean }[]>`select case when to_regclass(${name}) is null then false else has_table_privilege(${name}, 'SELECT') end as ok`;
+  return Boolean(row?.ok);
+}
+
 /** Tempat Uang Tunai/Rekening + saldo awal berlaku (null = belum diisi). */
 export async function loadPlaces(sql: Sql): Promise<Place[]> {
   // Tabel saldo awal datang dari Back Office (F2-6a-1); DB yang belum memilikinya dianggap belum diisi.
@@ -112,6 +117,8 @@ async function backofficeLines(sql: Sql, to: string): Promise<LineRow[]> {
 /** Baris HRIS: gaji, kasbon, pelunasan kasbon tunai, bongkaran, uang kembali bongkaran. */
 async function hrisLines(sql: Sql, to: string): Promise<LineRow[]> {
   if (!(await hasTable(sql, 'hris.pay_batches'))) return [];
+  // Tabel baru (HRIS migrasi 0086): dilewati bila belum ada atau hak bacanya belum diberikan (roles.sql belum diterapkan).
+  const weekly = await canRead(sql, 'hris.weekly_pay_payments');
   return sql<LineRow[]>`
     select pp.money_place_id as place_id, to_char(pp.money_date, 'YYYY-MM-DD') as date, -sum(pp.amount)::int as amount,
       'PAYROLL' as kind, null as grp,
@@ -120,6 +127,14 @@ async function hrisLines(sql: Sql, to: string): Promise<LineRow[]> {
     where pp.kind = 'MONEY' and pp.status = 'ACTIVE' and pp.money_place_id is not null
       and pp.money_date between ${START_DATE}::date and ${to}::date
     group by pp.money_place_id, pp.money_date, pp.batch_id
+
+    ${weekly ? sql`union all
+    -- Uang mingguan staf (gaji 2 jenis tahap 2): satu baris per sekali Bayar.
+    select wp.money_place_id, to_char(wp.money_date, 'YYYY-MM-DD'), -sum(wp.amount)::int, 'PAYROLL', null,
+      'Uang mingguan — ' || count(*) || ' orang', 'HRIS', 'wb:' || wp.batch_id
+    from hris.weekly_pay_payments wp
+    where wp.status = 'ACTIVE' and wp.money_date between ${START_DATE}::date and ${to}::date
+    group by wp.money_place_id, wp.money_date, wp.batch_id` : sql``}
 
     union all
     select h.money_place_id, to_char(h.money_date, 'YYYY-MM-DD'), -h.amount, 'ADVANCE', null,

@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { buttonClass } from '@/components/ui/button';
 import { Alert, Card } from '@/components/ui/surface';
-import type { DeductionGroup, TakenItem } from '../rules/deductions';
+import { WEEKLY_PAID_GROUP, type DeductionGroup, type TakenItem } from '../rules/deductions';
 import { longDate, rupiah } from '../rules/salary';
 
 const timeFormat = new Intl.DateTimeFormat('id-ID', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit' });
@@ -29,6 +29,12 @@ export function DeductionsTabScreen({ person, period, periods, computedAt, resul
       {!result ? <Alert tone="warn">Belum ada gaji untuk periode ini.</Alert> : (
         <Card className="space-y-3 text-sm">
           <div className="flex justify-between font-medium"><span>Pendapatan slip (gaji tetap, lembur, kompensasi libur, bonus)</span><span className="tabular-nums">{rupiah(result.income)}</span></div>
+          {result.items.some((i) => (i.group as string) === WEEKLY_PAID_GROUP) && (
+            <div className="flex justify-between text-ink-muted">
+              <span>Uang mingguan yang sudah diterima (diambil paling dulu; bukan potongan)</span>
+              <span className="tabular-nums">{rupiah(result.items.filter((i) => (i.group as string) === WEEKLY_PAID_GROUP).reduce((s, i) => s + i.taken, 0))}</span>
+            </div>
+          )}
           {groups.map((g) => {
             const rows = result.items.filter((i) => i.group === g);
             return (
@@ -52,7 +58,7 @@ export function DeductionsTabScreen({ person, period, periods, computedAt, resul
               </div>
             );
           })}
-          <div className="flex justify-between border-t border-line pt-2 font-medium"><span>Gaji bersih</span><span className="tabular-nums">{rupiah(result.net)}</span></div>
+          <div className="flex justify-between border-t border-line pt-2 font-medium"><span>{result.items.some((i) => (i.group as string) === WEEKLY_PAID_GROUP) ? 'Gaji bulanan (sisa sesudah uang mingguan dan potongan)' : 'Gaji bersih'}</span><span className="tabular-nums">{rupiah(result.net)}</span></div>
           {result.carried > 0 && <p>Sisa potongan dibawa ke slip berikutnya: <b className="tabular-nums">{rupiah(result.carried)}</b> (disimpan saat slip ditutup; diambil lebih dulu di slip berikutnya).</p>}
         </Card>
       )}

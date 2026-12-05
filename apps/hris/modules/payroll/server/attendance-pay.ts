@@ -118,7 +118,7 @@ export async function computeAttendancePay(person: PayrollPerson, periodStart: I
     monthly: monthlyTotal(pkg.lines), period, workedFrom, workedUntil: stop,
     ownerPosition: person.isOwnerPosition, training: person.workStatus === 'TRAINING', compensationApplies: compensation === 'YES',
     tracked: facts.tracked, days: facts.days as PayDay[], lateTolerance: tolerance, lateExplained: new Set(facts.lateExplained), earlyLeave: facts.earlyLeave,
-    overtime: facts.overtime, forgot: facts.forgot, dayOffMissing: facts.dayOffMissing, workRequests: facts.workRequests, waived, rules,
+    overtime: facts.overtime, forgot: facts.forgot, dayOffMissing: facts.dayOffMissing, workRequests: facts.workRequests, dayOffWorked: facts.dayOffWorked, waived, rules,
   });
 }
 
@@ -361,7 +361,7 @@ export async function deductionRulesScreen(actor: Actor | null, now: Date = new 
   if (all || training) cards.push({ key: 'training', title: 'Training', text: `Selama Training, izin, sakit tanpa surat, izin mendadak, dan alpha dipotong ${multiplierLabel(rules.training)} gaji harian per hari, tidak naik.`, example: `Alpha 3 hari: ${ladderText(run(absent('ALPHA', null, 3), { training: true }), 'ALPHA')}`, next: nextText((r) => r.training, (r) => multiplierLabel(r.training)) });
   cards.push({ key: 'free', title: 'Yang tidak dipotong', text: 'Libur terjadwal, cuti tahunan, dan hari tutup.', example: 'Dibayar penuh.', next: null });
   if (all || flags.overtime) cards.push({ key: 'overtime', title: 'Lembur', text: `Jam lembur yang disahkan dibayar ${rupiah(rules.overtimeRate)} per jam.`, example: `2 jam: ${rupiah(lineOf(run([], { overtime: [{ workDate: dates[0], hours: 2 }] }), 'OVERTIME')?.amount ?? 0)}`, next: nextText((r) => r.overtimeRate, (r) => `${rupiah(r.overtimeRate)} per jam`) });
-  if (all || flags.compensation) cards.push({ key: 'compensation', title: 'Kompensasi libur', text: `Diminta masuk di hari libur dan benar-benar masuk: ${multiplierLabel(rules.compensation)} gaji harian per hari.`, example: `1 hari: ${rupiah(lineOf(run([], { workRequests: [{ workDate: dates[0], present: true }] }), 'COMPENSATION')?.amount ?? 0)}`, next: nextText((r) => r.compensation, (r) => multiplierLabel(r.compensation)) });
+  if (all || flags.compensation) cards.push({ key: 'compensation', title: 'Kompensasi libur', text: `Masuk di hari libur yang dipilih (diminta atasan atau tidak): ${multiplierLabel(rules.compensation)} gaji harian per hari.`, example: `1 hari: ${rupiah(lineOf(run([], { workRequests: [{ workDate: dates[0], present: true }] }), 'COMPENSATION')?.amount ?? 0)}`, next: nextText((r) => r.compensation, (r) => multiplierLabel(r.compensation)) });
   cards.push(
     { key: 'forgot', title: 'Denda lupa absen', text: `Lupa absen masuk ${rupiah(rules.fines.IN)}, lupa absen pulang ${rupiah(rules.fines.OUT)}, lupa Selesai Istirahat ${rupiah(rules.fines.RETURN)} per kejadian yang penjelasannya disetujui. Mulai kejadian ke-5 pada jenis yang sama ditambah ${rupiah(rules.fines.surcharge)}.`, example: `Lupa absen pulang ke-1 sampai ke-4: ${rupiah(rules.fines.OUT)}; ke-5: ${rupiah(rules.fines.OUT + rules.fines.surcharge)}`, next: nextText((r) => r.fines, (r) => `masuk ${rupiah(r.fines.IN)}, pulang ${rupiah(r.fines.OUT)}, Selesai Istirahat ${rupiah(r.fines.RETURN)}, tambahan ${rupiah(r.fines.surcharge)}`) },
     { key: 'day_off', title: 'Denda tidak memilih libur', text: `Tidak memilih libur sampai batasnya: ${rupiah(rules.fines.dayOffMissing)} sekali per periode.`, example: rupiah(rules.fines.dayOffMissing), next: null },

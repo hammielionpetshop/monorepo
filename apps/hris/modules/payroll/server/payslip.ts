@@ -15,7 +15,7 @@ import { LINE_LABELS } from '../rules/attendance-pay';
 import { entryKindLabel } from '../rules/bonus';
 import { GROUP_LABELS, type DeductionGroup } from '../rules/deductions';
 import {
-  PAYSLIP_FROM, SLIP_STATUS_LABELS, applyResignFine, attendanceInputs, buildSlip, closeOpensAt, closeWindowOpen, correctionInputs, fundMovements, holdsFrom,
+  PAYSLIP_FROM, SLIP_STATUS_LABELS, WEEKLY_EXCESS_KIND, applyResignFine, isWeeklyPaidLine, attendanceInputs, buildSlip, closeOpensAt, closeWindowOpen, correctionInputs, fundMovements, holdsFrom,
   lastSlipLeftovers, objectionUntil, reasonProblem, slipNumber,
   type DeductionInput, type IncomeInput, type SlipComputation, type SlipHold, type SlipLine, type SlipLineDetails, type SlipStatus,
 } from '../rules/payslip';
@@ -36,6 +36,8 @@ import { slippedSourceKeys } from './slip-state';
 import { soSlipItems } from './so-variance';
 import { loadWeekRegimes, slipEndOf, slipPhrase, slipRangeText, weeklyCloseOpens } from './slip-period';
 import { computeWeeklySlip, ensureWeeklySkeletons, weeklyLastOf, weeklyPeople, type WeeklyResult } from './weekly-slip';
+import { weeklyInMonthlyNote, weeklyPaidForSlip } from './weekly-paid';
+import { monthlyPayDate } from './pay-date';
 
 // Periode Slip, Slip, penahan, dan langkah tutup (spec L4e-1). Satu penghitung `computeSlip` dipakai semua layar dan langkah tutup.
 
@@ -252,8 +254,14 @@ export async function computeSlip(person: PayrollPerson, periodStart: IsoDate, n
 
   const stop = person.lastStatus?.kind === 'DEACTIVATE' && person.lastStatus.effectiveOn <= end && person.lastStatus.effectiveOn > periodStart
     ? addDays(person.lastStatus.effectiveOn, -1) : end;
-  const built = buildSlip(income, deductions);
-  return { computation: withoutNotice ? applyResignFine(built, end) : built, stop, last, withoutNotice, forfeitBonusIds, voidCarryIds };
+  // Gaji 2 jenis (tahap 3): uang mingguan yang sudah dibayar untuk hari-hari periode ini diambil paling dulu; bersih = gaji bulanan.
+  const weeklyPaid = await weeklyPaidForSlip(person.id, periodStart);
+  const built = buildSlip(income, deductions, weeklyPaid);
+  const computation = withoutNotice ? applyResignFine(built, end) : built;
+  // Catatan hari hadir yang tidak dibayar mingguan (uangnya ada di gaji bulanan ini); hanya keterangan, angka tidak berubah.
+  const inMonthly = withoutNotice ? null : await weeklyInMonthlyNote(person.id, periodStart, weeklyPaid, now);
+  if (inMonthly) computation.lines.push(inMonthly);
+  return { computation, stop, last, withoutNotice, forfeitBonusIds, voidCarryIds };
 }
 
 /** Baris tersimpan (versi berlaku) slip tertutup orang ini yang kunci sumbernya cocok pola `like`. */
@@ -641,7 +649,14 @@ export type SlipView = {
   status: SlipStatus; statusLabel: string; number: string | null; version: number;
   closedAt: string | null; closedBy: string | null; objectionUntil: string | null;
   income: SlipLine[]; deductions: { group: DeductionGroup; label: string; lines: SlipLine[] }[];
-  totals: { income: number; taken: number; net: number; carried: number };
+  /** Uang mingguan yang sudah diterima untuk hari-hari periode ini (gaji 2 jenis): bukan potongan, ditampilkan terpisah. */
+  weekly: SlipLine[];
+  /** Catatan tanpa angka berubah (mis. hari hadir yang tidak dibayar mingguan sehingga ikut gaji bulanan). */
+  notes: SlipLine[];
+  /** Tanggal bayar menurut aturan (slip bulanan), mis. "1 Januari 2027". Null bila tidak diketahui. */
+  payDateText: string | null;
+  /** `taken` = potongan saja (tanpa uang mingguan); `net` = yang dibayar di slip ini; `weekly` = uang mingguan sudah diterima. */
+  totals: { income: number; taken: number; net: number; carried: number; weekly: number };
 };
 
 export async function loadSlip(id: number) {
@@ -668,8 +683,11 @@ async function storedLines(slip: SlipRow): Promise<SlipLine[]> {
   }));
 }
 
-function toView(slip: SlipRow, person: PayrollPerson, lines: SlipLine[], totals: SlipView['totals'], names: Map<number, string>): SlipView {
+function toView(slip: SlipRow, person: PayrollPerson, lines: SlipLine[], sums: Omit<SlipView['totals'], 'weekly'>, names: Map<number, string>, payDate: IsoDate | null = null): SlipView {
   const closed = slip.status === 'CLOSED';
+  const weekly = lines.filter(isWeeklyPaidLine);
+  const weeklyTotal = weekly.reduce((s, l) => s + l.taken, 0);
+  const totals = { ...sums, taken: sums.taken - weeklyTotal, weekly: weeklyTotal };
   const groups: DeductionGroup[] = ['a', 'b', 'c', 'd'];
   return {
     slipId: slip.id, employeeId: person.id, name: person.name, positionName: closed ? slip.positionName ?? person.positionName : person.positionName,
@@ -683,6 +701,9 @@ function toView(slip: SlipRow, person: PayrollPerson, lines: SlipLine[], totals:
     objectionUntil: slip.objectionUntil ? wibTime(slip.objectionUntil) : null,
     income: lines.filter((l) => l.section === 'INCOME'),
     deductions: groups.map((g) => ({ group: g, label: GROUP_LABELS[g], lines: lines.filter((l) => l.section === 'DEDUCTION' && l.group === g) })),
+    weekly,
+    notes: lines.filter((l) => l.section === 'NOTE'),
+    payDateText: payDate ? longDate(payDate) : null,
     totals,
   };
 }
@@ -690,13 +711,14 @@ function toView(slip: SlipRow, person: PayrollPerson, lines: SlipLine[], totals:
 /** Isi slip: tersimpan bila Ditutup, dihitung bila Perkiraan. */
 export async function slipContent(slip: SlipRow, person: PayrollPerson, now: Date) {
   const names = await accountNames();
+  const payDate = isWeeklyKind(slip.kind) ? null : await monthlyPayDate(slip.periodStart);
   if (slip.status === 'CLOSED') {
     const lines = await storedLines(slip);
-    return { view: toView(slip, person, lines, { income: slip.income ?? 0, taken: slip.taken ?? 0, net: slip.net ?? 0, carried: slip.carried ?? 0 }, names), hasSalary: true };
+    return { view: toView(slip, person, lines, { income: slip.income ?? 0, taken: slip.taken ?? 0, net: slip.net ?? 0, carried: slip.carried ?? 0 }, names, payDate), hasSalary: true };
   }
   const result = await computeAny(slip, person, now);
   const c = result?.computation ?? { lines: [], income: 0, taken: 0, net: 0, carried: 0 };
-  return { view: toView(slip, person, c.lines, { income: c.income, taken: c.taken, net: c.net, carried: c.carried }, names), hasSalary: result != null };
+  return { view: toView(slip, person, c.lines, { income: c.income, taken: c.taken, net: c.net, carried: c.carried }, names, payDate), hasSalary: result != null };
 }
 
 /** Penghitung menurut jenis slip: bulanan `computeSlip`, mingguan `computeWeeklySlip`. Null = slip bulanan tanpa gaji berlaku. */
@@ -808,6 +830,18 @@ async function closeOne(actor: Actor, slipId: number, announce: ChangeAnnounce, 
     const closedNumber = await db.transaction(async (tx) => {
       const [locked] = await tx.select().from(payslips).where(eq(payslips.id, slip.id)).for('update');
       if (!locked || locked.status !== 'ESTIMATE') throw new Conflict(locked ? await closedText(locked) : 'Slip tidak ditemukan.');
+      if (!isWeeklyKind(locked.kind)) {
+        // Uang mingguan dibayar/dibatalkan di antara hitung dan tutup: hitungan slip sudah basi (Bayar mingguan mengunci baris slip ini juga).
+        const paidNow = (await weeklyPaidForSlip(person.id, locked.periodStart, tx)).map((w) => `${w.sourceKey}=${w.amount}`).sort().join(',');
+        const amountsThen = new Map<string, number>();
+        for (const l of c.lines) {
+          if (!isWeeklyPaidLine(l) && l.lineKind !== WEEKLY_EXCESS_KIND) continue;
+          const key = l.sourceKey.replace(/:lebih$/, '');
+          amountsThen.set(key, (amountsThen.get(key) ?? 0) + l.amount);
+        }
+        const then = [...amountsThen].map(([k, v]) => `${k}=${v}`).sort().join(',');
+        if (paidNow !== then) throw new Conflict('Uang mingguan orang ini baru saja berubah. Muat ulang lalu tutup lagi.');
+      }
       await lockFunds(tx);
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext('hris.payslip_number'))`);
       let number = locked.number;
