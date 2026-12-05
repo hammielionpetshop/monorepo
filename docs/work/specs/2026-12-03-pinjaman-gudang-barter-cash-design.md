@@ -2,7 +2,7 @@
 
 # Pinjaman Gudang & Barter Cash (uang laci kasir yang bukan biaya)
 
-Tanggal: 2026-12-03 · Status: **PG-1 dikerjakan (`feat/pinjaman-gudang-laporan`), tayang staging — menunggu uji owner**; keputusan owner 2026-12-03 di §7 ·
+Tanggal: 2026-12-03 · Status: **DIBATALKAN owner 2026-12-05** (PG-1..PG-4; kode PG-1 + PG-4 dikeluarkan dari staging, tidak pernah tayang produksi — lihat `docs/work/WIP.md`); keputusan owner 2026-12-03 di §7 ·
 Dasar: [F2-2 Setoran](2026-11-08-f2-2-setoran-design.md), [F2-3 Pelunasan Otomatis](2026-11-08-f2-3-pelunasan-otomatis-design.md),
 [F2-4 Supplier & Arus Kas](2026-11-09-f2-4-supplier-arus-kas-design.md), [F2-6 Modul Finance](2026-11-12-f2-6-modul-finance-design.md)
 

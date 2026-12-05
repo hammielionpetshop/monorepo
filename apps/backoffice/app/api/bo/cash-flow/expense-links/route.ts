@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { requirePermission } from '@/lib/authz'
 import { db, expenseCategories, cashFlowCategories, eq, asc } from '@/lib/db'
-import { NON_COST_REPORT_KIND, isSpecialExpenseCategory } from '@/lib/services/special-expense-service'
 
 export const dynamic = 'force-dynamic'
 
@@ -44,17 +43,11 @@ export async function PUT(req: NextRequest) {
 
     if (cashFlowCategoryId !== null) {
       const [target] = await db
-        .select({ type: cashFlowCategories.type, isSystem: cashFlowCategories.isSystem, reportKind: cashFlowCategories.reportKind })
+        .select({ type: cashFlowCategories.type, isSystem: cashFlowCategories.isSystem })
         .from(cashFlowCategories)
         .where(eq(cashFlowCategories.id, cashFlowCategoryId))
         .limit(1)
       if (!target) return NextResponse.json({ error: 'Kategori Arus Kas tidak ditemukan' }, { status: 404 })
-      if (target.reportKind !== NON_COST_REPORT_KIND && (await isSpecialExpenseCategory(expenseCategoryId))) {
-        return NextResponse.json(
-          { error: 'Kategori ini dipakai untuk Pinjaman/Barter (bukan biaya) — hanya boleh disambungkan ke kategori "Bukan biaya"' },
-          { status: 400 },
-        )
-      }
       if (target.type !== 'EXPENSE' || target.isSystem) {
         return NextResponse.json({ error: 'Pilih kategori pengeluaran biasa (bukan pendapatan atau kategori sistem)' }, { status: 400 })
       }

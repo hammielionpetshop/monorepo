@@ -19,7 +19,6 @@ export interface ShiftDepositStatusView {
     key: string
     paymentMethodName: string
     expected: number
-    barter: number
     status: 'PENDING' | 'AWAITING_FUNDS' | 'VERIFIED'
     received: number | null
     variance: number | null
@@ -86,10 +85,7 @@ export function DepositStatusPanel({ status }: { status: ShiftDepositStatusView 
               {status.noncash.map((n) => (
                 <li key={n.key} className="flex flex-wrap items-center gap-2">
                   <span className="text-foreground">{n.paymentMethodName}</span>
-                  <span className="text-muted-foreground">
-                    {formatRupiah(n.expected)}
-                    {n.barter > 0 && ` (termasuk barter ${formatRupiah(n.barter)})`}
-                  </span>
+                  <span className="text-muted-foreground">{formatRupiah(n.expected)}</span>
                   {n.status === 'PENDING' && <Pill tone="amber">Menunggu</Pill>}
                   {n.status === 'AWAITING_FUNDS' && <Pill tone="blue">Dana belum cair</Pill>}
                   {n.status === 'VERIFIED' && (

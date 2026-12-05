@@ -179,7 +179,6 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { href: '/shift-history', label: 'Riwayat Shift', icon: Clock, roles: ['OWNER', 'GM', 'FINANCE', 'MANAGER'] },
       { href: '/deposits', label: 'Setoran', icon: Landmark, roles: ['OWNER', 'GM', 'FINANCE'] },
-      { href: '/warehouse-loans', label: 'Pinjaman & Barter', icon: HandCoins, roles: ['OWNER', 'GM', 'FINANCE'] },
       { href: '/cashier-variance', label: 'Minus Kasir', icon: Scale, roles: ['OWNER', 'GM', 'FINANCE'] },
     ],
   },

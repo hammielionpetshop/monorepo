@@ -295,10 +295,7 @@ export default function DepositsClient(props: Props) {
                     <td className="px-3 py-2 whitespace-nowrap">{r.businessDate}</td>
                     <td className="px-3 py-2">{r.branchName} · {r.shiftNumber ? `#${r.shiftNumber}` : <span className="text-blue-700">Pelunasan BO</span>}</td>
                     <td className="px-3 py-2">{r.paymentMethodName}</td>
-                    <td className="px-3 py-2 text-right tabular-nums">
-                      {formatRupiah(r.expected)}
-                      {r.barter > 0 && <span className="block text-xs text-muted-foreground">termasuk barter {formatRupiah(r.barter)}</span>}
-                    </td>
+                    <td className="px-3 py-2 text-right tabular-nums">{formatRupiah(r.expected)}</td>
                     <td className="px-3 py-2">{r.moneyPlaceName ?? r.linkedPlaceName ?? <span className="text-xs text-destructive">belum ditautkan</span>}</td>
                     <td className="px-3 py-2">
                       {r.status === 'PENDING' ? <span className="text-xs text-amber-700 dark:text-amber-400">Menunggu</span> : <Pill status={r.status} />}

@@ -15,7 +15,6 @@ import {
   or,
 } from '@/lib/db'
 import type { SQL } from 'drizzle-orm'
-import { checkExpenseCategoryForBranch } from './special-expense-service'
 
 /** Batas `integer` PostgreSQL — nominal di atas ini membuat insert gagal dengan error mentah. */
 export const MAX_AMOUNT = 2147483647
@@ -25,12 +24,10 @@ export type ShiftExpenseError =
   | 'NOT_FOUND'
   | 'SHIFT_CLOSED'
   | 'OUT_OF_SCOPE'
-  /** Kategori pinjaman dipakai di laci cabang peminjamnya sendiri (`detail` = pesan untuk pengguna). */
-  | 'CATEGORY_NOT_ALLOWED'
 
 export class ShiftExpenseServiceError extends Error {
-  constructor(public readonly code: ShiftExpenseError, public readonly detail?: string) {
-    super(detail ?? code)
+  constructor(public readonly code: ShiftExpenseError) {
+    super(code)
     this.name = 'ShiftExpenseServiceError'
   }
 }
@@ -200,10 +197,6 @@ export async function updateShiftExpense(
 ) {
   const ctx = await loadContext(expenseId)
   assertMutable(ctx, allowedBranchId)
-  if (patch.categoryId != null && patch.categoryId !== ctx.categoryId) {
-    const rejection = await checkExpenseCategoryForBranch(patch.categoryId, ctx.branchId)
-    if (rejection) throw new ShiftExpenseServiceError('CATEGORY_NOT_ALLOWED', rejection)
-  }
 
   const values: Record<string, unknown> = {}
   if (patch.amount !== undefined) values.amount = patch.amount
