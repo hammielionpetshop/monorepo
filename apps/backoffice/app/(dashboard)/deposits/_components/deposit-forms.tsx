@@ -10,6 +10,7 @@ import type { SettlementLine } from '@/lib/services/deposit-settlement-service'
 import { NewBadge } from '@/components/ui/new-badge'
 import { ReceiveGuide } from './receive-guide'
 import { VerifyGuide } from './verify-guide'
+import { NoncashGuide } from './noncash-guide'
 
 // Form & modal menu Setoran (F2-2). Semua angka diketik Finance; tidak ada yang terisi otomatis
 // dari angka sistem kecuali saran rincian sebab.
@@ -544,6 +545,12 @@ export function NoncashModal({ row, mode, onClose, onDone }: {
   return (
     <Modal title={mode === 'correct' ? `Koreksi ${title}` : title} onClose={onClose} busy={busy}>
       <div className="space-y-3 text-sm">
+        {mode === 'verify' && (
+          <div className="flex items-center gap-2">
+            <NoncashGuide />
+            <NewBadge feature="fitur/panduan-setoran" />
+          </div>
+        )}
         <div className="rounded-md bg-muted/50 p-3 space-y-1">
           <div className="flex justify-between"><span className="text-muted-foreground">Angka sistem</span><span className="font-medium tabular-nums">{formatRupiah(row.expected)}</span></div>
           <div className="flex justify-between"><span className="text-muted-foreground">Rekening tujuan</span><span>{row.linkedPlaceName ?? <span className="text-destructive">belum ditautkan</span>}</span></div>
