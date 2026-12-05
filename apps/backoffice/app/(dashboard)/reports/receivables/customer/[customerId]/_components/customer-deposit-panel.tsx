@@ -11,6 +11,13 @@ import { digitsOnly, formatRupiahInput } from '@/lib/number-input'
 import type { PaymentMethod } from '../../../_components/types'
 
 /** Satu baris Isi Deposit (Tahap 4a). */
+/** Jenis baris buku deposit (Tahap 4b menambah USE dan RESTORE). */
+const DEPOSIT_KIND_LABEL: Record<string, string> = {
+  TOPUP: 'Isi deposit',
+  USE: 'Dipakai untuk nota piutang',
+  RESTORE: 'Kembali dari retur/pembatalan nota',
+}
+
 export interface DepositEntry {
   id: number
   kind: string
@@ -190,14 +197,14 @@ export default function CustomerDepositPanel({
               {entries.map((e) => (
                 <tr key={e.id} className={`border-t border-border ${e.voidedAt ? 'text-muted-foreground' : ''}`}>
                   <td className="px-3 py-2">{formatDateOnly(e.createdAt)}</td>
-                  <td className="px-3 py-2">{e.note ?? 'Isi deposit'}</td>
+                  <td className="px-3 py-2">{e.note ?? DEPOSIT_KIND_LABEL[e.kind] ?? 'Isi deposit'}</td>
                   <td className="px-3 py-2">{e.paymentMethodName ?? '-'}</td>
-                  <td className={`px-3 py-2 text-right ${e.voidedAt ? 'line-through' : ''}`}>{IDR.format(e.amount)}</td>
+                  <td className={`px-3 py-2 text-right ${e.voidedAt ? 'line-through' : ''} ${e.amount < 0 ? 'text-red-700' : ''}`}>{IDR.format(e.amount)}</td>
                   <td className="px-3 py-2">{e.createdByName ?? '-'}</td>
                   <td className="px-3 py-2">
                     {e.voidedAt
                       ? `Dibatalkan ${formatDateOnly(e.voidedAt)}${e.voidedByName ? ` oleh ${e.voidedByName}` : ''}${e.voidReason ? `: ${e.voidReason}` : ''}`
-                      : 'Masuk'}
+                      : e.kind === 'USE' ? 'Dipakai' : e.kind === 'RESTORE' ? 'Kembali' : 'Masuk'}
                   </td>
                   <td className="px-3 py-2 text-right">
                     {canVoid && e.kind === 'TOPUP' && !e.voidedAt && (

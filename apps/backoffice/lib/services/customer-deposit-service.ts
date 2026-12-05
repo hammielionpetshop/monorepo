@@ -1,4 +1,4 @@
-import { db, customerDebts, customerDepositEntries, debtPayments, eq, and, asc, inArray, notInArray, sql } from '../db'
+import { db, customerDebts, customerDepositEntries, debtPayments, eq, and, asc, inArray, notInArray, ne, isNull, isNotNull, sql } from '../db'
 import type { Tx } from '../stock-adjustment'
 import { alokasiPembayaranHutang } from '../debt-payment-alloc'
 import { findOpenShiftId, resolveShiftId } from './shift-resolver'
@@ -232,4 +232,197 @@ export async function voidCustomerDepositTopUpInTx(
     .where(eq(customerDepositEntries.id, entry.id))
 
   return { entryId: entry.id, amount: entry.amount, balance: balance - entry.amount }
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Tahap 4b — saldo deposit dipakai otomatis untuk nota piutang (migrasi 0083).
+//
+// Pemakaian tidak menyentuh debt_payments (tidak ada uang bergerak; uangnya sudah dihitung saat Isi Deposit):
+// baris USE (−) di buku deposit + customer_debts.deposit_applied_amount. Bila nota itu diretur/void/diedit,
+// bagian deposit kembali lewat baris RESTORE (+). Sesudah saldo bertambah, saldo langsung dipakai lagi untuk
+// nota terbuka lain di cabang itu, supaya deposit dan piutang tidak pernah hidup bersamaan (keputusan owner).
+// ---------------------------------------------------------------------------------------------------------
+
+/** Status nota sesudah sebagian/seluruhnya tertutup uang atau deposit. */
+export function debtStatusAfterCover(remainingAmount: number, paidAmount: number, depositAppliedAmount: number) {
+  if (remainingAmount <= 0) return 'PAID' as const
+  return paidAmount > 0 || depositAppliedAmount > 0 ? ('PARTIAL' as const) : ('UNPAID' as const)
+}
+
+export type DepositUseResult = {
+  /** Total saldo yang terpakai pada panggilan ini. */
+  applied: number
+  byDebt: Array<{ debtId: number; amount: number }>
+  balance: number
+}
+
+/**
+ * Pakai saldo deposit pelanggan di satu cabang untuk nota piutang terbuka cabang itu, tertua lebih dulu.
+ * Aman dipanggil kapan saja (saldo 0 = tidak melakukan apa-apa). Dipanggil sesudah nota piutang lahir
+ * (kasir, edit nota, hutang manual) dan sesudah saldo bertambah kembali (RESTORE, batal pemutihan).
+ */
+export async function applyDepositToOpenDebtsInTx(
+  tx: Tx,
+  input: { customerId: number; branchId: number; userId: number | null; note?: string | null },
+): Promise<DepositUseResult> {
+  await lockCustomerDeposit(tx, input.customerId, input.branchId)
+  const balance = await customerDepositBalance(tx, input.customerId, input.branchId)
+  if (balance <= 0) return { applied: 0, byDebt: [], balance }
+
+  const open = await tx
+    .select({
+      id: customerDebts.id,
+      createdAt: customerDebts.createdAt,
+      totalAmount: customerDebts.totalAmount,
+      paidAmount: customerDebts.paidAmount,
+      remainingAmount: customerDebts.remainingAmount,
+      depositAppliedAmount: customerDebts.depositAppliedAmount,
+      status: customerDebts.status,
+    })
+    .from(customerDebts)
+    .where(and(
+      eq(customerDebts.customerId, input.customerId),
+      eq(customerDebts.branchId, input.branchId),
+      notInArray(customerDebts.status, ['PAID', 'VOIDED']),
+    ))
+    .orderBy(asc(customerDebts.createdAt), asc(customerDebts.id))
+    .for('update')
+
+  // Pembagiannya sama dengan pelunasan (tertua dulu, tidak melebihi sisa); bedanya yang bertambah
+  // deposit_applied_amount, bukan paid_amount.
+  const { alokasi } = alokasiPembayaranHutang(open, balance)
+  const byDebt: DepositUseResult['byDebt'] = []
+  for (const a of alokasi) {
+    const debt = open.find((d) => d.id === a.debtId)!
+    await tx.insert(customerDepositEntries).values({
+      customerId: input.customerId,
+      branchId: input.branchId,
+      kind: 'USE',
+      amount: -a.bayar,
+      debtId: a.debtId,
+      note: input.note ?? 'Dipakai untuk nota piutang',
+      createdBy: input.userId,
+    })
+    await tx
+      .update(customerDebts)
+      .set({
+        depositAppliedAmount: debt.depositAppliedAmount + a.bayar,
+        remainingAmount: a.remainingAmountBaru,
+        status: a.statusBaru,
+      })
+      .where(eq(customerDebts.id, a.debtId))
+    byDebt.push({ debtId: a.debtId, amount: a.bayar })
+  }
+  const applied = byDebt.reduce((n, b) => n + b.amount, 0)
+  return { applied, byDebt, balance: balance - applied }
+}
+
+/**
+ * Kembalikan bagian deposit sebuah nota ke saldo (baris RESTORE). Pemanggil yang mengubah kolom
+ * customer_debts (deposit_applied_amount/total/remaining/status) karena tiap jalur (retur, void, edit)
+ * punya aturan angkanya sendiri; sesudahnya pemanggil memanggil applyDepositToOpenDebtsInTx.
+ */
+export async function restoreDepositInTx(
+  tx: Tx,
+  input: {
+    debtId: number
+    customerId: number
+    branchId: number
+    amount: number
+    userId: number | null
+    note: string
+    returnId?: string | null
+  },
+) {
+  const amount = Math.round(input.amount)
+  if (amount <= 0) return
+  await lockCustomerDeposit(tx, input.customerId, input.branchId)
+  await tx.insert(customerDepositEntries).values({
+    customerId: input.customerId,
+    branchId: input.branchId,
+    kind: 'RESTORE',
+    amount,
+    debtId: input.debtId,
+    returnId: input.returnId ?? null,
+    note: input.note.slice(0, 255),
+    createdBy: input.userId,
+  })
+}
+
+/**
+ * Pembatalan retur: bagian yang dulu kembali ke deposit ditarik lagi dari saldo SEBATAS saldo yang masih ada
+ * (baris USE ke nota yang sama). Kekurangannya kembali jadi sisa piutang — saldo mungkin sudah terpakai
+ * untuk nota lain sejak retur itu. Mengembalikan jumlah yang berhasil ditarik dari deposit.
+ */
+export async function reapplyDepositForDebtInTx(
+  tx: Tx,
+  input: { debtId: number; customerId: number; branchId: number; amount: number; userId: number | null; note: string },
+): Promise<number> {
+  const wanted = Math.round(input.amount)
+  if (wanted <= 0) return 0
+  await lockCustomerDeposit(tx, input.customerId, input.branchId)
+  const balance = await customerDepositBalance(tx, input.customerId, input.branchId)
+  const take = Math.min(wanted, Math.max(0, balance))
+  if (take <= 0) return 0
+  await tx.insert(customerDepositEntries).values({
+    customerId: input.customerId,
+    branchId: input.branchId,
+    kind: 'USE',
+    amount: -take,
+    debtId: input.debtId,
+    note: input.note.slice(0, 255),
+    createdBy: input.userId,
+  })
+  return take
+}
+
+/** Jumlah RESTORE yang tercatat untuk satu retur (aktif) — dipakai saat retur dibatalkan. */
+export async function restoredDepositForReturn(tx: Tx, returnId: string): Promise<number> {
+  const [row] = await tx
+    .select({ total: sql<number>`CAST(COALESCE(SUM(${customerDepositEntries.amount}), 0) AS INTEGER)` })
+    .from(customerDepositEntries)
+    .where(and(
+      eq(customerDepositEntries.returnId, returnId),
+      eq(customerDepositEntries.kind, 'RESTORE'),
+      isNull(customerDepositEntries.voidedAt),
+    ))
+  return Number(row?.total ?? 0)
+}
+
+/**
+ * Kunci saldo deposit pelanggan yang piutangnya lahir dari transaksi ini, SEBELUM baris piutang dikunci —
+ * urutan kunci sama dengan Isi Deposit (deposit dulu, lalu nota) supaya void/retur/edit tidak saling
+ * menunggu dengan Isi Deposit yang berjalan bersamaan.
+ */
+export async function lockDepositForTransactionInTx(tx: Tx, transactionId: number) {
+  const rows = await tx
+    .selectDistinct({ customerId: customerDebts.customerId, branchId: customerDebts.branchId })
+    .from(customerDebts)
+    .where(and(
+      eq(customerDebts.transactionId, transactionId),
+      ne(customerDebts.status, 'VOIDED'),
+      isNotNull(customerDebts.branchId),
+    ))
+  for (const r of rows) await lockCustomerDeposit(tx, r.customerId, r.branchId!)
+}
+
+/**
+ * Bagian deposit satu nota + saldo pelanggan sekarang di cabang nota — untuk struk kasir
+ * ("Dibayar dari deposit" + "Sisa deposit"). null = nota ini tidak memakai deposit.
+ */
+export async function transactionDepositInfo(
+  executor: Executor,
+  transactionId: number,
+): Promise<{ applied: number; balance: number } | null> {
+  const [row] = await executor
+    .select({
+      applied: sql<number>`CAST(COALESCE(SUM(${customerDebts.depositAppliedAmount}), 0) AS INTEGER)`,
+      customerId: sql<number | null>`MIN(${customerDebts.customerId})`,
+      branchId: sql<number | null>`MIN(${customerDebts.branchId})`,
+    })
+    .from(customerDebts)
+    .where(and(eq(customerDebts.transactionId, transactionId), ne(customerDebts.status, 'VOIDED')))
+  const applied = Number(row?.applied ?? 0)
+  if (applied <= 0 || row?.customerId == null || row.branchId == null) return null
+  return { applied, balance: await customerDepositBalance(executor, Number(row.customerId), Number(row.branchId)) }
 }

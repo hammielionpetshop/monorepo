@@ -513,7 +513,12 @@ export default function CustomerReceivableWorkClient({
                         {formatDateOnly(n.dueAt)}{overdueRow ? ' ⚠' : ''}
                       </td>
                       <td className="px-3 py-2 text-right">{IDR.format(n.totalAmount)}</td>
-                      <td className="px-3 py-2 text-right">{IDR.format(n.paidAmount)}</td>
+                      <td className="px-3 py-2 text-right">
+                        {IDR.format(n.paidAmount)}
+                        {(n.depositAppliedAmount ?? 0) > 0 && (
+                          <span className="block text-[11px] text-green-700">+ deposit {IDR.format(n.depositAppliedAmount ?? 0)}</span>
+                        )}
+                      </td>
                       <td className="px-3 py-2 text-right font-semibold">{IDR.format(n.remainingAmount)}</td>
                       <td className="px-3 py-2 text-right">
                         {!isChecked || amountNum <= 0 ? (

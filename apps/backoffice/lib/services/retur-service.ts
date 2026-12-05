@@ -4,6 +4,7 @@ import type { SQL } from 'drizzle-orm';
 import { StockService } from './stock-service';
 import { cancelGroomingOrdersForReturInTx, restoreGroomingOrdersAfterReturCancelInTx } from './grooming-order-service';
 import { hitungPemotonganPiutang, hitungPengembalianPiutang } from '../retur-debt';
+import { applyDepositToOpenDebtsInTx, lockDepositForTransactionInTx, reapplyDepositForDebtInTx, restoreDepositInTx, restoredDepositForReturn } from './customer-deposit-service';
 import { netLineAmount, netRefundAmount } from '../line-net-value';
 import {
   db,
@@ -265,7 +266,8 @@ export class ReturService {
     const [debtRow] = await db
       .select({
         // Bagian yang sudah diputihkan juga dipotong retur (bukan dikembalikan tunai), jadi ikut dijumlah.
-        remaining: sql<string>`COALESCE(SUM(${customerDebts.remainingAmount} + ${customerDebts.writtenOffAmount}), 0)`,
+        // Begitu juga bagian yang dibayar deposit (Tahap 4b): kembali ke saldo deposit, bukan uang tunai.
+        remaining: sql<string>`COALESCE(SUM(${customerDebts.remainingAmount} + ${customerDebts.writtenOffAmount} + ${customerDebts.depositAppliedAmount}), 0)`,
       })
       .from(customerDebts)
       .where(and(eq(customerDebts.transactionId, trx.id), ne(customerDebts.status, 'VOIDED')));
@@ -804,6 +806,7 @@ export class ReturService {
     // Barisnya dikunci lebih dulu, alasannya sama dengan void-service: pencatatan pelunasan
     // hutang membaca lalu menulis `paid_amount`/`remaining_amount` baris yang sama, jadi tanpa
     // kunci, retur dan pelunasan yang berbarengan bisa saling menimpa.
+    await lockDepositForTransactionInTx(tx, payload.transactionId);
     const debtRows = await tx
       .select({
         id: customerDebts.id,
@@ -811,6 +814,7 @@ export class ReturService {
         paidAmount: customerDebts.paidAmount,
         remainingAmount: customerDebts.remainingAmount,
         writtenOffAmount: customerDebts.writtenOffAmount,
+        depositAppliedAmount: customerDebts.depositAppliedAmount,
         customerId: customerDebts.customerId,
         branchId: customerDebts.branchId,
       })
@@ -827,6 +831,7 @@ export class ReturService {
           totalAmount: p.totalAmountBaru,
           remainingAmount: p.remainingAmountBaru,
           writtenOffAmount: p.writtenOffAmountBaru,
+          depositAppliedAmount: p.depositAppliedAmountBaru,
           status: p.statusBaru,
         })
         .where(eq(customerDebts.id, p.debtId));
@@ -858,6 +863,24 @@ export class ReturService {
         returnId: newReturn.id,
         createdBy: payload.processedById,
       });
+    }
+
+    // Deposit Pelanggan 4b: bagian nota yang dulu dibayar deposit kembali ke saldo deposit (bukan tunai),
+    // lalu saldo itu langsung membayar nota terbuka lain pelanggan di cabang itu.
+    for (const p of potongan) {
+      if (p.depositCut <= 0) continue;
+      const debt = debtRows.find((d) => d.id === p.debtId)!;
+      if (debt.branchId == null) continue;
+      await restoreDepositInTx(tx, {
+        debtId: p.debtId,
+        customerId: debt.customerId,
+        branchId: debt.branchId,
+        amount: p.depositCut,
+        userId: payload.processedById,
+        note: `Kembali dari retur ${returnNumber}`,
+        returnId: newReturn.id,
+      });
+      await applyDepositToOpenDebtsInTx(tx, { customerId: debt.customerId, branchId: debt.branchId, userId: payload.processedById });
     }
 
     // 6. Process each item for stock reversal
@@ -1138,6 +1161,7 @@ export class ReturService {
         .limit(1);
 
       if (trxHeader?.status !== 'VOIDED') {
+        await lockDepositForTransactionInTx(tx, ret.transactionId);
         const [debt] = await tx
           .select({
             id: customerDebts.id,
@@ -1145,6 +1169,9 @@ export class ReturService {
             paidAmount: customerDebts.paidAmount,
             remainingAmount: customerDebts.remainingAmount,
             writtenOffAmount: customerDebts.writtenOffAmount,
+            depositAppliedAmount: customerDebts.depositAppliedAmount,
+            customerId: customerDebts.customerId,
+            branchId: customerDebts.branchId,
           })
           .from(customerDebts)
           .where(eq(customerDebts.transactionId, ret.transactionId))
@@ -1161,13 +1188,27 @@ export class ReturService {
             .from(customerDebtWriteOffs)
             .where(and(eq(customerDebtWriteOffs.returnId, payload.returnId), isNull(customerDebtWriteOffs.voidedAt)));
           const writtenOffPart = cutRows.reduce((n, r) => n - r.amount, 0);
-          const pulih = hitungPengembalianPiutang(debt, ret.debtReductionAmount, writtenOffPart);
+          // Bagian yang dulu kembali ke deposit ditarik lagi dari saldo sebatas saldo yang masih ada;
+          // kekurangannya jadi tagihan lagi.
+          const depositPart = await restoredDepositForReturn(tx, payload.returnId);
+          const depositReapplied = depositPart > 0 && debt.branchId != null
+            ? await reapplyDepositForDebtInTx(tx, {
+                debtId: debt.id,
+                customerId: debt.customerId,
+                branchId: debt.branchId,
+                amount: depositPart,
+                userId: payload.cancelledById,
+                note: `Retur dibatalkan: ${payload.cancelReason}`,
+              })
+            : 0;
+          const pulih = hitungPengembalianPiutang(debt, ret.debtReductionAmount, writtenOffPart, depositReapplied);
           await tx
             .update(customerDebts)
             .set({
               totalAmount: pulih.totalAmountBaru,
               remainingAmount: pulih.remainingAmountBaru,
               writtenOffAmount: pulih.writtenOffAmountBaru,
+              depositAppliedAmount: pulih.depositAppliedAmountBaru,
               status: pulih.statusBaru,
             })
             .where(eq(customerDebts.id, pulih.debtId));

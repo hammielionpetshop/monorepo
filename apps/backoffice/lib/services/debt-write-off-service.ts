@@ -1,4 +1,5 @@
 import { db, customerDebts, customerDebtWriteOffs, eq, and, inArray } from '../db'
+import { applyDepositToOpenDebtsInTx, debtStatusAfterCover } from './customer-deposit-service'
 import type { Tx } from '../stock-adjustment'
 
 /**
@@ -132,13 +133,17 @@ export async function voidWriteOff(input: { customerId: number; writeOffId: numb
       .set({
         writtenOffAmount: debt.writtenOffAmount - row.amount,
         remainingAmount,
-        status: debt.paidAmount > 0 ? 'PARTIAL' : 'UNPAID',
+        status: debtStatusAfterCover(remainingAmount, debt.paidAmount, debt.depositAppliedAmount),
       })
       .where(eq(customerDebts.id, debt.id))
     await tx
       .update(customerDebtWriteOffs)
       .set({ voidedAt: new Date(), voidedBy: input.userId, voidReason: input.reason.trim() })
       .where(eq(customerDebtWriteOffs.id, row.id))
+    // Deposit Pelanggan 4b: nota yang terbuka lagi langsung dibayar dari saldo deposit bila ada.
+    if (debt.branchId != null) {
+      await applyDepositToOpenDebtsInTx(tx, { customerId: debt.customerId, branchId: debt.branchId, userId: input.userId })
+    }
 
     return { debtId: debt.id, amount: row.amount, remainingAmount }
   })

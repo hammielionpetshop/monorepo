@@ -1,7 +1,8 @@
 # Deposit Pelanggan (Tahap 4 temuan piutang)
 
 Tanggal: 2026-12-05 · Branch `feat/deposit-pelanggan` (ditumpuk di atas `feat/putihkan-piutang`, karena layar kerjanya
-ada di sana) · Migrasi petshop `0082` · Status: Tahap 4a dikerjakan, menunggu uji owner di staging.
+ada di sana) · Migrasi petshop `0082` · Status: Tahap 4a lolos uji owner di staging (5 Des, "cocok"). Tahap 4b:
+branch `feat/deposit-pelanggan-pakai` (ditumpuk di atas `feat/deposit-pelanggan`) · migrasi petshop `0083`.
 
 ## Latar
 
@@ -71,7 +72,38 @@ tunai hari ini") sengaja tidak memasukkan isi deposit.
   Isi Deposit tunai masuk laci, cabang lain & metode Hutang ditolak, non-tunai tanpa shift di verifikasi, batal
   Owner/GM + tolak hapus) — terdaftar di `vitest.stock-integration.config.ts`.
 
+## Tahap 4b — deposit dipakai otomatis (5 Des)
+
+Keputusan owner 5 Des: (2) deposit hanya terpakai bila kasir memilih metode **Hutang** — bayar penuh tunai/non-tunai
+tidak menyentuh deposit; (3) void dan koreksi nota diperlakukan seperti retur: bagian deposit kembali ke deposit;
+(4) hutang manual Master Data juga dipotong deposit; (5) Isi Deposit dari kasir = semua kasir yang bergabung di shift.
+
+- **Data (migrasi 0083):** `customer_debts.deposit_applied_amount` (≥ 0); `customer_deposit_entries` + `debt_id`,
+  `return_id`, jenis `USE` (amount < 0, `debt_id` wajib, tanpa metode bayar) dan `RESTORE` (amount > 0, `debt_id`
+  wajib). Invarian: `remaining = total − paid − written_off − deposit_applied`. Pemakaian tidak menulis
+  `debt_payments` dan bukan uang masuk; semua pembaca uang (laci, verifikasi non-tunai, Finance) tetap menyaring
+  `kind = 'TOPUP'`.
+- **Satu fungsi pemakai** `applyDepositToOpenDebtsInTx` (saldo → nota terbuka cabang itu, tertua dulu; status
+  `PARTIAL`/`PAID`). Dipanggil sesudah: nota Hutang kasir (`transaction-service`), koreksi nota
+  (`transaction-edit-service`: bagian deposit lama dikembalikan utuh dulu lalu dipakai ulang), hutang manual, dan setiap
+  saldo kembali (void, retur, batal pemutihan) — supaya deposit dan piutang tidak hidup bersamaan.
+- **Retur:** urutan potong sisa tagihan → bagian diputihkan → bagian deposit (`RESTORE` + `return_id`) → baru refund
+  tunai. Layar retur menghitung bagian deposit sebagai "memotong piutang" (bukan tunai). **Batal retur:** bagian
+  deposit ditarik lagi (`USE`) sebatas saldo yang masih ada; kekurangannya kembali jadi sisa tagihan.
+- **Void:** bagian deposit kembali utuh (`RESTORE`), nota `VOIDED`, `deposit_applied_amount = 0`.
+- **Kunci:** void/retur/edit mengunci saldo deposit (`lockDepositForTransactionInTx`) sebelum mengunci baris piutang —
+  urutan sama dengan Isi Deposit.
+- **Kasir:** tanda "Deposit pelanggan Rp …" di layar bayar (`GET /api/pos/customers/[id]/deposit`); struk pertama
+  mencetak "Dibayar dari deposit" + "Sisa deposit" (`depositReceiptRows`, tiga jalur cetak). Menu Piutang kasir:
+  saldo deposit, cari semua pelanggan, uang > piutang → `POST /api/pos/customers/[id]/deposit` (Isi Deposit; wajib
+  kasir aktif di shift, `requireCashierShiftForPos`).
+- **Batas yang diketahui:** cetak ulang struk dari riwayat belum memuat baris deposit (hanya struk pertama); Master
+  Data › detail pelanggan belum menampilkan bagian deposit per nota.
+- **Uji:** `lib/services/customer-deposit-use.integration.test.ts` (9 skenario: kasir, saldo lebih, void, void →
+  lunasi nota lain, retur + batal, batal retur saat saldo terpakai, edit nota, hutang manual, Isi Deposit kasir) +
+  unit `retur-debt.test.ts` dan `escpos-receipt.test.ts`.
+
 ## Di luar lingkup / berikutnya
 
-- 4b (kata kunci "lanjut deposit pelanggan 4b"), 4c pengembalian deposit.
-- Migrasi 0082 butuh 0078–0081 di kandidat rilis (`migrations:check` hanya lulus pada kandidat yang memuat semuanya).
+- 4c pengembalian deposit (kata kunci "lanjut deposit pelanggan 4c").
+- Migrasi 0082–0083 butuh 0078–0081 di kandidat rilis (`migrations:check` hanya lulus pada kandidat yang memuat semuanya).

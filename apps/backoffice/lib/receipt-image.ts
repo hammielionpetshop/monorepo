@@ -1,5 +1,5 @@
 import { ongkirReceiptRows } from '@/lib/ongkir'
-import { GIFT_RECEIPT_AMOUNT, giftNoteRows, isGiftLine, lineDiscountRows, lineGrossAmount, receiptNoteDiscount, receiptSavings, savingsText } from '@/lib/receipt-lines'
+import { depositReceiptRows, GIFT_RECEIPT_AMOUNT, giftNoteRows, isGiftLine, lineDiscountRows, lineGrossAmount, receiptNoteDiscount, receiptSavings, savingsText } from '@/lib/receipt-lines'
 import Big from 'big.js'
 import { wrapLines } from '@/components/pos/cart-preview-image'
 import { toReceiptPrintData, type ReceiptSource } from './receipt-data'
@@ -119,6 +119,7 @@ export async function renderReceiptImages(
     addPair(data.paymentMethodName, money(data.amountPaid))
   }
   addPair('Kembalian', money(data.change))
+  for (const row of depositReceiptRows(data.deposit)) addPair(row.label, money(row.amount))
   rule()
   addText('Terima kasih telah berbelanja!', { center: true })
   addText('Barang yang sudah dibeli', { center: true })
