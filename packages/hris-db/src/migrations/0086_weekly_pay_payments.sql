@@ -36,6 +36,7 @@ CREATE INDEX "weekly_pay_payments_batch_idx" ON "hris"."weekly_pay_payments" USI
 CREATE TRIGGER weekly_pay_payments_no_delete BEFORE DELETE ON hris.weekly_pay_payments FOR EACH ROW EXECUTE FUNCTION hris.reject_change();
 --> statement-breakpoint
 -- Bayar & batal bayar uang mingguan: Finance (keputusan owner 5 Des 2026) + Pemilik/GM (full_access, tanpa baris).
+-- Jabatan full_access tidak diberi baris (trigger position_grants_not_full_access menolak; haknya sudah otomatis).
 INSERT INTO hris.position_grants (position_id, action, scope)
-SELECT p.id, 'weekly_pay.pay', 'ALL'::hris.access_scope FROM hris.positions p WHERE lower(btrim(p.name)) = 'finance'
+SELECT p.id, 'weekly_pay.pay', 'ALL'::hris.access_scope FROM hris.positions p WHERE lower(btrim(p.name)) = 'finance' AND NOT p.full_access
 ON CONFLICT DO NOTHING;
