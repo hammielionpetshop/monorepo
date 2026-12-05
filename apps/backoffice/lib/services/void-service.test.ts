@@ -9,6 +9,13 @@ vi.mock('@/lib/services/grooming-order-service', () => ({
   cancelGroomingOrdersForReturInTx: vi.fn(async () => 0),
   restoreGroomingOrdersAfterReturCancelInTx: vi.fn(async () => 0),
 }))
+// Deposit Pelanggan 4b memakai SQL nyata (kunci advisory, selectDistinct) yang tak didukung DB tiruan di sini;
+// perilakunya diuji di customer-deposit-use.integration.test.ts. Tanpa saldo deposit, panggilan ini tidak berbuat apa-apa.
+vi.mock('./customer-deposit-service', () => ({
+  applyDepositToOpenDebtsInTx: vi.fn().mockResolvedValue({ applied: 0, byDebt: [], balance: 0 }),
+  lockDepositForTransactionInTx: vi.fn().mockResolvedValue(undefined),
+  restoreDepositInTx: vi.fn().mockResolvedValue(undefined),
+}))
 vi.mock('./stock-lock', () => ({ lockProductStocks: vi.fn().mockResolvedValue(undefined) }))
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
