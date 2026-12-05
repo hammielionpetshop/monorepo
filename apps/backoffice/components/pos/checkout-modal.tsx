@@ -181,6 +181,15 @@ export default function CheckoutModal({
       .catch(() => {
         if (!cancelled) setCouriers([])
       })
+    return () => {
+      cancelled = true
+    }
+  }, [needsCourier, couriers])
+  // Sengaja efek terpisah: dulu satu efek dengan daftar kurir, sehingga bila daftar kurir
+  // tiba duluan efeknya dibersihkan dan jawaban nilai gratis ongkir dibuang (acak).
+  useEffect(() => {
+    if (!needsCourier || freeShippingValue != null) return
+    let cancelled = false
     fetch('/api/pos/free-shipping')
       .then((res) => (res.ok ? res.json() : null))
       .then((data: { value?: number } | null) => {
@@ -190,7 +199,7 @@ export default function CheckoutModal({
     return () => {
       cancelled = true
     }
-  }, [needsCourier, couriers])
+  }, [needsCourier, freeShippingValue])
   const courierPicked = !needsCourier || (courierId !== '' && courierProblem === null)
 
   // Gratis ongkir (kasir yang menentukan): baris ongkir tetap tercatat nilainya tetapi dipotong
