@@ -154,6 +154,47 @@ export const weeklyPayRates = hrisSchema.table(
   ],
 );
 
+/**
+ * Uang mingguan staf (gaji 2 jenis tahap 2): satu baris = satu orang dibayar untuk satu minggu Selasa–Senin.
+ * Rinciannya (hari hadir per periode gaji × tarif) disalin saat dibayar; koreksi absen sesudahnya diselesaikan di gaji bulanan.
+ * Tidak dihapus: salah bayar dibatalkan (CANCELLED) beralasan.
+ */
+export const weeklyPayPayments = hrisSchema.table(
+  'weekly_pay_payments',
+  {
+    id: serial('id').primaryKey(),
+    employeeId: integer('employee_id').notNull().references(() => employees.id),
+    weekStart: date('week_start', { mode: 'string' }).notNull(),
+    weekEnd: date('week_end', { mode: 'string' }).notNull(),
+    batchId: integer('batch_id').notNull().references(() => payBatches.id),
+    days: integer('days').notNull(),
+    amount: integer('amount').notNull(),
+    /** [{ periodStart, from, to, dates[], dailyRate, amount }] — satu bagian per periode gaji (minggu bisa melewati tanggal 25/26). */
+    lines: jsonb('lines').notNull(),
+    moneyDate: date('money_date', { mode: 'string' }).notNull(),
+    method: text('method').notNull(),
+    /** Tempat Uang Back Office (view `hris.pos_money_places`, tanpa FK lintas schema). */
+    moneyPlaceId: integer('money_place_id').notNull(),
+    accountTail: text('account_tail'),
+    paidByAccountId: integer('paid_by_account_id').notNull(),
+    status: text('status').notNull().default('ACTIVE'),
+    cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
+    cancelledByAccountId: integer('cancelled_by_account_id'),
+    cancelReason: text('cancel_reason'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('weekly_pay_payments_one_active').on(t.employeeId, t.weekStart).where(sql`${t.status} = 'ACTIVE'`),
+    index('weekly_pay_payments_week_idx').on(t.weekStart, t.status),
+    index('weekly_pay_payments_batch_idx').on(t.batchId),
+    check('weekly_pay_payments_status', sql`${t.status} in ('ACTIVE', 'CANCELLED')`),
+    check('weekly_pay_payments_method', sql`${t.method} in ('CASH', 'TRANSFER')`),
+    check('weekly_pay_payments_amount', sql`${t.amount} > 0 and ${t.days} > 0`),
+    check('weekly_pay_payments_week', sql`${t.weekEnd} >= ${t.weekStart}`),
+    check('weekly_pay_payments_cancel_complete', sql`(${t.status} = 'CANCELLED') = (${t.cancelledAt} is not null and ${t.cancelReason} is not null)`),
+  ],
+);
+
 // Isi khas pengajuan "Usulan ubah gaji" (GAJ-62). Status di hris.requests; paket baru lahir saat disetujui.
 export const salaryChangeProposals = hrisSchema.table(
   'salary_change_proposals',
