@@ -38,6 +38,7 @@ pengambil = sudah dipetakan, belum dikerjakan.
 
 | Branch | Siapa | Domain | Path utama | Mulai |
 |---|---|---|---|---|
+| `feat/hris-gaji-mingguan` | Claude (owner) | payroll HRIS | `apps/hris/modules/payroll/**` (slip bulanan sisa uang mingguan, tahap 3), `apps/hris/modules/attendance/server/pay-facts.ts`, `apps/hris/modules/attendance/server/review.ts` (tanda Masuk di hari libur), `apps/hris/modules/settings/rules/registry.ts` (kalimat `payroll.pay_day`) — tanpa migrasi | 2026-12-06 |
 | `fix/utang-stok-tampilan` | Claude (owner) | inventory | `apps/backoffice/app/(dashboard)/inventory/stock-shortfalls/**`, label menu di `sidebar.tsx` | 2026-12-04 |
 
 
