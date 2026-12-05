@@ -1,0 +1,43 @@
+import Link from 'next/link';
+import { rupiah } from '../rules/salary';
+import type { weeklyPaySlip } from '../server/weekly-pay';
+import { PrintSlipButton } from './print-slip-button';
+
+type Data = NonNullable<Awaited<ReturnType<typeof weeklyPaySlip>>>;
+
+/** Slip uang mingguan (gaji 2 jenis tahap 2): A4 tegak; baris dipecah per periode gaji bila minggu melewati tanggal 25/26. */
+export function WeeklyPaySlipView({ name, code, branchName, positionName, week, lines, days, amount, paid, printedAt }: Data) {
+  return (
+    <div className="mx-auto max-w-[210mm] bg-white text-black">
+      <style>{'@page { size: A4 portrait; margin: 14mm; }'}</style>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2 print:hidden">
+        <Link className="text-sm text-brand-700 hover:underline" href={`/payroll/weekly-pay?minggu=${week.start}`}>← Uang Mingguan</Link>
+        <PrintSlipButton />
+      </div>
+      <section className="border border-line p-6 text-sm print:border-0 print:p-0">
+        <h1 className="text-lg font-semibold">Slip Uang Mingguan</h1>
+        <p>{week.label} · dibayar {week.payDayText}</p>
+        <p className="mt-3"><b>{name}</b> ({code})<br />{positionName} · {branchName}</p>
+        <table className="mt-4 w-full">
+          <thead className="text-left"><tr className="border-b border-line"><th className="py-1">Tanggal</th><th className="py-1">Hari Hadir</th><th className="py-1">Tarif harian</th><th className="py-1 text-right">Jumlah</th></tr></thead>
+          <tbody>
+            {lines.map((l) => (
+              <tr key={l.from} className="border-b border-line align-top">
+                <td className="py-1">{l.range}<div className="text-xs">bagian gaji {l.periodName}</div></td>
+                <td className="py-1">{l.days} hari</td>
+                <td className="py-1">{rupiah(l.dailyRate)}</td>
+                <td className="py-1 text-right tabular-nums">{rupiah(l.amount)}</td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot><tr><td className="py-1 font-semibold">Jumlah</td><td className="py-1">{days} hari</td><td /><td className="py-1 text-right font-semibold tabular-nums">{rupiah(amount)}</td></tr></tfoot>
+        </table>
+        <p className="mt-4">
+          {paid ? <>Dibayar {paid.moneyDate} lewat {paid.method} dari {paid.place}{paid.accountTail ? ` ke rekening •••${paid.accountTail}` : ''} oleh {paid.by}.</> : <>Belum dibayar (angka masih bisa berubah mengikuti absen).</>}
+        </p>
+        <p className="mt-2 text-xs">Uang mingguan adalah bagian dari gaji bulan itu. Sisanya dibayar sebagai gaji bulanan tanggal 1.</p>
+        <p className="mt-6 text-xs">Dicetak {printedAt}</p>
+      </section>
+    </div>
+  );
+}
