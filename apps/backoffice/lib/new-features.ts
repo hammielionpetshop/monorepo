@@ -14,9 +14,9 @@ export const NEW_FEATURES: Record<string, string> = {
   'fitur/po-filter-periode': '2026-10-31',
   'fitur/transaksi-filter-kasir': '2026-10-31',
   'fitur/piutang-filter-periode': '2026-10-31',
-  'fitur/piutang-per-pelanggan': '2026-12-05', // Laporan Piutang per pelanggan + layar kerja centang nota (samakan dengan tanggal rilis saat merge)
-  'fitur/deposit-pelanggan': '2026-12-05', // Deposit Pelanggan 4a: Isi Deposit + lebih bayar jadi deposit + kolom Deposit (samakan dengan tanggal rilis saat merge)
-  'fitur/putihkan-piutang': '2026-12-05', // Putihkan sisa piutang (Owner/GM) + kolom Akumulasi Diputihkan (samakan dengan tanggal rilis saat merge)
+  'fitur/piutang-per-pelanggan': '2026-12-05', // Laporan Piutang per pelanggan + layar kerja centang nota
+  'fitur/deposit-pelanggan': '2026-12-05', // Deposit Pelanggan 4a: Isi Deposit + lebih bayar jadi deposit + kolom Deposit
+  'fitur/putihkan-piutang': '2026-12-05', // Putihkan sisa piutang (Owner/GM) + kolom Akumulasi Diputihkan
   'fitur/po-cari-produk': '2026-11-01', // kotak Cari Nama Produk di daftar Purchase Order
   'fitur/so-detail-cari-produk': '2026-11-01', // kotak cari nama produk/SKU di Detail Hasil Stock Opname
   'fitur/langkah-pengiriman': '2026-11-04', // langkah Pengiriman sebelum layar bayar kasir: ambil sendiri / kurir + pengantar + ongkir / truk (samakan dengan tanggal rilis saat merge)
@@ -44,7 +44,7 @@ export const NEW_FEATURES: Record<string, string> = {
   '/purchase-orders/internal/payables': '2026-10-11', // Saldo Internal otomatis
   '/shift-history': '2026-10-11', // Riwayat Shift digabung per estafet
   '/cashier-variance': '2026-11-02', // laporan Minus Kasir (samakan dengan tanggal rilis saat merge)
-  '/reports/receivables': '2026-10-11', // foto bukti transfer saat Bayar
+  '/reports/receivables': '2026-12-05', // Laporan Piutang per pelanggan + putihkan + Deposit Pelanggan (sebelumnya foto bukti transfer 2026-10-11)
   '/reports/debt-payments': '2026-10-11', // "Lihat bukti"
   '/master-data/pets': '2026-10-12', // Data Kucing (jasa grooming)
   '/settings/groomers': '2026-10-12', // daftar groomer (jasa grooming)
