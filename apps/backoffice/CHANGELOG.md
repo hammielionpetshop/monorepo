@@ -2,6 +2,46 @@
 
 # Changelog
 
+## [1.107.151] - 2026-12-05
+
+### Changed
+- Kasir (Jual, Grooming, Pelunasan Piutang) hanya menampilkan metode bayar yang ditautkan ke rekening di toko itu (BO › Pengaturan › Tempat Uang). Tunai dan Piutang selalu tampil. Toko yang belum punya tautan sama sekali tetap melihat semua metode seperti dulu.
+- POS › Setor Tunai: toko yang tujuan setorannya rekening tetap (Toko Raja & Toko Markas → BRI saepulloh) terkunci ke rekening itu. Toko lain bisa memilih semua rekening aktif kecuali rekening tetap toko lain. Server menolak rekening yang tidak boleh.
+
+## [1.107.150] - 2026-12-05
+
+### Added
+- **Kembalikan Deposit (Owner/GM).** Di layar Pelunasan Piutang, kotak Saldo Deposit kini punya tombol **Kembalikan Deposit**: isi nominal (boleh sebagian, paling banyak sebesar saldo cabang itu), pilih dikembalikan **tunai** (mengurangi uang laci shift yang berjalan) atau **transfer/non-tunai** (dengan foto bukti opsional), dan alasan wajib. Riwayat deposit menampilkan baris "Dikembalikan ke pelanggan".
+- **Batalkan pengembalian deposit** (Owner/GM, beralasan) bila uangnya ternyata tidak jadi dikembalikan atau salah catat. Saldo bertambah lagi dan langsung melunasi nota piutang terbuka pelanggan di cabang itu bila ada.
+- **Deposit dipakai otomatis untuk nota Hutang.** Bila pelanggan punya saldo deposit di cabang itu, nota yang dibayar dengan metode **Hutang** langsung dibayar dari deposit lebih dulu; hanya kekurangannya yang jadi piutang. Berlaku juga untuk koreksi nota dan hutang manual di Master Data. Bila pelanggan bayar penuh tunai/non-tunai, deposit tidak tersentuh.
+- **Tanda deposit di layar bayar kasir.** Saat pelanggan dipilih dan punya deposit, layar bayar menampilkan "Deposit pelanggan Rp …" beserta perkiraan yang akan terpakai dan sisanya.
+- **Struk kasir** mencetak "Dibayar dari deposit" dan "Sisa deposit" (bila masih ada) di bawah Kembalian.
+- **Isi Deposit dari kasir.** Menu Piutang kasir kini bernama "Piutang & Deposit Pelanggan": menampilkan saldo deposit, pencarian menemukan semua pelanggan (bukan hanya yang berpiutang), dan uang yang melebihi piutang otomatis masuk deposit. Hanya kasir yang bergabung di shift aktif.
+- **Deposit Pelanggan (uang titipan per cabang).** Di layar Pelunasan Piutang pelanggan (Laporan Piutang › Buka) ada kotak **Saldo Deposit** dan tombol **"Isi Deposit"**. Uang yang diterima melunasi nota piutang pelanggan di cabang itu lebih dulu (nota tertua), sisanya masuk deposit. Keterangan tidak wajib.
+- **Uang lebih jadi deposit.** Bila uang diterima lebih besar dari nota yang dicentang, muncul jendela konfirmasi: nota dicentang lunas, kelebihannya melunasi nota lain yang belum dicentang (tertua dulu), lalu sisanya masuk deposit.
+- **Riwayat Deposit + Batalkan.** Layar pelunasan menampilkan riwayat isi deposit; Owner/GM bisa membatalkan isi deposit dengan alasan selama saldonya belum terpakai.
+- **Kolom "Deposit"** di Laporan Piutang per pelanggan. Pelanggan yang punya deposit tetap muncul di daftar walau tidak punya piutang.
+- **Laporan Piutang per pelanggan.** Daftar Laporan Piutang kini bawaannya satu baris per pelanggan per cabang: jumlah nota belum lunas, nota tertua, nilai yang lewat jatuh tempo, dan total sisa piutang. Tampilan lama per nota (beserta filter tanggal) tetap ada lewat tombol "Per nota".
+- **Layar kerja pelunasan per pelanggan.** Tombol "Buka" membuka daftar nota belum lunas pelanggan itu di cabang itu. Karyawan mencentang nota yang dibayar, mengisi uang diterima, dan melihat hasilnya sebelum disimpan (uang dibagi mulai dari nota paling lama).
+  - Bila uang kurang dari total nota yang dicentang, muncul jendela wajib pilih yang menyebut sisa yang tetap menjadi piutang (menggantung).
+  - Bila uang lebih, kelebihannya masuk Deposit Pelanggan (lihat di bawah).
+  - Karyawan cabang hanya bisa membuka dan melunasi nota cabangnya sendiri.
+- **Putihkan sisa piutang (khusus Owner/GM).** Di layar Pelunasan Piutang pelanggan (Laporan Piutang › Buka), sisa nota yang tidak akan ditagih lagi bisa diputihkan jadi beban, dengan alasan wajib:
+  - pilihan **"Simpan & putihkan sisanya"** di jendela "uang kurang" — uang dicatat sebagai pembayaran, sisa nota yang dicentang diputihkan;
+  - tombol **"Putihkan nota dicentang"** tanpa uang masuk (mis. pelanggan pindah).
+  - Nota yang diputihkan tertutup (tidak muncul lagi sebagai piutang, tidak ditagih kasir/driver).
+- **Riwayat Pemutihan + Batalkan.** Layar pelunasan menampilkan riwayat pemutihan pelanggan di cabang itu; Owner/GM bisa membatalkan pemutihan dengan alasan, dan sisanya kembali menjadi piutang.
+- **Kolom "Akumulasi Diputihkan"** di Laporan Piutang per pelanggan. Pelanggan yang semua notanya sudah diputihkan tetap bisa ditemukan lewat kotak Cari.
+- **Web Finance › Laba Rugi: baris beban "Piutang diputihkan"** per cabang, menurut tanggal pemutihan. Pembatalan pemutihan mengurangi beban di bulan pembatalannya.
+
+### Changed
+- Uang pengembalian deposit ikut dihitung di laci kasir (baris "Kembali deposit" bernilai minus di rincian pelunasan shift, struk settlement, dan Riwayat Shift), perkiraan kas dashboard, verifikasi non-tunai, dan Finance (Setoran bebas vs laba: "Pengembalian deposit pelanggan").
+- **Retur, pembatalan (void), dan koreksi nota** yang dibayar dari deposit mengembalikan bagian itu ke saldo deposit (bukan uang tunai). Saldo yang kembali langsung melunasi nota terbuka lain pelanggan di cabang itu, sehingga deposit dan piutang tidak pernah ada bersamaan. Membatalkan retur menarik lagi saldo itu sebatas saldo yang masih ada; kekurangannya kembali jadi tagihan.
+- Riwayat deposit di layar Pelunasan Piutang menampilkan pemakaian (merah) dan pengembalian deposit; tabel nota menampilkan bagian "+ deposit".
+- Uang Isi Deposit dihitung seperti pelunasan piutang: tunai masuk hitungan laci shift (tutup shift, struk settlement "Isi deposit", Riwayat Shift, selisih kasir, perkiraan kas di Dashboard), non-tunai masuk angka sistem Verifikasi Non-Tunai, dan web Finance (Setoran bebas vs laba, Dana belum cair).
+- Retur barang atas nota yang sisanya sudah diputihkan memotong bagian yang diputihkan lebih dulu (beban berkurang); uang tunai hanya dikembalikan sebesar yang benar-benar pernah dibayar pelanggan. Membatalkan retur itu mengembalikan pemutihannya.
+- Nota yang sisanya sudah diputihkan tidak bisa dibatalkan (void) atau dikoreksi sebelum pemutihannya dibatalkan Owner/GM.
+
 ## [1.107.149] - 2026-12-05
 
 ### Added

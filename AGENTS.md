@@ -23,6 +23,21 @@ larangan update langsung ke `main` tetap berlaku.
 - Tambahkan komentar hanya untuk logika yang tidak jelas. Client component memakai `'use client'`; pengambilan data awal dilakukan di server component bila sesuai pola halaman.
 - Data transaksi/stok/uang tidak boleh diedit atau dihapus; kesalahan diperbaiki dengan pembatalan atau dokumen koreksi yang tercatat dan disetujui sesuai aturan bisnis.
 
+## Panduan menu (permintaan owner 2026-12-05)
+
+Tujuan: cara memakai sistem tertulis di aplikasi, tidak hanya diketahui karyawan lama.
+
+- Perubahan perilaku atau tampilan pada menu yang punya tombol **Panduan** (komponen `Guide` di `apps/*/components/guide.tsx` dan berkas `*guide.tsx` halamannya) wajib memperbarui Panduan itu di branch yang sama, sebelum uji owner. Tombol, tab, atau jendela baru di halaman berpanduan ikut diberi langkah.
+- Isi Panduan wajib memuat:
+  - **Letak menu**: aplikasi (POS Kasir, Back Office, Finance, HRIS, Logistik) › menu › tab/tombol, misalnya "Back Office › Shift › Setoran › tab Menunggu Verifikasi".
+  - **Siapa yang mengerjakan** tiap langkah (Kasir, Kepala Toko, Admin, Finance, GM, Owner), diambil dari role/izin di kode, bukan ditebak.
+  - **Langkah berurutan**, satu langkah satu tindakan, dalam bahasa sederhana untuk orang yang belum pernah memakai sistem: kalimat pendek, tanpa istilah teknis; istilah yang tidak bisa dihindari dijelaskan (lihat `docs/glosarium-bisnis.md`).
+  - **Contoh tampilan**: gambar layar tiruan dengan nomor langkah (pola `Spot` dalam bingkai CONTOH), angka contoh yang wajar, dan susunan yang sama dengan layar asli.
+  - **Kaitan dan akibat**: data/uang/stok masuk ke menu mana sesudah langkah itu, dan cara membetulkan bila salah.
+  - **Yang baru**: langkah yang berubah diberi keterangan "Baru (tanggal rilis): dulu …, sekarang …" selama 30 hari sesudah rilis produksi; fragment changelog menyebut bahwa Panduan ikut diperbarui.
+- Isi Panduan dicek ke kode (role, angka, status, akibat). Spec mencatat langkah Panduan yang diubah, dan langkah uji owner menyertakan membaca Panduan.
+- Menu baru, atau menu yang diubah tetapi belum punya Panduan: tawarkan ke owner pembuatan Panduan dalam pekerjaan yang sama.
+
 ## Branch dan staging
 
 **Tidak boleh commit atau push langsung ke `main`**, termasuk hotfix, dokumentasi, klaim,
