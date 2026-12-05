@@ -25,6 +25,8 @@ interface Payload {
   deposits: DepositRow[]
   banks: Bank[]
   defaultBankId: number | null
+  /** Toko dengan rekening setoran tetap (mis. Raja/Markas): tidak bisa diganti kasir. */
+  bankLocked?: boolean
   settings: { warnDays: number; warnAmount: number }
 }
 
@@ -217,6 +219,11 @@ export default function CashDepositClient() {
                 <span className="mb-1 block font-medium">Rekening tujuan</span>
                 {data.banks.length === 0 ? (
                   <span className="text-destructive">Belum ada Rekening aktif di Tempat Uang — hubungi Finance.</span>
+                ) : data.bankLocked ? (
+                  <span className="block w-full rounded-lg border border-border bg-muted px-3 py-2 text-sm">
+                    {data.banks[0].name}{data.banks[0].bankName ? ` · ${data.banks[0].bankName}` : ''}{data.banks[0].accountNumber ? ` •••• ${data.banks[0].accountNumber.slice(-4)}` : ''}
+                    <span className="block text-xs text-muted-foreground">Rekening setoran toko ini tetap — tidak bisa diganti.</span>
+                  </span>
                 ) : (
                   <select value={bankId} onChange={(e) => setBankId(e.target.value ? Number(e.target.value) : '')} className={input}>
                     <option value="">— pilih rekening —</option>

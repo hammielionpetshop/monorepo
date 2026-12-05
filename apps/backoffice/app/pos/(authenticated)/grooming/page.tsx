@@ -4,7 +4,7 @@ import { verifyAccessTokenCached } from '@/lib/auth-cache'
 import { hasPermission } from '@/lib/authz'
 import { getPosBranchId, getPosBranchName } from '@/lib/pos-branch'
 import { getReceiptStoreInfo } from '@/lib/receipt-info'
-import { getCachedPaymentMethods } from '@/lib/pos-master-data'
+import { getPosPaymentMethods } from '@/lib/pos-master-data'
 import { db } from '@/lib/db'
 import { findCashierOpenShift } from '@/lib/services/pos-drawer-shift'
 import GroomingClient from './_components/grooming-client'
@@ -27,7 +27,7 @@ export default async function GroomingPage() {
 
   const branchId = getPosBranchId(payload, cookieStore)
   const [methods, storeInfo, shiftCtx] = await Promise.all([
-    getCachedPaymentMethods(),
+    getPosPaymentMethods(branchId),
     getReceiptStoreInfo(branchId),
     // Multi laci Tahap 2: shift laci tempat kasir ini bergabung.
     findCashierOpenShift(db, branchId, payload.userId),
