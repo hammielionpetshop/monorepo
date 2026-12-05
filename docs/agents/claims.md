@@ -38,7 +38,6 @@ pengambil = sudah dipetakan, belum dikerjakan.
 
 | Branch | Siapa | Domain | Path utama | Mulai |
 |---|---|---|---|---|
-| `fix/pos-free-shipping-load` | Claude (owner) | pos (layar bayar: kurir & gratis ongkir) | pengambilan daftar kurir & nilai gratis ongkir (useEffect) di `apps/backoffice/components/pos/checkout-modal.tsx` (berbagi berkas dengan `feat/deposit-pelanggan-pakai`, bagian berbeda); tanpa migrasi | 2026-12-05 |
 | `fix/utang-stok-tampilan` | Claude (owner) | inventory | `apps/backoffice/app/(dashboard)/inventory/stock-shortfalls/**`, label menu di `sidebar.tsx` | 2026-12-04 |
 
 
