@@ -3,9 +3,12 @@ import { cookies } from 'next/headers'
 import { z } from 'zod'
 import { requirePermission } from '@/lib/authz'
 import { getPosBranchId } from '@/lib/pos-branch'
-import { db } from '@/lib/db'
-import { findCashierOpenShift } from '@/lib/services/pos-drawer-shift'
-import { getPaymentMethodForDebt, payCustomerDebtsAtPos } from '@/lib/services/pos-debt-service'
+import {
+  getPaymentMethodForDebt,
+  payCustomerDebtsAtPos,
+  PosShiftError,
+  requireCashierShiftForPos,
+} from '@/lib/services/pos-debt-service'
 
 export const dynamic = 'force-dynamic'
 
@@ -58,18 +61,9 @@ export async function POST(
       return NextResponse.json({ error: 'Piutang tidak bisa dilunasi dengan metode hutang' }, { status: 400 })
     }
 
-    // Uang pelunasan masuk laci kasir, jadi wajib ada shift terbuka di cabang POS ini dan
-    // penerimanya harus kasir aktif di shift itu — sama seperti syarat mencatat transaksi.
+    // Uang pelunasan masuk laci kasir: wajib shift terbuka + kasir aktif di shift itu.
     const branchId = getPosBranchId(payload, await cookies())
-    // Multi laci Tahap 2: masuk laci (shift) tempat kasir ini bergabung.
-    const { shift: openShift, isCashierInShift } = await findCashierOpenShift(db, branchId, payload.userId)
-    if (!openShift) {
-      return NextResponse.json({ error: 'Belum ada shift aktif di cabang ini. Buka shift dulu.' }, { status: 409 })
-    }
-    const shiftId = openShift.id
-    if (!isCashierInShift) {
-      return NextResponse.json({ error: 'Anda belum bergabung di shift yang sedang berjalan' }, { status: 403 })
-    }
+    const shiftId = await requireCashierShiftForPos(branchId, payload.userId)
 
     const result = await payCustomerDebtsAtPos({
       customerId: Number(id),
@@ -84,6 +78,9 @@ export async function POST(
 
     return NextResponse.json(result, { status: 201 })
   } catch (error: unknown) {
+    if (error instanceof PosShiftError) {
+      return NextResponse.json({ error: error.message }, { status: error.status })
+    }
     if (error instanceof Error) {
       if (error.message === 'NO_ACTIVE_DEBT') {
         return NextResponse.json(

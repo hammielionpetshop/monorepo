@@ -77,3 +77,30 @@ export function alokasiPembayaranHutang(
   const totalDialokasikan = alokasi.reduce((n, a) => n + a.bayar, 0);
   return { alokasi, totalDialokasikan, sisaTakTeralokasi: sisa };
 }
+
+export type SelectedDebtsResult<T> = {
+  /** Nota terpilih yang masih aktif, urutan sama dengan `debts`. */
+  selected: T[];
+  /** Id yang diminta tapi bukan nota aktif milik daftar ini (sudah lunas, batal, atau asing). */
+  missingIds: number[];
+};
+
+/**
+ * Ambil hanya nota yang dicentang karyawan di layar kerja Laporan Piutang. Id ganda
+ * dihitung sekali. Id yang tidak ditemukan di `debts` (atau sudah tak bersisa) dilaporkan
+ * lewat `missingIds` supaya pemanggil menolak — daftar di layar berarti sudah basi.
+ */
+export function pickSelectedDebts<T extends BarisHutangBayar>(
+  debts: T[],
+  debtIds: number[],
+): SelectedDebtsResult<T> {
+  const wanted = new Set(debtIds);
+  const activeIds = new Set(
+    debts
+      .filter((d) => d.status !== 'PAID' && d.status !== 'VOIDED' && d.remainingAmount > 0)
+      .map((d) => d.id),
+  );
+  const selected = debts.filter((d) => wanted.has(d.id) && activeIds.has(d.id));
+  const missingIds = [...wanted].filter((id) => !activeIds.has(id));
+  return { selected, missingIds };
+}

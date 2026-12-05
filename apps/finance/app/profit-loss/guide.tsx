@@ -166,6 +166,7 @@ const STEPS: GuideStep[] = [
           <li>Gaji: slip gaji yang sudah <strong>ditutup</strong> di HRIS (slip bulanan periode 26 bulan lalu s.d. 25).</li>
           <li>Bongkaran: laporan bongkaran di HRIS. Bensin &amp; sewa mobil: Logistik di HRIS.</li>
           <li>Penyusutan aset: harga aset dibagi umur pakainya, dicicil per bulan (<Menu>Keuangan › Aset</Menu>). Bukan uang keluar bulan ini.</li>
+          <li>Piutang diputihkan: sisa piutang pelanggan yang diputihkan Owner/GM bulan ini (<Menu>Back Office › Laporan Piutang</Menu> › buka pelanggan). Pembatalan pemutihan atau retur atas nota yang diputihkan mengurangi baris ini di bulan kejadiannya. Bukan uang keluar.</li>
         </ul>
         <p>Klik angka biaya untuk melihat daftar catatan asalnya.</p>
       </>

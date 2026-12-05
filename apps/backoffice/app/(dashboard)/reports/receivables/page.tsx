@@ -1,7 +1,8 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { getAuth } from '@/lib/authz'
-import { db, customerDebts, customers, branches, transactions, paymentMethods, and, eq, notInArray, desc, sql } from '@/lib/db'
+import { db, branches, paymentMethods, eq } from '@/lib/db'
+import { loadReceivableRows, loadWrittenOffTotals, loadDepositTotals, type WrittenOffGroup } from './_lib/receivable-rows'
 import ReceivablesClient from './_components/receivables-client'
 import type { ReceivableRow, BranchOption, PaymentMethod } from './_components/types'
 import { todayWibDate } from '@/lib/payment-date'
@@ -19,44 +20,16 @@ export default async function ReceivablesPage() {
   const isGlobal = GLOBAL_ROLES.includes(payload.role)
 
   let rows: ReceivableRow[] = []
+  let writtenOff: WrittenOffGroup[] = []
+  let deposits: WrittenOffGroup[] = []
   let branchOptions: BranchOption[] = []
   let pmData: PaymentMethod[] = []
   let error: string | null = null
 
   try {
-    rows = await db
-      .select({
-        id: customerDebts.id,
-        customerId: customerDebts.customerId,
-        customerName: customers.name,
-        customerCode: customers.code,
-        trxNumber: transactions.trxNumber,
-        trxCreatedAt: transactions.createdAt,
-        branchId: customerDebts.branchId,
-        branchName: branches.name,
-        totalAmount: customerDebts.totalAmount,
-        paidAmount: customerDebts.paidAmount,
-        remainingAmount: customerDebts.remainingAmount,
-        dueAt: customerDebts.dueAt,
-        status: customerDebts.status,
-        note: customerDebts.note,
-        createdAt: customerDebts.createdAt,
-        // Tagihan dari tab Grooming diberi tanda supaya terbedakan — uangnya tetap satu buku piutang.
-        isGrooming: sql<boolean>`EXISTS (
-          SELECT 1 FROM petshop.grooming_orders go WHERE go.transaction_id = ${customerDebts.transactionId}
-        )`,
-      })
-      .from(customerDebts)
-      .innerJoin(customers, eq(customerDebts.customerId, customers.id))
-      .leftJoin(branches, eq(customerDebts.branchId, branches.id))
-      .leftJoin(transactions, eq(customerDebts.transactionId, transactions.id))
-      .where(
-        and(
-          notInArray(customerDebts.status, ['PAID', 'VOIDED']),
-          isGlobal ? undefined : eq(customerDebts.branchId, payload.branchId)
-        )
-      )
-      .orderBy(desc(customerDebts.createdAt))
+    rows = await loadReceivableRows({ branch: isGlobal ? undefined : payload.branchId })
+    writtenOff = await loadWrittenOffTotals({ branch: isGlobal ? undefined : payload.branchId })
+    deposits = await loadDepositTotals({ branch: isGlobal ? undefined : payload.branchId })
 
     if (isGlobal) {
       branchOptions = await db
@@ -101,7 +74,7 @@ export default async function ReceivablesPage() {
           Kelola per customer
         </Link>
       </p>
-      <ReceivablesClient rows={rows} branches={branchOptions} paymentMethods={pmData} today={todayWibDate()} />
+      <ReceivablesClient rows={rows} writtenOff={writtenOff} deposits={deposits} branches={branchOptions} paymentMethods={pmData} today={todayWibDate()} />
     </div>
   )
 }

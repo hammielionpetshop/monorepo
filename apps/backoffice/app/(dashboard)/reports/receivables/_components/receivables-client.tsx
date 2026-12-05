@@ -14,9 +14,15 @@ import type { ReceivableRow, BranchOption, PaymentMethod } from './types'
 import { digitsOnly, formatRupiahInput } from '@/lib/number-input'
 import { DatePeriodFilter } from '@/components/ui/date-period-filter'
 import { EMPTY_DATE_PERIOD, getDatePeriodRange, matchesDatePeriod } from '@/lib/date-period'
+import { groupReceivablesByCustomer, isOverdue, type CustomerReceivableGroup } from '../_lib/group-by-customer'
+import type { WrittenOffGroup } from '../_lib/receivable-rows'
 
 interface Props {
   rows: ReceivableRow[]
+  /** Akumulasi diputihkan per pelanggan per cabang (Tahap 3). */
+  writtenOff: WrittenOffGroup[]
+  /** Saldo Deposit Pelanggan per pelanggan per cabang (Tahap 4a), hanya yang > 0. */
+  deposits: WrittenOffGroup[]
   /** Kosong untuk user non-global — datanya sudah dikunci ke cabangnya di server. */
   branches: BranchOption[]
   paymentMethods: PaymentMethod[]
@@ -39,13 +45,6 @@ function formatDateOnly(value: Date | string | null): string {
   return formatWIB(value, { day: '2-digit', month: 'short', year: 'numeric' })
 }
 
-function isOverdue(dueAt: Date | string | null, status: string): boolean {
-  if (!dueAt || status === 'PAID') return false
-  const d = new Date(dueAt)
-  if (Number.isNaN(d.getTime())) return false
-  return d.getTime() < Date.now()
-}
-
 function statusBadge(status: string): { label: string; className: string } {
   switch (status) {
     case 'UNPAID':
@@ -59,7 +58,7 @@ function statusBadge(status: string): { label: string; className: string } {
   }
 }
 
-export default function ReceivablesClient({ rows: initialRows, branches, paymentMethods, today }: Props) {
+export default function ReceivablesClient({ rows: initialRows, writtenOff, deposits, branches, paymentMethods, today }: Props) {
   const [rows, setRows] = useState<ReceivableRow[]>(initialRows)
   const [search, setSearch] = usePersistedFilterState(FILTERS_STORAGE_KEY, 'search', '')
   const [statusFilter, setStatusFilter] = usePersistedFilterState<'ALL' | 'UNPAID' | 'PARTIAL' | 'OVERDUE'>(
@@ -69,6 +68,9 @@ export default function ReceivablesClient({ rows: initialRows, branches, payment
   )
   const [branchFilter, setBranchFilter] = usePersistedFilterState(FILTERS_STORAGE_KEY, 'branchFilter', 'ALL')
   const [period, setPeriod] = usePersistedFilterState(FILTERS_STORAGE_KEY, 'period', EMPTY_DATE_PERIOD)
+  // Bawaan per pelanggan (keputusan owner 4 Des); tampilan lama per nota tetap bisa dibuka.
+  const [viewMode, setViewMode] = usePersistedFilterState<'CUSTOMER' | 'NOTE'>(FILTERS_STORAGE_KEY, 'viewMode', 'CUSTOMER')
+  const byCustomer = viewMode === 'CUSTOMER'
 
   const [selectedTrxNumber, setSelectedTrxNumber] = useState<string | null>(null)
 
@@ -113,18 +115,74 @@ export default function ReceivablesClient({ rows: initialRows, branches, payment
     return () => document.removeEventListener('keydown', onKey)
   }, [payingRow, closeModal])
 
+  const matchesBranch = useCallback(
+    (r: ReceivableRow) => {
+      if (branchFilter === 'ALL') return true
+      if (branchFilter === NO_BRANCH) return r.branchId == null
+      return r.branchId === Number(branchFilter)
+    },
+    [branchFilter]
+  )
+
+  // Per pelanggan: kelompok dihitung dari SEMUA nota cabang terpilih supaya totalnya utuh;
+  // pencarian no. nota hanya memilih kelompok mana yang tampil.
+  const groups = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    const branchRows = rows.filter(matchesBranch)
+    const matchedKeys = new Set<string>()
+    if (q) {
+      for (const r of branchRows) {
+        const hay = `${r.customerName} ${r.customerCode ?? ''} ${r.trxNumber ?? ''}`.toLowerCase()
+        if (hay.includes(q)) matchedKeys.add(`${r.customerId}:${r.branchId ?? 'NONE'}`)
+      }
+    }
+    const result = groupReceivablesByCustomer(branchRows).filter((g) => {
+      if (q && !matchedKeys.has(g.key)) return false
+      if (statusFilter === 'OVERDUE') return g.overdueCount > 0
+      return true
+    })
+    // Keputusan owner 4 Des: daftar memuat pelanggan yang punya piutang ATAU deposit. Pemegang deposit
+    // tanpa nota terbuka selalu tampil (kecuali saringan "Jatuh tempo"), supaya saldonya terlihat.
+    if (statusFilter !== 'OVERDUE') {
+      const shown = new Set(result.map((g) => g.key))
+      for (const d of deposits) {
+        if (shown.has(d.key)) continue
+        if (!matchesBranch({ branchId: d.branchId } as ReceivableRow)) continue
+        if (q && !`${d.customerName} ${d.customerCode ?? ''}`.toLowerCase().includes(q)) continue
+        result.push({
+          key: d.key, customerId: d.customerId, customerName: d.customerName, customerCode: d.customerCode,
+          branchId: d.branchId, branchName: d.branchName, noteCount: 0, oldestAt: '',
+          overdueCount: 0, overdueAmount: 0, totalRemaining: 0,
+        })
+      }
+    }
+    // Pelanggan yang semua notanya sudah tertutup tapi pernah diputihkan hanya muncul saat dicari,
+    // supaya Riwayat Pemutihan (dan tombol Batalkan) tetap bisa dibuka tanpa memenuhi daftar.
+    if (q && statusFilter !== 'OVERDUE') {
+      const shown = new Set(result.map((g) => g.key))
+      for (const w of writtenOff) {
+        if (shown.has(w.key)) continue
+        if (!matchesBranch({ branchId: w.branchId } as ReceivableRow)) continue
+        if (!`${w.customerName} ${w.customerCode ?? ''}`.toLowerCase().includes(q)) continue
+        result.push({
+          key: w.key, customerId: w.customerId, customerName: w.customerName, customerCode: w.customerCode,
+          branchId: w.branchId, branchName: w.branchName, noteCount: 0, oldestAt: '',
+          overdueCount: 0, overdueAmount: 0, totalRemaining: 0,
+        })
+      }
+    }
+    return result
+  }, [rows, search, statusFilter, matchesBranch, writtenOff, deposits])
+
+  const writtenOffByKey = useMemo(() => new Map(writtenOff.map((w) => [w.key, w.total])), [writtenOff])
+  const depositByKey = useMemo(() => new Map(deposits.map((d) => [d.key, d.total])), [deposits])
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase()
     const range = getDatePeriodRange(period)
     return rows.filter((r) => {
       if (!matchesDatePeriod(r.trxCreatedAt ?? r.createdAt, range)) return false
-      if (branchFilter !== 'ALL') {
-        if (branchFilter === NO_BRANCH) {
-          if (r.branchId != null) return false
-        } else if (r.branchId !== Number(branchFilter)) {
-          return false
-        }
-      }
+      if (!matchesBranch(r)) return false
       if (q) {
         const hay = `${r.customerName} ${r.customerCode ?? ''} ${r.trxNumber ?? ''}`.toLowerCase()
         if (!hay.includes(q)) return false
@@ -134,16 +192,34 @@ export default function ReceivablesClient({ rows: initialRows, branches, payment
       if (statusFilter === 'PARTIAL') return r.status === 'PARTIAL'
       return true
     })
-  }, [rows, search, statusFilter, branchFilter, period])
+  }, [rows, search, statusFilter, matchesBranch, period])
 
   // Kartu ringkasan mengikuti hasil filter, bukan seluruh data — kalau tidak, angka di kartu
   // akan membantah isi tabel begitu cabang dipilih.
   // Opsi "Tanpa Cabang" hanya muncul kalau memang ada hutang lama yang belum bercabang.
   const hasUnassigned = useMemo(() => rows.some((r) => r.branchId == null), [rows])
 
-  const totalOutstanding = useMemo(() => filtered.reduce((sum, r) => sum + r.remainingAmount, 0), [filtered])
-  const overdue = useMemo(() => filtered.filter((r) => isOverdue(r.dueAt, r.status)), [filtered])
-  const overdueAmount = useMemo(() => overdue.reduce((sum, r) => sum + r.remainingAmount, 0), [overdue])
+  const totalOutstanding = useMemo(
+    () =>
+      byCustomer
+        ? groups.reduce((sum, g) => sum + g.totalRemaining, 0)
+        : filtered.reduce((sum, r) => sum + r.remainingAmount, 0),
+    [byCustomer, groups, filtered]
+  )
+  const overdueCount = useMemo(
+    () =>
+      byCustomer
+        ? groups.reduce((sum, g) => sum + g.overdueCount, 0)
+        : filtered.filter((r) => isOverdue(r.dueAt, r.status)).length,
+    [byCustomer, groups, filtered]
+  )
+  const overdueAmount = useMemo(
+    () =>
+      byCustomer
+        ? groups.reduce((sum, g) => sum + g.overdueAmount, 0)
+        : filtered.filter((r) => isOverdue(r.dueAt, r.status)).reduce((sum, r) => sum + r.remainingAmount, 0),
+    [byCustomer, groups, filtered]
+  )
 
   async function handleSubmitPayment(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -312,8 +388,113 @@ export default function ReceivablesClient({ rows: initialRows, branches, payment
     },
   ]
 
+  const groupColumns: ColumnDef<CustomerReceivableGroup>[] = [
+    {
+      accessorKey: 'customerName',
+      header: 'Pelanggan',
+      cell: ({ row }) => (
+        <div>
+          <span className="font-medium text-foreground">{row.original.customerName}</span>
+          {row.original.customerCode && (
+            <div className="text-xs text-muted-foreground font-mono">{row.original.customerCode}</div>
+          )}
+        </div>
+      ),
+    },
+    {
+      accessorKey: 'branchName',
+      header: 'Cabang',
+      cell: ({ row }) => row.original.branchName ?? 'Tanpa Cabang',
+    },
+    {
+      accessorKey: 'noteCount',
+      header: () => <div className="text-right">Nota Belum Lunas</div>,
+      cell: ({ row }) => <div className="text-right">{row.original.noteCount}</div>,
+    },
+    {
+      accessorKey: 'oldestAt',
+      header: 'Nota Tertua',
+      cell: ({ row }) => (row.original.noteCount > 0 ? formatDateOnly(row.original.oldestAt) : '-'),
+    },
+    {
+      accessorKey: 'overdueAmount',
+      header: () => <div className="text-right">Lewat Jatuh Tempo</div>,
+      cell: ({ row }) =>
+        row.original.overdueAmount > 0 ? (
+          <div className="text-right text-destructive font-semibold">
+            {IDR.format(row.original.overdueAmount)}
+            <span className="block text-xs font-normal">{row.original.overdueCount} nota</span>
+          </div>
+        ) : (
+          <div className="text-right text-muted-foreground">-</div>
+        ),
+    },
+    {
+      accessorKey: 'totalRemaining',
+      header: () => <div className="text-right">Total Sisa Piutang</div>,
+      cell: ({ row }) => <div className="text-right font-semibold">{IDR.format(row.original.totalRemaining)}</div>,
+    },
+    {
+      id: 'deposit',
+      header: () => (
+        <div className="text-right">
+          Deposit <NewBadge feature="fitur/deposit-pelanggan" className="ml-1" />
+        </div>
+      ),
+      cell: ({ row }) => {
+        const v = depositByKey.get(row.original.key) ?? 0
+        return <div className={`text-right ${v > 0 ? 'text-green-700 font-semibold' : 'text-muted-foreground'}`}>{v > 0 ? IDR.format(v) : '-'}</div>
+      },
+    },
+    {
+      id: 'writtenOff',
+      header: () => (
+        <div className="text-right">
+          Akumulasi Diputihkan <NewBadge feature="fitur/putihkan-piutang" className="ml-1" />
+        </div>
+      ),
+      cell: ({ row }) => {
+        const v = writtenOffByKey.get(row.original.key) ?? 0
+        return <div className="text-right text-muted-foreground">{v > 0 ? IDR.format(v) : '-'}</div>
+      },
+    },
+    {
+      id: 'actions',
+      header: '',
+      cell: ({ row }) => (
+        <div className="text-right">
+          <Link
+            href={`/reports/receivables/customer/${row.original.customerId}?branch=${row.original.branchId ?? 'NONE'}`}
+            className="inline-block text-xs px-3 py-1.5 bg-primary text-primary-foreground rounded-md hover:bg-primary/90 transition-colors"
+          >
+            Buka
+          </Link>
+        </div>
+      ),
+    },
+  ]
+
   return (
     <div>
+      <div className="mb-4 inline-flex rounded-md border border-border p-0.5 bg-muted/40" role="group" aria-label="Tampilan daftar piutang">
+        <button
+          type="button"
+          onClick={() => setViewMode('CUSTOMER')}
+          aria-pressed={byCustomer}
+          className={`px-3 py-1.5 text-sm rounded ${byCustomer ? 'bg-background shadow-sm font-medium text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
+        >
+          Per pelanggan <NewBadge feature="fitur/piutang-per-pelanggan" className="ml-1" />
+        </button>
+        <button
+          type="button"
+          onClick={() => setViewMode('NOTE')}
+          aria-pressed={!byCustomer}
+          className={`px-3 py-1.5 text-sm rounded ${!byCustomer ? 'bg-background shadow-sm font-medium text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
+        >
+          Per nota
+        </button>
+      </div>
+
       {successMsg && (
         <div role="status" aria-live="polite" className="mb-4 px-4 py-3 rounded-md text-sm bg-green-50 border border-green-200 text-green-800">
           {successMsg}
@@ -328,15 +509,23 @@ export default function ReceivablesClient({ rows: initialRows, branches, payment
         <div className="rounded-lg border border-yellow-200 bg-yellow-50 p-4">
           <p className="text-xs text-yellow-800">Jatuh Tempo Terlewat</p>
           <p className="text-lg font-semibold text-yellow-900 mt-1">{IDR.format(overdueAmount)}</p>
-          <p className="text-xs text-yellow-700 mt-0.5">{overdue.length} hutang</p>
+          <p className="text-xs text-yellow-700 mt-0.5">{overdueCount} nota</p>
         </div>
-        <div className="rounded-lg border border-border bg-card p-4">
-          <p className="text-xs text-muted-foreground">Jumlah Hutang Aktif</p>
-          <p className="text-lg font-semibold text-foreground mt-1">{filtered.length}</p>
-          {filtered.length !== rows.length && (
-            <p className="text-xs text-muted-foreground mt-0.5">dari {rows.length} total</p>
-          )}
-        </div>
+        {byCustomer ? (
+          <div className="rounded-lg border border-border bg-card p-4">
+            <p className="text-xs text-muted-foreground">Jumlah Pelanggan</p>
+            <p className="text-lg font-semibold text-foreground mt-1">{groups.length}</p>
+            <p className="text-xs text-muted-foreground mt-0.5">dihitung per cabang</p>
+          </div>
+        ) : (
+          <div className="rounded-lg border border-border bg-card p-4">
+            <p className="text-xs text-muted-foreground">Jumlah Hutang Aktif</p>
+            <p className="text-lg font-semibold text-foreground mt-1">{filtered.length}</p>
+            {filtered.length !== rows.length && (
+              <p className="text-xs text-muted-foreground mt-0.5">dari {rows.length} total</p>
+            )}
+          </div>
+        )}
       </div>
 
       <div className="flex flex-wrap items-center gap-3 mb-4">
@@ -344,18 +533,18 @@ export default function ReceivablesClient({ rows: initialRows, branches, payment
           type="text"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Cari customer, kode, atau no. transaksi..."
+          placeholder={byCustomer ? 'Cari nama/kode pelanggan atau no. nota...' : 'Cari customer, kode, atau no. transaksi...'}
           className="flex-1 min-w-[220px] px-3 py-2 rounded-md border border-border bg-background text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
         />
         <select
-          value={statusFilter}
+          value={byCustomer && (statusFilter === 'UNPAID' || statusFilter === 'PARTIAL') ? 'ALL' : statusFilter}
           onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}
           className="px-3 py-2 rounded-md border border-border bg-background text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
         >
-          <option value="ALL">Semua Status</option>
-          <option value="UNPAID">Belum Bayar</option>
-          <option value="PARTIAL">Sebagian</option>
-          <option value="OVERDUE">Jatuh Tempo Terlewat</option>
+          <option value="ALL">{byCustomer ? 'Semua Pelanggan' : 'Semua Status'}</option>
+          {!byCustomer && <option value="UNPAID">Belum Bayar</option>}
+          {!byCustomer && <option value="PARTIAL">Sebagian</option>}
+          <option value="OVERDUE">{byCustomer ? 'Ada yang Lewat Jatuh Tempo' : 'Jatuh Tempo Terlewat'}</option>
         </select>
         {branches.length > 0 && (
           <select
@@ -375,6 +564,22 @@ export default function ReceivablesClient({ rows: initialRows, branches, payment
         )}
       </div>
 
+      {byCustomer && (
+        <div className="flex flex-wrap items-center gap-3 mb-4">
+          <p className="text-xs text-muted-foreground">
+            Klik <span className="font-medium">Buka</span> untuk memilih nota yang dibayar pelanggan. Filter tanggal ada di tampilan Per nota.
+          </p>
+          <button
+            type="button"
+            onClick={() => { setSearch(''); setStatusFilter('ALL'); setBranchFilter('ALL') }}
+            className="px-3 py-2 text-sm border border-border rounded-md hover:bg-accent"
+          >
+            Reset Filter
+          </button>
+        </div>
+      )}
+
+      {!byCustomer && (
       <div className="bg-card border border-border rounded-lg p-4 space-y-3 mb-4">
         <p className="text-sm font-medium">Filter Tanggal <NewBadge feature="fitur/piutang-filter-periode" className="ml-1" /></p>
         <p className="text-xs text-muted-foreground">Berdasarkan tanggal transaksi (WIB). Piutang manual memakai tanggal piutang dibuat.</p>
@@ -388,13 +593,25 @@ export default function ReceivablesClient({ rows: initialRows, branches, payment
         </button>
       </div>
 
-      <DataTable
-        data={filtered}
-        columns={receivableColumns}
-        emptyMessage="Tidak ada data piutang"
-        persistKey="reports-receivables"
-        resetPageKey={JSON.stringify([search, statusFilter, branchFilter, period])}
-      />
+      )}
+
+      {byCustomer ? (
+        <DataTable
+          data={groups}
+          columns={groupColumns}
+          emptyMessage="Tidak ada pelanggan dengan piutang"
+          persistKey="reports-receivables-customers"
+          resetPageKey={JSON.stringify([search, statusFilter, branchFilter])}
+        />
+      ) : (
+        <DataTable
+          data={filtered}
+          columns={receivableColumns}
+          emptyMessage="Tidak ada data piutang"
+          persistKey="reports-receivables"
+          resetPageKey={JSON.stringify([search, statusFilter, branchFilter, period])}
+        />
+      )}
 
       {payingRow && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">

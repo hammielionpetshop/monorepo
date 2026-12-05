@@ -36,17 +36,29 @@ export async function loadPendingFunds(sql: Sql, today: string, start = NONCASH_
         select dp.shift_id, dp.payment_method_id, dp.amount
         from petshop.debt_payments dp
         where dp.voided_at is null and dp.shift_id in (select id from sh)
+        union all
+        -- Isi Deposit Pelanggan (Tahap 4a), sama dengan antrean verifikasi non-tunai Back Office.
+        select de.shift_id, de.payment_method_id, de.amount
+        from petshop.customer_deposit_entries de
+        where de.kind in ('TOPUP', 'REFUND') and de.voided_at is null and de.shift_id in (select id from sh)
       ) x join sh on sh.id = x.shift_id
       group by x.shift_id, sh.branch_id, sh.business_date, x.payment_method_id
       union all
-      select 'B' || coalesce(dp.branch_id, cd.branch_id) || ':' || d.day || ':' || dp.payment_method_id,
-        null::int, coalesce(dp.branch_id, cd.branch_id), d.day, dp.payment_method_id, sum(dp.amount)::bigint
-      from petshop.debt_payments dp
-      join petshop.customer_debts cd on cd.id = dp.debt_id
-      cross join lateral (select to_char(dp.created_at at time zone 'UTC' at time zone 'Asia/Jakarta', 'YYYY-MM-DD') as day) d
-      where dp.shift_id is null and dp.voided_at is null and coalesce(dp.branch_id, cd.branch_id) is not null
-        and d.day between ${start} and ${today}
-      group by coalesce(dp.branch_id, cd.branch_id), d.day, dp.payment_method_id
+      select 'B' || y.branch_id || ':' || y.day || ':' || y.payment_method_id,
+        null::int, y.branch_id, y.day, y.payment_method_id, sum(y.amount)::bigint
+      from (
+        select coalesce(dp.branch_id, cd.branch_id) as branch_id,
+          to_char(dp.created_at at time zone 'UTC' at time zone 'Asia/Jakarta', 'YYYY-MM-DD') as day, dp.payment_method_id, dp.amount
+        from petshop.debt_payments dp
+        join petshop.customer_debts cd on cd.id = dp.debt_id
+        where dp.shift_id is null and dp.voided_at is null
+        union all
+        select de.branch_id, to_char(de.created_at at time zone 'UTC' at time zone 'Asia/Jakarta', 'YYYY-MM-DD'), de.payment_method_id, de.amount
+        from petshop.customer_deposit_entries de
+        where de.shift_id is null and de.kind in ('TOPUP', 'REFUND') and de.voided_at is null
+      ) y
+      where y.branch_id is not null and y.day between ${start} and ${today}
+      group by y.branch_id, y.day, y.payment_method_id
     ),
     ver as (
       select v.*, to_char(v.business_date, 'YYYY-MM-DD') as business_date_s,

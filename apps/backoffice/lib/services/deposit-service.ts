@@ -542,7 +542,9 @@ export async function computeNoncashExpected(
           JOIN petshop.transactions t ON t.id = tp.transaction_id
           WHERE t.shift_id = s.id AND t.status = 'COMPLETED' AND tp.payment_method_id = ${key.paymentMethodId}), 0)
         + COALESCE((SELECT SUM(dp.amount) FROM petshop.debt_payments dp
-          WHERE dp.shift_id = s.id AND dp.voided_at IS NULL AND dp.payment_method_id = ${key.paymentMethodId}), 0) AS expected
+          WHERE dp.shift_id = s.id AND dp.voided_at IS NULL AND dp.payment_method_id = ${key.paymentMethodId}), 0)
+        + COALESCE((SELECT SUM(de.amount) FROM petshop.customer_deposit_entries de
+          WHERE de.shift_id = s.id AND de.kind IN ('TOPUP', 'REFUND') AND de.voided_at IS NULL AND de.payment_method_id = ${key.paymentMethodId}), 0) AS expected
       FROM petshop.shifts s WHERE s.id = ${key.shiftId}
     `)) as Record<string, unknown>[]
     if (!row) throw new DepositError('Shift tidak ditemukan', 404)
@@ -550,13 +552,19 @@ export async function computeNoncashExpected(
     return { expected: Number(row.expected), branchId: Number(row.branch_id), businessDate: String(row.business_date), closedOn: String(row.closed_on) }
   }
   if (!key.businessDate || !isIsoDate(key.businessDate)) throw new DepositError('Tanggal pelunasan tidak valid')
+  // Isi Deposit Pelanggan non-tunai tanpa shift (Tahap 4a) ikut baris B per cabang per hari.
   const [row] = (await executor.execute(sql`
-    SELECT COALESCE(SUM(dp.amount), 0) AS expected
-    FROM petshop.debt_payments dp
-    JOIN petshop.customer_debts cd ON cd.id = dp.debt_id
-    WHERE dp.shift_id IS NULL AND dp.voided_at IS NULL AND dp.payment_method_id = ${key.paymentMethodId}
-      AND COALESCE(dp.branch_id, cd.branch_id) = ${key.branchId}
-      AND to_char(dp.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD') = ${key.businessDate}
+    SELECT COALESCE((SELECT SUM(dp.amount)
+      FROM petshop.debt_payments dp
+      JOIN petshop.customer_debts cd ON cd.id = dp.debt_id
+      WHERE dp.shift_id IS NULL AND dp.voided_at IS NULL AND dp.payment_method_id = ${key.paymentMethodId}
+        AND COALESCE(dp.branch_id, cd.branch_id) = ${key.branchId}
+        AND to_char(dp.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD') = ${key.businessDate}), 0)
+    + COALESCE((SELECT SUM(de.amount)
+      FROM petshop.customer_deposit_entries de
+      WHERE de.shift_id IS NULL AND de.kind IN ('TOPUP', 'REFUND') AND de.voided_at IS NULL AND de.payment_method_id = ${key.paymentMethodId}
+        AND de.branch_id = ${key.branchId}
+        AND to_char(de.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD') = ${key.businessDate}), 0) AS expected
   `)) as Record<string, unknown>[]
   return { expected: Number(row?.expected ?? 0), branchId: key.branchId, businessDate: key.businessDate, closedOn: key.businessDate }
 }

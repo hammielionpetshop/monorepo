@@ -331,3 +331,22 @@ describe('cara kirim di struk', () => {
     expect(buildReceiptEscpos(data({ delivery: null }))).toBe(buildReceiptEscpos(data()))
   })
 })
+
+describe('deposit pelanggan di struk (Tahap 4b)', () => {
+  it('mencetak "Dibayar dari deposit" dan "Sisa deposit" di bawah Kembali, muat lebar kertas', () => {
+    const lines = printedLines(buildReceiptEscpos(data({ deposit: { applied: 30000, balance: 12500 } })))
+    const kembali = lines.findIndex((l) => l.startsWith('Kembali'))
+    expect(lines[kembali + 1].startsWith('Dibayar dari deposit')).toBe(true)
+    expect(lines[kembali + 1].endsWith('30.000')).toBe(true)
+    expect(lines[kembali + 2].startsWith('Sisa deposit')).toBe(true)
+    expect(lines[kembali + 2].endsWith('12.500')).toBe(true)
+    for (const line of lines) expect(line.length).toBeLessThanOrEqual(RECEIPT_COLUMNS)
+  })
+
+  it('tanpa deposit atau saldo habis: baris yang tidak perlu tidak dicetak', () => {
+    expect(printedLines(buildReceiptEscpos(data())).some((l) => l.includes('deposit'))).toBe(false)
+    const habis = printedLines(buildReceiptEscpos(data({ deposit: { applied: 30000, balance: 0 } })))
+    expect(habis.some((l) => l.startsWith('Dibayar dari deposit'))).toBe(true)
+    expect(habis.some((l) => l.startsWith('Sisa deposit'))).toBe(false)
+  })
+})

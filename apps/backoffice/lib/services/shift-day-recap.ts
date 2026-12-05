@@ -1,5 +1,5 @@
 import Big from 'big.js'
-import { db, shifts, transactions, transactionPayments, paymentMethods, shiftExpenses, debtPayments, users, eq, and, or, ne, gte, lt, inArray, isNull, asc, sql } from '@/lib/db'
+import { db, shifts, transactions, transactionPayments, paymentMethods, shiftExpenses, debtPayments, customerDepositEntries, users, eq, and, or, ne, gte, lt, inArray, isNull, asc, sql } from '@/lib/db'
 import type { ShiftDayRecap, ShiftDayRecapShift } from '@petshop/shared'
 import { wibDayStart } from '@/lib/shift-auto-close-time'
 import { recordedLineDiscountByTransaction, shiftDiscountOf } from './line-discount-service'
@@ -122,7 +122,7 @@ export async function getShiftDayRecap(
 
   const shiftIds = shiftRows.map((s) => s.id)
 
-  const [paymentRows, trxRows, expenseRows, debtCashRows, nonCashRows] = await Promise.all([
+  const [paymentRows, trxRows, expenseRows, debtCashRows, nonCashRows, depositCashRows] = await Promise.all([
     runner
       .select({ shiftId: transactions.shiftId, type: paymentMethods.type, amount: transactionPayments.amount })
       .from(transactionPayments)
@@ -162,6 +162,17 @@ export async function getShiftDayRecap(
         )
       )
       .orderBy(asc(transactions.createdAt)),
+    // Isi Deposit Pelanggan tunai (Tahap 4a) = uang laci seperti pelunasan tunai.
+    runner
+      .select({ shiftId: customerDepositEntries.shiftId, amount: customerDepositEntries.amount })
+      .from(customerDepositEntries)
+      .innerJoin(paymentMethods, eq(customerDepositEntries.paymentMethodId, paymentMethods.id))
+      .where(and(
+        inArray(customerDepositEntries.shiftId, shiftIds),
+        inArray(customerDepositEntries.kind, ['TOPUP', 'REFUND']),
+        isNull(customerDepositEntries.voidedAt),
+        eq(paymentMethods.type, 'CASH'),
+      )),
   ])
 
   const lineDiscounts = await recordedLineDiscountByTransaction(runner, shiftIds)
@@ -180,7 +191,7 @@ export async function getShiftDayRecap(
       discountAmount: shiftDiscountOf(t, lineDiscounts),
     })),
     expenses: expenseRows.map((e) => ({ shiftId: e.shiftId, amount: Number(e.amount) })),
-    debtPaymentsCash: debtCashRows.map((d) => ({ shiftId: Number(d.shiftId), amount: Number(d.amount) })),
+    debtPaymentsCash: [...debtCashRows, ...depositCashRows].map((d) => ({ shiftId: Number(d.shiftId), amount: Number(d.amount) })),
   })
 
   return {

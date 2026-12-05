@@ -3,6 +3,7 @@ import { cookies } from 'next/headers'
 import { z } from 'zod'
 import { verifyAccessToken } from '@/lib/auth'
 import { db, customers, customerDebts, eq } from '@/lib/db'
+import { applyDepositToOpenDebtsInTx } from '@/lib/services/customer-deposit-service'
 
 export const dynamic = 'force-dynamic'
 
@@ -59,7 +60,8 @@ export async function POST(
     const parsedDue = parsed.data.dueAt ? new Date(parsed.data.dueAt) : null
     const dueAt = parsedDue && !Number.isNaN(parsedDue.getTime()) ? parsedDue : null
 
-    const [created] = await db
+    const created = await db.transaction(async (tx) => {
+      const [row] = await tx
       .insert(customerDebts)
       .values({
         customerId,
@@ -74,6 +76,18 @@ export async function POST(
         createdBy: payload.userId,
       })
       .returning()
+      // Deposit Pelanggan 4b: saldo deposit pelanggan di cabang ini otomatis membayar hutang manual ini dulu.
+      if (row.branchId == null) return row
+      const use = await applyDepositToOpenDebtsInTx(tx, {
+        customerId,
+        branchId: row.branchId,
+        userId: payload.userId,
+        note: 'Dipakai untuk hutang manual',
+      })
+      if (use.applied <= 0) return row
+      const [fresh] = await tx.select().from(customerDebts).where(eq(customerDebts.id, row.id)).limit(1)
+      return fresh ?? row
+    })
 
     return NextResponse.json(created, { status: 201 })
   } catch (error: unknown) {
