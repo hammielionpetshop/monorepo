@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { AlertTriangle, Ban, CircleHelp, Lightbulb, MapPin } from 'lucide-react'
 
-export type Peran = 'kasir' | 'gm' | 'owner' | 'manager' | 'finance' | 'gudang'
+export type Peran = 'kasir' | 'gm' | 'owner' | 'manager' | 'finance' | 'gudang' | 'hr'
 
 const PERAN: Record<Peran, { label: string; className: string }> = {
   kasir: { label: 'Kasir', className: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300' },
@@ -10,6 +10,7 @@ const PERAN: Record<Peran, { label: string; className: string }> = {
   manager: { label: 'Manager', className: 'bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-300' },
   finance: { label: 'Finance', className: 'bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-300' },
   gudang: { label: 'Gudang', className: 'bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-300' },
+  hr: { label: 'HR', className: 'bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-300' },
 }
 
 export function LabelPeran({ peran }: { peran: Peran }) {

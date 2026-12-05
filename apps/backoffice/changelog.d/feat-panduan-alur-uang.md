@@ -1,0 +1,3 @@
+### Added
+- **Buku Panduan: bab baru "Uang Shift Harian".** Kartu "Buka & Tutup Shift" yang dulu bertulisan "Segera hadir" sekarang bisa dibuka (menu Panduan di Back Office, tombol Panduan di POS). Isinya satu alur lengkap dari POS Buka Shift → Catat Expense → Settlement / Tutup Shift → Setor Tunai → Back Office Setoran (verifikasi) → Minus Kasir → HRIS Minus Kas → Finance Dana Perusahaan. Setiap langkah menyebut aplikasi dan menu, siapa yang mengerjakan, akibatnya, dan contoh tampilan bernomor. Ada juga bagian "Kalau ada masalah", termasuk Pengeluaran Susulan.
+  - Tampilan saja. Tidak ada perubahan data, uang, atau stok.
