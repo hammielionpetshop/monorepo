@@ -127,6 +127,7 @@ export const NEW_FEATURES: Record<string, string> = {
   'fitur/biaya-rutin-nominal-berubah': '2026-11-14', // centang Nominal berubah tiap bulan di Biaya Rutin (ganti tanggal rilis produksi saat merge)
   'fitur/so-bulanan': '2026-12-04', // SO Bulanan dari penjaga produk HRIS: halaman periksa + Hitung Ulang (SO-3)
   'fitur/promo-paket': '2026-12-03', // bentuk Paket Harga Spesial + kartu slot di form Promo, S3 promo slot
+  'fitur/panduan-setoran': '2026-12-05', // tombol Panduan di Setoran (Terima Setoran, Menunggu Verifikasi) — samakan dengan tanggal rilis saat merge
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000
