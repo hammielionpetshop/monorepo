@@ -38,7 +38,6 @@ pengambil = sudah dipetakan, belum dikerjakan.
 
 | Branch | Siapa | Domain | Path utama | Mulai |
 |---|---|---|---|---|
-| `feat/panduan-alur-uang` | Claude (owner) | panduan (Buku Panduan BO) | `apps/backoffice/app/panduan/**` (bab baru "Uang Shift Harian" + kartu di daftar bab), `apps/backoffice/lib/new-features.ts` (1 baris) | 2026-12-05 |
 | `fix/utang-stok-tampilan` | Claude (owner) | inventory | `apps/backoffice/app/(dashboard)/inventory/stock-shortfalls/**`, label menu di `sidebar.tsx` | 2026-12-04 |
 
 
