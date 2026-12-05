@@ -104,7 +104,7 @@ async function internalSalesItems(sql: Sql, month: string, sales: SalesRow[], na
   return [...toItems('internal-sales', rows), ...revisions];
 }
 
-/** C: piutang pelanggan non-internal: nota kredit bulan ini (−), pelunasan piutang & isi deposit pelanggan bulan ini (+). */
+/** C: piutang pelanggan non-internal: nota kredit bulan ini (−), pelunasan piutang & isi deposit pelanggan bulan ini (+), pengembalian deposit (−). */
 async function receivableItems(sql: Sql, month: string): Promise<BridgeItem[]> {
   const { from, to } = monthRange(month);
   const rows = await sql<Row[]>`
@@ -128,13 +128,15 @@ async function receivableItems(sql: Sql, month: string): Promise<BridgeItem[]> {
       and ${sql.unsafe(WIB_DATE('dp.created_at'))} between ${from}::date and ${to}::date
     union all
     -- Isi Deposit Pelanggan (Tahap 4a): uang titipan masuk tanpa penjualan — saldo pelanggan berkurang.
+    -- Pengembalian deposit (Tahap 4c, amount negatif): uang titipan keluar lagi.
     select coalesce(s.branch_id, de.branch_id), de.amount, ${sql.unsafe(WIB_TEXT('de.created_at'))},
-      'Isi deposit pelanggan — ' || coalesce(c.name, 'pelanggan') || ' (' || pm.name || ')', 'de:' || de.id
+      case when de.kind = 'REFUND' then 'Pengembalian deposit pelanggan — ' else 'Isi deposit pelanggan — ' end
+        || coalesce(c.name, 'pelanggan') || ' (' || pm.name || ')', 'de:' || de.id
     from petshop.customer_deposit_entries de
     join petshop.payment_methods pm on pm.id = de.payment_method_id
     left join petshop.customers c on c.id = de.customer_id
     left join petshop.shifts s on s.id = de.shift_id
-    where de.kind = 'TOPUP' and de.voided_at is null and coalesce(c.is_internal_branch, false) = false
+    where de.kind in ('TOPUP', 'REFUND') and de.voided_at is null and coalesce(c.is_internal_branch, false) = false
       and ${sql.unsafe(WIB_DATE('de.created_at'))} between ${from}::date and ${to}::date`;
   return toItems('receivables', rows);
 }

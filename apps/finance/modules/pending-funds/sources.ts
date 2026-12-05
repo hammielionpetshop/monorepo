@@ -40,7 +40,7 @@ export async function loadPendingFunds(sql: Sql, today: string, start = NONCASH_
         -- Isi Deposit Pelanggan (Tahap 4a), sama dengan antrean verifikasi non-tunai Back Office.
         select de.shift_id, de.payment_method_id, de.amount
         from petshop.customer_deposit_entries de
-        where de.kind = 'TOPUP' and de.voided_at is null and de.shift_id in (select id from sh)
+        where de.kind in ('TOPUP', 'REFUND') and de.voided_at is null and de.shift_id in (select id from sh)
       ) x join sh on sh.id = x.shift_id
       group by x.shift_id, sh.branch_id, sh.business_date, x.payment_method_id
       union all
@@ -55,7 +55,7 @@ export async function loadPendingFunds(sql: Sql, today: string, start = NONCASH_
         union all
         select de.branch_id, to_char(de.created_at at time zone 'UTC' at time zone 'Asia/Jakarta', 'YYYY-MM-DD'), de.payment_method_id, de.amount
         from petshop.customer_deposit_entries de
-        where de.shift_id is null and de.kind = 'TOPUP' and de.voided_at is null
+        where de.shift_id is null and de.kind in ('TOPUP', 'REFUND') and de.voided_at is null
       ) y
       where y.branch_id is not null and y.day between ${start} and ${today}
       group by y.branch_id, y.day, y.payment_method_id

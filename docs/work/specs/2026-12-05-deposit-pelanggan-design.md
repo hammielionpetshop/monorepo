@@ -103,7 +103,32 @@ tidak menyentuh deposit; (3) void dan koreksi nota diperlakukan seperti retur: b
   lunasi nota lain, retur + batal, batal retur saat saldo terpakai, edit nota, hutang manual, Isi Deposit kasir) +
   unit `retur-debt.test.ts` dan `escpos-receipt.test.ts`.
 
+## Tahap 4c — pengembalian deposit (5 Des)
+
+- **Keputusan owner 5 Des:** hanya **Owner/GM**; uang keluar **tunai dari laci shift berjalan ATAU non-tunai dari
+  rekening toko** (dipilih saat mengembalikan, foto bukti opsional untuk non-tunai); **boleh sebagian** (maks. saldo
+  cabang itu); tombol **hanya di Back Office** (layar Pelunasan Piutang, kotak Saldo Deposit); alasan wajib; ada
+  "Batalkan" pengembalian (Owner/GM, beralasan).
+- **Data (migrasi 0084):** baris `customer_deposit_entries` kind `REFUND` — `amount < 0`, `payment_method_id` wajib,
+  `debt_id`/`return_id` kosong (CHECK `customer_deposit_entries_refund`). Alasan disimpan di `note`. Shift: sama
+  dengan Isi Deposit (`resolveDepositShiftId` — tunai wajib shift, membuka shift BACKOFFICE bila belum ada; non-tunai
+  menempel ke shift terbuka bila ada).
+- **Layanan:** `refundCustomerDepositInTx` (kunci saldo, tolak bila nominal > saldo) dan
+  `voidCustomerDepositTopUpInTx` kini juga menerima REFUND: batal pengembalian menambah saldo lalu memanggil
+  `applyDepositToOpenDebtsInTx` (aturan 4b: deposit & piutang tidak hidup bersamaan). Batal Isi Deposit tetap
+  ditolak bila saldo < nominal (termasuk karena sudah dikembalikan). API: `POST /api/bo/customers/[id]/deposit/refund`.
+- **Pembaca uang:** semua pembaca yang menjumlah TOPUP kini menjumlah `kind IN ('TOPUP','REFUND')` sehingga hasilnya
+  bersih: laci (`shift-debt-cash` baris "Kembali deposit" bernominal negatif, `shift-day-recap`,
+  `cashier-variance-service`, dashboard perkiraan kas), verifikasi non-tunai (`deposit-service`
+  `computeNoncashExpected`, `deposit-queries`), Finance (`deposit-bridge` baris "Pengembalian deposit pelanggan",
+  `pending-funds`).
+- **Uji:** `lib/services/customer-deposit-refund.integration.test.ts` (5 skenario: tunai sebagian + laci, penjaga
+  peran/alasan/saldo/metode, transfer tanpa shift → verifikasi non-tunai bersih, batal pengembalian → lunasi nota
+  terbuka + batal isi deposit ditolak, aturan DB).
+- **Batas yang diketahui:** pengembalian non-tunai yang membuat angka sistem verifikasi non-tunai suatu shift/hari
+  negatif tetap tampil apa adanya (uang keluar lebih besar dari yang masuk di metode itu).
+
 ## Di luar lingkup / berikutnya
 
-- 4c pengembalian deposit (kata kunci "lanjut deposit pelanggan 4c").
-- Migrasi 0082–0083 butuh 0078–0081 di kandidat rilis (`migrations:check` hanya lulus pada kandidat yang memuat semuanya).
+- Migrasi 0082–0084 butuh 0078–0081 di kandidat rilis (`migrations:check` hanya lulus pada kandidat yang memuat semuanya).
+- Rilis produksi: Tahap 2 + 3 + 4a + 4b + 4c sekaligus (migrasi 0078–0084, backup DB).

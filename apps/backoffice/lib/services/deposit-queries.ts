@@ -316,7 +316,7 @@ export async function listNoncashRows(params: {
         -- Isi Deposit Pelanggan (Tahap 4a): uang nyata masuk di shift.
         SELECT de.shift_id, de.payment_method_id, de.amount
         FROM petshop.customer_deposit_entries de
-        WHERE de.kind = 'TOPUP' AND de.voided_at IS NULL AND de.shift_id IN (SELECT id FROM sh)
+        WHERE de.kind IN ('TOPUP', 'REFUND') AND de.voided_at IS NULL AND de.shift_id IN (SELECT id FROM sh)
       ) x JOIN sh ON sh.id = x.shift_id
       GROUP BY x.shift_id, sh.branch_id, sh.business_date, x.payment_method_id
       ${shiftOnly ? sql`` : sql`
@@ -331,7 +331,7 @@ export async function listNoncashRows(params: {
         -- Isi Deposit Pelanggan non-tunai tanpa shift (Tahap 4a).
         SELECT de.branch_id, to_char(de.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD'), de.payment_method_id, de.amount
         FROM petshop.customer_deposit_entries de
-        WHERE de.shift_id IS NULL AND de.kind = 'TOPUP' AND de.voided_at IS NULL
+        WHERE de.shift_id IS NULL AND de.kind IN ('TOPUP', 'REFUND') AND de.voided_at IS NULL
       ) y
       WHERE y.branch_id IS NOT NULL
         AND y.day >= ${settings.startDate} AND y.day BETWEEN ${from} AND ${to}
