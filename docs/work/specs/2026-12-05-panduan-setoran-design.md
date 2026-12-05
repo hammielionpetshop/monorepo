@@ -27,8 +27,24 @@ Panduan "seperti di Finance": tombol Panduan, langkah 1/n, tampilan contoh berno
 - Tombol dipasang di jendela Terima Setoran, jendela Verifikasi (mode verifikasi), dan di atas tab
   Menunggu Verifikasi; tanda Baru `fitur/panduan-setoran`.
 
-**Tahap 2 (sesi berikutnya)** — Panduan Tunai belum disetor, Non-tunai, Riwayat, dan kalimat
-petunjuk di Riwayat Shift ("verifikasi uang di menu Shift › Setoran").
+**Tahap 2 (branch yang sama, commit kedua)**
+
+- Panduan **Tunai belum disetor** (7 langkah: baris toko, total, shift tertua, arti merah/jingga dan
+  batas di Pengaturan, rincian shift — tutup paksa/Bulk Sale/lama, Terima Setoran, kaitan).
+- Panduan **Non-tunai** (15 langkah: baris shift × metode, saringan, angka sistem, rekening/belum
+  ditautkan, Pelunasan BO, status, buka verifikasi + laporan merchant, Dana belum cair & tidak ada
+  verifikasi sebagian, merah lewat batas, Diterima dari mutasi, sebab selisih, simpan, angka sistem
+  berubah sesudah diverifikasi, Koreksi Owner/GM, kaitan). Tombol juga di jendela verifikasi
+  non-tunai.
+- Panduan **Riwayat** (9 langkah: rentang, nomor STN + jalur lapor POS/diterima BO, diterima &
+  selisih, status Terverifikasi/Dikoreksi/Batal, setoran batal, Oleh + dipegang, pelunasan otomatis
+  & setoran bebas, bukti & Koreksi, verifikasi non-tunai).
+- Tombol Panduan kini ada di atas **keempat** tab (isi sesuai tab aktif) dengan kalimat singkat.
+- **Riwayat Shift**: kotak petunjuk di atas saringan — verifikasi uang di Shift › Setoran, kolom
+  Setoran hanya status. Catatan: deskripsi di `shift-history/page.tsx` masih menulis "verifikasi
+  setoran" (di luar klaim; bisa dirapikan terpisah).
+- Baris "termasuk barter" (PG-4, `feat/barter-cash-noncash`) belum ada di `main`, jadi sengaja belum
+  dijelaskan; tambahkan satu kalimat di Panduan Non-tunai saat PG-4 dirilis.
 
 Tidak ada perubahan hitungan, API, database, atau migrasi.
 
@@ -52,3 +68,7 @@ Tidak ada perubahan hitungan, API, database, atau migrasi.
 4. Di kartu Menunggu Verifikasi (bila ada) tekan Verifikasi → tombol Panduan juga ada di jendela.
 5. Nilai isi: apakah bahasanya cukup jelas untuk tim Finance/orang baru? Catat nomor langkah yang
    perlu diubah.
+6. (Tahap 2) Pindah ke tab **Non-tunai**, **Tunai belum disetor**, **Riwayat**: tombol Panduan
+   berganti isi sesuai tab. Di Non-tunai tekan Verifikasi pada satu baris → tombol Panduan juga ada
+   di jendela (tutup tanpa menyimpan).
+7. (Tahap 2) Buka **Shift › Riwayat Shift**: ada kotak biru petunjuk dengan tautan ke Setoran.

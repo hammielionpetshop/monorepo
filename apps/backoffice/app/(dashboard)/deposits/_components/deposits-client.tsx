@@ -11,6 +11,9 @@ import {
   CAUSE_LABEL, NoncashModal, ReceiveModal, SettingsModal, SettlementList, VerifyCashModal, btnPrimary, btnSecondary, postJson,
 } from './deposit-forms'
 import { VerifyGuide } from './verify-guide'
+import { NoncashGuide } from './noncash-guide'
+import { UndepositedGuide } from './undeposited-guide'
+import { HistoryGuide } from './history-guide'
 import { NewBadge } from '@/components/ui/new-badge'
 
 type Tab = 'pending' | 'noncash' | 'undeposited' | 'history'
@@ -31,6 +34,13 @@ const TABS: { key: Tab; label: string }[] = [
   { key: 'undeposited', label: 'Tunai belum disetor' },
   { key: 'history', label: 'Riwayat' },
 ]
+
+const GUIDE_HINT: Record<Tab, string> = {
+  pending: 'Cara memeriksa laporan setor bank dari kasir dan kaitannya ke menu lain',
+  noncash: 'Cara mencocokkan QRIS, transfer, EDC dengan mutasi dan kaitannya ke menu lain',
+  undeposited: 'Cara membaca uang tunai toko yang belum disetor',
+  history: 'Cara membaca riwayat setoran, koreksi, dan pelunasan otomatis',
+}
 
 const STATUS_PILL: Record<string, { label: string; cls: string }> = {
   PENDING: { label: 'Menunggu verifikasi', cls: 'bg-blue-500/10 text-blue-700 border-blue-500/20' },
@@ -212,13 +222,14 @@ export default function DepositsClient(props: Props) {
 
       {loading && <p className="mb-2 text-xs text-muted-foreground">Memuat…</p>}
 
-      {tab === 'pending' && (
-        <div className="mb-3 flex items-center gap-2">
-          <VerifyGuide />
-          <NewBadge feature="fitur/panduan-setoran" />
-          <span className="text-xs text-muted-foreground">Cara memeriksa laporan setor bank dari kasir dan kaitannya ke menu lain</span>
-        </div>
-      )}
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        {tab === 'pending' && <VerifyGuide />}
+        {tab === 'noncash' && <NoncashGuide />}
+        {tab === 'undeposited' && <UndepositedGuide />}
+        {tab === 'history' && <HistoryGuide />}
+        <NewBadge feature="fitur/panduan-setoran" />
+        <span className="text-xs text-muted-foreground">{GUIDE_HINT[tab]}</span>
+      </div>
 
       {tab === 'pending' && (
         pending.length === 0 ? (
