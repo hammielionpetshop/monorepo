@@ -220,7 +220,7 @@ async function buildCard(
   if (corrected && latestReason(info) !== 'CLARIFICATION') tags.push(info?.day ? 'Dikoreksi' : 'Ditambahkan HR');
   if (info?.day?.aloneNoBreak) tags.push('Tidak istirahat karena sendiri');
   if (status === 'PRESENT' && !state.shiftId) tags.push('Shift belum ditentukan');
-  if (status === 'PRESENT' && dayOffs.has(dayKey(employeeId, workDate))) tags.push('Masuk di hari libur');
+  if (status === 'PRESENT' && dayOffs.has(dayKey(employeeId, workDate))) tags.push(DAY_OFF_WORK_TAG);
   // Absen nyata menang; izinnya tidak hilang, hanya tidak terpakai (KEH-118, spec L3f §9 butir 6).
   if (status === 'PRESENT' && absence) tags.push('Ada izin disetujui yang bentrok');
   if (absence && (status === 'PERMIT' || status === 'SICK' || status === 'LEAVE')) tags.push(ABSENCE_COUNT_LABELS[absence]);
@@ -962,6 +962,9 @@ export async function taskDayStatuses(employeeIds: number[], from: IsoDate, to: 
 }
 
 // ---- Fakta hari untuk Gaji (spec L4b §3.2): satu sumber dengan Rekap, tanpa tanda kantor ----
+
+/** Tanda kartu hari: masuk (Hadir) di hari libur yang dipilih. Dipakai modul Gaji untuk kompensasi libur (gaji 2 jenis tahap 3). */
+export const DAY_OFF_WORK_TAG = 'Masuk di hari libur';
 
 export type PayDayCard = { workDate: IsoDate; status: DayStatus; lateMinutes: number | null; absence: string | null; positionId: number | null; tags: string[] };
 

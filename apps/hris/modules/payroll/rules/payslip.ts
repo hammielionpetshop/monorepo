@@ -1,6 +1,6 @@
 // Aturan murni L4e-1: susunan slip, nomor, jendela tutup, dan mutasi dana dari slip (spec L4e §3).
 import type { LineKey, PayDetail, PayLine } from './attendance-pay';
-import { GROUP_LABELS, objectionDeadline, takeDeductions, type DeductionGroup } from './deductions';
+import { GROUP_LABELS, WEEKLY_PAID_GROUP, objectionDeadline, takeDeductions, type DeductionGroup } from './deductions';
 import { ABSENCE_IN, ABSENCE_OUT, DISCIPLINE_IN } from './funds';
 import { addPeriods, longDate, type IsoDate } from './salary';
 
@@ -71,21 +71,62 @@ export function attendanceInputs(lines: readonly PayLine[], periodStart: IsoDate
 }
 
 /**
+ * Baris "Uang mingguan sudah diterima" (gaji 2 jenis tahap 3, kelompok `WEEKLY_PAID_GROUP`). Disimpan sebagai baris DEDUCTION
+ * supaya bersih slip (`net`) = gaji bulanan yang dibayar tanggal 1, tetapi BUKAN potongan: layar slip menampilkannya terpisah,
+ * pendapatan slip (dasar biaya gaji di Laba Rugi) tetap penuh, dan tidak pernah menjadi sisa potongan.
+ */
+export const WEEKLY_PAID_KIND = 'WEEKLY_PAID';
+/** Baris catatan (NOTE): hari hadir yang tidak dibayar mingguan sehingga uangnya ada di gaji bulanan. Tidak mengubah angka slip. */
+export const WEEKLY_IN_MONTHLY_KIND = 'WEEKLY_IN_MONTHLY';
+/** Uang mingguan yang melebihi pendapatan slip (jarang): dibawa sebagai sisa potongan kelompok (d) seperti kasbon. */
+export const WEEKLY_EXCESS_KIND = 'WEEKLY_EXCESS';
+
+/** Satu pembayaran uang mingguan untuk hari-hari periode slip ini. */
+export type WeeklyPaidInput = { sourceKey: string; label: string; amount: number; date: IsoDate; details: SlipLineDetails };
+
+/** Baris uang mingguan sudah diterima? */
+export const isWeeklyPaidLine = (l: Pick<SlipLine, 'section' | 'group'>) => l.section === 'DEDUCTION' && (l.group as string | null) === WEEKLY_PAID_GROUP;
+
+/**
  * Susunan satu slip (GAJ-54, 75): pendapatan, potongan menurut urutan (a)→(d) dengan sisa dari slip sebelumnya lebih dulu,
  * dan bersih yang tidak pernah minus. Jumlah baris selalu sama dengan bersih.
+ * Gaji 2 jenis (tahap 3): uang mingguan yang sudah dibayar diambil PALING DULU dari pendapatan (uangnya sudah diterima),
+ * baru potongan (a)→(d) dari sisanya. Bersih = gaji bulanan yang dibayar tanggal 1.
  */
-export function buildSlip(income: readonly IncomeInput[], deductions: readonly DeductionInput[]): SlipComputation {
+export function buildSlip(income: readonly IncomeInput[], deductions: readonly DeductionInput[], weeklyPaid: readonly WeeklyPaidInput[] = []): SlipComputation {
   const incomeTotal = income.reduce((s, i) => s + i.amount, 0);
-  const byKey = new Map(deductions.map((d) => [d.sourceKey, d]));
-  const taken = takeDeductions(incomeTotal, deductions.map((d) => ({ group: d.group, key: d.sourceKey, label: d.label, date: d.date, amount: d.amount, carried: d.carried })));
+  let room = Math.max(0, incomeTotal);
+  const weeklyLines: SlipLine[] = [];
+  const all = [...deductions];
+  for (const w of weeklyPaid) {
+    if (w.amount <= 0) continue;
+    const covered = Math.min(room, w.amount);
+    room -= covered;
+    if (covered > 0) {
+      weeklyLines.push({
+        section: 'DEDUCTION', group: WEEKLY_PAID_GROUP as unknown as DeductionGroup, sourceKey: w.sourceKey, lineKind: WEEKLY_PAID_KIND, label: w.label,
+        originPeriod: null, amount: covered, taken: covered, remaining: 0, details: { ...w.details, date: w.date },
+      });
+    }
+    if (w.amount > covered) {
+      all.push({
+        group: 'd', sourceKey: `${w.sourceKey}:lebih`, lineKind: WEEKLY_EXCESS_KIND, label: `Kelebihan ${w.label.charAt(0).toLowerCase()}${w.label.slice(1)}`,
+        date: w.date, amount: w.amount - covered, originPeriod: null,
+        details: { text: 'Uang mingguan yang sudah dibayar melebihi pendapatan slip ini; sisanya dipotong di slip berikutnya.' },
+      });
+    }
+  }
+  const byKey = new Map(all.map((d) => [d.sourceKey, d]));
+  const taken = takeDeductions(room, all.map((d) => ({ group: d.group, key: d.sourceKey, label: d.label, date: d.date, amount: d.amount, carried: d.carried })));
   const lines: SlipLine[] = [
     ...income.map((i) => ({ section: 'INCOME' as const, group: null, sourceKey: i.sourceKey, lineKind: i.lineKind, label: i.label, originPeriod: i.originPeriod, amount: i.amount, taken: 0, remaining: 0, details: i.details })),
+    ...weeklyLines,
     ...taken.items.map((t) => {
       const d = byKey.get(t.key)!;
       return { section: 'DEDUCTION' as const, group: d.group, sourceKey: d.sourceKey, lineKind: d.lineKind, label: d.label, originPeriod: d.originPeriod, amount: t.amount, taken: t.taken, remaining: t.left, details: { ...d.details, date: d.date } };
     }),
   ];
-  const takenTotal = taken.items.reduce((s, t) => s + t.taken, 0);
+  const takenTotal = lines.reduce((s, l) => s + l.taken, 0);
   return { lines, income: incomeTotal, taken: takenTotal, net: incomeTotal - takenTotal, carried: taken.carried };
 }
 
@@ -174,7 +215,7 @@ export function holdsFrom(
   return holds;
 }
 
-export { GROUP_LABELS };
+export { GROUP_LABELS, WEEKLY_PAID_GROUP };
 
 // ---- L4e-2: koreksi periode lalu, slip terakhir, denda berhenti tanpa pemberitahuan (spec L4e §3.7) ----
 
