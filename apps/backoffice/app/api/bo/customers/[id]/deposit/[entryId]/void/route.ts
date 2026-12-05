@@ -15,7 +15,7 @@ const bodySchema = z.object({
   reason: z.string().trim().min(1, 'Alasan pembatalan wajib diisi').max(255, 'Alasan maksimal 255 karakter'),
 })
 
-/** Batalkan satu Isi Deposit (Owner/GM, beralasan) selama saldonya belum terpakai. */
+/** Batalkan satu Isi Deposit (selama saldonya belum terpakai) atau satu Pengembalian Deposit — Owner/GM, beralasan. */
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string; entryId: string }> }) {
   try {
     const cookieStore = await cookies()
@@ -25,7 +25,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       return NextResponse.json({ error: 'Sesi tidak valid, silakan login kembali' }, { status: 401 })
     }
     if (!DEPOSIT_VOID_ROLES.includes(payload.role)) {
-      return NextResponse.json({ error: 'Hanya Owner/GM yang boleh membatalkan isi deposit' }, { status: 403 })
+      return NextResponse.json({ error: 'Hanya Owner/GM yang boleh membatalkan isi/pengembalian deposit' }, { status: 403 })
     }
 
     const { id, entryId } = await params
@@ -53,6 +53,6 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       return NextResponse.json({ error: error.message }, { status: error.code === 'ENTRY_NOT_FOUND' ? 404 : 409 })
     }
     console.error('POST /api/bo/customers/[id]/deposit/[entryId]/void error:', error)
-    return NextResponse.json({ error: 'Terjadi kesalahan saat membatalkan isi deposit' }, { status: 500 })
+    return NextResponse.json({ error: 'Terjadi kesalahan saat membatalkan catatan deposit' }, { status: 500 })
   }
 }

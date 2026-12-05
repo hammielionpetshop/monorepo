@@ -22,7 +22,8 @@ export class CustomerDepositError extends Error {
       | 'INVALID_METHOD'
       | 'ENTRY_NOT_FOUND'
       | 'ALREADY_VOIDED'
-      | 'BALANCE_USED',
+      | 'BALANCE_USED'
+      | 'INSUFFICIENT_BALANCE',
     message: string,
   ) {
     super(message)
@@ -197,8 +198,10 @@ export async function topUpCustomerDepositInTx(tx: Tx, input: TopUpInput): Promi
 }
 
 /**
- * Batalkan satu Isi Deposit (Owner/GM, beralasan) — misalnya salah input. Hanya bila saldonya belum terpakai:
- * saldo cabang itu harus masih ≥ nominal baris. Uangnya otomatis keluar dari hitungan laci/verifikasi.
+ * Batalkan satu Isi Deposit atau satu Pengembalian Deposit (Owner/GM, beralasan) — misalnya salah input.
+ * Isi Deposit hanya bila saldonya belum terpakai (saldo cabang itu harus masih ≥ nominal baris).
+ * Pengembalian yang dibatalkan menambah saldo lagi, jadi saldo langsung dipakai untuk nota terbuka (aturan 4b).
+ * Uangnya otomatis keluar/masuk lagi dari hitungan laci/verifikasi karena pembaca uang mengabaikan baris batal.
  */
 export async function voidCustomerDepositTopUpInTx(
   tx: Tx,
@@ -210,8 +213,8 @@ export async function voidCustomerDepositTopUpInTx(
     .from(customerDepositEntries)
     .where(eq(customerDepositEntries.id, input.entryId))
     .limit(1)
-  if (!entry || entry.customerId !== input.customerId || entry.kind !== 'TOPUP') {
-    throw new CustomerDepositError('ENTRY_NOT_FOUND', 'Catatan isi deposit tidak ditemukan')
+  if (!entry || entry.customerId !== input.customerId || (entry.kind !== 'TOPUP' && entry.kind !== 'REFUND')) {
+    throw new CustomerDepositError('ENTRY_NOT_FOUND', 'Catatan isi/pengembalian deposit tidak ditemukan')
   }
   await lockCustomerDeposit(tx, entry.customerId, entry.branchId)
   const [fresh] = await tx
@@ -219,9 +222,23 @@ export async function voidCustomerDepositTopUpInTx(
     .from(customerDepositEntries)
     .where(eq(customerDepositEntries.id, entry.id))
     .for('update')
-  if (fresh?.voidedAt) throw new CustomerDepositError('ALREADY_VOIDED', 'Isi deposit ini sudah dibatalkan')
+  if (fresh?.voidedAt) throw new CustomerDepositError('ALREADY_VOIDED', 'Catatan deposit ini sudah dibatalkan')
 
   const balance = await customerDepositBalance(tx, entry.customerId, entry.branchId)
+  if (entry.kind === 'REFUND') {
+    await tx
+      .update(customerDepositEntries)
+      .set({ voidedAt: new Date(), voidedBy: input.userId, voidReason: reason })
+      .where(eq(customerDepositEntries.id, entry.id))
+    // Saldo kembali (amount REFUND negatif) → langsung lunasi nota terbuka cabang itu bila ada.
+    const used = await applyDepositToOpenDebtsInTx(tx, {
+      customerId: entry.customerId,
+      branchId: entry.branchId,
+      userId: input.userId,
+      note: 'Dipakai sesudah pengembalian deposit dibatalkan',
+    })
+    return { entryId: entry.id, amount: entry.amount, balance: used.balance, appliedToDebts: used.applied }
+  }
   if (balance < entry.amount) {
     throw new CustomerDepositError('BALANCE_USED', 'Saldo deposit ini sudah terpakai, tidak bisa dibatalkan')
   }
@@ -231,7 +248,72 @@ export async function voidCustomerDepositTopUpInTx(
     .set({ voidedAt: new Date(), voidedBy: input.userId, voidReason: reason })
     .where(eq(customerDepositEntries.id, entry.id))
 
-  return { entryId: entry.id, amount: entry.amount, balance: balance - entry.amount }
+  return { entryId: entry.id, amount: entry.amount, balance: balance - entry.amount, appliedToDebts: 0 }
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Tahap 4c — pengembalian deposit ke pelanggan (migrasi 0084).
+// Keputusan owner 5 Des: hanya Owner/GM, alasan wajib, boleh sebagian (maks. saldo cabang itu), tunai dari laci
+// shift berjalan atau non-tunai dari rekening toko, hanya di Back Office. Baris REFUND (amount < 0) = uang nyata
+// keluar: semua pembaca uang yang menjumlah TOPUP juga menjumlah REFUND sehingga hasilnya bersih.
+// ---------------------------------------------------------------------------------------------------------
+
+export const DEPOSIT_REFUND_ROLES = ['OWNER', 'GM']
+
+export type RefundInput = {
+  customerId: number
+  branchId: number
+  amount: number
+  paymentMethodId: number
+  /** Tipe metode bayar (CASH, BANK_TRANSFER, …). DEBT ditolak. */
+  methodType: string
+  /** Shift asal uang (tunai wajib — uang keluar dari laci; non-tunai bila ada shift terbuka). */
+  shiftId: number | null
+  reason: string
+  proofPhotoUrl?: string | null
+  userId: number
+}
+
+/** Kembalikan sebagian/seluruh saldo deposit pelanggan di satu cabang (baris REFUND). */
+export async function refundCustomerDepositInTx(tx: Tx, input: RefundInput) {
+  const amount = Math.round(input.amount)
+  if (!Number.isInteger(amount) || amount <= 0) {
+    throw new CustomerDepositError('INVALID_AMOUNT', 'Nominal harus lebih dari 0')
+  }
+  if (input.methodType === 'DEBT') {
+    throw new CustomerDepositError('INVALID_METHOD', 'Pengembalian deposit tidak bisa memakai metode Hutang')
+  }
+  if (input.methodType === 'CASH' && input.shiftId == null) {
+    throw new CustomerDepositError('INVALID_METHOD', 'Uang tunai harus tercatat di shift kasir')
+  }
+  const reason = input.reason.trim()
+  if (!reason) throw new CustomerDepositError('INVALID_AMOUNT', 'Alasan pengembalian wajib diisi')
+
+  await lockCustomerDeposit(tx, input.customerId, input.branchId)
+  const balance = await customerDepositBalance(tx, input.customerId, input.branchId)
+  if (amount > balance) {
+    throw new CustomerDepositError(
+      'INSUFFICIENT_BALANCE',
+      `Nominal melebihi saldo deposit (saldo Rp ${balance.toLocaleString('id-ID')})`,
+    )
+  }
+
+  const [entry] = await tx
+    .insert(customerDepositEntries)
+    .values({
+      customerId: input.customerId,
+      branchId: input.branchId,
+      kind: 'REFUND',
+      amount: -amount,
+      paymentMethodId: input.paymentMethodId,
+      shiftId: input.shiftId,
+      proofPhotoUrl: input.methodType === 'CASH' ? null : input.proofPhotoUrl ?? null,
+      note: reason,
+      createdBy: input.userId,
+    })
+    .returning({ id: customerDepositEntries.id })
+
+  return { entryId: entry.id, refunded: amount, balance: balance - amount }
 }
 
 // ---------------------------------------------------------------------------------------------------------

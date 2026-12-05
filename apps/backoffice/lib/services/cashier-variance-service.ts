@@ -181,7 +181,7 @@ export async function getCashierVarianceReport(params: {
           FROM petshop.customer_deposit_entries de
           JOIN petshop.payment_methods pm ON pm.id = de.payment_method_id
           WHERE de.shift_id IN ${idList}
-            AND de.kind = 'TOPUP' AND de.voided_at IS NULL AND pm.type = 'CASH' AND de.created_by IS NOT NULL
+            AND de.kind IN ('TOPUP', 'REFUND') AND de.voided_at IS NULL AND pm.type = 'CASH' AND de.created_by IS NOT NULL
           GROUP BY de.shift_id, de.created_by
         )
         SELECT c.shift_id, c.cashier_id, u.name AS cashier_name, u.username, SUM(c.amount)::bigint AS cash

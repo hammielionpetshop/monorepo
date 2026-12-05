@@ -555,7 +555,7 @@ export async function computeNoncashExpected(
         + COALESCE((SELECT SUM(dp.amount) FROM petshop.debt_payments dp
           WHERE dp.shift_id = s.id AND dp.voided_at IS NULL AND dp.payment_method_id = ${key.paymentMethodId}), 0)
         + COALESCE((SELECT SUM(de.amount) FROM petshop.customer_deposit_entries de
-          WHERE de.shift_id = s.id AND de.kind = 'TOPUP' AND de.voided_at IS NULL AND de.payment_method_id = ${key.paymentMethodId}), 0) AS sales,
+          WHERE de.shift_id = s.id AND de.kind IN ('TOPUP', 'REFUND') AND de.voided_at IS NULL AND de.payment_method_id = ${key.paymentMethodId}), 0) AS sales,
         ${barterSum} AS barter
       FROM petshop.shifts s WHERE s.id = ${key.shiftId}
     `)) as Record<string, unknown>[]
@@ -578,7 +578,7 @@ export async function computeNoncashExpected(
         AND to_char(dp.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD') = ${key.businessDate}), 0)
     + COALESCE((SELECT SUM(de.amount)
       FROM petshop.customer_deposit_entries de
-      WHERE de.shift_id IS NULL AND de.kind = 'TOPUP' AND de.voided_at IS NULL AND de.payment_method_id = ${key.paymentMethodId}
+      WHERE de.shift_id IS NULL AND de.kind IN ('TOPUP', 'REFUND') AND de.voided_at IS NULL AND de.payment_method_id = ${key.paymentMethodId}
         AND de.branch_id = ${key.branchId}
         AND to_char(de.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD') = ${key.businessDate}), 0) AS expected
   `)) as Record<string, unknown>[]

@@ -258,7 +258,7 @@ export async function getDailySummary(branchId?: number): Promise<DailySummaryDa
         .where(
           and(
             eq(paymentMethods.type, 'CASH'),
-            eq(customerDepositEntries.kind, 'TOPUP'),
+            inArray(customerDepositEntries.kind, ['TOPUP', 'REFUND']),
             isNull(customerDepositEntries.voidedAt),
             inArray(customerDepositEntries.shiftId, openShiftIds)
           )

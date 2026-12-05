@@ -169,7 +169,7 @@ export async function getShiftDayRecap(
       .innerJoin(paymentMethods, eq(customerDepositEntries.paymentMethodId, paymentMethods.id))
       .where(and(
         inArray(customerDepositEntries.shiftId, shiftIds),
-        eq(customerDepositEntries.kind, 'TOPUP'),
+        inArray(customerDepositEntries.kind, ['TOPUP', 'REFUND']),
         isNull(customerDepositEntries.voidedAt),
         eq(paymentMethods.type, 'CASH'),
       )),

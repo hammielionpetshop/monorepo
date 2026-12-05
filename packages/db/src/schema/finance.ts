@@ -96,6 +96,7 @@ export const customerDepositEntries = petshop.table('customer_deposit_entries', 
   customerId: integer('customer_id').references(() => customers.id).notNull(),
   branchId: integer('branch_id').references(() => branches.id).notNull(),
   // TOPUP (+, uang masuk) · USE (−, dipakai nota piutang) · RESTORE (+, kembali dari retur/void/edit nota)
+  // · REFUND (−, uang dikembalikan ke pelanggan, Tahap 4c — tunai keluar laci / non-tunai keluar rekening)
   kind: varchar('kind', { length: 12 }).notNull(),
   amount: integer('amount').notNull(),
   paymentMethodId: integer('payment_method_id').references(() => paymentMethods.id),
