@@ -290,6 +290,7 @@ export const NEW_FEATURES: Record<string, string> = {
   '/meeting-notes': '2026-12-02', // F4-6 Saya › Catatan Rapat
   '/meeting-notes/office': '2026-12-02', // F4-6 Kantor › Catatan Rapat (tulis, terbit, versi, tarik, tindak lanjut)
   'fitur/bensin-nominal': '2026-12-02', // Finance isi nominal + foto struk bensin, Catat bensin tanpa permintaan, Ubah / Batal
+  '/payroll/weekly-pay': '2026-12-05', // Gaji 2 jenis tahap 2: bayar uang mingguan staf tiap Selasa
   '/payroll/weekly-rates': '2026-12-05', // Gaji 2 jenis tahap 1: isian gaji total + tarif harian uang mingguan di satu layar
 };
 
