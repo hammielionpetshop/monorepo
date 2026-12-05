@@ -125,6 +125,19 @@ describe('attendancePay', () => {
     expect(line(attendancePay(input({ ...base, compensationApplies: false })), 'COMPENSATION')).toBeUndefined();
   });
 
+  it('gaji 2 jenis: masuk di hari libur yang dipilih dibayar walau tidak diminta, mulai 26 Nov 2026; satu hari sekali', () => {
+    const dec = { start: '2026-11-26', end: '2026-12-25' };
+    const r = attendancePay(input({
+      period: dec, workedFrom: dec.start, workedUntil: dec.end, rules: OLD_RULES,
+      workRequests: [{ workDate: '2026-12-06', present: true }], dayOffWorked: ['2026-12-06', '2026-12-20'],
+    }));
+    expect(line(r, 'COMPENSATION')?.details.map((d) => [d.workDate, d.amount])).toEqual([['2026-12-06', 100_000], ['2026-12-20', 100_000]]);
+    expect(line(r, 'COMPENSATION')?.details[1].text).toContain('Masuk di hari libur yang dipilih');
+    // Periode lama tidak berubah (tidak memicu Koreksi Periode Lalu).
+    expect(line(attendancePay(input({ rules: OLD_RULES, dayOffWorked: ['2026-11-08'] })), 'COMPENSATION')).toBeUndefined();
+    expect(line(attendancePay(input({ period: dec, workedFrom: dec.start, workedUntil: dec.end, compensationApplies: false, dayOffWorked: ['2026-12-06'] })), 'COMPENSATION')).toBeUndefined();
+  });
+
   it('denda lupa absen: tambahan mulai kejadian ke-5 per jenis; ditiadakan tetap tampil; tidak memilih libur', () => {
     const forgot = [1, 2, 3, 4, 5].map((nth) => ({ eventId: nth, kind: 'OUT' as const, workDate: `2026-11-0${nth}`, nth }));
     const result = attendancePay(input({

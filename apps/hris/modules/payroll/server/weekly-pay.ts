@@ -1,5 +1,5 @@
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
-import { payBatches, weeklyPayPayments } from '@petshop/hris-db/schema/payroll';
+import { payBatches, payslips, weeklyPayPayments } from '@petshop/hris-db/schema/payroll';
 import { db } from '@/lib/db';
 import { moneyPlaces, payableMoneyPlace } from '@/lib/money-places';
 import { can, hasAction, recordAudit, type Actor, type ChangeAnnounce, type ServiceResult, type Tx } from '@/modules/access';
@@ -18,6 +18,7 @@ import {
 import { accountNames, loadPeriodPeople, type PayrollPerson } from './data';
 import { wibTime } from './payslip';
 import { loadWeeklyRates } from './weekly-rates';
+import { lockedSlipPeriods } from './weekly-paid';
 
 // Uang mingguan staf (gaji 2 jenis tahap 2): daftar per minggu Selasa–Senin, Bayar (Finance/Pemilik/GM), Batal bayar, slip.
 // Uang tercatat di app Keuangan lewat `apps/finance/modules/money/sources.ts` (Tempat Uang yang dipilih).
@@ -50,6 +51,8 @@ export type WeeklyComputation = {
   forfeited: boolean;
   /** Ada tarif > 0 di salah satu bagian minggu. */
   hasRate: boolean;
+  /** Bagian minggu yang slip bulanannya sudah ditutup: hari hadirnya sudah ikut gaji bulanan, tidak dibayar mingguan (tahap 3). */
+  inMonthly: { periodStart: IsoDate; days: number }[];
 };
 
 /** Hitung uang satu orang satu minggu dari absen (hari Hadir) dan tarif yang berlaku tiap periode. */
@@ -63,7 +66,20 @@ async function computeFor(person: PayrollPerson, week: StaffWeek, rates: Awaited
   const present = dates.filter((d) => statuses.get(d) === 'PRESENT');
   const stopBefore = person.lastStatus?.kind === 'DEACTIVATE' ? person.lastStatus.effectiveOn : null;
   const computed = weeklyPayLines(week, present, rateOf, stopBefore);
-  return { person, tracked, ...computed, forfeited: forfeited(person.lastStatus), hasRate: computed.lines.some((l) => l.dailyRate > 0) };
+  const locked = await lockedSlipPeriods(person.id, computed.lines.map((l) => l.periodStart));
+  const inMonthly = computed.lines.filter((l) => locked.has(l.periodStart) && l.dates.length).map((l) => ({ periodStart: l.periodStart, days: l.dates.length }));
+  const lines = computed.lines.map((l) => (locked.has(l.periodStart) ? { ...l, dates: [], amount: 0 } : l));
+  return {
+    person, tracked, lines, days: lines.reduce((s, l) => s + l.dates.length, 0), amount: lines.reduce((s, l) => s + l.amount, 0),
+    forfeited: forfeited(person.lastStatus), hasRate: computed.lines.some((l) => l.dailyRate > 0), inMonthly,
+  };
+}
+
+/** Kunci baris slip bulanan orang ini untuk periode-periode itu (urutan dengan Tutup slip yang juga mengunci barisnya). */
+async function lockSlipRows(tx: Tx, employeeId: number, periodStarts: readonly IsoDate[]): Promise<void> {
+  if (!periodStarts.length) return;
+  await tx.select({ id: payslips.id }).from(payslips)
+    .where(and(eq(payslips.employeeId, employeeId), eq(payslips.kind, 'MONTHLY'), inArray(payslips.periodStart, [...periodStarts]))).for('update');
 }
 
 async function activeOf(employeeIds: number[], weekStart: IsoDate, executor: typeof db | Tx = db): Promise<Map<number, WeeklyPayRow>> {
@@ -107,10 +123,11 @@ export async function weeklyPayScreen(actor: Actor | null, weekKeyInput: string 
     });
     const blocked = computed.forfeited ? 'Berhenti tanpa pemberitahuan: uang mingguan hangus.'
       : !computed.tracked ? 'Tidak diabsen di HRIS: hari hadir tidak bisa dihitung.'
-        : computed.amount <= 0 ? 'Tidak ada hari Hadir minggu ini.' : null;
+        : computed.amount <= 0 ? (computed.inMonthly.length ? 'Hari hadir minggu ini sudah ikut gaji bulanan (slipnya sudah ditutup).' : 'Tidak ada hari Hadir minggu ini.') : null;
     rows.push({
       employeeId: person.id, name: person.name, branchName: person.branchName, positionName: person.positionName,
       lines: computed.lines.map(lineView), days: computed.days, amount: computed.amount,
+      inMonthly: computed.inMonthly.map((m) => `${m.days} hari ${periodName(m.periodStart)} sudah ikut gaji bulanan (slip ditutup).`),
       paid: active ? viewPay(active) : null,
       history: mine.filter((p) => p.status === 'CANCELLED').map(viewPay),
       blocked,
@@ -187,11 +204,15 @@ export async function payWeekly(actor: Actor | null, input: WeeklyPayInput, anno
     const computed = await computeFor(person, week, rates, now);
     if (computed.forfeited) { outcomes.push(out('FAILED', 'Berhenti tanpa pemberitahuan: uang mingguan hangus.')); continue; }
     if (!computed.tracked) { outcomes.push(out('FAILED', 'Tidak diabsen di HRIS.')); continue; }
-    if (computed.amount <= 0) { outcomes.push(out('FAILED', 'Tidak ada hari Hadir minggu ini.')); continue; }
+    if (computed.amount <= 0) { outcomes.push(out('FAILED', computed.inMonthly.length ? 'Hari hadir minggu ini sudah ikut gaji bulanan.' : 'Tidak ada hari Hadir minggu ini.')); continue; }
+    const periodsPaid = computed.lines.filter((l) => l.dates.length > 0).map((l) => l.periodStart);
     try {
       await db.transaction(async (tx) => {
         await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`weekly-pay:${employeeId}:${week.start}`}))`);
         if ((await activeOf([employeeId], week.start, tx)).size) throw new Conflict('Sudah dibayar.');
+        // Kunci baris slip bulanan periode yang dibayar supaya tidak bersamaan dengan Tutup slip (tahap 3).
+        await lockSlipRows(tx, employeeId, periodsPaid);
+        if ((await lockedSlipPeriods(employeeId, periodsPaid, tx)).size) throw new Conflict('Slip bulanan periodenya baru saja ditutup. Muat ulang.');
         if (batchId == null) {
           const [batch] = await tx.insert(payBatches).values({ paidByAccountId: actor.accountId, moneyPlaceId: source.id, moneyDate, dateReason, proofFileId }).returning({ id: payBatches.id });
           batchId = batch.id;
@@ -244,6 +265,13 @@ export async function cancelWeeklyPay(actor: Actor | null, paymentId: number, re
   return db.transaction(async (tx) => {
     const [row] = await tx.select().from(weeklyPayPayments).where(eq(weeklyPayPayments.id, paymentId)).for('update');
     if (!row || row.status !== 'ACTIVE') return fail(409, 'Pembayaran ini sudah dibatalkan.');
+    // Tahap 3: uang mingguan yang sudah diperhitungkan di slip bulanan yang ditutup tidak bisa dibatalkan lagi.
+    const periods = [...new Set((row.lines as WeeklyPayLine[]).map((l) => l.periodStart))];
+    await lockSlipRows(tx, row.employeeId, periods);
+    const locked = await lockedSlipPeriods(row.employeeId, periods, tx, 'cancel');
+    if (locked.size) {
+      return fail(409, `Slip bulanan ${[...locked].map(periodName).join(', ')} sudah ditutup dan sudah mengurangkan uang ini. Bila salah, buka kembali slip itu dulu.`);
+    }
     await tx.update(weeklyPayPayments).set({ status: 'CANCELLED', cancelledAt: new Date(), cancelledByAccountId: actor!.accountId, cancelReason: reason })
       .where(eq(weeklyPayPayments.id, row.id));
     await recordAudit(tx, { actorAccountId: actor!.accountId, entity: 'weekly_pay_payment', entityId: row.id, action: 'weekly_pay.cancel', before: { amount: row.amount, status: 'ACTIVE' }, after: { status: 'CANCELLED' }, reason });

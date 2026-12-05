@@ -80,14 +80,38 @@ export function SlipDocument({ slip, printing = false, self = false }: { slip: S
         </table>
       </section>
 
-      <section className="flex justify-between border-y border-line py-2 text-base font-semibold">
-        <span>Gaji bersih</span><span className="tabular-nums">{rupiah(slip.totals.net)}</span>
-      </section>
+      {slip.weekly.length ? (
+        <>
+          <section className="flex justify-between border-y border-line py-2 text-base font-semibold">
+            <span>Gaji bersih</span><span className="tabular-nums">{rupiah(slip.totals.net + slip.totals.weekly)}</span>
+          </section>
+          <section className="border-l-4 border-brand-500 bg-brand-50 px-3 py-2">
+            <p className="mb-1 font-semibold">Gaji bersih dibayar dalam 2 jenis</p>
+            <table className="w-full">
+              <tbody>
+                {slip.weekly.map((l) => (
+                  <tr key={l.sourceKey} className="align-top">
+                    <td className="py-0.5 pl-3">{l.label}{l.details.date ? <span className="text-ink-muted"> (dibayar {longDate(l.details.date)})</span> : null}<LineDetails line={l} self={self} /></td>
+                    <td className="py-0.5 text-right tabular-nums">{rupiah(l.taken)}</td>
+                  </tr>
+                ))}
+                <tr className="border-t border-line"><td>Jumlah uang mingguan sudah diterima</td><td className="text-right tabular-nums">{rupiah(slip.totals.weekly)}</td></tr>
+                <tr className="font-semibold"><td>Gaji bulanan dibayar dengan slip ini</td><td className="text-right tabular-nums">{rupiah(slip.totals.net)}</td></tr>
+              </tbody>
+            </table>
+          </section>
+        </>
+      ) : (
+        <section className="flex justify-between border-y border-line py-2 text-base font-semibold">
+          <span>Gaji bersih</span><span className="tabular-nums">{rupiah(slip.totals.net)}</span>
+        </section>
+      )}
 
       <section className="space-y-1 text-xs text-ink-muted">
         {slip.totals.carried > 0 && <p>Sisa potongan {rupiah(slip.totals.carried)} dibawa ke slip berikutnya.</p>}
         {slip.objectionUntil && <p>Keberatan atas slip ini paling lambat {slip.objectionUntil}.</p>}
         {estimate && <p>Angka perkiraan dihitung dari data terbaru; angka terkunci saat slip ditutup.</p>}
+        {!slip.period.weekly && slip.weekly.length > 0 && <p>Hari kerja periode ini yang belum dibayar mingguan saat slip ditutup ikut gaji bulanan, tidak dibayar mingguan lagi.</p>}
       </section>
     </article>
   );

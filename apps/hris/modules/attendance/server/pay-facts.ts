@@ -11,7 +11,7 @@ import { payPeriodOf } from '../rules/review';
 import type { IsoDate } from '../rules/schedule';
 import { payClarificationFacts, type PayForgot } from './clarification';
 import { overtimeByDay } from './overtime';
-import { payDayCards, type PayDayCard } from './review';
+import { DAY_OFF_WORK_TAG, payDayCards, type PayDayCard } from './review';
 
 /**
  * Semua yang terjadi di Kehadiran untuk satu orang dalam satu periode gaji (spec L4b §3.2). Kehadiran hanya
@@ -27,6 +27,8 @@ export type PayFacts = {
   dayOffMissing: boolean;
   /** Diminta masuk di hari libur (tidak dibatalkan) dan apakah benar-benar masuk. */
   workRequests: { workDate: IsoDate; present: boolean }[];
+  /** Hadir di hari libur yang dipilih (dengan atau tanpa diminta masuk). */
+  dayOffWorked: IsoDate[];
 };
 
 export type { ForgotKind, PayForgot, PayDayCard };
@@ -36,7 +38,7 @@ export async function payFacts(employeeId: number, periodStart: IsoDate, now: Da
   const today = wibDate(now);
   const until = period.end < today ? period.end : today;
   const days = await payDayCards(employeeId, period, now);
-  if (!days) return { tracked: false, days: [], lateExplained: [], overtime: [], forgot: [], dayOffMissing: false, workRequests: [] };
+  if (!days) return { tracked: false, days: [], lateExplained: [], overtime: [], forgot: [], dayOffMissing: false, workRequests: [], dayOffWorked: [] };
   const [clarification, overtime, missing, requests] = await Promise.all([
     payClarificationFacts(employeeId, period.start, period.end),
     overtimeByDay([employeeId], period.start, period.end),
@@ -59,6 +61,7 @@ export async function payFacts(employeeId: number, periodStart: IsoDate, now: Da
     forgot: clarification.forgot,
     dayOffMissing: missing.length > 0,
     workRequests: requests.map((row) => ({ workDate: row.workDate, present: present.has(row.workDate) })).sort((a, b) => (a.workDate < b.workDate ? -1 : 1)),
+    dayOffWorked: days.filter((day) => day.status === 'PRESENT' && day.tags.includes(DAY_OFF_WORK_TAG)).map((day) => day.workDate).sort(),
   };
 }
 

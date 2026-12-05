@@ -79,6 +79,7 @@ function Totals({ totals: t, finance, heldKnown }: { totals: SummaryTotals; fina
         <Row label="Sisa dibawa ke slip berikutnya" value={t.carried} />
         <Row label="Piutang Lain yang lahir (slip terakhir)" value={t.receivables} />
         <Row label="Tidak tertagih (slip terakhir)" value={t.uncollectible} />
+        {t.weeklyPaid > 0 && <Row label="Uang mingguan sudah diterima (bukan potongan; bersih = pendapatan − terpotong − uang mingguan)" value={t.weeklyPaid} />}
       </Card>
       {!finance && (
         <Card className="divide-y divide-line">

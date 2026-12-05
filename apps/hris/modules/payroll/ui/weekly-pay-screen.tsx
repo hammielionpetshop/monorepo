@@ -138,6 +138,7 @@ export function WeeklyPayScreen({ week, choices, rows, sources, today, totals }:
                       {row.lines.length > 1 && <span className="text-ink-muted"> (gaji {l.periodName})</span>}
                     </div>
                   ))}
+                  {!row.paid && row.inMonthly.map((note) => <div key={note} className="text-xs text-ink-muted">{note}</div>)}
                 </td>
                 <td className="p-2 text-right tabular-nums">
                   <b>{rupiah(row.paid?.amount ?? row.amount)}</b>
@@ -148,7 +149,7 @@ export function WeeklyPayScreen({ week, choices, rows, sources, today, totals }:
                     <div className="space-y-1">
                       <Badge tone="ok">Dibayar</Badge>
                       <div className="text-ink-muted">{row.paid.moneyDate} · {row.paid.method} dari {row.paid.place} · oleh {row.paid.by}</div>
-                      {row.paid.amount !== row.amount && week.open && (
+                      {row.paid.amount !== row.amount && week.open && !row.inMonthly.length && (
                         <div className="text-xs text-ink-muted">Absen berubah sesudah dibayar (sekarang {rupiah(row.amount)}); selisihnya diselesaikan di gaji bulanan.</div>
                       )}
                       {row.canCancel && <Button size="sm" variant="ghost" onClick={() => { setError(null); setCancelling(row); }}>Batal bayar</Button>}
