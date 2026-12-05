@@ -69,4 +69,14 @@ describe('Ringkasan Gaji', () => {
     ]));
     expect(t.funds).toEqual([{ fund: 'DISCIPLINE', in: 50_000, out: 0 }, { fund: 'ABSENCE', in: 0, out: 20_000 }]);
   });
+  it('gaji 2 jenis: uang mingguan sudah diterima dipisah dari terpotong', () => {
+    const w = summarize([{
+      status: 'CLOSED', branchName: 'Pusat', ownerOnly: false, lastSlip: false, income: 2_000_000, taken: 1_100_000, net: 900_000, carried: 0,
+      lines: [line('INCOME', 'att:BASE', 'BASE', 2_000_000), line('DEDUCTION', 'weekly:1', 'WEEKLY_PAID', 1_000_000, { group: 'w' }), line('DEDUCTION', 'att:LATE', 'LATE', 100_000, { group: 'a' })],
+      payment: null,
+    }], [], { BASE: 'Gaji tetap' }, (k) => k);
+    expect(w).toMatchObject({ takenTotal: 100_000, weeklyPaid: 1_000_000, net: 900_000, unpaid: 900_000 });
+    expect(w.incomeTotal - w.takenTotal - w.weeklyPaid).toBe(w.net);
+    expect(w.taken.find((g) => g.group === 'a')?.amount).toBe(100_000);
+  });
 });

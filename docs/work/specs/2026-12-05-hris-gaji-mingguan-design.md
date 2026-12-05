@@ -56,3 +56,37 @@ Tes: `rules/weekly-rate.test.ts` (9), `server/weekly-rates.integration.test.ts` 
 - App Keuangan: `apps/finance/modules/money/sources.ts` menambah uang keluar `PAYROLL` per sekali Bayar ("Uang mingguan — N orang",
   ref `wb:<batch>`); `roles.sql` memberi `finance_app` SELECT. Laba Rugi tidak berubah (biaya gaji tetap dari pendapatan slip bulanan).
 - Slip per orang `/payroll/weekly-pay/slip?orang=&minggu=` (cetak A4). Tampilan di HP karyawan menyusul tahap 4.
+
+## Tahap 3 — Slip bulanan sisa, kompensasi libur, tanggal bayar
+
+Tanpa migrasi (tidak perlu kunci `hris`).
+
+- **Slip bulanan** (`computeSlip`): uang mingguan ACTIVE yang bagiannya (`lines[].periodStart`) jatuh di periode slip menjadi baris
+  `DEDUCTION` kelompok `w` (`WEEKLY_PAID_GROUP`), jenis `WEEKLY_PAID`, kunci `weekly:<id pembayaran>` (`server/weekly-paid.ts`).
+  `buildSlip` mengambilnya PALING DULU dari pendapatan, lalu potongan (a)→(d) dari sisanya. `net` = gaji bulanan yang dibayar
+  tanggal 1 (alur Bayar Slip, Jadwal Bayar, Daftar Transfer tidak berubah); `income` tetap penuh (Laba Rugi app Keuangan memakai
+  `income`, jadi biaya gaji tetap penuh dan uang keluar = uang mingguan + bayar slip). Baris `w` tidak pernah bersisa; uang mingguan
+  yang melebihi pendapatan (jarang) menjadi baris (d) `WEEKLY_EXCESS` yang dibawa ke slip berikutnya.
+- **Tampilan**: `SlipView.weekly` + `totals.weekly`; `totals.taken` = potongan saja. Slip menampilkan Gaji bersih (= net + mingguan)
+  lalu kotak "dibayar dalam 2 jenis" seperti simulasi owner. Ringkasan Gaji: `weeklyPaid` terpisah dari terpotong.
+- **Kunci minggu ↔ slip**: bagian minggu di periode yang slip bulanannya pernah ditutup (Ditutup, atau dibuka kembali — nomornya ada)
+  tidak dibayar lagi lewat Uang Mingguan (hari itu sudah ikut gaji bulanan); pembatalan ditolak selama slip periodenya Ditutup.
+  Bayar/Batal mengunci baris slip bulanan (`FOR UPDATE`); Tutup slip memeriksa ulang uang mingguan di dalam transaksinya.
+  **Beda dari simulasi**: minggu terakhir periode (mis. 22–25 Des) dibayar Selasa 5 Jan di simulasi; di sistem, hari yang belum
+  dibayar mingguan saat slip ditutup ikut gaji bulanan 1 Jan (total sama, uang datang lebih cepat, tidak ada risiko dobel bayar).
+- **Kompensasi libur**: mulai `DAY_OFF_WORK_PAID_FROM` = 26 Nov 2026, hari berstatus Hadir dengan tanda kartu "Masuk di hari libur"
+  (`DAY_OFF_WORK_TAG`, `payFacts.dayOffWorked`) dibayar `payroll.day_off_compensation` × gaji harian walau tanpa permintaan masuk;
+  tetap tunduk pada `position.day_off_compensation`. Satu hari dibayar sekali. Periode lama tidak berubah.
+- **Tanggal bayar**: mulai periode 26 Nov 2026 `payroll.pay_day` dibaca pada hari terakhir periode (`PAY_DAY_READ_AT_END_FROM`), jadi
+  nilai 1 yang berlaku 6 Des membuat gaji 26 Nov–25 Des jatuh bayar 1 Jan tanpa mengubah data pengaturan (pagar `guard_setting_value`
+  melarang membatalkan nilai yang sudah berlaku).
+
+Tes: `rules/payslip.test.ts` (+4), `rules/attendance-pay.test.ts` (+1), `rules/off-slip.test.ts` (+1). Belum ada tes integrasi
+uang mingguan ↔ slip (butuh data absen QR) — uji owner di staging.
+
+**Kejelasan slip (permintaan owner 6 Des, pilihan 1 "biarkan" untuk minggu terakhir):** slip bulanan dibuka dengan kotak "Gaji
+bulanan yang diterima tanggal <pay date>" + ringkasan pendapatan/potongan/bersih/uang mingguan/gaji bulanan (`MoneySummary`);
+tanggal dari `server/pay-date.ts` (`monthlyPayDate`, dipakai juga Bayar Slip). Baris catatan `NOTE` jenis `WEEKLY_IN_MONTHLY`
+(`weeklyInMonthlyNote`, tidak mengubah angka) menyebut tanggal hari Hadir yang tidak dibayar mingguan; kalimatnya beda untuk
+Perkiraan (bisa masih dibayar Selasa) dan Ditutup (sudah termasuk gaji bulanan). Slip uang mingguan + layar Uang Mingguan menulis
+"Kerja <tanggal> (<n> hari, gaji <periode>) sudah dibayar lewat gaji bulanan tanggal <pay date>".

@@ -24,6 +24,9 @@ export type PayRules = {
   fines: Record<ForgotKind, number> & { surcharge: number; dayOffMissing: number };
 };
 
+/** Mulai tanggal ini masuk di hari libur yang dipilih dibayar kompensasi tanpa harus diminta (gaji 2 jenis, awal periode Desember 2026). */
+export const DAY_OFF_WORK_PAID_FROM: IsoDate = '2026-11-26';
+
 /** Mulai kejadian ke-5 kena tambahan (KEH-64; sama dengan konstanta Kehadiran). */
 export const SURCHARGE_FROM = 5;
 
@@ -56,6 +59,8 @@ export type PayInput = {
   forgot: { eventId: number; kind: ForgotKind; workDate: IsoDate; nth: number }[];
   dayOffMissing: boolean;
   workRequests: { workDate: IsoDate; present: boolean }[];
+  /** Hadir di hari libur yang dipilih, diminta atau tidak (kompensasi otomatis mulai `DAY_OFF_WORK_PAID_FROM`). */
+  dayOffWorked?: IsoDate[];
   /** Kunci peniadaan berlaku: `LATE|tanggal` atau `FINE|jenis|tanggal`. */
   waived: ReadonlyMap<string, string>;
   rules: PayRules;
@@ -293,13 +298,20 @@ export function attendancePay(input: PayInput): PayResult {
   }
   lines.push(overtime);
 
-  // R7 Kompensasi libur (GAJ-15): diminta masuk dan benar-benar masuk.
+  // R7 Kompensasi libur (GAJ-15): diminta masuk dan benar-benar masuk. Mulai `DAY_OFF_WORK_PAID_FROM` (gaji 2 jenis tahap 3,
+  // keputusan owner 5 Des 2026): masuk di hari libur yang dipilih juga dibayar walau tidak diminta atasan. Satu hari dibayar sekali.
   const compensation: PayLine = { key: 'COMPENSATION', sign: 1, amount: 0, details: [] };
   if (input.compensationApplies) {
-    for (const row of input.workRequests) {
-      if (!row.present || !inRange(row.workDate)) continue;
+    const paidDays: { workDate: IsoDate; text: string }[] = [];
+    for (const row of input.workRequests) if (row.present) paidDays.push({ workDate: row.workDate, text: 'Diminta masuk di hari libur' });
+    for (const date of input.dayOffWorked ?? []) {
+      if (date >= DAY_OFF_WORK_PAID_FROM && !paidDays.some((d) => d.workDate === date)) paidDays.push({ workDate: date, text: 'Masuk di hari libur yang dipilih' });
+    }
+    paidDays.sort((a, b) => (a.workDate < b.workDate ? -1 : a.workDate > b.workDate ? 1 : 0));
+    for (const row of paidDays) {
+      if (!inRange(row.workDate)) continue;
       const amount = dayAmount(monthly, rules.compensation, rules.divisor);
-      compensation.details.push({ workDate: row.workDate, amount, full: amount, waived: false, waive: null, note: null, text: `Diminta masuk di hari libur, ${multiplierLabel(rules.compensation)} gaji harian` });
+      compensation.details.push({ workDate: row.workDate, amount, full: amount, waived: false, waive: null, note: null, text: `${row.text}, ${multiplierLabel(rules.compensation)} gaji harian` });
       compensation.amount += amount;
     }
   }

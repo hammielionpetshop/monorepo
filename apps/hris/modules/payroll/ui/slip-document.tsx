@@ -51,6 +51,8 @@ export function SlipDocument({ slip, printing = false, self = false }: { slip: S
         </div>
       </header>
 
+      {!slip.period.weekly && <MoneySummary slip={slip} estimate={estimate} />}
+
       <section>
         <p className="mb-1 font-semibold">Pendapatan</p>
         <table className="w-full">
@@ -81,8 +83,10 @@ export function SlipDocument({ slip, printing = false, self = false }: { slip: S
       </section>
 
       <section className="flex justify-between border-y border-line py-2 text-base font-semibold">
-        <span>Gaji bersih</span><span className="tabular-nums">{rupiah(slip.totals.net)}</span>
+        <span>Gaji bersih</span><span className="tabular-nums">{rupiah(slip.totals.net + slip.totals.weekly)}</span>
       </section>
+
+      {(slip.weekly.length > 0 || slip.notes.length > 0) && <WeeklySection slip={slip} estimate={estimate} self={self} />}
 
       <section className="space-y-1 text-xs text-ink-muted">
         {slip.totals.carried > 0 && <p>Sisa potongan {rupiah(slip.totals.carried)} dibawa ke slip berikutnya.</p>}
@@ -107,5 +111,63 @@ function GroupRows({ group, self }: { group: SlipView['deductions'][number]; sel
       ))}
       {!group.lines.length && <tr><td colSpan={4} className="pl-3 text-xs text-ink-muted">Tidak ada.</td></tr>}
     </>
+  );
+}
+
+/** Kotak paling atas slip bulanan: kapan uang diterima, berapa, dan dari mana angkanya (permintaan owner 6 Des 2026). */
+function MoneySummary({ slip, estimate }: { slip: SlipView; estimate: boolean }) {
+  const t = slip.totals;
+  const when = slip.payDateText ? `tanggal ${slip.payDateText}` : 'pada tanggal gajian';
+  return (
+    <section className="space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-brand-600 px-4 py-3 text-white print:border print:border-black print:bg-white print:text-black">
+        <span>
+          <span className="block font-semibold">{t.weekly ? 'Gaji bulanan' : 'Gaji'} yang diterima</span>
+          <span className="text-xs">{when}{estimate ? ' · perkiraan, angka bisa berubah sampai slip ditutup' : ''}</span>
+        </span>
+        <b className="text-2xl tabular-nums">{rupiah(t.net)}</b>
+      </div>
+      <table className="w-full">
+        <tbody>
+          <tr><td>Jumlah pendapatan</td><td className="text-right tabular-nums">{rupiah(t.income)}</td></tr>
+          <tr><td>Jumlah potongan</td><td className="text-right tabular-nums">− {rupiah(t.taken)}</td></tr>
+          <tr className="border-t border-line font-medium"><td>Gaji bersih periode ini</td><td className="text-right tabular-nums">{rupiah(t.net + t.weekly)}</td></tr>
+          {t.weekly > 0 && <tr><td>Sudah diterima lewat uang mingguan (rincian di bawah)</td><td className="text-right tabular-nums">− {rupiah(t.weekly)}</td></tr>}
+          {t.weekly > 0 && <tr className="border-t border-line font-semibold"><td>Gaji bulanan diterima {when}</td><td className="text-right tabular-nums">{rupiah(t.net)}</td></tr>}
+        </tbody>
+      </table>
+      {t.carried > 0 && <p className="text-xs text-ink-muted">Potongan {rupiah(t.carried)} belum tertampung bulan ini, jadi dipotong di gaji bulan berikutnya.</p>}
+    </section>
+  );
+}
+
+/** Uang mingguan yang sudah diterima + hari kerja yang uangnya ada di gaji bulanan (gaji 2 jenis). */
+function WeeklySection({ slip, estimate, self }: { slip: SlipView; estimate: boolean; self: boolean }) {
+  const when = slip.payDateText ? `tanggal ${slip.payDateText}` : 'tanggal gajian';
+  return (
+    <section className="border-l-4 border-brand-500 bg-brand-50 px-3 py-2">
+      <p className="mb-1 font-semibold">Gaji bersih dibayar dalam 2 jenis</p>
+      <table className="w-full">
+        <tbody>
+          {slip.weekly.map((l) => (
+            <tr key={l.sourceKey} className="align-top">
+              <td className="py-0.5">{l.label}, diterima {l.details.date ? longDate(l.details.date) : '-'}<LineDetails line={l} self={self} /></td>
+              <td className="py-0.5 text-right tabular-nums">{rupiah(l.taken)}</td>
+            </tr>
+          ))}
+          {slip.weekly.length > 0 && <tr className="border-t border-line"><td>Jumlah uang mingguan sudah diterima</td><td className="text-right tabular-nums">{rupiah(slip.totals.weekly)}</td></tr>}
+          <tr className="font-semibold"><td>Gaji bulanan, diterima {when}</td><td className="text-right tabular-nums">{rupiah(slip.totals.net)}</td></tr>
+          <tr className="border-t border-line font-semibold"><td>Jumlah = gaji bersih periode ini</td><td className="text-right tabular-nums">{rupiah(slip.totals.net + slip.totals.weekly)}</td></tr>
+        </tbody>
+      </table>
+      {slip.notes.map((n) => (
+        <p key={n.sourceKey} className="mt-2 text-xs">
+          {n.label}.{' '}
+          {estimate
+            ? `Uangnya (${rupiah(n.amount)}) sekarang masih terhitung di gaji bulanan perkiraan ini. Bila dibayar lewat uang mingguan Selasa nanti, gaji bulanan berkurang sebesar itu; bila slip ditutup lebih dulu, uangnya dibayar di gaji bulanan ${when}.`
+            : `Uangnya (${rupiah(n.amount)}) sudah termasuk di gaji bulanan ini, ${when}; tidak dibayar lagi lewat uang mingguan.`}
+        </p>
+      ))}
+    </section>
   );
 }
