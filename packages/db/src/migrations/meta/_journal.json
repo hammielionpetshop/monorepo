@@ -539,7 +539,8 @@
       "version": "7",
       "when": 1796242253834,
       "tag": "0076_so_monthly_recount",
-      "breakpoints": true    },
+      "breakpoints": true
+    },
     {
       "idx": 77,
       "version": "7",
@@ -559,6 +560,13 @@
       "version": "7",
       "when": 1796242613834,
       "tag": "0082_customer_deposits",
+      "breakpoints": true
+    },
+    {
+      "idx": 83,
+      "version": "7",
+      "when": 1796242673834,
+      "tag": "0083_customer_deposit_use",
       "breakpoints": true
     }
   ]

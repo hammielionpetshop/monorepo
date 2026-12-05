@@ -23,6 +23,7 @@ import { StockService } from './stock-service'
 import { isServiceKind } from '../product-kind'
 import { noteHeaderDiscount } from '../line-net-value'
 import { recordedDiscountItemIds } from './line-discount-service'
+import { applyDepositToOpenDebtsInTx, lockDepositForTransactionInTx, restoreDepositInTx } from './customer-deposit-service'
 
 export type TransactionEditErrorCode =
   | 'TRX_NOT_FOUND'
@@ -234,11 +235,15 @@ export class TransactionEditService {
       }
 
       // 4. Hutang yang sudah menerima pembayaran = uang riil sudah masuk
+      await lockDepositForTransactionInTx(tx, txId)
       const debtRows = await tx
         .select({
           id: customerDebts.id,
+          customerId: customerDebts.customerId,
+          branchId: customerDebts.branchId,
           paidAmount: customerDebts.paidAmount,
           writtenOffAmount: customerDebts.writtenOffAmount,
+          depositAppliedAmount: customerDebts.depositAppliedAmount,
           status: customerDebts.status,
         })
         .from(customerDebts)
@@ -715,6 +720,18 @@ export class TransactionEditService {
       // 14. Sesuaikan hutang pelanggan
       const customerId = params.customerId ?? trx.customerId ?? null
       const existingDebt = activeDebts[0]
+      // Deposit Pelanggan 4b: bagian nota lama yang dibayar deposit kembali utuh ke saldo dulu; nilai hutang
+      // baru lalu dibayar ulang dari saldo di bawah (sama seperti nota baru).
+      if (existingDebt && existingDebt.depositAppliedAmount > 0 && existingDebt.branchId != null) {
+        await restoreDepositInTx(tx, {
+          debtId: existingDebt.id,
+          customerId: existingDebt.customerId,
+          branchId: existingDebt.branchId,
+          amount: existingDebt.depositAppliedAmount,
+          userId: actorUserId,
+          note: `Kembali dari koreksi nota ${trx.trxNumber}`,
+        })
+      }
       if (newDebtAmount > 0) {
         if (!customerId) {
           throw new TransactionEditError(
@@ -728,6 +745,7 @@ export class TransactionEditService {
             .set({
               totalAmount: newDebtAmount,
               remainingAmount: newDebtAmount,
+              depositAppliedAmount: 0,
               status: 'UNPAID',
             })
             .where(eq(customerDebts.id, existingDebt.id))
@@ -748,8 +766,25 @@ export class TransactionEditService {
       } else if (existingDebt) {
         await tx
           .update(customerDebts)
-          .set({ status: 'VOIDED', remainingAmount: 0 })
+          .set({ status: 'VOIDED', remainingAmount: 0, depositAppliedAmount: 0 })
           .where(eq(customerDebts.id, existingDebt.id))
+      }
+      // Saldo yang kembali/tersisa langsung membayar nota terbuka cabang itu (termasuk nota ini bila masih
+      // berhutang) — deposit dan piutang tidak hidup bersamaan.
+      const depositPairs = new Map<string, { customerId: number; branchId: number }>()
+      const debtOwnerId = existingDebt ? existingDebt.customerId : customerId
+      const debtBranchId = existingDebt ? existingDebt.branchId : branchId
+      if (newDebtAmount > 0 && debtOwnerId && debtBranchId != null) {
+        depositPairs.set(`${debtOwnerId}:${debtBranchId}`, { customerId: debtOwnerId, branchId: debtBranchId })
+      }
+      if (existingDebt && existingDebt.depositAppliedAmount > 0 && existingDebt.branchId != null) {
+        depositPairs.set(`${existingDebt.customerId}:${existingDebt.branchId}`, {
+          customerId: existingDebt.customerId,
+          branchId: existingDebt.branchId,
+        })
+      }
+      for (const pair of depositPairs.values()) {
+        await applyDepositToOpenDebtsInTx(tx, { ...pair, userId: actorUserId, note: `Dipakai untuk nota ${trx.trxNumber}` })
       }
 
       // 15. Header

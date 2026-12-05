@@ -1,6 +1,6 @@
 import { ongkirReceiptRows, type ReceiptOngkirMark } from './ongkir'
 import type { DeliveryPrintLine } from './delivery-method'
-import { GIFT_RECEIPT_AMOUNT, giftNoteRows, isGiftLine, lineDiscountRows, lineGrossAmount, receiptNoteDiscount, receiptSavings, savingsText } from './receipt-lines'
+import { depositReceiptRows, GIFT_RECEIPT_AMOUNT, giftNoteRows, isGiftLine, lineDiscountRows, lineGrossAmount, receiptNoteDiscount, receiptSavings, savingsText, type ReceiptDeposit } from './receipt-lines'
 
 /**
  * Penyusun struk kasir sebagai perintah ESC/POS untuk printer termal 80mm.
@@ -97,6 +97,8 @@ export interface EscposReceiptData {
   isVoided?: boolean
   /** Cara kirim di bawah baris pelanggan; null = tidak dicetak. */
   delivery?: DeliveryPrintLine | null
+  /** Bagian nota yang dibayar dari Deposit Pelanggan; null = tidak dicetak. */
+  deposit?: ReceiptDeposit | null
 }
 
 const TYPOGRAPHIC_REPLACEMENTS: Record<string, string> = {
@@ -275,6 +277,9 @@ export function buildReceiptEscpos(
     out.push(labelAmount(toPrintableAscii(data.paymentMethodName || 'Tunai'), money(data.amountPaid), columns) + LF)
   }
   out.push(labelAmount('Kembali', money(data.change), columns) + LF)
+  for (const row of depositReceiptRows(data.deposit)) {
+    out.push(labelAmount(row.label, money(row.amount), columns) + LF)
+  }
 
   out.push(divider(columns) + LF)
   out.push(ALIGN_CENTER)

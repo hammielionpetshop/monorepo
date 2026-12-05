@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { requirePermission } from '@/lib/authz'
 import { db, customerDebts, debtPayments, auditLogs, eq, and, isNull, sql } from '@/lib/db'
+import { debtStatusAfterCover } from '@/lib/services/customer-deposit-service'
 
 export const dynamic = 'force-dynamic'
 
@@ -70,8 +71,9 @@ export async function POST(
 
       const newPaid = Number(paid)
       // Bagian yang sudah diputihkan tetap diputihkan; yang kembali jadi tagihan hanya uang yang dibatalkan.
-      const newRemaining = debt.totalAmount - newPaid - debt.writtenOffAmount
-      const newStatus = newPaid <= 0 ? 'UNPAID' : newRemaining <= 0 ? 'PAID' : 'PARTIAL'
+      // Bagian yang dibayar dari deposit (Tahap 4b) juga tetap; yang kembali jadi tagihan hanya uang yang dibatalkan.
+      const newRemaining = debt.totalAmount - newPaid - debt.writtenOffAmount - debt.depositAppliedAmount
+      const newStatus = debtStatusAfterCover(newRemaining, newPaid, debt.depositAppliedAmount)
 
       const [updatedDebt] = await trx
         .update(customerDebts)

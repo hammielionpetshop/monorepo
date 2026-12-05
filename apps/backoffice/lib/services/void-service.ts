@@ -20,6 +20,7 @@ import {
 import { StockService } from './stock-service'
 import { cancelGroomingOrdersForVoidInTx } from './grooming-order-service'
 import { reversePromoUsageInTx } from './promo-sale-service'
+import { applyDepositToOpenDebtsInTx, lockDepositForTransactionInTx, restoreDepositInTx } from './customer-deposit-service'
 
 export interface VoidableTransaction {
   id: number
@@ -167,11 +168,15 @@ export async function performVoidWithinTx(
   // Batalkan hutang customer yang terbit dari transaksi ini. Kunci barisnya agar
   // tidak balapan dengan pencatatan pembayaran hutang. Jika hutang sudah menerima
   // pembayaran (uang riil sudah masuk), void diblokir dan harus dikoreksi manual dulu.
+  await lockDepositForTransactionInTx(tx, txId)
   const debtRows = await tx
     .select({
       id: customerDebts.id,
+      customerId: customerDebts.customerId,
+      branchId: customerDebts.branchId,
       paidAmount: customerDebts.paidAmount,
       writtenOffAmount: customerDebts.writtenOffAmount,
+      depositAppliedAmount: customerDebts.depositAppliedAmount,
       status: customerDebts.status,
     })
     .from(customerDebts)
@@ -197,8 +202,22 @@ export async function performVoidWithinTx(
   if (debtIdsToCancel.length > 0) {
     await tx
       .update(customerDebts)
-      .set({ status: 'VOIDED', remainingAmount: 0 })
+      .set({ status: 'VOIDED', remainingAmount: 0, depositAppliedAmount: 0 })
       .where(inArray(customerDebts.id, debtIdsToCancel))
+  }
+  // Deposit Pelanggan 4b: bagian nota yang dibayar deposit kembali utuh ke saldo, lalu saldo itu langsung
+  // membayar nota terbuka lain pelanggan di cabang itu (deposit dan piutang tidak hidup bersamaan).
+  for (const d of activeDebts) {
+    if (d.depositAppliedAmount <= 0 || d.branchId == null) continue
+    await restoreDepositInTx(tx, {
+      debtId: d.id,
+      customerId: d.customerId,
+      branchId: d.branchId,
+      amount: d.depositAppliedAmount,
+      userId: actorUserId,
+      note: `Kembali dari pembatalan nota ${trxNumber}`,
+    })
+    await applyDepositToOpenDebtsInTx(tx, { customerId: d.customerId, branchId: d.branchId, userId: actorUserId })
   }
 
   const identities = await tx.select({ productId: transactionItems.productId }).from(transactionItems)

@@ -204,3 +204,29 @@ describe('retur atas nota yang sisanya diputihkan (Tahap 3)', () => {
     expect(pulih.statusBaru).toBe('PAID')
   })
 })
+
+describe('retur nota yang dibayar Deposit Pelanggan (Tahap 4b)', () => {
+  // Nota 100.000: dibayar tunai 20.000, deposit 50.000, sisa 30.000.
+  const pakaiDeposit = { id: 1, totalAmount: 100_000, paidAmount: 20_000, remainingAmount: 30_000, depositAppliedAmount: 50_000 }
+
+  it('urutan potong: sisa tagihan → bagian deposit (kembali ke saldo) → baru tunai', () => {
+    const hasil = hitungPemotonganPiutang([pakaiDeposit], 90_000)
+    const p = hasil.potongan[0]
+    expect([p.remainingAmountBaru, p.depositCut, p.depositAppliedAmountBaru]).toEqual([0, 50_000, 0])
+    expect(hasil.totalKeDeposit).toBe(50_000)
+    expect(hasil.refundTunai).toBe(10_000)
+    expect(p.totalAmountBaru - pakaiDeposit.paidAmount - p.depositAppliedAmountBaru).toBe(p.remainingAmountBaru)
+  })
+
+  it('nota hanya dibayar deposit, diretur penuh → batal (VOIDED), deposit kembali utuh', () => {
+    const p = hitungPemotonganPiutang([{ id: 1, totalAmount: 40_000, paidAmount: 0, remainingAmount: 0, depositAppliedAmount: 40_000 }], 40_000).potongan[0]
+    expect([p.statusBaru, p.depositCut]).toEqual(['VOIDED', 40_000])
+  })
+
+  it('batal retur: yang berhasil ditarik dari saldo jadi bagian deposit, kekurangannya jadi tagihan', () => {
+    const setelahRetur = { id: 1, totalAmount: 60_000, paidAmount: 0, remainingAmount: 0, depositAppliedAmount: 60_000 }
+    const pulih = hitungPengembalianPiutang(setelahRetur, 40_000, 0, 25_000)
+    expect([pulih.totalAmountBaru, pulih.depositAppliedAmountBaru, pulih.remainingAmountBaru, pulih.statusBaru])
+      .toEqual([100_000, 85_000, 15_000, 'PARTIAL'])
+  })
+})

@@ -28,6 +28,7 @@ export async function loadReceivableRows(filter: { branch?: number | null; custo
       branchName: branches.name,
       totalAmount: customerDebts.totalAmount,
       paidAmount: customerDebts.paidAmount,
+      depositAppliedAmount: customerDebts.depositAppliedAmount,
       remainingAmount: customerDebts.remainingAmount,
       dueAt: customerDebts.dueAt,
       status: customerDebts.status,

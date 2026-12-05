@@ -20,6 +20,9 @@ export const customerDebts = petshop.table('customer_debts', {
   // Bagian piutang yang diputihkan jadi beban (migrasi 0081). Invarian: remaining = total - paid - writtenOff.
   // Nota yang sisanya diputihkan berstatus 'PAID' (tertutup); bedakan dari lunas lewat kolom ini.
   writtenOffAmount: integer('written_off_amount').default(0).notNull(),
+  // Bagian nota yang dibayar dari saldo Deposit Pelanggan (migrasi 0083, Tahap 4b) — bukan uang masuk baru.
+  // Invarian lengkap: remaining = total - paid - writtenOff - depositApplied.
+  depositAppliedAmount: integer('deposit_applied_amount').default(0).notNull(),
   note: varchar('note', { length: 255 }),
   createdBy: integer('created_by').references(() => users.id),
   createdAt: timestamp('created_at').defaultNow().notNull(),
@@ -92,9 +95,12 @@ export const customerDepositEntries = petshop.table('customer_deposit_entries', 
   id: serial('id').primaryKey(),
   customerId: integer('customer_id').references(() => customers.id).notNull(),
   branchId: integer('branch_id').references(() => branches.id).notNull(),
-  kind: varchar('kind', { length: 12 }).notNull(), // TOPUP
+  // TOPUP (+, uang masuk) · USE (−, dipakai nota piutang) · RESTORE (+, kembali dari retur/void/edit nota)
+  kind: varchar('kind', { length: 12 }).notNull(),
   amount: integer('amount').notNull(),
   paymentMethodId: integer('payment_method_id').references(() => paymentMethods.id),
+  debtId: integer('debt_id').references(() => customerDebts.id),
+  returnId: uuid('return_id').references(() => returns.id),
   shiftId: integer('shift_id').references(() => shifts.id),
   proofPhotoUrl: text('proof_photo_url'),
   note: varchar('note', { length: 255 }),
@@ -107,4 +113,6 @@ export const customerDepositEntries = petshop.table('customer_deposit_entries', 
   index('idx_customer_deposit_entries_customer_branch').on(t.customerId, t.branchId),
   index('idx_customer_deposit_entries_shift').on(t.shiftId),
   index('idx_customer_deposit_entries_branch_created').on(t.branchId, t.createdAt),
+  index('idx_customer_deposit_entries_debt').on(t.debtId),
+  index('idx_customer_deposit_entries_return').on(t.returnId),
 ]);
