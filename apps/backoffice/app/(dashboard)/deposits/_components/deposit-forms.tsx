@@ -7,6 +7,9 @@ import type { DepositDestination, DepositListItem, NoncashRow, UndepositedShift 
 import { depositDrawerGroups } from '@/lib/deposit-drawers'
 import type { CashVarianceCause, DepositSettings } from '@/lib/services/deposit-rules'
 import type { SettlementLine } from '@/lib/services/deposit-settlement-service'
+import { NewBadge } from '@/components/ui/new-badge'
+import { ReceiveGuide } from './receive-guide'
+import { VerifyGuide } from './verify-guide'
 
 // Form & modal menu Setoran (F2-2). Semua angka diketik Finance; tidak ada yang terisi otomatis
 // dari angka sistem kecuali saran rincian sebab.
@@ -299,6 +302,12 @@ export function VerifyCashModal({ deposit, destinations, mode, onClose, onDone }
   return (
     <Modal title={mode === 'verify' ? `Verifikasi ${deposit.depositNumber}` : `Koreksi ${deposit.depositNumber}`} onClose={onClose} busy={busy}>
       <div className="space-y-3 text-sm">
+        {mode === 'verify' && (
+          <div className="flex items-center gap-2">
+            <VerifyGuide />
+            <NewBadge feature="fitur/panduan-setoran" />
+          </div>
+        )}
         <div className="rounded-md bg-muted/50 p-3 space-y-1">
           <div className="flex justify-between"><span className="text-muted-foreground">Cabang</span><span>{deposit.branchName}</span></div>
           <div className="flex justify-between"><span className="text-muted-foreground">Kas {deposit.shifts.length} shift</span><span className="font-medium tabular-nums">{formatRupiah(deposit.shiftTotal)}</span></div>
@@ -390,9 +399,15 @@ export function ReceiveModal({ branches, shifts, destinations, defaults, initial
   return (
     <Modal title="Terima Setoran" onClose={onClose} busy={busy} wide>
       <div className="space-y-3 text-sm">
-        <p className="text-muted-foreground">
-          Untuk uang yang diantar ke kantor (termasuk tunai Bulk Sale Gudang). Setoran langsung terverifikasi atas nama Anda.
-        </p>
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <p className="text-muted-foreground">
+            Untuk uang yang diantar ke kantor (termasuk tunai Bulk Sale Gudang). Setoran langsung terverifikasi atas nama Anda.
+          </p>
+          <div className="flex items-center gap-2">
+            <ReceiveGuide />
+            <NewBadge feature="fitur/panduan-setoran" />
+          </div>
+        </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <label className="block">
             <span className="mb-1 block text-sm font-medium text-foreground">Cabang</span>

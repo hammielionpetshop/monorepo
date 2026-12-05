@@ -10,6 +10,8 @@ import type { DepositSettings } from '@/lib/services/deposit-rules'
 import {
   CAUSE_LABEL, NoncashModal, ReceiveModal, SettingsModal, SettlementList, VerifyCashModal, btnPrimary, btnSecondary, postJson,
 } from './deposit-forms'
+import { VerifyGuide } from './verify-guide'
+import { NewBadge } from '@/components/ui/new-badge'
 
 type Tab = 'pending' | 'noncash' | 'undeposited' | 'history'
 
@@ -209,6 +211,14 @@ export default function DepositsClient(props: Props) {
       )}
 
       {loading && <p className="mb-2 text-xs text-muted-foreground">Memuat…</p>}
+
+      {tab === 'pending' && (
+        <div className="mb-3 flex items-center gap-2">
+          <VerifyGuide />
+          <NewBadge feature="fitur/panduan-setoran" />
+          <span className="text-xs text-muted-foreground">Cara memeriksa laporan setor bank dari kasir dan kaitannya ke menu lain</span>
+        </div>
+      )}
 
       {tab === 'pending' && (
         pending.length === 0 ? (
