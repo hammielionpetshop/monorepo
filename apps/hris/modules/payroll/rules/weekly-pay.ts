@@ -95,3 +95,27 @@ export function weekLabel(week: Pick<StaffWeek, 'start' | 'end'>): string {
   const left = ys === ye ? `${ds} ${months[ms - 1]}` : `${ds} ${months[ms - 1]} ${ys}`;
   return `${left}–${de} ${months[me - 1]} ${ye}`;
 }
+
+/** Daftar tanggal ringkas untuk kalimat slip: "22–25 Des 2026" atau "1, 3–4 Des 2026" (tanggal berurutan digabung). */
+export function datesText(dates: readonly IsoDate[]): string {
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+  const sorted = [...new Set(dates)].sort();
+  const runs: { from: IsoDate; to: IsoDate }[] = [];
+  for (const d of sorted) {
+    const last = runs[runs.length - 1];
+    if (last && addDays(last.to, 1) === d) last.to = d;
+    else runs.push({ from: d, to: d });
+  }
+  const groups: { ym: string; parts: string[] }[] = [];
+  for (const r of runs) {
+    const ym = r.from.slice(0, 7);
+    const day = (x: IsoDate) => String(Number(x.slice(8)));
+    const sameMonth = r.to.slice(0, 7) === ym;
+    const part = r.from === r.to ? day(r.from) : sameMonth ? `${day(r.from)}–${day(r.to)}` : `${day(r.from)} ${months[Number(ym.slice(5)) - 1]}–${day(r.to)}`;
+    const target = sameMonth ? ym : r.to.slice(0, 7);
+    const g = groups[groups.length - 1];
+    if (g && g.ym === target) g.parts.push(part);
+    else groups.push({ ym: target, parts: [part] });
+  }
+  return groups.map((g) => `${g.parts.join(', ')} ${months[Number(g.ym.slice(5)) - 1]} ${g.ym.slice(0, 4)}`).join(', ');
+}

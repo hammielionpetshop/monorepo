@@ -83,3 +83,10 @@ Tanpa migrasi (tidak perlu kunci `hris`).
 
 Tes: `rules/payslip.test.ts` (+4), `rules/attendance-pay.test.ts` (+1), `rules/off-slip.test.ts` (+1). Belum ada tes integrasi
 uang mingguan ↔ slip (butuh data absen QR) — uji owner di staging.
+
+**Kejelasan slip (permintaan owner 6 Des, pilihan 1 "biarkan" untuk minggu terakhir):** slip bulanan dibuka dengan kotak "Gaji
+bulanan yang diterima tanggal <pay date>" + ringkasan pendapatan/potongan/bersih/uang mingguan/gaji bulanan (`MoneySummary`);
+tanggal dari `server/pay-date.ts` (`monthlyPayDate`, dipakai juga Bayar Slip). Baris catatan `NOTE` jenis `WEEKLY_IN_MONTHLY`
+(`weeklyInMonthlyNote`, tidak mengubah angka) menyebut tanggal hari Hadir yang tidak dibayar mingguan; kalimatnya beda untuk
+Perkiraan (bisa masih dibayar Selasa) dan Ditutup (sudah termasuk gaji bulanan). Slip uang mingguan + layar Uang Mingguan menulis
+"Kerja <tanggal> (<n> hari, gaji <periode>) sudah dibayar lewat gaji bulanan tanggal <pay date>".

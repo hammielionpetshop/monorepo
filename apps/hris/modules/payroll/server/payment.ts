@@ -7,9 +7,8 @@ import { activeHrisAccounts } from '@/modules/accounts';
 import { bankAccountsOf, todayWib, type BankAccount } from '@/modules/employees';
 import { filesUploadedBy } from '@/modules/files';
 import { notify } from '@/modules/notifications';
-import { settingOn } from '@/modules/settings';
 import {
-  DUE_BUCKET_LABELS, PAY_DAY_READ_AT_END_FROM, PAY_METHOD_LABELS, accountTail, tailDigits, dueBucket, dueDateOf, moneyDateProblem, payDateOf, reminderDue, sortTransfer, transferCsv,
+  DUE_BUCKET_LABELS, PAY_METHOD_LABELS, accountTail, tailDigits, dueBucket, dueDateOf, moneyDateProblem, reminderDue, sortTransfer, transferCsv,
   type DueBucket, type PayMethod,
 } from '../rules/payment';
 import { PAYSLIP_FROM, reasonProblem } from '../rules/payslip';
@@ -17,6 +16,7 @@ import { addPeriods, longDate, periodEndOf, periodStartOf, rupiah, type IsoDate 
 import { WEEKLY_SLIP_FROM, isWeeklyKind, parsePeriodKey, weekKey, weeklyPayDate } from '../rules/wage-week';
 import { slipEndOf, slipPhrase } from './slip-period';
 import { accountNames, loadPeriodPeople, type Executor, type PayrollPerson } from './data';
+import { monthlyPayDate } from './pay-date';
 import { canSeeSlip, loadSlip, payslipTestMode, periodLabel, slipPerson, wibTime, type SlipRow } from './payslip';
 import { autoLinkPayment } from './slip-objection';
 
@@ -51,16 +51,6 @@ export async function cancelZeroPayment(tx: Tx, slipId: number, actorAccountId: 
   return done.length > 0;
 }
 
-/**
- * Tanggal bayar bulanan dibaca pada hari TERAKHIR periode (mulai periode Desember 2026, gaji 2 jenis tahap 3): perubahan yang
- * berlaku di tengah periode ikut periode yang sedang berjalan (pengaturan 1 berlaku 6 Des → gaji 26 Nov–25 Des dibayar 1 Jan).
- * Periode sebelumnya tetap dibaca pada hari pertamanya supaya riwayat tidak berubah.
- */
-async function payDayOf(periodStart: IsoDate): Promise<number> {
-  const on = periodStart >= PAY_DAY_READ_AT_END_FROM ? periodEndOf(periodStart) : periodStart;
-  return Number(await settingOn<number>('payroll.pay_day', on)) || 1;
-}
-
 const closedOnOf = (slip: SlipRow) => todayWib(slip.closedAt ?? new Date());
 
 /** Jatuh bayar slip Ditutup (GAJ-104). */
@@ -71,12 +61,12 @@ export async function dueOf(slip: SlipRow): Promise<IsoDate> {
 /** Tanggal bayar menurut aturan untuk satu slip: bulanan pengaturan `payroll.pay_day`; mingguan Sabtu (2 hari sesudah minggu berakhir). */
 export async function plannedPayDateOf(slip: Pick<SlipRow, 'kind' | 'periodStart' | 'periodEnd'>): Promise<IsoDate> {
   if (isWeeklyKind(slip.kind)) return weeklyPayDate(slipEndOf(slip));
-  return payDateOf(slip.periodStart, await payDayOf(slip.periodStart));
+  return monthlyPayDate(slip.periodStart);
 }
 
 /** Tanggal bayar menurut pengaturan untuk slip yang belum ditutup (Pendapatan Saya). */
 export async function plannedPayDate(periodStart: IsoDate): Promise<IsoDate> {
-  return payDateOf(periodStart, await payDayOf(periodStart));
+  return monthlyPayDate(periodStart);
 }
 
 /** Bayar dan batal bayar hanya Pemilik/GM; slip sendiri hanya GM (GAJ-98, 103). Null = boleh. */

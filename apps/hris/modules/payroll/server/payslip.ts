@@ -36,7 +36,8 @@ import { slippedSourceKeys } from './slip-state';
 import { soSlipItems } from './so-variance';
 import { loadWeekRegimes, slipEndOf, slipPhrase, slipRangeText, weeklyCloseOpens } from './slip-period';
 import { computeWeeklySlip, ensureWeeklySkeletons, weeklyLastOf, weeklyPeople, type WeeklyResult } from './weekly-slip';
-import { weeklyPaidForSlip } from './weekly-paid';
+import { weeklyInMonthlyNote, weeklyPaidForSlip } from './weekly-paid';
+import { monthlyPayDate } from './pay-date';
 
 // Periode Slip, Slip, penahan, dan langkah tutup (spec L4e-1). Satu penghitung `computeSlip` dipakai semua layar dan langkah tutup.
 
@@ -256,7 +257,11 @@ export async function computeSlip(person: PayrollPerson, periodStart: IsoDate, n
   // Gaji 2 jenis (tahap 3): uang mingguan yang sudah dibayar untuk hari-hari periode ini diambil paling dulu; bersih = gaji bulanan.
   const weeklyPaid = await weeklyPaidForSlip(person.id, periodStart);
   const built = buildSlip(income, deductions, weeklyPaid);
-  return { computation: withoutNotice ? applyResignFine(built, end) : built, stop, last, withoutNotice, forfeitBonusIds, voidCarryIds };
+  const computation = withoutNotice ? applyResignFine(built, end) : built;
+  // Catatan hari hadir yang tidak dibayar mingguan (uangnya ada di gaji bulanan ini); hanya keterangan, angka tidak berubah.
+  const inMonthly = withoutNotice ? null : await weeklyInMonthlyNote(person.id, periodStart, weeklyPaid, now);
+  if (inMonthly) computation.lines.push(inMonthly);
+  return { computation, stop, last, withoutNotice, forfeitBonusIds, voidCarryIds };
 }
 
 /** Baris tersimpan (versi berlaku) slip tertutup orang ini yang kunci sumbernya cocok pola `like`. */
@@ -646,6 +651,10 @@ export type SlipView = {
   income: SlipLine[]; deductions: { group: DeductionGroup; label: string; lines: SlipLine[] }[];
   /** Uang mingguan yang sudah diterima untuk hari-hari periode ini (gaji 2 jenis): bukan potongan, ditampilkan terpisah. */
   weekly: SlipLine[];
+  /** Catatan tanpa angka berubah (mis. hari hadir yang tidak dibayar mingguan sehingga ikut gaji bulanan). */
+  notes: SlipLine[];
+  /** Tanggal bayar menurut aturan (slip bulanan), mis. "1 Januari 2027". Null bila tidak diketahui. */
+  payDateText: string | null;
   /** `taken` = potongan saja (tanpa uang mingguan); `net` = yang dibayar di slip ini; `weekly` = uang mingguan sudah diterima. */
   totals: { income: number; taken: number; net: number; carried: number; weekly: number };
 };
@@ -674,7 +683,7 @@ async function storedLines(slip: SlipRow): Promise<SlipLine[]> {
   }));
 }
 
-function toView(slip: SlipRow, person: PayrollPerson, lines: SlipLine[], sums: Omit<SlipView['totals'], 'weekly'>, names: Map<number, string>): SlipView {
+function toView(slip: SlipRow, person: PayrollPerson, lines: SlipLine[], sums: Omit<SlipView['totals'], 'weekly'>, names: Map<number, string>, payDate: IsoDate | null = null): SlipView {
   const closed = slip.status === 'CLOSED';
   const weekly = lines.filter(isWeeklyPaidLine);
   const weeklyTotal = weekly.reduce((s, l) => s + l.taken, 0);
@@ -693,6 +702,8 @@ function toView(slip: SlipRow, person: PayrollPerson, lines: SlipLine[], sums: O
     income: lines.filter((l) => l.section === 'INCOME'),
     deductions: groups.map((g) => ({ group: g, label: GROUP_LABELS[g], lines: lines.filter((l) => l.section === 'DEDUCTION' && l.group === g) })),
     weekly,
+    notes: lines.filter((l) => l.section === 'NOTE'),
+    payDateText: payDate ? longDate(payDate) : null,
     totals,
   };
 }
@@ -700,13 +711,14 @@ function toView(slip: SlipRow, person: PayrollPerson, lines: SlipLine[], sums: O
 /** Isi slip: tersimpan bila Ditutup, dihitung bila Perkiraan. */
 export async function slipContent(slip: SlipRow, person: PayrollPerson, now: Date) {
   const names = await accountNames();
+  const payDate = isWeeklyKind(slip.kind) ? null : await monthlyPayDate(slip.periodStart);
   if (slip.status === 'CLOSED') {
     const lines = await storedLines(slip);
-    return { view: toView(slip, person, lines, { income: slip.income ?? 0, taken: slip.taken ?? 0, net: slip.net ?? 0, carried: slip.carried ?? 0 }, names), hasSalary: true };
+    return { view: toView(slip, person, lines, { income: slip.income ?? 0, taken: slip.taken ?? 0, net: slip.net ?? 0, carried: slip.carried ?? 0 }, names, payDate), hasSalary: true };
   }
   const result = await computeAny(slip, person, now);
   const c = result?.computation ?? { lines: [], income: 0, taken: 0, net: 0, carried: 0 };
-  return { view: toView(slip, person, c.lines, { income: c.income, taken: c.taken, net: c.net, carried: c.carried }, names), hasSalary: result != null };
+  return { view: toView(slip, person, c.lines, { income: c.income, taken: c.taken, net: c.net, carried: c.carried }, names, payDate), hasSalary: result != null };
 }
 
 /** Penghitung menurut jenis slip: bulanan `computeSlip`, mingguan `computeWeeklySlip`. Null = slip bulanan tanpa gaji berlaku. */

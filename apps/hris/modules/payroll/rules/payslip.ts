@@ -76,6 +76,8 @@ export function attendanceInputs(lines: readonly PayLine[], periodStart: IsoDate
  * pendapatan slip (dasar biaya gaji di Laba Rugi) tetap penuh, dan tidak pernah menjadi sisa potongan.
  */
 export const WEEKLY_PAID_KIND = 'WEEKLY_PAID';
+/** Baris catatan (NOTE): hari hadir yang tidak dibayar mingguan sehingga uangnya ada di gaji bulanan. Tidak mengubah angka slip. */
+export const WEEKLY_IN_MONTHLY_KIND = 'WEEKLY_IN_MONTHLY';
 /** Uang mingguan yang melebihi pendapatan slip (jarang): dibawa sebagai sisa potongan kelompok (d) seperti kasbon. */
 export const WEEKLY_EXCESS_KIND = 'WEEKLY_EXCESS';
 

@@ -13,12 +13,13 @@ import { reasonProblem } from '../rules/payslip';
 import { addDays, longDate, periodName, rupiah, type IsoDate } from '../rules/salary';
 import { rateOn } from '../rules/weekly-rate';
 import {
-  forfeited, isStaffWeekStart, lastEndedWeek, payOpen, previousWeek, staffWeekOf, weekLabel, weeklyPayLines, type StaffWeek, type WeeklyPayLine,
+  datesText, forfeited, isStaffWeekStart, lastEndedWeek, payOpen, previousWeek, staffWeekOf, weekLabel, weeklyPayLines, type StaffWeek, type WeeklyPayLine,
 } from '../rules/weekly-pay';
 import { accountNames, loadPeriodPeople, type PayrollPerson } from './data';
 import { wibTime } from './payslip';
 import { loadWeeklyRates } from './weekly-rates';
 import { lockedSlipPeriods } from './weekly-paid';
+import { monthlyPayDate } from './pay-date';
 
 // Uang mingguan staf (gaji 2 jenis tahap 2): daftar per minggu Selasa–Senin, Bayar (Finance/Pemilik/GM), Batal bayar, slip.
 // Uang tercatat di app Keuangan lewat `apps/finance/modules/money/sources.ts` (Tempat Uang yang dipilih).
@@ -52,7 +53,7 @@ export type WeeklyComputation = {
   /** Ada tarif > 0 di salah satu bagian minggu. */
   hasRate: boolean;
   /** Bagian minggu yang slip bulanannya sudah ditutup: hari hadirnya sudah ikut gaji bulanan, tidak dibayar mingguan (tahap 3). */
-  inMonthly: { periodStart: IsoDate; days: number }[];
+  inMonthly: { periodStart: IsoDate; days: number; text: string }[];
 };
 
 /** Hitung uang satu orang satu minggu dari absen (hari Hadir) dan tarif yang berlaku tiap periode. */
@@ -67,7 +68,10 @@ async function computeFor(person: PayrollPerson, week: StaffWeek, rates: Awaited
   const stopBefore = person.lastStatus?.kind === 'DEACTIVATE' ? person.lastStatus.effectiveOn : null;
   const computed = weeklyPayLines(week, present, rateOf, stopBefore);
   const locked = await lockedSlipPeriods(person.id, computed.lines.map((l) => l.periodStart));
-  const inMonthly = computed.lines.filter((l) => locked.has(l.periodStart) && l.dates.length).map((l) => ({ periodStart: l.periodStart, days: l.dates.length }));
+  const inMonthly = await Promise.all(computed.lines.filter((l) => locked.has(l.periodStart) && l.dates.length).map(async (l) => ({
+    periodStart: l.periodStart, days: l.dates.length,
+    text: `Kerja ${datesText(l.dates)} (${l.dates.length} hari, gaji ${periodName(l.periodStart)}) sudah dibayar lewat gaji bulanan tanggal ${longDate(await monthlyPayDate(l.periodStart))}, karena slip bulanannya sudah ditutup. Tidak dibayar lagi di uang mingguan.`,
+  })));
   const lines = computed.lines.map((l) => (locked.has(l.periodStart) ? { ...l, dates: [], amount: 0 } : l));
   return {
     person, tracked, lines, days: lines.reduce((s, l) => s + l.dates.length, 0), amount: lines.reduce((s, l) => s + l.amount, 0),
@@ -127,7 +131,7 @@ export async function weeklyPayScreen(actor: Actor | null, weekKeyInput: string 
     rows.push({
       employeeId: person.id, name: person.name, branchName: person.branchName, positionName: person.positionName,
       lines: computed.lines.map(lineView), days: computed.days, amount: computed.amount,
-      inMonthly: computed.inMonthly.map((m) => `${m.days} hari ${periodName(m.periodStart)} sudah ikut gaji bulanan (slip ditutup).`),
+      inMonthly: computed.inMonthly.map((m) => m.text),
       paid: active ? viewPay(active) : null,
       history: mine.filter((p) => p.status === 'CANCELLED').map(viewPay),
       blocked,
@@ -297,8 +301,11 @@ export async function weeklyPaySlip(actor: Actor | null, employeeId: number, wee
   const [active] = [...(await activeOf([employeeId], week.start)).values()];
   const places = active ? await moneyPlaces() : [];
   const names = active ? await accountNames() : new Map<number, string>();
-  const lines = active ? (active.lines as WeeklyPayLine[]) : (await computeFor(person, week, await loadWeeklyRates([employeeId]), now)).lines;
+  const computed = await computeFor(person, week, await loadWeeklyRates([employeeId]), now);
+  const lines = active ? (active.lines as WeeklyPayLine[]) : computed.lines.filter((l) => l.dates.length > 0 || !computed.inMonthly.some((m) => m.periodStart === l.periodStart));
   return {
+    inMonthly: active ? [] : computed.inMonthly.map((m) => m.text),
+    payDayText: longDate(week.payDay),
     name: person.name, code: person.code, branchName: person.branchName, positionName: person.positionName,
     week: { start: week.start, label: weekLabel(week), payDayText: longDate(week.payDay) },
     lines: lines.map(lineView), days: lines.reduce((s, l) => s + l.dates.length, 0), amount: lines.reduce((s, l) => s + l.amount, 0),
