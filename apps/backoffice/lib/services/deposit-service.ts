@@ -16,8 +16,6 @@ import {
 
 import { DepositError } from './deposit-error'
 import { reverseSettlements, settleFromVerifiedSource } from './deposit-settlement-service'
-import { barterCategoryIdsForMethod } from './special-expense-rules'
-import { getSpecialExpenseSettings } from './special-expense-service'
 export { DepositError }
 
 export interface DepositActor {
@@ -530,21 +528,12 @@ export interface NoncashKey {
   paymentMethodId: number
 }
 
-/**
- * Angka sistem satu baris non-tunai: nota COMPLETED + pelunasan (belum void) di shift / hari itu
- * + (PG-4, spec pinjaman-gudang-barter-cash §6) barter cash di shift itu yang uang masuknya lewat metode ini.
- * Barter = uang laci keluar (sudah mengurangi kas shift), uang pelanggan masuk rekening metode itu.
- */
+/** Angka sistem satu baris non-tunai: nota COMPLETED + pelunasan (belum void) di shift / hari itu. */
 export async function computeNoncashExpected(
   executor: Executor,
   key: NoncashKey,
-): Promise<{ expected: number; barter: number; branchId: number; businessDate: string; closedOn: string }> {
+): Promise<{ expected: number; branchId: number; businessDate: string; closedOn: string }> {
   if (key.shiftId != null) {
-    const barterIds = barterCategoryIdsForMethod(await getSpecialExpenseSettings(executor), key.paymentMethodId)
-    const barterSum = barterIds.length
-      ? sql`COALESCE((SELECT SUM(se.amount) FROM petshop.shift_expenses se
-          WHERE se.shift_id = s.id AND se.category_id IN (${sql.join(barterIds.map((id) => sql`${id}`), sql`, `)})), 0)`
-      : sql`0`
     const [row] = (await executor.execute(sql`
       SELECT s.branch_id, s.status,
         to_char(s.opened_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD') AS business_date,
@@ -555,17 +544,12 @@ export async function computeNoncashExpected(
         + COALESCE((SELECT SUM(dp.amount) FROM petshop.debt_payments dp
           WHERE dp.shift_id = s.id AND dp.voided_at IS NULL AND dp.payment_method_id = ${key.paymentMethodId}), 0)
         + COALESCE((SELECT SUM(de.amount) FROM petshop.customer_deposit_entries de
-          WHERE de.shift_id = s.id AND de.kind IN ('TOPUP', 'REFUND') AND de.voided_at IS NULL AND de.payment_method_id = ${key.paymentMethodId}), 0) AS sales,
-        ${barterSum} AS barter
+          WHERE de.shift_id = s.id AND de.kind IN ('TOPUP', 'REFUND') AND de.voided_at IS NULL AND de.payment_method_id = ${key.paymentMethodId}), 0) AS expected
       FROM petshop.shifts s WHERE s.id = ${key.shiftId}
     `)) as Record<string, unknown>[]
     if (!row) throw new DepositError('Shift tidak ditemukan', 404)
     if (row.status === 'OPEN') throw new DepositError('Shift masih berjalan — non-tunai diverifikasi sesudah shift ditutup')
-    const barter = Number(row.barter)
-    return {
-      expected: Number(row.sales) + barter, barter,
-      branchId: Number(row.branch_id), businessDate: String(row.business_date), closedOn: String(row.closed_on),
-    }
+    return { expected: Number(row.expected), branchId: Number(row.branch_id), businessDate: String(row.business_date), closedOn: String(row.closed_on) }
   }
   if (!key.businessDate || !isIsoDate(key.businessDate)) throw new DepositError('Tanggal pelunasan tidak valid')
   // Isi Deposit Pelanggan non-tunai tanpa shift (Tahap 4a) ikut baris B per cabang per hari.
@@ -582,8 +566,7 @@ export async function computeNoncashExpected(
         AND de.branch_id = ${key.branchId}
         AND to_char(de.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD') = ${key.businessDate}), 0) AS expected
   `)) as Record<string, unknown>[]
-  // Pelunasan BO tanpa shift tidak punya laci → tidak ada barter.
-  return { expected: Number(row?.expected ?? 0), barter: 0, branchId: key.branchId, businessDate: key.businessDate, closedOn: key.businessDate }
+  return { expected: Number(row?.expected ?? 0), branchId: key.branchId, businessDate: key.businessDate, closedOn: key.businessDate }
 }
 
 async function resolveNoncashPlace(tx: Tx, branchId: number, paymentMethodId: number) {

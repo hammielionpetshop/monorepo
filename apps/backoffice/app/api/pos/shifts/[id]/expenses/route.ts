@@ -2,7 +2,6 @@ import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { verifyAccessToken } from '@/lib/auth';
 import { db, shiftExpenses, shifts, expenseCategories, users, eq, and, desc } from '@/lib/db';
-import { checkExpenseCategoryForBranch } from '@/lib/services/special-expense-service';
 
 export const dynamic = 'force-dynamic';
 
@@ -124,16 +123,12 @@ export async function POST(
     }
 
     const [shift] = await db
-      .select({ id: shifts.id, status: shifts.status, branchId: shifts.branchId })
+      .select({ id: shifts.id, status: shifts.status })
       .from(shifts)
       .where(and(eq(shifts.id, shiftId), eq(shifts.status, 'OPEN')))
       .limit(1);
     if (!shift) {
       return NextResponse.json({ error: 'Shift tidak ditemukan atau sudah ditutup' }, { status: 409 });
-    }
-    const categoryRejection = await checkExpenseCategoryForBranch(categoryId, shift.branchId);
-    if (categoryRejection) {
-      return NextResponse.json({ error: categoryRejection }, { status: 400 });
     }
 
     const [newExpense] = await db

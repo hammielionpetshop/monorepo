@@ -553,12 +553,6 @@ export function NoncashModal({ row, mode, onClose, onDone }: {
         )}
         <div className="rounded-md bg-muted/50 p-3 space-y-1">
           <div className="flex justify-between"><span className="text-muted-foreground">Angka sistem</span><span className="font-medium tabular-nums">{formatRupiah(row.expected)}</span></div>
-          {row.barter > 0 && (
-            <div className="flex justify-between text-xs text-muted-foreground">
-              <span>termasuk barter cash (uang laci ditukar transfer/QRIS ke rekening ini)</span>
-              <span className="tabular-nums">{formatRupiah(row.barter)}</span>
-            </div>
-          )}
           <div className="flex justify-between"><span className="text-muted-foreground">Rekening tujuan</span><span>{row.linkedPlaceName ?? <span className="text-destructive">belum ditautkan</span>}</span></div>
           {row.received != null && <div className="flex justify-between"><span className="text-muted-foreground">Diterima sebelumnya</span><span className="tabular-nums">{formatRupiah(row.received)}</span></div>}
         </div>

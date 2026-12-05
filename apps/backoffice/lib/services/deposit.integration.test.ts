@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 import {
   db, branches, roles, users, paymentMethods, moneyPlaces, shifts, shiftCashierBreakdown, transactions,
   transactionPayments, cashDeposits, cashDepositShifts, moneyMovements, noncashVerifications, paymentMethodMoneyPlaces,
-  appSettings, expenseCategories, shiftExpenses, eq, and, isNull,
+  appSettings, eq, and, isNull,
 } from '../db'
 import {
   reportCashDeposit, verifyCashDeposit, receiveCashDeposit, cancelCashDeposit, correctCashDeposit,
@@ -12,7 +12,6 @@ import {
 import { listUndepositedShifts, listNoncashRows, getShiftDepositStatus } from './deposit-queries'
 import { getCashierVarianceReport } from './cashier-variance-service'
 import { todayWibDate } from '../payment-date'
-import { SPECIAL_EXPENSE_SETTINGS_KEY } from './special-expense-rules'
 
 // F2-2 Setoran (spec §8): aturan setoran tunai, verifikasi non-tunai, perpindahan uang, Minus Kasir.
 const run = randomUUID().slice(0, 8)
@@ -226,58 +225,5 @@ describe('Verifikasi non-tunai (DB lokal)', () => {
     const row = report!.shifts.find((s) => s.shiftId === s1)!
     expect(row.variance).toBe(-5_000)
     expect(row.allocations).toEqual([expect.objectContaining({ cashierId: kasirId, amount: -5_000 })])
-  })
-})
-
-describe('PG-4: barter cash ikut angka sistem non-tunai (DB lokal)', () => {
-  let oldSpecial: string | null = null
-  let barterCat: number
-  let otherCat: number
-
-  beforeAll(async () => {
-    const [prev] = await db.select().from(appSettings).where(eq(appSettings.key, SPECIAL_EXPENSE_SETTINGS_KEY))
-    oldSpecial = prev?.value ?? null
-    barterCat = (await db.insert(expenseCategories).values({ name: `Barter QRIS ${run}` }).returning())[0].id
-    otherCat = (await db.insert(expenseCategories).values({ name: `Bensin ${run}` }).returning())[0].id
-    const value = JSON.stringify({ loans: [], loanStartDate: '2026-12-03', barters: [{ categoryId: barterCat, paymentMethodId: qrisId }] })
-    await db.insert(appSettings).values({ key: SPECIAL_EXPENSE_SETTINGS_KEY, value })
-      .onConflictDoUpdate({ target: appSettings.key, set: { value } })
-  })
-
-  afterAll(async () => {
-    if (oldSpecial == null) await db.delete(appSettings).where(eq(appSettings.key, SPECIAL_EXPENSE_SETTINGS_KEY))
-    else await db.update(appSettings).set({ value: oldSpecial }).where(eq(appSettings.key, SPECIAL_EXPENSE_SETTINGS_KEY))
-  })
-
-  it('angka sistem = nota QRIS + barter QRIS shift itu; pengeluaran biasa tidak ikut; verifikasi pas tanpa selisih', async () => {
-    const s1 = await makeShift(branchA, { cash: 0 })
-    await addQrisSale(s1, branchA, 70_000)
-    await db.insert(shiftExpenses).values([
-      { shiftId: s1, cashierId: kasirId, categoryId: barterCat, amount: 200_000, note: 'barter bang toni' },
-      { shiftId: s1, cashierId: kasirId, categoryId: otherCat, amount: 15_000, note: 'bensin' },
-    ])
-    const [row] = await listNoncashRows({ branchId: branchA, shiftId: s1 })
-    expect(row).toMatchObject({ paymentMethodId: qrisId, expected: 270_000, barter: 200_000, status: 'PENDING' })
-
-    const done = await saveNoncashVerification({
-      shiftId: s1, branchId: branchA, businessDate: null, paymentMethodId: qrisId, awaitingFunds: false, receivedAmount: 270_000,
-    }, finance)
-    expect(done).toMatchObject({ status: 'VERIFIED', expectedAmount: 270_000, variance: 0 })
-    const moves = await db.select().from(moneyMovements).where(and(eq(moneyMovements.sourceType, 'NONCASH_VERIFICATION'), eq(moneyMovements.sourceId, done.id)))
-    expect(moves).toEqual([expect.objectContaining({ toMoneyPlaceId: bankA, amount: 270_000 })])
-    expect((await getShiftDepositStatus(s1)).noncash[0]).toMatchObject({ expected: 270_000, barter: 200_000, changedAfterVerify: false })
-  })
-
-  it('shift tanpa penjualan QRIS tetap muncul bila ada barter; metode lain tidak terpengaruh', async () => {
-    const s1 = await makeShift(branchA, { cash: 0 })
-    await db.insert(shiftExpenses).values({ shiftId: s1, cashierId: kasirId, categoryId: barterCat, amount: 50_000, note: 'barter' })
-    const rows = await listNoncashRows({ branchId: branchA, shiftId: s1 })
-    expect(rows).toEqual([expect.objectContaining({ paymentMethodId: qrisId, expected: 50_000, barter: 50_000 })])
-  })
-
-  it('barter di shift yang masih berjalan belum diantrekan', async () => {
-    const s1 = await makeShift(branchA, { cash: 0, status: 'OPEN' })
-    await db.insert(shiftExpenses).values({ shiftId: s1, cashierId: kasirId, categoryId: barterCat, amount: 10_000, note: 'barter' })
-    expect(await listNoncashRows({ branchId: branchA, shiftId: s1 })).toEqual([])
   })
 })
