@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { NewBadge } from '@/components/ui/new-badge';
 import { DataList } from '@/components/ui/data-list';
 import { Dialog } from '@/components/ui/dialog';
 import { Field, Input, Select, Textarea } from '@/components/ui/field';
@@ -24,17 +25,22 @@ type Branch = {
 };
 
 /** GAJ-L14 Tanggungan Kehilangan: persen kantor per cabang (bertanggal 26) dan tanda/bobot per jabatan. */
-export function LossSettingsScreen({ today, period, nextStart, firstFillStart, sample, branches, positions, canEdit }: {
+type SoSettings = { mode: 'PER_GUARD' | 'SHARED'; fine: number; helpBonus: number; helpMin: number; scheduled: { id: number; label: string; value: string; effectiveFrom: string }[] };
+const SO_MODES = { PER_GUARD: 'Per penjaga', SHARED: 'Dibagi rata' } as const;
+
+export function LossSettingsScreen({ today, period, nextStart, firstFillStart, sample, branches, positions, so, canEdit }: {
   today: string; period: { start: string; end: string; days: number }; nextStart: string; firstFillStart: string; sample: number;
-  branches: Branch[]; positions: { id: number; name: string; sharing: boolean; weight: number; owner: boolean }[]; canEdit: boolean;
+  branches: Branch[]; positions: { id: number; name: string; sharing: boolean; weight: number; owner: boolean }[]; so: SoSettings; canEdit: boolean;
 }) {
-  const [tab, setTab] = useState<'branch' | 'position'>('branch');
+  const [tab, setTab] = useState<'branch' | 'position' | 'so'>('branch');
   const [editing, setEditing] = useState<Branch | null>(null);
+  const [editingSo, setEditingSo] = useState(false);
   return (
     <div className="space-y-4">
       <div className="flex gap-2">
         <Button variant={tab === 'branch' ? 'primary' : 'secondary'} size="sm" onClick={() => setTab('branch')}>Persen kantor per cabang</Button>
         <Button variant={tab === 'position' ? 'primary' : 'secondary'} size="sm" onClick={() => setTab('position')}>Tanda &amp; bobot per jabatan</Button>
+        <Button variant={tab === 'so' ? 'primary' : 'secondary'} size="sm" onClick={() => setTab('so')}>Selisih SO Bulanan <NewBadge feature="fitur/selisih-so-pengaturan" /></Button>
       </div>
       {tab === 'branch' && (
         <div className="space-y-3">
@@ -72,6 +78,29 @@ export function LossSettingsScreen({ today, period, nextStart, firstFillStart, s
           />
         </div>
       )}
+      {tab === 'so' && (
+        <div className="space-y-3">
+          <Alert tone="info">
+            Selisih SO Bulanan yang disetujui kantor dipotong dari slip dengan harga modal: lebih − kurang per orang per periode; hasil lebih atau nol = Rp0.
+            Persen kantor memakai angka per cabang di tab pertama. Barang penjaga training ditanggung kantor.{' '}
+            <Link className="underline" href="/deductions/so-variance">Lihat Selisih SO</Link>
+          </Alert>
+          <Card className="space-y-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span>Cara menanggung <b>{SO_MODES[so.mode]}</b></span>
+              <span>· Denda terlambat <b>{so.fine > 0 ? rupiah(so.fine) : 'mati (Rp0)'}</b> per orang per periode</span>
+              <span>· Bonus Hitung SO gudang <b>{so.helpBonus > 0 ? rupiah(so.helpBonus) : 'mati (Rp0)'}</b> per tugas, minimal <b>{so.helpMin}</b> barang</span>
+              {so.scheduled.map((s) => <Badge key={s.id} tone="info">Mulai {longDate(s.effectiveFrom)}: {s.label} {s.value}</Badge>)}
+              {canEdit && <Button size="sm" variant="secondary" onClick={() => setEditingSo(true)}>Ubah</Button>}
+            </div>
+            <p className="text-sm text-ink-muted">
+              Per penjaga: tiap orang menanggung selisih barang jagaannya sendiri. Dibagi rata: selisih bersih cabang dibagi seperti kehilangan barang
+              (bobot jabatan × hari). Berlaku untuk semua cabang.
+            </p>
+          </Card>
+        </div>
+      )}
+      {editingSo && <SoSettingsDialog so={so} onClose={() => setEditingSo(false)} today={today} nextStart={nextStart} />}
       <OfficePercentDialog branch={editing} onClose={() => setEditing(null)} today={today} period={period} nextStart={nextStart} firstFillStart={firstFillStart} />
     </div>
   );
@@ -142,6 +171,88 @@ function OfficePercentDialog({ branch, onClose, today, period, nextStart, firstF
           </Select>
         </Field>
         <Field id="op-reason" label="Alasan"><Textarea id="op-reason" value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
+        <p className="text-xs text-ink-muted">Hari ini {longDate(today)}. Pemilik lain diberi tahu.</p>
+        {error && <Alert tone="danger">{error}</Alert>}
+      </div>
+      )}
+    </Dialog>
+  );
+}
+
+function SoSettingsDialog({ so, onClose, today, nextStart }: { so: SoSettings; onClose: () => void; today: string; nextStart: string }) {
+  const router = useRouter();
+  const toast = useToast();
+  const [mode, setMode] = useState<SoSettings['mode']>(so.mode);
+  const [fine, setFine] = useState(String(so.fine));
+  const [helpBonus, setHelpBonus] = useState(String(so.helpBonus));
+  const [helpMin, setHelpMin] = useState(String(so.helpMin));
+  const [from, setFrom] = useState(nextStart);
+  const [reason, setReason] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const announce = useMustAnnounce();
+  const choices = [nextStart, addPeriods(nextStart, 1), addPeriods(nextStart, 2)];
+
+  async function save() {
+    const amount = Number(fine);
+    if (fine === '' || !Number.isInteger(amount) || amount < 0 || amount > 1_000_000) return setError('Denda rupiah bulat 0 sampai 1.000.000.');
+    const bonus = Number(helpBonus);
+    if (helpBonus === '' || !Number.isInteger(bonus) || bonus < 0 || bonus > 1_000_000) return setError('Bonus Hitung SO rupiah bulat 0 sampai 1.000.000.');
+    const min = Number(helpMin);
+    if (helpMin === '' || !Number.isInteger(min) || min < 1 || min > 1000) return setError('Minimal barang 1 sampai 1.000.');
+    setError(null);
+    const values = { 'payroll.so_loss_mode': mode, 'payroll.so_late_fine': amount, 'payroll.so_help_bonus': bonus, 'payroll.so_help_min_items': min };
+    if (!announce.active) {
+      const next = await announce.prepare(() => loadSettingAnnounce({ values, targetKind: 'ALL', targetId: null, effectiveFrom: from }));
+      if (next === 'step') return;
+      if (next !== 'save') return setError(next.error);
+    }
+    const extra = announce.payload();
+    if (extra.error) return setError(extra.error);
+    setBusy(true);
+    const result = await postJson('/api/payroll', { kind: 'so_settings_save', mode, fine: amount, helpBonus: bonus, helpMin: min, effectiveFrom: from, reason, ...extra });
+    setBusy(false);
+    if (!result.ok) return setError(result.error ?? 'Gagal menyimpan.');
+    toast(`Pengaturan Selisih SO berlaku mulai ${longDate(from)}.`, 'ok');
+    announce.reset();
+    onClose();
+    router.refresh();
+  }
+
+  return (
+    <Dialog open onClose={onClose} title="Selisih SO Bulanan"
+      footer={<>
+        <Button variant="secondary" onClick={announce.active ? announce.reset : onClose}>Kembali</Button>
+        <HoldButton loading={busy || announce.loading} disabled={!reason.trim() || fine === '' || helpBonus === '' || helpMin === ''} onClick={save}>Simpan</HoldButton>
+      </>}>
+      {announce.active && announce.data && announce.value ? (
+        <div className="space-y-3">
+          <MustAnnounceStep data={announce.data} value={announce.value} onChange={announce.setValue} />
+          {error && <Alert tone="danger">{error}</Alert>}
+        </div>
+      ) : (
+      <div className="space-y-3">
+        <Field id="so-mode" label="Cara menanggung">
+          <Select id="so-mode" value={mode} onChange={(e) => setMode(e.target.value === 'SHARED' ? 'SHARED' : 'PER_GUARD')}>
+            <option value="PER_GUARD">{SO_MODES.PER_GUARD}</option>
+            <option value="SHARED">{SO_MODES.SHARED}</option>
+          </Select>
+        </Field>
+        <Field id="so-fine" label="Denda terlambat per orang per periode (rupiah, 0 = mati)">
+          <Input id="so-fine" inputMode="numeric" value={fine} onChange={(e) => setFine(e.target.value.replace(/\D/g, ''))} />
+        </Field>
+        <Field id="so-help-bonus" label="Bonus Hitung SO per Tugas Hitung Bantuan gudang (rupiah, 0 = mati)">
+          <Input id="so-help-bonus" inputMode="numeric" value={helpBonus} onChange={(e) => setHelpBonus(e.target.value.replace(/\D/g, ''))} />
+        </Field>
+        <Field id="so-help-min" label="Minimal barang per Tugas Hitung Bantuan">
+          <Input id="so-help-min" inputMode="numeric" value={helpMin} onChange={(e) => setHelpMin(e.target.value.replace(/\D/g, ''))} />
+        </Field>
+        <Field id="so-from" label="Berlaku mulai" hint="Angka gaji hanya berubah tanggal 26.">
+          <Select id="so-from" value={from} onChange={(e) => setFrom(e.target.value)}>
+            {choices.map((c) => <option key={c} value={c}>{longDate(c)}</option>)}
+          </Select>
+        </Field>
+        <Field id="so-reason" label="Alasan"><Textarea id="so-reason" value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
         <p className="text-xs text-ink-muted">Hari ini {longDate(today)}. Pemilik lain diberi tahu.</p>
         {error && <Alert tone="danger">{error}</Alert>}
       </div>

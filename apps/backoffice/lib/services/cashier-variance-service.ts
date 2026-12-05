@@ -175,6 +175,14 @@ export async function getCashierVarianceReport(params: {
           WHERE dp.shift_id IN ${idList}
             AND dp.voided_at IS NULL AND pm.type = 'CASH' AND dp.created_by IS NOT NULL
           GROUP BY dp.shift_id, dp.created_by
+          UNION ALL
+          -- Isi Deposit Pelanggan tunai (Tahap 4a) = uang laci seperti pelunasan tunai.
+          SELECT de.shift_id, de.created_by AS cashier_id, SUM(de.amount)::bigint AS amount
+          FROM petshop.customer_deposit_entries de
+          JOIN petshop.payment_methods pm ON pm.id = de.payment_method_id
+          WHERE de.shift_id IN ${idList}
+            AND de.kind IN ('TOPUP', 'REFUND') AND de.voided_at IS NULL AND pm.type = 'CASH' AND de.created_by IS NOT NULL
+          GROUP BY de.shift_id, de.created_by
         )
         SELECT c.shift_id, c.cashier_id, u.name AS cashier_name, u.username, SUM(c.amount)::bigint AS cash
         FROM cash c JOIN petshop.users u ON u.id = c.cashier_id

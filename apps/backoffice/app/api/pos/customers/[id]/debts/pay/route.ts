@@ -3,9 +3,12 @@ import { cookies } from 'next/headers'
 import { z } from 'zod'
 import { requirePermission } from '@/lib/authz'
 import { getPosBranchId } from '@/lib/pos-branch'
-import { db, shiftCashierSessions, eq, and } from '@/lib/db'
-import { findOpenShiftId } from '@/lib/services/shift-resolver'
-import { getPaymentMethodForDebt, payCustomerDebtsAtPos } from '@/lib/services/pos-debt-service'
+import {
+  getPaymentMethodForDebt,
+  payCustomerDebtsAtPos,
+  PosShiftError,
+  requireCashierShiftForPos,
+} from '@/lib/services/pos-debt-service'
 
 export const dynamic = 'force-dynamic'
 
@@ -58,39 +61,9 @@ export async function POST(
       return NextResponse.json({ error: 'Piutang tidak bisa dilunasi dengan metode hutang' }, { status: 400 })
     }
 
-    // Uang pelunasan masuk laci kasir, jadi wajib ada shift terbuka di cabang POS ini dan
-    // penerimanya harus kasir aktif di shift itu — sama seperti syarat mencatat transaksi.
+    // Uang pelunasan masuk laci kasir: wajib shift terbuka + kasir aktif di shift itu.
     const branchId = getPosBranchId(payload, await cookies())
-    let shiftId: number | null
-    try {
-      shiftId = await findOpenShiftId(db, branchId)
-    } catch (e) {
-      if (e instanceof Error && e.message === 'MULTIPLE_OPEN_SHIFTS') {
-        return NextResponse.json(
-          { error: 'Ada lebih dari satu shift aktif di cabang ini, tutup salah satunya dulu' },
-          { status: 409 }
-        )
-      }
-      throw e
-    }
-    if (shiftId === null) {
-      return NextResponse.json({ error: 'Belum ada shift aktif di cabang ini. Buka shift dulu.' }, { status: 409 })
-    }
-
-    const [session] = await db
-      .select({ cashierId: shiftCashierSessions.cashierId })
-      .from(shiftCashierSessions)
-      .where(
-        and(
-          eq(shiftCashierSessions.shiftId, shiftId),
-          eq(shiftCashierSessions.cashierId, payload.userId),
-          eq(shiftCashierSessions.status, 'ACTIVE'),
-        ),
-      )
-      .limit(1)
-    if (!session) {
-      return NextResponse.json({ error: 'Anda belum bergabung di shift yang sedang berjalan' }, { status: 403 })
-    }
+    const shiftId = await requireCashierShiftForPos(branchId, payload.userId)
 
     const result = await payCustomerDebtsAtPos({
       customerId: Number(id),
@@ -105,6 +78,9 @@ export async function POST(
 
     return NextResponse.json(result, { status: 201 })
   } catch (error: unknown) {
+    if (error instanceof PosShiftError) {
+      return NextResponse.json({ error: error.message }, { status: error.status })
+    }
     if (error instanceof Error) {
       if (error.message === 'NO_ACTIVE_DEBT') {
         return NextResponse.json(

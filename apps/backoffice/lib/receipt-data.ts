@@ -12,6 +12,7 @@ import type { ReceiptPrintData } from '@/lib/qz-receipt'
 import { receiptOngkirMark } from '@/lib/ongkir'
 import { manualDiscountPercentLabel } from '@/lib/manual-discount'
 import type { DeliveryPrintLine } from '@/lib/delivery-method'
+import type { ReceiptDeposit } from '@/lib/receipt-lines'
 
 /**
  * Potongan promo satu baris untuk struk (P2e): nama promo + jumlah potongannya. Dipakai
@@ -37,6 +38,8 @@ export interface ReceiptSource {
   storePhone?: string | null
   transactionDate: Date
   cashierName: string
+  /** Multi laci: nama laci (toko 2 laci saja). */
+  drawerName?: string | null
   discountAmount?: string
   customerName?: string | null
   isReprint?: boolean
@@ -44,6 +47,8 @@ export interface ReceiptSource {
   payments?: { name: string; amount: string }[]
   /** Cara kirim tercetak (lihat `deliveryPrintLine`). Absen/null = tidak dicetak. */
   delivery?: DeliveryPrintLine | null
+  /** Bagian nota yang dibayar dari Deposit Pelanggan + saldo sesudahnya. Absen/null = tidak dicetak. */
+  deposit?: ReceiptDeposit | null
 }
 
 /** Nilai uang di seluruh POS berupa string integer rupiah; yang tak terbaca dianggap nol. */
@@ -109,6 +114,7 @@ export function toReceiptPrintData(src: ReceiptSource): ReceiptPrintData {
     receiptNumber: src.receiptNumber,
     transactionDate: formatReceiptDate(src.transactionDate),
     cashierName: src.cashierName,
+    drawerName: src.drawerName ?? null,
     customerName: src.customerName ?? null,
     items: src.items.map((item, index) => toReceiptItem(item, src.promos?.[index])),
     discountAmount: toNumber(src.discountAmount),
@@ -120,5 +126,6 @@ export function toReceiptPrintData(src: ReceiptSource): ReceiptPrintData {
     isReprint: src.isReprint,
     isVoided: src.isVoided,
     delivery: src.delivery ?? null,
+    deposit: src.deposit ?? null,
   }
 }

@@ -6,7 +6,8 @@ import { parseJsonBody } from '@/lib/grooming-master-http'
 import {
   listCashDepositDefaults, listDepositDestinations, listDeposits, listUndepositedShifts, summarizeUndeposited,
 } from '@/lib/services/deposit-queries'
-import { getDepositSettings, reportCashDeposit } from '@/lib/services/deposit-service'
+import { DepositError, getDepositSettings, reportCashDeposit } from '@/lib/services/deposit-service'
+import { cashDepositBanksForBranch } from '@/lib/pos-payment-scope'
 import { actorOf, depositErrorResponse, reportSchema } from '../../bo/deposits/_http'
 
 export const dynamic = 'force-dynamic'
@@ -24,11 +25,11 @@ export async function GET() {
       listDepositDestinations(),
       listCashDepositDefaults(),
     ])
-    const banks = destinations.filter((d) => d.kind === 'BANK')
+    const { banks, locked } = cashDepositBanksForBranch(destinations.filter((d) => d.kind === 'BANK'), defaults, branchId)
     const defaultId = defaults.find((d) => d.branchId === branchId)?.moneyPlaceId ?? null
     return NextResponse.json({
       summary: summarizeUndeposited(shifts, settings)[0] ?? null,
-      shifts: shifts.map((s) => ({ shiftId: s.shiftId, shiftNumber: s.shiftNumber, openedOn: s.openedOn, closedOn: s.closedOn, cash: s.cash, ageDays: s.ageDays, legacy: s.legacy })),
+      shifts: shifts.map((s) => ({ shiftId: s.shiftId, shiftNumber: s.shiftNumber, openedOn: s.openedOn, closedOn: s.closedOn, cash: s.cash, ageDays: s.ageDays, legacy: s.legacy, moneyPlaceId: s.moneyPlaceId, drawerName: s.drawerName })),
       deposits: deposits.map((d) => ({
         id: d.id, depositNumber: d.depositNumber, status: d.status, depositDate: d.depositDate, destinationName: d.destinationName,
         reportedAmount: d.reportedAmount, receivedAmount: d.receivedAmount, reportChannel: d.reportChannel,
@@ -36,6 +37,7 @@ export async function GET() {
       })),
       banks: banks.map((b) => ({ id: b.id, name: b.name, bankName: b.bankName, accountNumber: b.accountNumber })),
       defaultBankId: banks.some((b) => b.id === defaultId) ? defaultId : null,
+      bankLocked: locked,
       settings: { warnDays: settings.warnDays, warnAmount: settings.warnAmount },
     })
   } catch (error) {
@@ -51,6 +53,11 @@ export async function POST(req: NextRequest) {
     const data = await parseJsonBody(req, reportSchema)
     if (data instanceof NextResponse) return data
     const branchId = getPosBranchId(gate, await cookies())
+    const [destinations, defaults] = await Promise.all([listDepositDestinations(), listCashDepositDefaults()])
+    const { banks } = cashDepositBanksForBranch(destinations.filter((d) => d.kind === 'BANK'), defaults, branchId)
+    if (!banks.some((b) => b.id === data.destinationMoneyPlaceId)) {
+      throw new DepositError('Rekening tujuan ini tidak boleh dipakai untuk setoran toko ini — pilih rekening yang tersedia.')
+    }
     const created = await reportCashDeposit({ ...data, branchId }, actorOf(gate))
     return NextResponse.json({ id: created.id, depositNumber: created.depositNumber }, { status: 201 })
   } catch (error) {

@@ -9,7 +9,7 @@ import {
 } from '../rules/status';
 import { REQUEST_TYPES, REQUEST_TYPE_KEYS, deciderActions, isRequestTypeKey, type RequestTypeDefinition } from '../rules/types';
 import { approvedCancelBlock, canRevoke, rolesOn, typeOf } from './engine';
-import type { ApproveChoices, ChangeRow, RequestHandler } from './handler';
+import type { ApproveChoices, ChangeRow, DecisionLabels, RequestHandler } from './handler';
 
 type RequestRow = typeof requests.$inferSelect;
 
@@ -196,6 +196,7 @@ export type RequestDetail = {
   approveHours: { maxHours: number; claimedHours: number } | null;
   /** Jendela Setujui memuat pilihan wajib (jalan pembetulan keberatan slip). */
   approveChoices: ApproveChoices | null;
+  decisionLabels: DecisionLabels | null;
   canCancel: boolean;
   /** Sebab pengajuan disetujui tidak bisa dibatalkan lagi (untuk pengaju), atau null. */
   cancelBlockedReason: string | null;
@@ -242,12 +243,14 @@ export async function getRequestDetail(actor: Actor | null, id: number, handlers
     effectPreview: roles.canDecide && handler ? await handler.effectPreview(id) : null,
     approveHours: roles.canDecide && handler?.approveOptions ? await handler.approveOptions(id) : null,
     approveChoices: roles.canDecide && handler?.approveChoices ? await handler.approveChoices(id) : null,
+    decisionLabels: roles.canDecide && handler?.decisionLabels ? await handler.decisionLabels(id) : null,
     canCancel: (row.submittedByAccountId === actor.accountId || row.subjectEmployeeId === actor.personId)
       && (isOpen(row.status) || (row.status === 'APPROVED' && !(await approvedCancelBlock(row, handler)))),
     cancelBlockedReason: row.status === 'APPROVED' && roles.own && type.cancelAfterApproval ? await approvedCancelBlock(row, handler) : null,
     canRevoke: canRevoke(actor, row, people.get(row.subjectEmployeeId)?.target ?? null),
     canResubmit: row.submittedByAccountId === actor.accountId && row.status === 'REJECTED'
-      && can(actor, type.requestAction, { personId: actor.personId }),
+      && can(actor, type.requestAction, { personId: actor.personId })
+      && !(handler?.resubmitBlocked && await handler.resubmitBlocked(id)),
     canDecide: roles.canDecide,
     customDecision: Boolean(type.customDecision),
     approveNoteMin: type.approveNoteMin ?? null,

@@ -2,7 +2,8 @@ import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { verifyAccessTokenCached } from '@/lib/auth-cache'
 import { verifyAccessTokenSignatureOnly } from '@/lib/auth'
-import { getPosBranchName, canSelectPosBranch } from '@/lib/pos-branch'
+import { getPosBranchId, getPosBranchName, canSelectPosBranch } from '@/lib/pos-branch'
+import { getCashierDrawerName, leaveDrawerOnLogout } from '@/lib/services/pos-drawer-shift'
 import { terminateSession } from '@/lib/services/logout'
 import LogoutButton from '@/components/pos/logout-button'
 import BluetoothPrinterButton from '@/components/pos/bluetooth-printer-button'
@@ -41,9 +42,15 @@ export default async function PosAuthenticatedLayout({
   const branchName = getPosBranchName(payload, cookieStore)
 
   const sessionId = payload.sessionId
+  const userId = payload.userId
+  const posBranchId = getPosBranchId(payload, cookieStore)
+  // Multi laci Tahap 2: toko 2 laci menampilkan nama laci kasir besar-besar; toko 1 laci null.
+  const drawerName = await getCashierDrawerName(posBranchId, userId).catch(() => null)
 
   async function logoutAction() {
     'use server'
+    // Toko 2 laci: logout = keluar dari laci (login lagi → Pilih Laci). Toko 1 laci tidak berubah.
+    await leaveDrawerOnLogout(posBranchId, userId)
     // Cabut sesinya, jangan cuma hapus cookie — lihat alasan yang sama di layout backoffice.
     await terminateSession(sessionId, 'LOGOUT')
     const cs = await cookies()
@@ -55,6 +62,7 @@ export default async function PosAuthenticatedLayout({
 
   async function idleLogoutAction() {
     'use server'
+    await leaveDrawerOnLogout(posBranchId, userId)
     await terminateSession(sessionId, 'IDLE')
     const cs = await cookies()
     cs.delete('accessToken')
@@ -70,6 +78,11 @@ export default async function PosAuthenticatedLayout({
           <p className="text-base font-bold text-foreground leading-tight">{payload.userName}</p>
           <div className="flex items-center gap-2">
             <p className="text-sm text-muted-foreground">{branchName}</p>
+            {drawerName && (
+              <span className="rounded-md bg-primary px-2.5 py-0.5 text-base font-bold uppercase tracking-wide text-primary-foreground">
+                {drawerName}
+              </span>
+            )}
             {canSwitch && (
               <Link
                 href="/pos/select-branch"

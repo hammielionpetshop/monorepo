@@ -2,7 +2,8 @@ import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { verifyAccessTokenCached } from '@/lib/auth-cache'
 import { getPosBranchId } from '@/lib/pos-branch'
-import { db, shifts, shiftCashierSessions, voidRequests, transactions, eq, and, ne } from '@/lib/db'
+import { db, voidRequests, transactions, eq, and, ne } from '@/lib/db'
+import { findCashierOpenShift } from '@/lib/services/pos-drawer-shift'
 import ShiftDashboardClient from '@/components/pos/shift-dashboard-client'
 
 export default async function ShiftPage() {
@@ -16,23 +17,8 @@ export default async function ShiftPage() {
 
   const branchId = getPosBranchId(payload, cookieStore)
 
-  const activeShift = await db.query.shifts.findFirst({
-    where: and(eq(shifts.branchId, branchId), eq(shifts.status, 'OPEN')),
-  })
-
-  let isCashierInShift = false
-  if (activeShift) {
-    const sessions = await db
-      .select({ cashierId: shiftCashierSessions.cashierId })
-      .from(shiftCashierSessions)
-      .where(
-        and(
-          eq(shiftCashierSessions.shiftId, activeShift.id),
-          eq(shiftCashierSessions.status, 'ACTIVE')
-        )
-      )
-    isCashierInShift = sessions.some((s) => s.cashierId === payload.userId)
-  }
+  // Multi laci Tahap 2: shift laci tempat kasir ini bergabung.
+  const { shift: activeShift, isCashierInShift } = await findCashierOpenShift(db, branchId, payload.userId)
 
   // Permintaan yang menahan penutupan shift ini. Ditampilkan sepanjang hari, bukan baru muncul
   // saat kasir menekan tutup shift — pada saat itu ia sudah tidak punya waktu mengejar

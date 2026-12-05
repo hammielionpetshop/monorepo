@@ -29,6 +29,8 @@ interface CheckoutModalProps {
   shiftId: number
   cashierId: number
   cashierName: string
+  /** Multi laci: nama laci tercetak di struk (toko 2 laci saja). */
+  drawerName?: string | null
   branchId: number
   branchName: string
   storeInfo: ReceiptStoreInfo
@@ -61,6 +63,8 @@ interface TransactionResult {
   replayed: boolean
   /** Cara kirim yang disimpan server (nota PO Internal: kosong, pilihannya di Kirim). */
   deliveryMethod: string | null
+  /** Deposit Pelanggan 4b: bagian nota yang dibayar dari deposit + saldo sesudahnya (untuk struk). */
+  deposit: { applied: number; balance: number } | null
 }
 
 interface SplitLine {
@@ -84,6 +88,7 @@ export default function CheckoutModal({
   shiftId,
   cashierId,
   cashierName,
+  drawerName = null,
   branchId,
   branchName,
   storeInfo,
@@ -118,6 +123,22 @@ export default function CheckoutModal({
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [result, setResult] = useState<TransactionResult | null>(null)
+  // Saldo Deposit Pelanggan cabang ini (Tahap 4b) — otomatis dipakai bila nota dibayar Hutang.
+  const [depositBalance, setDepositBalance] = useState(0)
+  useEffect(() => {
+    setDepositBalance(0)
+    if (customerId === null) return
+    let cancelled = false
+    fetch(`/api/pos/customers/${customerId}/deposit`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { balance?: number } | null) => {
+        if (!cancelled) setDepositBalance(Math.max(0, Number(data?.balance ?? 0)))
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [customerId])
   // Saat true, state sukses merender Surat Jalan (bukan struk) sebelum window.print().
   const [sjMode, setSjMode] = useState(false)
   // Sama dengan Bulk Sale: default tanpa harga (SURAT JALAN); dicentang → NOTA PENJUALAN.
@@ -160,6 +181,15 @@ export default function CheckoutModal({
       .catch(() => {
         if (!cancelled) setCouriers([])
       })
+    return () => {
+      cancelled = true
+    }
+  }, [needsCourier, couriers])
+  // Sengaja efek terpisah: dulu satu efek dengan daftar kurir, sehingga bila daftar kurir
+  // tiba duluan efeknya dibersihkan dan jawaban nilai gratis ongkir dibuang (acak).
+  useEffect(() => {
+    if (!needsCourier || freeShippingValue != null) return
+    let cancelled = false
     fetch('/api/pos/free-shipping')
       .then((res) => (res.ok ? res.json() : null))
       .then((data: { value?: number } | null) => {
@@ -169,7 +199,7 @@ export default function CheckoutModal({
     return () => {
       cancelled = true
     }
-  }, [needsCourier, couriers])
+  }, [needsCourier, freeShippingValue])
   const courierPicked = !needsCourier || (courierId !== '' && courierProblem === null)
 
   // Gratis ongkir (kasir yang menentukan): baris ongkir tetap tercatat nilainya tetapi dipotong
@@ -518,7 +548,24 @@ export default function CheckoutModal({
         receiptNumber: data.transaction?.trxNumber ?? `TRX-${data.transaction?.id ?? Date.now()}`,
         transactionId: data.transaction?.id ?? 0,
       }
-      setResult({ ...saved, replayed: data.replayed === true, deliveryMethod: data.transaction?.deliveryMethod ?? null })
+      // Nota berhutang + pelanggan punya deposit: ambil bagian yang dibayar deposit untuk struk.
+      // Gagal memuat tidak menggagalkan transaksi — struk hanya tanpa baris deposit.
+      let deposit: TransactionResult['deposit'] = null
+      if (customerId !== null && depositBalance > 0 && saved.transactionId > 0 && (isDebt || splitHasDebt)) {
+        try {
+          const depRes = await fetch(`/api/pos/customers/${customerId}/deposit?transactionId=${saved.transactionId}`)
+          const dep = depRes.ok ? ((await depRes.json()) as { balance: number; transactionApplied: number }) : null
+          if (dep && dep.transactionApplied > 0) deposit = { applied: dep.transactionApplied, balance: dep.balance }
+        } catch {
+          deposit = null
+        }
+      }
+      setResult({
+        ...saved,
+        replayed: data.replayed === true,
+        deliveryMethod: data.transaction?.deliveryMethod ?? null,
+        deposit,
+      })
       onSaved?.(saved)
       // Nota berpromo berkuota mengurangi jatah cabang. Muat ulang supaya nota berikutnya di kasir
       // ini memakai sisa jatah terbaru — tanpa ini nota selanjutnya bisa ditolak PROMO_CHANGED.
@@ -626,7 +673,9 @@ export default function CheckoutModal({
         storePhone: storeInfo.storePhone,
         transactionDate: new Date(),
         cashierName,
+        drawerName,
         delivery: printDelivery,
+        deposit: result.deposit,
       },
       () => window.print()
     )
@@ -655,7 +704,9 @@ export default function CheckoutModal({
             storePhone={storeInfo.storePhone}
             transactionDate={new Date()}
             cashierName={cashierName}
+            drawerName={drawerName}
             delivery={printDelivery}
+            deposit={result.deposit}
           />
         )}
 
@@ -910,6 +961,12 @@ export default function CheckoutModal({
           </div>
         )}
 
+        {customerId !== null && depositBalance > 0 && (
+          <DepositNotice
+            balance={depositBalance}
+            debt={splitMode ? (splitHasDebt ? splitDebtBig.toNumber() : 0) : isDebt ? netTotalBig.toNumber() : 0}
+          />
+        )}
         {splitMode ? (
           /* ── Split payment editor ─────────────────────────────── */
           <>
@@ -1185,6 +1242,27 @@ export default function CheckoutModal({
           )}
         </button>
       </div>
+    </div>
+  )
+}
+
+/** Tanda saldo deposit pelanggan di layar bayar (Tahap 4b); terpakai hanya bila nota memakai Hutang. */
+function DepositNotice({ balance, debt }: { balance: number; debt: number }) {
+  const used = Math.min(balance, Math.max(0, debt))
+  return (
+    <div className="mb-3 px-4 py-3 bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900 rounded-xl text-sm text-emerald-800 dark:text-emerald-300">
+      <div className="flex justify-between font-semibold">
+        <span>Deposit pelanggan</span>
+        <span className="tabular-nums">{formatRupiah(String(balance))}</span>
+      </div>
+      {used > 0 ? (
+        <p className="text-xs mt-1">
+          Otomatis dipakai {formatRupiah(String(used))} untuk hutang nota ini — sisa hutang{' '}
+          {formatRupiah(String(Math.max(0, debt - used)))}, sisa deposit {formatRupiah(String(balance - used))}.
+        </p>
+      ) : (
+        <p className="text-xs mt-1">Dipakai otomatis bila nota ini dibayar dengan metode Hutang.</p>
+      )}
     </div>
   )
 }

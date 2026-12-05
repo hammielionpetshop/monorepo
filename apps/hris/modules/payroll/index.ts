@@ -16,7 +16,7 @@ export { SalaryEditScreen } from './ui/salary-edit-screen';
 export { ComponentTypesScreen } from './ui/component-types-screen';
 export { StandardsScreen } from './ui/standards-screen';
 export {
-  attendancePayScreen, cancelWaiver, computeAttendancePay, deductionRulesScreen, payRulesScreen, savePayRules, waiveDeduction, waiversScreen,
+  attendancePayScreen, cancelWaiver, computeAttendancePay, deductionRulesScreen, earlyLeaveEstimate, payRulesScreen, savePayRules, waiveDeduction, waiversScreen,
   PAY_RULE_KEYS, type WaiverRow, type WaiverStatus,
 } from './server/attendance-pay';
 export { attendancePay, LINE_LABELS, FINE_LABELS, type PayResult, type PayLine, type PayDetail } from './rules/attendance-pay';
@@ -32,6 +32,8 @@ export {
   recordManualDirect, reviewApproval, runCashShortageSync, syncCashShortages, unlinkPosUser,
 } from './server/cash-shortages';
 export { LossesScreen } from './ui/losses-screen';
+export { saveSoSettings, soVarianceScreen } from './server/so-variance';
+export { SoVarianceScreen } from './ui/so-variance-screen';
 export { LossDetailScreen } from './ui/loss-detail-screen';
 export { LossFormScreen } from './ui/loss-form-screen';
 export { LossSettingsScreen } from './ui/loss-settings-screen';
@@ -55,6 +57,7 @@ export {
 export { BONUS_KIND_LABELS, BONUS_STATUS_LABELS, type BonusKind, type BonusStatus } from './rules/bonus';
 export { measuredBookStatus, recordMeasuredBonus, type MeasuredRecordInput } from './server/measured-bonus';
 export { afterPromoBonus, promoBookStatus, recordPromoBonus, type PromoRecordInput } from './server/promo-bonus';
+export { afterSoHelpBonus, recordSoHelpBonus, soHelpBonusesOf, type SoHelpRecordInput } from './server/so-help-bonus';
 export { BonusApprovalScreen } from './ui/bonus-approval-screen';
 export { BonusBookScreen } from './ui/bonus-book-screen';
 export { GroomerLinksScreen } from './ui/groomer-links-screen';
@@ -144,3 +147,4 @@ export { MyUnloadingCard, UnloadingOverpaymentsTab, UnloadingPayForm, UnloadingP
 // L9b Uji banding (spec L9 §4).
 export { canCompare, comparisonDownload, comparisonScreen, computeComparison, saveComparisonCause, type CauseInput } from './server/comparison';
 export { ComparisonScreen } from './ui/comparison-screen';
+export { payslipLockFor } from './server/payslip-lock';

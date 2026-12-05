@@ -1,6 +1,6 @@
 import { ongkirReceiptRows, type ReceiptOngkirMark } from './ongkir'
 import type { DeliveryPrintLine } from './delivery-method'
-import { GIFT_RECEIPT_AMOUNT, giftNoteRows, isGiftLine, lineDiscountRows, lineGrossAmount, receiptNoteDiscount, receiptSavings, savingsText } from './receipt-lines'
+import { depositReceiptRows, GIFT_RECEIPT_AMOUNT, giftNoteRows, isGiftLine, lineDiscountRows, lineGrossAmount, receiptNoteDiscount, receiptSavings, savingsText, type ReceiptDeposit } from './receipt-lines'
 
 /**
  * Penyusun struk kasir sebagai perintah ESC/POS untuk printer termal 80mm.
@@ -85,6 +85,8 @@ export interface EscposReceiptData {
   /** Sudah diformat oleh pemanggil — penyusun ini sengaja tidak tahu-menahu soal zona waktu. */
   transactionDate: string
   cashierName: string
+  /** Multi laci: nama laci (toko 2 laci saja). */
+  drawerName?: string | null
   customerName?: string | null
   items: EscposReceiptItem[]
   discountAmount: number
@@ -97,6 +99,8 @@ export interface EscposReceiptData {
   isVoided?: boolean
   /** Cara kirim di bawah baris pelanggan; null = tidak dicetak. */
   delivery?: DeliveryPrintLine | null
+  /** Bagian nota yang dibayar dari Deposit Pelanggan; null = tidak dicetak. */
+  deposit?: ReceiptDeposit | null
 }
 
 const TYPOGRAPHIC_REPLACEMENTS: Record<string, string> = {
@@ -234,6 +238,7 @@ export function buildReceiptEscpos(
   out.push(padEnd('No', 6) + ': ' + truncate(data.receiptNumber, columns - 8) + LF)
   out.push(padEnd('Tgl', 6) + ': ' + truncate(data.transactionDate, columns - 8) + LF)
   out.push(padEnd('Kasir', 6) + ': ' + truncate(data.cashierName, columns - 8) + LF)
+  if (data.drawerName) out.push(padEnd('Laci', 6) + ': ' + truncate(data.drawerName, columns - 8) + LF)
   out.push(padEnd('Plgn', 6) + ': ' + truncate(data.customerName || 'Umum', columns - 8) + LF)
   if (data.delivery) {
     if (data.delivery.bold) out.push(BOLD_ON)
@@ -275,6 +280,9 @@ export function buildReceiptEscpos(
     out.push(labelAmount(toPrintableAscii(data.paymentMethodName || 'Tunai'), money(data.amountPaid), columns) + LF)
   }
   out.push(labelAmount('Kembali', money(data.change), columns) + LF)
+  for (const row of depositReceiptRows(data.deposit)) {
+    out.push(labelAmount(row.label, money(row.amount), columns) + LF)
+  }
 
   out.push(divider(columns) + LF)
   out.push(ALIGN_CENTER)

@@ -9,6 +9,8 @@ export interface ReceivableRow {
   branchName: string | null
   totalAmount: number
   paidAmount: number
+  /** Bagian nota yang dibayar dari Deposit Pelanggan (Tahap 4b). */
+  depositAppliedAmount?: number
   remainingAmount: number
   dueAt: Date | string | null
   status: string

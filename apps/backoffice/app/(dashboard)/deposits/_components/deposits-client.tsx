@@ -10,6 +10,11 @@ import type { DepositSettings } from '@/lib/services/deposit-rules'
 import {
   CAUSE_LABEL, NoncashModal, ReceiveModal, SettingsModal, SettlementList, VerifyCashModal, btnPrimary, btnSecondary, postJson,
 } from './deposit-forms'
+import { VerifyGuide } from './verify-guide'
+import { NoncashGuide } from './noncash-guide'
+import { UndepositedGuide } from './undeposited-guide'
+import { HistoryGuide } from './history-guide'
+import { NewBadge } from '@/components/ui/new-badge'
 
 type Tab = 'pending' | 'noncash' | 'undeposited' | 'history'
 
@@ -29,6 +34,13 @@ const TABS: { key: Tab; label: string }[] = [
   { key: 'undeposited', label: 'Tunai belum disetor' },
   { key: 'history', label: 'Riwayat' },
 ]
+
+const GUIDE_HINT: Record<Tab, string> = {
+  pending: 'Cara memeriksa laporan setor bank dari kasir dan kaitannya ke menu lain',
+  noncash: 'Cara mencocokkan QRIS, transfer, EDC dengan mutasi dan kaitannya ke menu lain',
+  undeposited: 'Cara membaca uang tunai toko yang belum disetor',
+  history: 'Cara membaca riwayat setoran, koreksi, dan pelunasan otomatis',
+}
 
 const STATUS_PILL: Record<string, { label: string; cls: string }> = {
   PENDING: { label: 'Menunggu verifikasi', cls: 'bg-blue-500/10 text-blue-700 border-blue-500/20' },
@@ -210,6 +222,15 @@ export default function DepositsClient(props: Props) {
 
       {loading && <p className="mb-2 text-xs text-muted-foreground">Memuat…</p>}
 
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        {tab === 'pending' && <VerifyGuide />}
+        {tab === 'noncash' && <NoncashGuide />}
+        {tab === 'undeposited' && <UndepositedGuide />}
+        {tab === 'history' && <HistoryGuide />}
+        <NewBadge feature="fitur/panduan-setoran" />
+        <span className="text-xs text-muted-foreground">{GUIDE_HINT[tab]}</span>
+      </div>
+
       {tab === 'pending' && (
         pending.length === 0 ? (
           <p className="text-sm text-muted-foreground">Tidak ada setoran yang menunggu verifikasi.</p>
@@ -346,6 +367,7 @@ export default function DepositsClient(props: Props) {
                       <tr key={x.shiftId} className="border-b border-border bg-muted/30 text-xs">
                         <td className="px-6 py-1.5" colSpan={2}>
                           {x.openedOn} · Shift #{x.shiftNumber}
+                          {x.drawerName && <span className="ml-1 font-medium">· {x.drawerName}</span>}
                           {x.origin === 'BACKOFFICE' && <span className="ml-1 text-blue-700">Bulk Sale</span>}
                           {x.legacy && <span className="ml-1 text-muted-foreground">(lama)</span>}
                           {x.status === 'FORCE_CLOSED' && <span className="ml-1 text-amber-700 dark:text-amber-400">tutup paksa · kas sistem</span>}

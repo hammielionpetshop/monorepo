@@ -134,7 +134,8 @@ export function screenState(input: ScreenInput): ScreenState {
     const opens = earliestIn(input.workDate, hours.startTime, input.earliestInMinutes);
     if (now < opens) return state('TOO_EARLY', [], wibClock(opens));
   }
-  return state('NOT_IN', ['IN']);
+  // Lupa Masuk tidak menjebak: Pulang tetap bisa, hari itu ditandai tanpa absen Masuk (owner 4 Des 2026).
+  return state('NOT_IN', ['IN', 'OUT']);
 }
 
 export type GuardPerson = { employeeId: number; name: string; onBreakUntil: string | null };

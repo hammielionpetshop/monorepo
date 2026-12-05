@@ -5,7 +5,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQueueClockInSent } from '@/components/queue';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
-import { Field, Select } from '@/components/ui/field';
+import { NewBadge } from '@/components/ui/new-badge';
+import { Field, Select, Textarea } from '@/components/ui/field';
 import { Alert, Badge, Card } from '@/components/ui/surface';
 import { postJson } from '@/lib/post-json';
 import { KIND_LABELS, type AttendanceKind, type ScreenState } from '../rules/attendance';
@@ -17,7 +18,12 @@ type Props = {
   /** Jabatan wajib absen istirahat dan shiftnya punya istirahat; selain itu dua baris istirahat disembunyikan. */
   breakApplies: boolean; breakWindow: { from: string; until: string } | null;
   breakEndsAt: string | null; breakOverMinutes: number | null;
+  /** Cabang dengan lebih dari satu shift: pilih shift yang dijalani hari ini sebelum Masuk (owner 4 Des 2026). */
+  swap?: { scheduledId: number; options: { id: number; name: string; hours: string; opensAt: string | null }[] } | null;
 };
+
+/** Sama dengan pengaturan "panjang alasan minimal" di produksi; server tetap memeriksa ulang. */
+const SWAP_REASON_MIN = 15;
 
 const TEGURAN = 'Anda berpotensi terkena teguran.';
 
@@ -38,14 +44,15 @@ function dayRows(props: Pick<Props, 'state' | 'times' | 'breakApplies' | 'breakW
   };
   const rows: Row[] = [{
     kind: 'IN', done: times.IN ?? null, active: can('IN'),
-    note: times.IN ? null : notIn(), tone: !times.IN && can('IN') ? 'danger' : 'muted',
+    note: times.IN ? null : times.OUT ? `Tidak absen masuk. Jelaskan di Perlu Dijelaskan. ${TEGURAN}` : notIn(),
+    tone: !times.IN && (can('IN') || times.OUT) ? 'danger' : 'muted',
   }];
   if (breakApplies) {
     const window = breakWindow ? `Waktu istirahat ${breakWindow.from}–${breakWindow.until}` : null;
     let breakNote: string | null = window;
     if (props.aloneNoBreak) breakNote = 'Hari ini tidak istirahat karena sendiri';
-    else if (!times.IN) breakNote = 'Masuk dulu';
     else if (times.OUT) breakNote = 'Tidak absen istirahat';
+    else if (!times.IN) breakNote = 'Masuk dulu';
     else if (!can('BREAK') && !window) breakNote = 'Belum waktunya istirahat';
     rows.push({ kind: 'BREAK', done: times.BREAK ?? null, active: can('BREAK'), note: times.BREAK ? null : breakNote, tone: 'muted' });
     let returnNote = 'Istirahat dulu';
@@ -57,7 +64,7 @@ function dayRows(props: Pick<Props, 'state' | 'times' | 'breakApplies' | 'breakW
     });
   }
   let outNote: string | null = null;
-  if (!times.IN) outNote = 'Masuk dulu';
+  if (!times.IN) outNote = can('OUT') ? 'Lupa absen masuk? Tetap bisa pulang' : 'Masuk dulu';
   else if (state.outLocked) outNote = `Bisa mulai ${state.opensAt}`;
   rows.push({
     kind: 'OUT', done: times.OUT ?? null, active: can('OUT'), locked: can('OUT') && state.outLocked,
@@ -72,7 +79,7 @@ type ScanData = {
   shiftOptions: { id: number; name: string; hours: string }[];
 };
 
-type Step = 'idle' | 'find' | 'ask' | 'scan' | 'assist' | 'locate' | 'photo' | 'confirm' | 'done';
+type Step = 'idle' | 'shift' | 'find' | 'ask' | 'scan' | 'assist' | 'locate' | 'photo' | 'confirm' | 'done';
 type Located = { attemptId: number; distanceM: number; inside: boolean; branchName: string };
 type Coords = { latitude: number | null; longitude: number | null; accuracy: number | null };
 type Choice = ScanData & { distanceM: number; qrRequired: boolean };
@@ -82,6 +89,18 @@ type Found =
   | { mode: 'ASK'; homeBranchId: number; homeName: string; choices: Choice[] };
 /** Absen tanpa QR: cabang yang dituju dan jawaban perbantuan, dibawa ke "Coba lagi". */
 type Target = { branchId: number; assist: boolean; shiftId: number | null };
+/** Pulang sebelum shift selesai (owner 4 Des 2026, Tahap 2); dihitung server saat tombol Pulang ditekan. */
+type EarlyLeave = {
+  minutes: number; endTime: string; workMinutes: number; shortHours: number; breakTaken: boolean; reasonMin: number; amountText: string | null;
+};
+
+const hoursText = (minutes: number) => String(Number((minutes / 60).toFixed(2))).replace('.', ',');
+const durationText = (minutes: number) => {
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return hours ? (rest ? `${hours} jam ${rest} menit` : `${hours} jam`) : `${rest} menit`;
+};
+const cleanLength = (text: string) => text.trim().replace(/\s+/g, ' ').length;
 
 const STATUS_TEXT = (state: ScreenState, times: Props['times'], breakUntil: string | null): string => {
   switch (state.status) {
@@ -154,7 +173,11 @@ function QrScanner({ onCode, onError }: { onCode: (code: string) => void; onErro
   return <video ref={video} playsInline muted className="aspect-square w-full rounded-lg bg-black object-cover" />;
 }
 
-/** Foto diri hanya dari kamera langsung, tanpa pilihan berkas (KEH-15). Pratinjau dicerminkan, hasilnya tidak terbalik. */
+/**
+ * Foto diri hanya dari kamera langsung, tanpa pilihan berkas (KEH-15). Pratinjau DAN hasil dicerminkan seperti kaca
+ * (bahu kiri tampil di kiri, seperti kamera depan WhatsApp), lalu dipotong kotak di tengah; yang terlihat saat membidik
+ * sama dengan foto tersimpan (owner 4 Des 2026, meralat 1.7.0 yang membuat keduanya tidak dicerminkan).
+ */
 function SelfieCamera({ onPhoto, onError }: { onPhoto: (photo: Blob) => void; onError: (message: string) => void }) {
   const video = useRef<HTMLVideoElement>(null);
   const [ready, setReady] = useState(false);
@@ -180,11 +203,16 @@ function SelfieCamera({ onPhoto, onError }: { onPhoto: (photo: Blob) => void; on
   }, []);
   function capture() {
     const element = video.current!;
-    const scale = Math.min(1, 960 / Math.max(element.videoWidth, element.videoHeight));
+    const side = Math.min(element.videoWidth, element.videoHeight);
+    const size = Math.min(side, 960);
     const canvas = document.createElement('canvas');
-    canvas.width = Math.round(element.videoWidth * scale);
-    canvas.height = Math.round(element.videoHeight * scale);
-    canvas.getContext('2d')!.drawImage(element, 0, 0, canvas.width, canvas.height);
+    canvas.width = size;
+    canvas.height = size;
+    const context = canvas.getContext('2d')!;
+    // Dicerminkan seperti pratinjau.
+    context.translate(size, 0);
+    context.scale(-1, 1);
+    context.drawImage(element, (element.videoWidth - side) / 2, (element.videoHeight - side) / 2, side, side, 0, 0, size, size);
     canvas.toBlob((blob) => (blob ? onPhoto(blob) : onError('Foto gagal diambil. Coba lagi.')), 'image/jpeg', 0.75);
   }
   return (
@@ -209,7 +237,7 @@ function readLocation(): Promise<GeolocationCoordinates | null> {
 }
 
 export function AttendanceScreen(props: Props) {
-  const { branchName, shiftName, hours, state, times, breakUntil, presetCode, breakEndsAt, breakOverMinutes } = props;
+  const { branchName, shiftName, hours, state, times, breakUntil, presetCode, breakEndsAt, breakOverMinutes, swap } = props;
   const router = useRouter();
   const queueAfterClockIn = useQueueClockInSent();
   const [step, setStep] = useState<Step>('idle');
@@ -230,6 +258,14 @@ export function AttendanceScreen(props: Props) {
   const [busy, setBusy] = useState(false);
   const [warning, setWarning] = useState<string | null>(null);
   const [confirmOut, setConfirmOut] = useState(false);
+  const [confirmNoIn, setConfirmNoIn] = useState(false);
+  // Pulang cepat: jendela peringatan wajib + alasan (dikirim bersama foto Pulang).
+  const [early, setEarly] = useState<EarlyLeave | null>(null);
+  const [earlyDraft, setEarlyDraft] = useState('');
+  const [earlyReason, setEarlyReason] = useState('');
+  // Tukar shift: shift yang dipilih (null = belum memilih) dan alasannya bila bukan jadwal sendiri.
+  const [swapPick, setSwapPick] = useState<number | null>(null);
+  const [swapReason, setSwapReason] = useState('');
   // Istirahat lewat batas: cukup peringatan, absen tetap jalan (owner 2 Des 2026). Diperiksa tiap 30 detik.
   const [breakLate, setBreakLate] = useState(false);
   useEffect(() => {
@@ -251,6 +287,7 @@ export function AttendanceScreen(props: Props) {
   const reset = useCallback(() => {
     setStep('idle'); setScan(null); setShiftId(''); setLocated(null); setPhoto(null);
     setCoords(null); setFound(null); setChoiceId(null); setTarget(null); setQrNote(null);
+    setSwapPick(null); setSwapReason(''); setEarlyReason('');
   }, []);
 
   const finish = useCallback((text: string, wasOut = false, warn: string | null = null) => {
@@ -339,9 +376,23 @@ export function AttendanceScreen(props: Props) {
     setError(null);
     setMessage(null);
     setWarning(null);
+    // Cabang dua shift: tanya dulu shift yang dijalani hari ini (owner 4 Des 2026).
+    if (nextKind === 'IN' && swap) {
+      const scheduledOpen = !swap.options.find((row) => row.id === swap.scheduledId)?.opensAt;
+      setSwapPick(scheduledOpen ? swap.scheduledId : null);
+      setSwapReason('');
+      return setStep('shift');
+    }
+    go(nextKind);
+  }
+
+  function go(nextKind: AttendanceKind) {
     if (code) return void afterScan(code, nextKind);
     void findBranch(nextKind);
   }
+
+  const swapped = Boolean(swap && swapPick != null && swapPick !== swap.scheduledId);
+  const swapReady = swapPick != null && (!swapped || swapReason.trim().replace(/\s+/g, ' ').length >= SWAP_REASON_MIN);
 
   const choice = found?.mode === 'ASK' ? found.choices.find((row) => row.branchId === choiceId) ?? null : null;
   const needsShift = Boolean(choice && !choice.matchedShift && choice.shiftOptions.length > 0);
@@ -391,6 +442,25 @@ export function AttendanceScreen(props: Props) {
     router.replace('/clock-in');
   }
 
+  /** Tombol Pulang: belum Selesai Istirahat / belum Masuk ditanya dulu, lalu server memeriksa pulang cepat. */
+  async function startOut(breakConfirmed = false) {
+    setError(null);
+    setMessage(null);
+    if (state.status === 'ON_BREAK' && !breakConfirmed) return setConfirmOut(true);
+    if (!times.IN) return setConfirmNoIn(true);
+    setBusy(true);
+    const result = await postJson('/api/attendance/check', { action: 'early_leave' });
+    setBusy(false);
+    if (!result.ok) return setError(result.error ?? 'Belum terkirim. Coba lagi.');
+    const found = (result.data?.early ?? null) as EarlyLeave | null;
+    if (found) {
+      setEarlyDraft('');
+      return setEarly(found);
+    }
+    setEarlyReason('');
+    begin('OUT');
+  }
+
   async function send() {
     if (!photo || !located) return;
     setError(null);
@@ -399,6 +469,11 @@ export function AttendanceScreen(props: Props) {
     form.set('attemptId', String(located.attemptId));
     form.set('kind', kind);
     form.set('photo', new File([photo], 'absen.jpg', { type: 'image/jpeg' }));
+    if (kind === 'OUT' && earlyReason) form.set('earlyReason', earlyReason);
+    if (kind === 'IN' && swapped && swapPick != null) {
+      form.set('swapShiftId', String(swapPick));
+      form.set('swapReason', swapReason);
+    }
     const result = await postJson('/api/attendance/submit', form);
     setBusy(false);
     if (!result.ok) {
@@ -409,11 +484,44 @@ export function AttendanceScreen(props: Props) {
   }
 
   if (step !== 'idle') {
-    const stepNumber = step === 'find' || step === 'ask' || step === 'scan' || step === 'assist' ? 1 : step === 'locate' ? 2 : step === 'photo' ? 3 : 4;
+    const stepNumber = step === 'shift' || step === 'find' || step === 'ask' || step === 'scan' || step === 'assist' ? 1 : step === 'locate' ? 2 : step === 'photo' ? 3 : 4;
+    const scheduled = swap?.options.find((row) => row.id === swap.scheduledId) ?? null;
+    const picked = swap?.options.find((row) => row.id === swapPick) ?? null;
     return (
       <div className="mx-auto max-w-md space-y-4">
         <p className="text-sm text-ink-muted">{KIND_LABELS[kind]} · Langkah {stepNumber} dari 4</p>
         {error && <Alert tone="danger">{error}</Alert>}
+
+        {step === 'shift' && swap && (
+          <Card className="space-y-3">
+            <h2 className="font-semibold">Hari ini Anda masuk shift apa?</h2>
+            <p className="text-sm">Jadwal Anda hari ini: <b>{scheduled?.name} ({scheduled?.hours})</b></p>
+            <div className="space-y-2">
+              {swap.options.map((row) => (
+                <Button
+                  key={row.id} block className="min-h-12" variant={swapPick === row.id ? 'primary' : 'secondary'} disabled={Boolean(row.opensAt)}
+                  onClick={() => setSwapPick(row.id)}
+                >
+                  {row.name} ({row.hours}){row.id === swap.scheduledId ? ' · sesuai jadwal' : ' · beda jadwal'}
+                  {row.opensAt ? ` · dibuka ${row.opensAt}` : ''}
+                </Button>
+              ))}
+            </div>
+            {swapped && (
+              <Field
+                id="swap-reason" label={`Kenapa Anda masuk shift ${picked?.name}, bukan ${scheduled?.name}? (wajib)`}
+                hint={`Paling sedikit ${SWAP_REASON_MIN} huruf. Alasan dikirim ke kepala cabang & HR; telat dihitung dari jam shift yang Anda pilih.`}
+              >
+                <Textarea
+                  id="swap-reason" rows={3} maxLength={500} value={swapReason} onChange={(event) => setSwapReason(event.target.value)}
+                  placeholder="Contoh: tukar shift dengan rekan karena ..."
+                />
+              </Field>
+            )}
+            <Button block className="min-h-12" disabled={!swapReady} onClick={() => go(kind)}>Lanjut</Button>
+            <Button block variant="secondary" onClick={reset}>Batal</Button>
+          </Card>
+        )}
 
         {step === 'find' && (
           <Card className="space-y-3">
@@ -566,11 +674,11 @@ export function AttendanceScreen(props: Props) {
             </div>
             {row.active && (
               <Button
-                className="min-h-12 shrink-0" variant={row.kind === 'OUT' && state.status === 'ON_BREAK' ? 'secondary' : 'primary'}
-                loading={busy && row.kind === 'BREAK'} disabled={busy || row.locked}
+                className="min-h-12 shrink-0" variant={row.kind === 'OUT' && (state.status === 'ON_BREAK' || !times.IN) ? 'secondary' : 'primary'}
+                loading={busy && (row.kind === 'BREAK' || row.kind === 'OUT')} disabled={busy || row.locked}
                 onClick={() => {
                   if (row.kind === 'BREAK') return void takeBreak();
-                  if (row.kind === 'OUT' && state.status === 'ON_BREAK') return setConfirmOut(true);
+                  if (row.kind === 'OUT') return void startOut();
                   begin(row.kind);
                 }}
               >
@@ -587,13 +695,75 @@ export function AttendanceScreen(props: Props) {
         footer={(
           <>
             <Button variant="secondary" onClick={() => setConfirmOut(false)}>Kembali</Button>
-            <Button variant="danger" onClick={() => { setConfirmOut(false); begin('OUT'); }}>Tetap pulang</Button>
+            <Button variant="danger" onClick={() => { setConfirmOut(false); void startOut(true); }}>Tetap pulang</Button>
           </>
         )}
       >
         <p className="text-sm">
           Anda belum absen Selesai Istirahat. Bila tetap pulang, besok muncul di Perlu Dijelaskan sebagai lupa Selesai Istirahat. {TEGURAN}
         </p>
+      </Dialog>
+      <Dialog
+        open={confirmNoIn}
+        onClose={() => setConfirmNoIn(false)}
+        title="Belum absen Masuk"
+        footer={(
+          <>
+            <Button variant="secondary" onClick={() => setConfirmNoIn(false)}>Kembali</Button>
+            <Button variant="danger" onClick={() => { setConfirmNoIn(false); begin('OUT'); }}>Tetap pulang</Button>
+          </>
+        )}
+      >
+        <p className="text-sm">
+          Hari ini Anda belum absen Masuk. Jam pulang tetap dicatat, lalu hari ini muncul di Perlu Dijelaskan: pilih Lupa absen dan
+          isi jam masuk Anda yang sebenarnya. Tanpa penjelasan, hari ini dihitung alpha. Lupa absen masuk dikenai denda sesuai aturan. {TEGURAN}
+        </p>
+        <p className="mt-2 text-sm text-ink-muted">Pulang tanpa absen Masuk dicatat di cabang Anda sendiri.</p>
+      </Dialog>
+      <Dialog
+        open={early != null}
+        onClose={() => setEarly(null)}
+        dismissible={false}
+        title="Pulang sebelum shift selesai"
+        footer={(
+          <>
+            <Button variant="secondary" onClick={() => setEarly(null)}>Batal, lanjut bekerja</Button>
+            <Button
+              variant="danger" disabled={!early || cleanLength(earlyDraft) < early.reasonMin}
+              onClick={() => { setEarlyReason(earlyDraft.trim()); setEarly(null); begin('OUT'); }}
+            >
+              Tetap pulang
+            </Button>
+          </>
+        )}
+      >
+        {early && (
+          <div className="space-y-3">
+            <div className="flex items-center gap-2">
+              <NewBadge feature="fitur/alasan-pulang-cepat-saat-absen" />
+            </div>
+            <p className="text-sm">
+              Shift Anda selesai pukul <b>{early.endTime}</b>. Bila pulang sekarang, Anda pulang cepat <b>{durationText(early.minutes)}</b>.
+            </p>
+            {early.shortHours > 0 ? (
+              <Alert tone="warn">
+                Jam kerja terhitung {hoursText(Math.max(early.workMinutes - early.shortHours * 60, 0))} dari {hoursText(early.workMinutes)} jam.
+                Upah hari ini tidak penuh: dipotong {early.shortHours} jam{early.amountText ? ` (sekitar ${early.amountText})` : ''}, kecuali HR menyetujui alasan Anda.
+              </Alert>
+            ) : (
+              <Alert tone="info">Istirahat belum diambil, jadi jam kerja tidak kurang dan tidak ada potongan. Alasan tetap wajib diisi.</Alert>
+            )}
+            <Field
+              id="early-reason" label="Alasan pulang cepat (wajib)"
+              hint={`Paling sedikit ${early.reasonMin} huruf. Alasan langsung dikirim ke HR. Bila HR menyetujui, upah hari ini dihitung penuh.`}
+            >
+              <Textarea
+                id="early-reason" rows={3} maxLength={500} value={earlyDraft} onChange={(event) => setEarlyDraft(event.target.value)}
+                placeholder="Contoh: sakit kepala, sudah izin ke kepala cabang"
+              />
+            </Field>
+          </div>
+        )}
       </Dialog>
     </div>
   );

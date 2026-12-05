@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import type { ColumnDef } from '@tanstack/react-table'
@@ -501,6 +502,14 @@ export default function SOClient({ initialData, canEditItems }: Props) {
         cell: ({ row }) => (
           <div className="space-y-0.5">
             <span className="font-mono text-xs">{row.original.soNumber}</span>
+            {row.original.periodStart && (
+              <Link
+                href={`/inventory/stock-opname/monthly/${row.original.id}`}
+                className="block w-fit rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-medium text-emerald-800 hover:underline dark:bg-emerald-950/50 dark:text-emerald-300"
+              >
+                SO Bulanan — buka halaman periksa
+              </Link>
+            )}
             {row.original.recountOfSoNumber && (
               <span
                 className="block w-fit rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-medium text-sky-800 dark:bg-sky-950/50 dark:text-sky-300"

@@ -20,11 +20,13 @@ interface SettlementClientProps {
   openingCash: number
   /** Keluar dari kasir supaya kasir berikutnya login & membuka shift baru (kanban #53). */
   handoverAction: () => Promise<void>
+  /** Multi laci: nama laci di toko 2 laci (null di toko 1 laci). */
+  drawerName?: string | null
 }
 
 type Step = 'BREAKDOWN' | 'INPUT' | 'VERIFY' | 'CONFIRM'
 
-export default function SettlementClient({ shiftId, shiftNumber, cashierId, branchName, storeInfo, cashierName, openingCash, handoverAction }: SettlementClientProps) {
+export default function SettlementClient({ shiftId, shiftNumber, cashierId, branchName, storeInfo, cashierName, openingCash, handoverAction, drawerName = null }: SettlementClientProps) {
   const router = useRouter()
   const [step, setStep] = useState<Step>('BREAKDOWN')
   const [summary, setSummary] = useState<ShiftBreakdownSummary | null>(null)
@@ -114,6 +116,7 @@ export default function SettlementClient({ shiftId, shiftNumber, cashierId, bran
             storePhone: storeInfo.storePhone,
             closedByName: cashierName,
             shiftNumber,
+            drawerName,
           },
           () => window.print()
         )
@@ -122,7 +125,7 @@ export default function SettlementClient({ shiftId, shiftNumber, cashierId, bran
         setIsPrinting(false)
       }
     },
-    [storeInfo, cashierName, shiftNumber]
+    [storeInfo, cashierName, shiftNumber, drawerName]
   )
 
   const updateRealCash = (val: string) => {
@@ -186,6 +189,7 @@ export default function SettlementClient({ shiftId, shiftNumber, cashierId, bran
           storePhone={storeInfo.storePhone}
           closedByName={cashierName}
           shiftNumber={shiftNumber}
+          drawerName={drawerName}
         />
 
         {/* Menutupi seluruh layar termasuk header & tab kasir, supaya tidak bisa pindah halaman tanpa tombol. */}

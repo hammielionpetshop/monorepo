@@ -92,6 +92,8 @@ export interface ShiftDebtPaymentReceived {
   trxNumber: string | null;
   /** Petugas yang menerima & mencatat pelunasan — penelusuran bila kas selisih. */
   receivedByName: string | null;
+  /** Baris Isi Deposit Pelanggan (bukan pelunasan nota); trxNumber berisi "Isi deposit". */
+  isDeposit?: boolean;
 }
 
 export interface ShiftExpenseDetail {

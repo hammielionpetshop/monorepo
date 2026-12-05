@@ -4,8 +4,13 @@ import { useEffect, useMemo, useState } from 'react'
 import { formatRupiah } from '@petshop/shared'
 import { formatRupiahInput, parseRupiahInput } from '@/lib/number-input'
 import type { DepositDestination, DepositListItem, NoncashRow, UndepositedShift } from '@/lib/services/deposit-queries'
+import { depositDrawerGroups } from '@/lib/deposit-drawers'
 import type { CashVarianceCause, DepositSettings } from '@/lib/services/deposit-rules'
 import type { SettlementLine } from '@/lib/services/deposit-settlement-service'
+import { NewBadge } from '@/components/ui/new-badge'
+import { ReceiveGuide } from './receive-guide'
+import { VerifyGuide } from './verify-guide'
+import { NoncashGuide } from './noncash-guide'
 
 // Form & modal menu Setoran (F2-2). Semua angka diketik Finance; tidak ada yang terisi otomatis
 // dari angka sistem kecuali saran rincian sebab.
@@ -298,6 +303,12 @@ export function VerifyCashModal({ deposit, destinations, mode, onClose, onDone }
   return (
     <Modal title={mode === 'verify' ? `Verifikasi ${deposit.depositNumber}` : `Koreksi ${deposit.depositNumber}`} onClose={onClose} busy={busy}>
       <div className="space-y-3 text-sm">
+        {mode === 'verify' && (
+          <div className="flex items-center gap-2">
+            <VerifyGuide />
+            <NewBadge feature="fitur/panduan-setoran" />
+          </div>
+        )}
         <div className="rounded-md bg-muted/50 p-3 space-y-1">
           <div className="flex justify-between"><span className="text-muted-foreground">Cabang</span><span>{deposit.branchName}</span></div>
           <div className="flex justify-between"><span className="text-muted-foreground">Kas {deposit.shifts.length} shift</span><span className="font-medium tabular-nums">{formatRupiah(deposit.shiftTotal)}</span></div>
@@ -340,7 +351,15 @@ export function ReceiveModal({ branches, shifts, destinations, defaults, initial
   onDone: (message: string) => void
 }) {
   const [branchId, setBranchId] = useState<number | ''>(initialBranchId ?? '')
-  const branchShifts = useMemo(() => shifts.filter((s) => s.branchId === branchId), [shifts, branchId])
+  const allBranchShifts = useMemo(() => shifts.filter((s) => s.branchId === branchId), [shifts, branchId])
+  // Multi laci: satu setoran = satu laci. Cabang 2 laci memilih laci dulu.
+  const drawerGroups = useMemo(() => depositDrawerGroups(allBranchShifts), [allBranchShifts])
+  const [drawerId, setDrawerId] = useState<number | null>(null)
+  useEffect(() => { setDrawerId(drawerGroups[0]?.moneyPlaceId ?? null) }, [drawerGroups])
+  const branchShifts = useMemo(
+    () => allBranchShifts.filter((s) => drawerId == null || s.moneyPlaceId === drawerId),
+    [allBranchShifts, drawerId],
+  )
   const [selected, setSelected] = useState<Set<number>>(new Set())
   const [destinationId, setDestinationId] = useState<number | ''>('')
   const [date, setDate] = useState(todayWib())
@@ -381,9 +400,15 @@ export function ReceiveModal({ branches, shifts, destinations, defaults, initial
   return (
     <Modal title="Terima Setoran" onClose={onClose} busy={busy} wide>
       <div className="space-y-3 text-sm">
-        <p className="text-muted-foreground">
-          Untuk uang yang diantar ke kantor (termasuk tunai Bulk Sale Gudang). Setoran langsung terverifikasi atas nama Anda.
-        </p>
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <p className="text-muted-foreground">
+            Untuk uang yang diantar ke kantor (termasuk tunai Bulk Sale Gudang). Setoran langsung terverifikasi atas nama Anda.
+          </p>
+          <div className="flex items-center gap-2">
+            <ReceiveGuide />
+            <NewBadge feature="fitur/panduan-setoran" />
+          </div>
+        </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <label className="block">
             <span className="mb-1 block text-sm font-medium text-foreground">Cabang</span>
@@ -397,6 +422,24 @@ export function ReceiveModal({ branches, shifts, destinations, defaults, initial
             <input type="date" value={date} max={todayWib()} onChange={(e) => setDate(e.target.value)} className={inputClass} />
           </label>
         </div>
+        {branchId !== '' && drawerGroups.length > 1 && (
+          <div className="space-y-1">
+            <p className="text-muted-foreground">Satu setoran untuk satu laci. Pilih laci yang uangnya diterima:</p>
+            <div className="flex flex-wrap gap-2">
+              {drawerGroups.map((g) => (
+                <button
+                  key={g.moneyPlaceId}
+                  type="button"
+                  onClick={() => setDrawerId(g.moneyPlaceId)}
+                  className={`rounded-md border px-3 py-1.5 text-left ${drawerId === g.moneyPlaceId ? 'border-primary bg-primary/10 font-semibold text-primary' : 'border-border hover:bg-muted'}`}
+                >
+                  {g.name}
+                  <span className="block text-xs font-normal text-muted-foreground">{g.shiftCount} shift · {formatRupiah(g.total)}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         {branchId !== '' && (
           branchShifts.length === 0 ? (
             <p className="text-muted-foreground">Tidak ada tunai belum disetor di cabang ini.</p>
@@ -421,6 +464,7 @@ export function ReceiveModal({ branches, shifts, destinations, defaults, initial
                       </td>
                       <td className="px-3 py-1.5">
                         {s.openedOn} · Shift #{s.shiftNumber}
+                        {s.drawerName && <span className="ml-1 text-xs font-medium">· {s.drawerName}</span>}
                         {s.origin === 'BACKOFFICE' && <span className="ml-1 text-xs text-blue-700">Bulk Sale</span>}
                         {s.legacy && <span className="ml-1 text-xs text-muted-foreground">(lama)</span>}
                       </td>
@@ -501,6 +545,12 @@ export function NoncashModal({ row, mode, onClose, onDone }: {
   return (
     <Modal title={mode === 'correct' ? `Koreksi ${title}` : title} onClose={onClose} busy={busy}>
       <div className="space-y-3 text-sm">
+        {mode === 'verify' && (
+          <div className="flex items-center gap-2">
+            <NoncashGuide />
+            <NewBadge feature="fitur/panduan-setoran" />
+          </div>
+        )}
         <div className="rounded-md bg-muted/50 p-3 space-y-1">
           <div className="flex justify-between"><span className="text-muted-foreground">Angka sistem</span><span className="font-medium tabular-nums">{formatRupiah(row.expected)}</span></div>
           <div className="flex justify-between"><span className="text-muted-foreground">Rekening tujuan</span><span>{row.linkedPlaceName ?? <span className="text-destructive">belum ditautkan</span>}</span></div>

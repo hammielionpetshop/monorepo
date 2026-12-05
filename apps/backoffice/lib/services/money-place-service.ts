@@ -179,7 +179,7 @@ export async function updateMoneyPlace(id: number, input: MoneyPlaceInput, actor
   return db.transaction(async (tx) => {
     const before = await getRow(tx, id)
     if (before.kind === 'DRAWER') {
-      throw new MoneyPlaceError('DRAWER_READONLY', 'Laci kasir dibuat dan dinamai otomatis dari cabang; tidak bisa diubah', 400)
+      throw new MoneyPlaceError('DRAWER_READONLY', 'Laci kasir diatur di Pengaturan › Cabang (Atur Laci)', 400)
     }
     if (values.kind !== before.kind || values.branchId !== before.branchId) {
       const used = await linkLabels(tx, id)

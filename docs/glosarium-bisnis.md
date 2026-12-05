@@ -5,7 +5,7 @@ kalau istilah di bawah muncul di permintaan owner, artinya seperti yang tertulis
 Glosarium teknis dasar (UOM, FIFO, COGS, Void, Settlement, dll.) ada di
 [`pos_prd_1/13-appendix.md`](pos_prd_1/13-appendix.md) bagian 13.1.
 
-Terakhir diperbarui: 2026-10-18. Tambahkan istilah baru di sini setiap kali owner menjelaskan
+Terakhir diperbarui: 2026-12-04 (kamus istilah web Finance). Tambahkan istilah baru di sini setiap kali owner menjelaskan
 istilah atau aturan yang belum tercatat; tulis tanggal & sumbernya.
 
 ---
@@ -105,3 +105,87 @@ istilah atau aturan yang belum tercatat; tulis tanggal & sumbernya.
 |---|---|
 | **Pendapatan & Pengeluaran** | Menu catatan kas di Back Office. **Keputusan owner 2026-10-11: belum jadi acuan.** Pencatatan uang fisik toko masih dilakukan **manual di sistem lain**; aplikasi ini untuk sementara difokuskan pada **transaksi dan stok** dulu. Karena itu pembahasan/perubahan apa pun pada Pendapatan & Pengeluaran (termasuk catatan otomatis pembayaran hutang internal antar cabang, dan mencatat pembayaran supplier ke sana) **ditunda** sampai owner membukanya lagi — "sangat kompleks, nanti saja". Jangan menjadikan angka di menu ini sebagai dasar keputusan, dan jangan menambah catatan kas otomatis baru tanpa keputusan owner. |
 | **Foto bukti transfer** | Lampiran opsional saat mencatat pembayaran non-tunai di Back Office (pelunasan piutang pelanggan, bayar hutang supplier). Nomor referensi tidak diwajibkan. |
+| **Deposit Pelanggan** | Uang titipan pelanggan **per cabang** (keputusan owner 4–5 Des 2026). Masuk lewat tombol **Isi Deposit** atau **uang lebih** saat pelunasan di Laporan Piutang. Deposit dan piutang **tidak hidup bersamaan** di satu cabang: uang masuk melunasi nota terbuka cabang itu dulu (tertua), baru sisanya jadi saldo; nota piutang baru otomatis dipotong deposit dulu (Tahap 4b). Uangnya nyata (masuk laci/rekening) — beda dengan **Saldo Internal**. Bukan pendapatan; pembatalan isi deposit hanya Owner/GM beralasan. Di kode bernama `customer_deposit_entries` karena kata "deposit" juga dipakai untuk setoran kasir. |
+
+---
+
+## Kamus istilah web Finance
+
+**Disetujui owner 2026-12-04** (seluruh draf, Tahap 2a). Aturan owner: di layar Finance pakai
+**bahasa sehari-hari di depan, istilah resmi kecil dalam kurung**. Nama menu Back Office/HRIS yang
+dirujuk Finance (Tempat Uang, Pindah Dana, Setoran, Arus Kas, Pengeluaran Kasir, Utang Internal,
+Biaya Rutin, Hitung Kas) **tidak diubah**. Kolom "Sekarang" = nama lama sebelum Tahap 2b. Nama menu
+di kode: `apps/finance/lib/terms.tsx`.
+
+### A. Nama menu web Finance
+| No | Sekarang | Usulan | (istilah resmi) |
+|---|---|---|---|
+| A0 | — (baru) | Ringkasan | Ikhtisar |
+| A1 | Saldo | Dana Perusahaan | Kas & Bank |
+| A2 | Arus Uang | Uang Masuk & Keluar | Arus Kas |
+| A3 | Laba Rugi | Untung / Rugi | Laba Rugi |
+| A4 | Setoran vs Laba | Kenapa Setoran Beda dengan Untung | Rekonsiliasi Setoran–Laba |
+| A5 | Utang Antar Cabang | Utang Antar Toko | Utang Piutang Internal |
+| A6 | Dana Belum Cair | QRIS & Transfer Belum Masuk | Dana Non-Tunai Tertunda |
+| A7 | Hitung Kas | Cek Uang Fisik | Hitung Kas |
+| A8 | Tutup Bulan | Kunci Bulan | Tutup Buku |
+
+### B. Istilah umum
+| No | Sekarang | Usulan | (resmi) |
+|---|---|---|---|
+| B1 | Saldo | Uang yang ada | Saldo |
+| B2 | Saldo awal | Uang di awal | Saldo Awal |
+| B3 | Mutasi / lihat mutasi | Riwayat masuk-keluar | Mutasi |
+| B4 | Dipegang | Pemegang | Penanggung Jawab |
+| B5 | Belum masuk saldo | Belum jelas masuk ke uang mana | Belum Dialokasikan |
+| B6 | Gabungan | Semua toko | Konsolidasi |
+| B7 | Lingkup | Lihat untuk | — |
+| B8 | Pindahan masuk / keluar | Pindah Dana masuk / keluar | Transfer Antar Kas |
+
+### C. Baris Untung / Rugi
+| No | Sekarang | Usulan | (resmi) |
+|---|---|---|---|
+| C1 | Penjualan bersih | Uang penjualan | Penjualan Bersih |
+| C2 | Harga pokok | Modal barang yang terjual | HPP |
+| C3 | Barang rusak | Barang rusak | Kerugian Persediaan |
+| C4 | Penyesuaian Modal | Koreksi modal barang kiriman antar toko | Penyesuaian HPP |
+| C5 | Laba kotor | Untung dari jualan | Laba Kotor |
+| C6 | Jumlah biaya | Total biaya | Beban Operasional |
+| C7 | (pendapatan lain) | Pemasukan di luar jualan | Pendapatan Lain-lain |
+| C8 | Laba bersih | Untung bersih | Laba Bersih |
+| C9 | Disajikan kembali | Angka berubah sesudah bulan dikunci | Penyajian Kembali |
+
+### D. Kenapa Setoran Beda dengan Untung
+| No | Sekarang | Usulan | (resmi) |
+|---|---|---|---|
+| D1 | Setoran bebas | Setoran bersih (sesudah potong utang antar toko) | Setoran Bebas |
+| D2 | Selisih belum terjelaskan | Selisih yang belum ketemu sebabnya | Selisih Tak Terjelaskan |
+| D3 | Kelompok A | Mengurangi untung, tapi uangnya tidak keluar dari setoran | Beban Non-Kas |
+| D4 | Kelompok B | Biaya / pemasukan yang tidak lewat setoran | Transaksi di Luar Setoran |
+| D5 | Kelompok C | Uang penjualan yang (belum) ikut disetor | Selisih Waktu & Piutang |
+
+### E. Utang Antar Toko
+| No | Sekarang | Usulan | (resmi) |
+|---|---|---|---|
+| E1 | Nomor / lahir | No. nota / tanggal utang | Nomor & Tanggal Tagihan |
+| E2 | Dibayar otomatis | Dipotong otomatis dari setoran | Pelunasan Otomatis |
+| E3 | Manual | Dibayar manual | Pelunasan Manual |
+| E4 | Retur & saldo | Dipotong retur / saldo | Kompensasi |
+| E5 | Diterima dari rantai | Titipan bayar dari toko lain | Pelunasan Berantai |
+| E6 | Setoran sendiri | Setoran toko ini | — |
+| E7 | Paling lama | Utang paling lama | Umur Utang |
+
+### F. QRIS & Transfer Belum Masuk
+| No | Sekarang | Usulan | (resmi) |
+|---|---|---|---|
+| F1 | Belum diverifikasi | Belum dicek Finance | Belum Diverifikasi |
+| F2 | Belum cair | Sudah dicek, uang belum masuk rekening | Dana Tertunda |
+| F3 | Angka sistem | Angka di kasir | Saldo Sistem |
+
+### G. Cek Uang Fisik
+| No | Sekarang | Usulan | (resmi) |
+|---|---|---|---|
+| G1 | Saldo menurut catatan | Menurut catatan | Saldo Buku |
+| G2 | Uang nyata | Hasil hitung | Saldo Fisik |
+| G3 | Selisih / kurang / lebih | tetap | Selisih Kas |
+| G4 | Penyesuaian | Koreksi selisih | Jurnal Penyesuaian |

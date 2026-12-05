@@ -15,6 +15,7 @@ import {
 } from '@/lib/db'
 import { applySOStockAdjustment } from '@/lib/stock-adjustment'
 import { InsufficientStockError } from '@/lib/services/stock-service'
+import { pendingDamagedProductIds } from '@/lib/services/damaged-goods-report'
 
 export const dynamic = 'force-dynamic'
 
@@ -92,6 +93,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
           type: stockOpnames.type,
           status: stockOpnames.status,
           branchId: stockOpnames.branchId,
+          periodStart: stockOpnames.periodStart,
         })
         .from(stockOpnames)
         .where(eq(stockOpnames.id, soId))
@@ -123,6 +125,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
           isRecounted: stockOpnameItems.isRecounted,
           recountSystemQty: stockOpnameItems.recountSystemQty,
           recountPhysicalQty: stockOpnameItems.recountPhysicalQty,
+          recountRequestedAt: stockOpnameItems.recountRequestedAt,
         })
         .from(stockOpnameItems)
         .innerJoin(products, eq(stockOpnameItems.productId, products.id))
@@ -141,10 +144,20 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
         .where(eq(stockOpnameItems.soId, soId))
       await lockProductStocks(tx, so.branchId, allProducts.map(item => item.productId))
       const itemsById = new Map(items.map((row) => [row.id, row]))
+      // SO Bulanan (Penjaga Produk SO-6, K12/B4): barang yang laporan barang rusaknya masih menunggu DITAHAN —
+      // putuskan laporannya dulu, baru Setujui SO-nya.
+      const heldByDamaged = so.periodStart
+        ? await pendingDamagedProductIds(so.branchId, decisions.filter((d) => d.action === 'APPROVE').map((d) => itemsById.get(d.itemId)?.productId ?? 0).filter((x) => x > 0))
+        : new Set<number>()
       for (const decision of decisions) {
         const item = itemsById.get(decision.itemId)
         if (!item) throw new Error('ITEM_NOT_FOUND')
         if (item.itemStatus !== 'PENDING') throw new Error('ITEM_NOT_PENDING')
+        // SO Bulanan (Penjaga Produk SO-3, K7): kantor hanya Setujui atau Hitung Ulang; tolak tidak ada, dan barang
+        // yang sedang menunggu hitung ulang belum bisa disetujui.
+        if (so.periodStart && decision.action === 'REJECT') throw new Error('MONTHLY_NO_REJECT')
+        if (so.periodStart && item.recountRequestedAt && !item.isRecounted) throw new Error('MONTHLY_WAITING_RECOUNT')
+        if (decision.action === 'APPROVE' && heldByDamaged.has(item.productId)) throw new Error('MONTHLY_DAMAGED_PENDING')
       }
 
       const now = new Date()
@@ -264,6 +277,24 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       }
       if (error.message === 'ITEM_NOT_FOUND') {
         return NextResponse.json({ error: 'Item tidak ditemukan pada stock opname ini' }, { status: 404 })
+      }
+      if (error.message === 'MONTHLY_NO_REJECT') {
+        return NextResponse.json(
+          { error: 'SO Bulanan tidak memakai Tolak. Pilih Setujui, atau minta Hitung Ulang di halaman SO Bulanan.' },
+          { status: 400 }
+        )
+      }
+      if (error.message === 'MONTHLY_DAMAGED_PENDING') {
+        return NextResponse.json(
+          { error: 'Barang ini masih punya Laporan Barang Rusak yang menunggu keputusan. Putuskan laporannya dulu (menu Approval Barang Rusak), baru setujui SO-nya.' },
+          { status: 409 }
+        )
+      }
+      if (error.message === 'MONTHLY_WAITING_RECOUNT') {
+        return NextResponse.json(
+          { error: 'Barang ini sedang menunggu hitung ulang dari penjaga produk.' },
+          { status: 409 }
+        )
       }
       if (error.message === 'ITEM_NOT_PENDING') {
         return NextResponse.json(

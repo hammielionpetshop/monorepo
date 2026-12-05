@@ -4,6 +4,7 @@ import {
   eq,
   and,
   inArray,
+  isNull,
   stockOpnames,
   productUomConversions,
 } from '@/lib/db'
@@ -64,7 +65,7 @@ export async function createRecountDoc(params: {
     const active = await tx
       .select({ id: stockOpnames.id })
       .from(stockOpnames)
-      .where(and(eq(stockOpnames.branchId, parent.branchId), inArray(stockOpnames.status, ACTIVE_SO_STATUSES)))
+      .where(and(eq(stockOpnames.branchId, parent.branchId), inArray(stockOpnames.status, ACTIVE_SO_STATUSES), isNull(stockOpnames.periodStart)))
       .limit(1)
     if (active.length > 0) throw new RecountError('ACTIVE_SO_EXISTS')
 

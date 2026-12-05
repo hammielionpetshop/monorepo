@@ -31,10 +31,10 @@ describe('Saldo awal Tempat Uang (DB lokal)', () => {
       .rejects.toThrow()
   })
 
-  it('isi sekali per 1 Nov 2026; kedua kali ditolak; tidak bisa diubah/dihapus; batal lalu isi ulang', async () => {
+  it('isi sekali per 5 Des 2026; kedua kali ditolak; tidak bisa diubah/dihapus; batal lalu isi ulang', async () => {
     const first = await setOpeningBalance({ moneyPlaceId: bankId, amount: 12_350_000, note: 'mutasi BCA', proofPhotoUrl: null }, actor)
     const [row] = await db.select().from(moneyPlaceOpeningBalances).where(eq(moneyPlaceOpeningBalances.id, first.id))
-    expect(row).toMatchObject({ asOf: '2026-11-01', amount: 12_350_000, cancelledAt: null })
+    expect(row).toMatchObject({ asOf: '2026-12-05', amount: 12_350_000, cancelledAt: null })
 
     await expect(setOpeningBalance({ moneyPlaceId: bankId, amount: 5, note: null, proofPhotoUrl: null }, actor))
       .rejects.toMatchObject({ code: 'ALREADY_SET', status: 409 })

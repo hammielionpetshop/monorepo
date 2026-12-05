@@ -26,8 +26,23 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Pagar: produksi hanya boleh dibangun dari main. Pernah terjadi (5 Des 2026)
+  # workflow_dispatch dijalankan dengan ref staging sehingga produksi menjalankan
+  # kode staging yang belum dirilis. Job ini gagal bila ref bukan main.
+  cek-cabang:
+    name: Pastikan deploy dari main
+    runs-on: ubuntu-latest
+    steps:
+      - name: Tolak ref selain main
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::Deploy produksi hanya boleh dari main (diminta: $GITHUB_REF). Untuk staging pakai deploy-staging.yml."
+            exit 1
+          fi
+
   build:
     name: Build & push ${{ matrix.image }}
+    needs: cek-cabang
     runs-on: ubuntu-latest
     permissions:
       contents: read

@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { NewBadge } from '@/components/ui/new-badge'
 import { ArrowRight, ClipboardList, Clock3, PackageCheck, Truck, type LucideIcon } from 'lucide-react'
 
 interface KartuPanduan {
@@ -7,6 +8,8 @@ interface KartuPanduan {
   judul: string
   isi: string
   untuk: string
+  /** Kunci tanda "Baru" di lib/new-features.ts. */
+  baru?: string
 }
 
 const DAFTAR: KartuPanduan[] = [
@@ -24,10 +27,12 @@ const DAFTAR: KartuPanduan[] = [
     untuk: 'Manager, GM, Owner',
   },
   {
+    href: '/panduan/uang-shift',
     icon: Clock3,
-    judul: 'Buka & Tutup Shift',
-    isi: 'Mulai jaga kasir sampai setor uang.',
-    untuk: 'Kasir',
+    judul: 'Uang Shift Harian',
+    isi: 'Buka & tutup shift, catat pengeluaran, setor uang, sampai minus kasir dipotong gaji.',
+    untuk: 'Kasir, Manager, Finance, HR, GM, Owner',
+    baru: 'fitur/panduan-uang-shift',
   },
   {
     icon: PackageCheck,
@@ -51,7 +56,9 @@ export default function PanduanPage() {
               <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-primary/15 text-primary">
                 <Icon className="h-7 w-7" aria-hidden />
               </div>
-              <h2 className="mt-4 text-xl font-black leading-tight text-foreground">{k.judul}</h2>
+              <h2 className="mt-4 text-xl font-black leading-tight text-foreground">
+                {k.judul} {k.baru && <NewBadge feature={k.baru} />}
+              </h2>
               <p className="mt-1 text-base text-muted-foreground">{k.isi}</p>
               <p className="mt-3 text-sm font-semibold text-foreground">Untuk: {k.untuk}</p>
               {k.href ? (

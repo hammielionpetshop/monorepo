@@ -121,6 +121,8 @@ export const PERMISSION_CATALOG: PermissionSeed[] = [
   // FINANCE yang menerima setoran fisik dari kasir. Ikut memberi akses baca Riwayat Shift,
   // tapi dibatasi cabang sendiri lewat branchScope (lihat api/bo/shifts).
   { code: 'shift.deposit.verify', name: 'Verifikasi Setoran Shift', description: 'Catat kas setoran shift yang diterima finance', roles: ['OWNER', 'GM', 'FINANCE'] },
+  // Pengeluaran Susulan (migrasi 0078): ajuan untuk shift tutup; keputusannya OWNER/GM (dijaga di service).
+  { code: 'shift.late_expense.request', name: 'Ajukan Pengeluaran Susulan', description: 'Mengajukan pengeluaran kasir yang lupa dicatat untuk shift yang sudah tutup (diputuskan Owner/GM)', roles: ['OWNER', 'GM', 'MANAGER', 'FINANCE'] },
   { code: 'deposit.report', name: 'Laporkan Setoran Tunai', description: 'Melaporkan setoran tunai ke bank dari POS (cabang sendiri)', roles: ['OWNER', 'GM', 'MANAGER', 'KASIR'] },
   // F2-1 Tempat Uang (migrasi 0055). Finance ikut mengelola atas keputusan owner 2026-11-08.
   { code: 'money_place.read', name: 'Lihat Tempat Uang', description: 'Melihat daftar Tempat Uang dan tautan metode bayar per cabang', roles: ['OWNER', 'GM', 'FINANCE'] },

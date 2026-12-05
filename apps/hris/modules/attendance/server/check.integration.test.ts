@@ -171,6 +171,21 @@ describe.skipIf(!ADMIN_URL)('L3b: Absen dan Istirahat', () => {
 
   it('pulang paling cepat 15 menit; cepat pulang tersimpan; catatan tidak bisa diubah atau dihapus', async () => {
     expect(await fullCheck(ids.dedi, 'OUT', at('08:10'))).toMatchObject({ ok: false, status: 409 });
+    // Tahap 2 pulang cepat (owner 4 Des 2026): lewat ambang 30 menit wajib beralasan; foto tidak disimpan bila ditolak.
+    const dedi = await actorOf(ids.dedi);
+    expect(await check.earlyLeaveCheck(dedi, at('15:00'))).toMatchObject({
+      ok: true, data: { early: { minutes: 120, endTime: '17:00', workMinutes: 480, shortHours: 1, breakTaken: false } },
+    });
+    expect(await check.earlyLeaveCheck(dedi, at('16:30'))).toMatchObject({ ok: true, data: { early: null } });
+    const files = Number((await sql`select count(*)::int as n from hris.files`)[0].n);
+    expect(await fullCheck(ids.dedi, 'OUT', at('15:00'))).toMatchObject({ ok: false, status: 409, error: check.EARLY_REASON_REQUIRED });
+    expect(Number((await sql`select count(*)::int as n from hris.files`)[0].n)).toBe(files);
+    const located = await check.checkLocation(dedi, { code: codePusat, kind: 'OUT', ...POINT }, at('15:00'));
+    expect(located.ok).toBe(true);
+    if (!located.ok) return;
+    expect(await check.submitAttendance(dedi, { attemptId: located.data.attemptId, kind: 'OUT', photo: photo(), earlyReason: 'sakit' }, at('15:00')))
+      .toMatchObject({ ok: false, status: 400 });
+    // Di bawah ambang: tanpa alasan tetap tercatat, alasan yang terkirim diabaikan.
     expect(await fullCheck(ids.dedi, 'OUT', at('16:30'))).toMatchObject({ ok: true });
     const [row] = await sql`select early_leave_minutes from hris.attendance_days where employee_id = ${ids.dedi}`;
     expect(row.early_leave_minutes).toBe(30);
@@ -275,6 +290,27 @@ describe.skipIf(!ADMIN_URL)('L3b: Absen dan Istirahat', () => {
     expect(await check.openAttendancePhoto(await actorOf(ids.head), id)).toBeNull();
     const [kept] = await sql`select recorded_at from hris.attendance_records where id = ${id}`;
     expect(kept.recorded_at).toBeTruthy();
+  });
+
+  it('pulang tanpa absen masuk: dicatat di cabang asal, tanpa telat, ditandai (owner 4 Des 2026)', async () => {
+    const actor = await actorOf(ids.citra);
+    expect(await check.scanQr(actor, { code: codeDepan, kind: 'OUT' }, at('16:30'))).toMatchObject({ ok: false, status: 409 });
+    expect(await check.scanQr(actor, { code: codePusat, kind: 'RETURN' }, at('16:30'))).toMatchObject({ ok: false, status: 409 });
+    const out = await fullCheck(ids.citra, 'OUT', at('16:30'));
+    expect(out).toMatchObject({ ok: true });
+    if (!out.ok) return;
+    expect(out.data.warning).toContain('tanpa absen Masuk');
+    const [row] = await sql`select d.late_minutes, d.early_leave_minutes, d.branch_id, string_agg(r.kind::text, ',') kinds
+      from hris.attendance_days d join hris.attendance_records r on r.day_id = d.id
+      where d.employee_id = ${ids.citra} and d.work_date = ${day} group by d.id`;
+    expect(row).toMatchObject({ late_minutes: null, early_leave_minutes: 30, branch_id: pusat, kinds: 'OUT' });
+    expect(await check.attendanceScreen(actor, at('16:31'))).toMatchObject({ tracked: true, state: { status: 'OUT', buttons: [] } });
+    // Tekan dua kali tercatat sekali; Masuk sesudahnya ditolak.
+    expect(await fullCheck(ids.citra, 'OUT', at('16:32'))).toMatchObject({ ok: true });
+    expect(await fullCheck(ids.citra, 'IN', at('16:33'))).toMatchObject({ ok: false, status: 409 });
+    const photos = await check.photosScreen(await actorOf(ids.hr), pusat, at('16:34'), day);
+    expect(photos.rows.filter((photo) => photo.name === 'Citra')).toEqual([expect.objectContaining({ kind: 'OUT', noIn: true })]);
+    expect(photos.rows.filter((photo) => photo.kind === 'OUT' && photo.name !== 'Citra').every((photo) => !photo.noIn)).toBe(true);
   });
 
   it('QR dibuat ulang: kode lama langsung mati', async () => {

@@ -5,10 +5,10 @@ import Big from 'big.js';
  * Kantor (biaya Bersama / tanpa cabang), Gabungan = jumlah cabang − Kantor. Rumus murni; pembacanya di sources.ts.
  */
 
-/** Bulan pertama Laba Rugi (§0 butir 8). */
-export const FIRST_MONTH = '2026-11';
+/** Bulan pertama Laba Rugi & Tutup Bulan. Owner 2026-12-04: data November tidak valid, mulai Desember (semula 2026-11). */
+export const FIRST_MONTH = '2026-12';
 
-export type CostGroup = 'CATEGORY' | 'PAYROLL' | 'UNLOADING' | 'FUEL' | 'VEHICLE_RENTAL' | 'DEPRECIATION' | 'ASSET_LOSS';
+export type CostGroup = 'CATEGORY' | 'PAYROLL' | 'UNLOADING' | 'FUEL' | 'VEHICLE_RENTAL' | 'DEPRECIATION' | 'ASSET_LOSS' | 'BAD_DEBT';
 
 /** Penjualan per cabang, setara BO › Laporan Laba Rugi (getProfitLossReport). */
 export type SalesRow = {
@@ -55,6 +55,7 @@ export const GROUP_LABEL: Record<Exclude<CostGroup, 'CATEGORY'>, string> = {
   VEHICLE_RENTAL: 'Sewa mobil',
   DEPRECIATION: 'Penyusutan aset',
   ASSET_LOSS: 'Kerugian aset',
+  BAD_DEBT: 'Piutang diputihkan',
 };
 
 /** Nama baris kelompok; pelepasan aset di sisi pendapatan = untung jual (F2-6d-2). */
@@ -132,7 +133,7 @@ export function buildProfitLoss(input: {
   const branchCols: Column[] = input.branches
     .filter((b) => b.isActive || used.has(b.id))
     .map((b) => ({ key: columnKey(b.id), branchId: b.id, name: b.name }));
-  const columns: Column[] = [...branchCols, { key: OFFICE_KEY, branchId: null, name: 'Kantor' }, { key: TOTAL_KEY, branchId: null, name: 'Gabungan' }];
+  const columns: Column[] = [...branchCols, { key: OFFICE_KEY, branchId: null, name: 'Kantor' }, { key: TOTAL_KEY, branchId: null, name: 'Semua toko' }];
   const known = new Set(branchCols.map((c) => c.key));
 
   const netSales: Record<string, number> = {};
@@ -171,7 +172,7 @@ export function buildProfitLoss(input: {
     }
     add(line.values, columnKey(c.branchId), c.amount);
   }
-  const groupOrder: CostGroup[] = ['CATEGORY', 'PAYROLL', 'UNLOADING', 'FUEL', 'VEHICLE_RENTAL', 'DEPRECIATION', 'ASSET_LOSS'];
+  const groupOrder: CostGroup[] = ['CATEGORY', 'PAYROLL', 'UNLOADING', 'FUEL', 'VEHICLE_RENTAL', 'DEPRECIATION', 'ASSET_LOSS', 'BAD_DEBT'];
   const sortLines = (ls: Line[]) =>
     ls.sort((a, b) => groupOrder.indexOf(a.group!) - groupOrder.indexOf(b.group!) || a.label.localeCompare(b.label, 'id'));
   const costList = sortLines([...costLines.values()]);
@@ -207,15 +208,15 @@ export function buildProfitLoss(input: {
   }
 
   const lines: Line[] = [
-    { key: 'sales', label: 'Penjualan bersih', values: netSales },
-    { key: 'cogs', label: 'Harga pokok', sign: '−', values: cogs },
-    { key: 'gross', label: 'Laba kotor', sign: '=', total: true, values: gross },
+    { key: 'sales', label: 'Uang penjualan', values: netSales },
+    { key: 'cogs', label: 'Modal barang yang terjual', sign: '−', values: cogs },
+    { key: 'gross', label: 'Untung dari jualan', sign: '=', total: true, values: gross },
     { key: 'damaged', label: 'Barang rusak', sign: '−', values: damaged },
-    { key: 'adjustment', label: 'Penyesuaian Modal', sign: '±', values: adjustment },
+    { key: 'adjustment', label: 'Koreksi modal barang kiriman antar toko', sign: '±', values: adjustment },
     ...costList,
-    { key: 'cost-total', label: 'Jumlah biaya', sign: '−', total: true, values: totalCost },
+    { key: 'cost-total', label: 'Total biaya', sign: '−', total: true, values: totalCost },
     ...incomeList,
-    { key: 'net', label: 'Laba bersih', sign: '=', total: true, values: net },
+    { key: 'net', label: 'Untung bersih', sign: '=', total: true, values: net },
   ];
   return { columns, lines, internalSales: input.internalSales };
 }

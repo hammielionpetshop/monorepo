@@ -4,9 +4,9 @@ import { verifyAccessTokenCached } from '@/lib/auth-cache'
 import { hasPermission } from '@/lib/authz'
 import { getPosBranchId, getPosBranchName } from '@/lib/pos-branch'
 import { getReceiptStoreInfo } from '@/lib/receipt-info'
-import { getCachedPaymentMethods } from '@/lib/pos-master-data'
-import { db, shiftCashierSessions, eq, and } from '@/lib/db'
-import { findOpenShiftId } from '@/lib/services/shift-resolver'
+import { getPosPaymentMethods } from '@/lib/pos-master-data'
+import { db } from '@/lib/db'
+import { findCashierOpenShift } from '@/lib/services/pos-drawer-shift'
 import GroomingClient from './_components/grooming-client'
 
 export const dynamic = 'force-dynamic'
@@ -26,25 +26,14 @@ export default async function GroomingPage() {
   }
 
   const branchId = getPosBranchId(payload, cookieStore)
-  const [methods, storeInfo, shiftId] = await Promise.all([
-    getCachedPaymentMethods(),
+  const [methods, storeInfo, shiftCtx] = await Promise.all([
+    getPosPaymentMethods(branchId),
     getReceiptStoreInfo(branchId),
-    findOpenShiftId(db, branchId).catch(() => null),
+    // Multi laci Tahap 2: shift laci tempat kasir ini bergabung.
+    findCashierOpenShift(db, branchId, payload.userId),
   ])
-
-  let isCashierInShift = false
-  if (shiftId !== null) {
-    const [session] = await db
-      .select({ cashierId: shiftCashierSessions.cashierId })
-      .from(shiftCashierSessions)
-      .where(and(
-        eq(shiftCashierSessions.shiftId, shiftId),
-        eq(shiftCashierSessions.cashierId, payload.userId),
-        eq(shiftCashierSessions.status, 'ACTIVE'),
-      ))
-      .limit(1)
-    isCashierInShift = Boolean(session)
-  }
+  const shiftId = shiftCtx.shift?.id ?? null
+  const isCashierInShift = shiftCtx.isCashierInShift
 
   return (
     <GroomingClient

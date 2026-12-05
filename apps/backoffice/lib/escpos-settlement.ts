@@ -46,6 +46,8 @@ export interface SettlementPrintData {
   storePhone?: string | null
   closedByName: string
   shiftNumber: number
+  /** Multi laci: nama laci (toko 2 laci saja). */
+  drawerName?: string | null
 }
 
 function fmtDateTime(date: Date | string | null | undefined): string {
@@ -132,6 +134,7 @@ export function buildSettlementEscpos(data: SettlementPrintData): string {
   out.push(divider() + LF)
 
   // Info shift
+  if (data.drawerName) out.push(BOLD_ON + truncate(toPrintableAscii(data.drawerName.toUpperCase()), COLUMNS) + BOLD_OFF + LF)
   out.push(`Shift #${data.shiftNumber}` + LF)
   out.push(truncate('Buka  : ' + fmtDateTime(shift.openedAt), COLUMNS) + LF)
   out.push(truncate('Tutup : ' + fmtDateTime(shift.closedAt), COLUMNS) + LF)

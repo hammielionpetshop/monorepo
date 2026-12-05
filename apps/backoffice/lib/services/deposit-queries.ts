@@ -33,6 +33,10 @@ export interface UndepositedShift {
   shiftNumber: number
   branchId: number
   branchName: string
+  /** Laci shift ini (multi laci Tahap 3). Satu setoran hanya boleh berisi shift dari satu laci. */
+  moneyPlaceId: number
+  /** Nama laci — hanya diisi bila cabang memakai 2 laci (toko 1 laci: null, tampilan tidak berubah). */
+  drawerName: string | null
   origin: string
   status: string
   openedOn: string
@@ -49,7 +53,8 @@ export async function listUndepositedShifts(params: { branchId: number | null; s
   const today = todayWibDate()
   const branchFilter = params.branchId != null ? sql`AND s.branch_id = ${params.branchId}` : sql``
   const rows = (await db.execute(sql`
-    SELECT s.id, s.shift_number, s.branch_id, b.name AS branch_name, s.origin, s.status,
+    SELECT s.id, s.shift_number, s.branch_id, b.name AS branch_name, s.money_place_id,
+      CASE WHEN b.drawer_count = 2 THEN mp.name END AS drawer_name, s.origin, s.status,
       ${OPENED_ON} AS opened_on, ${CLOSED_ON} AS closed_on, ${SHIFT_CASH} AS cash,
       COALESCE((
         SELECT json_agg(json_build_object('id', u.id, 'name', u.name) ORDER BY u.name)
@@ -61,6 +66,7 @@ export async function listUndepositedShifts(params: { branchId: number | null; s
       ), '[]'::json) AS cashiers
     FROM petshop.shifts s
     JOIN petshop.branches b ON b.id = s.branch_id
+    JOIN petshop.money_places mp ON mp.id = s.money_place_id
     WHERE ${cashFlowCondition(settings.startDate)}
       AND NOT EXISTS (SELECT 1 FROM petshop.cash_deposit_shifts ds WHERE ds.shift_id = s.id AND ds.released_at IS NULL)
       AND (${SHIFT_CASH} <> 0 OR COALESCE(s.total_closing_cash_expected, 0) <> 0)
@@ -72,6 +78,8 @@ export async function listUndepositedShifts(params: { branchId: number | null; s
     shiftNumber: num(r.shift_number),
     branchId: num(r.branch_id),
     branchName: String(r.branch_name),
+    moneyPlaceId: num(r.money_place_id),
+    drawerName: r.drawer_name != null ? String(r.drawer_name) : null,
     origin: String(r.origin),
     status: String(r.status),
     openedOn: String(r.opened_on),
@@ -312,18 +320,31 @@ export async function listNoncashRows(params: {
         SELECT dp.shift_id, dp.payment_method_id, dp.amount
         FROM petshop.debt_payments dp
         WHERE dp.voided_at IS NULL AND dp.shift_id IN (SELECT id FROM sh)
+        UNION ALL
+        -- Isi Deposit Pelanggan (Tahap 4a): uang nyata masuk di shift.
+        SELECT de.shift_id, de.payment_method_id, de.amount
+        FROM petshop.customer_deposit_entries de
+        WHERE de.kind IN ('TOPUP', 'REFUND') AND de.voided_at IS NULL AND de.shift_id IN (SELECT id FROM sh)
       ) x JOIN sh ON sh.id = x.shift_id
       GROUP BY x.shift_id, sh.branch_id, sh.business_date, x.payment_method_id
       ${shiftOnly ? sql`` : sql`
       UNION ALL
-      SELECT 'B' || COALESCE(dp.branch_id, cd.branch_id) || ':' || ${boDate} || ':' || dp.payment_method_id,
-        NULL::int, COALESCE(dp.branch_id, cd.branch_id), ${boDate}, dp.payment_method_id, SUM(dp.amount)::bigint
-      FROM petshop.debt_payments dp JOIN petshop.customer_debts cd ON cd.id = dp.debt_id
-      WHERE dp.shift_id IS NULL AND dp.voided_at IS NULL
-        AND COALESCE(dp.branch_id, cd.branch_id) IS NOT NULL
-        AND ${boDate} >= ${settings.startDate} AND ${boDate} BETWEEN ${from} AND ${to}
-        ${params.branchId != null ? sql`AND COALESCE(dp.branch_id, cd.branch_id) = ${params.branchId}` : sql``}
-      GROUP BY COALESCE(dp.branch_id, cd.branch_id), ${boDate}, dp.payment_method_id`}
+      SELECT 'B' || y.branch_id || ':' || y.day || ':' || y.payment_method_id,
+        NULL::int, y.branch_id, y.day, y.payment_method_id, SUM(y.amount)::bigint
+      FROM (
+        SELECT COALESCE(dp.branch_id, cd.branch_id) AS branch_id, ${boDate} AS day, dp.payment_method_id, dp.amount
+        FROM petshop.debt_payments dp JOIN petshop.customer_debts cd ON cd.id = dp.debt_id
+        WHERE dp.shift_id IS NULL AND dp.voided_at IS NULL
+        UNION ALL
+        -- Isi Deposit Pelanggan non-tunai tanpa shift (Tahap 4a).
+        SELECT de.branch_id, to_char(de.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD'), de.payment_method_id, de.amount
+        FROM petshop.customer_deposit_entries de
+        WHERE de.shift_id IS NULL AND de.kind IN ('TOPUP', 'REFUND') AND de.voided_at IS NULL
+      ) y
+      WHERE y.branch_id IS NOT NULL
+        AND y.day >= ${settings.startDate} AND y.day BETWEEN ${from} AND ${to}
+        ${params.branchId != null ? sql`AND y.branch_id = ${params.branchId}` : sql``}
+      GROUP BY y.branch_id, y.day, y.payment_method_id`}
     ),
     ver AS (
       SELECT v.*, to_char(v.business_date, 'YYYY-MM-DD') AS business_date_s,

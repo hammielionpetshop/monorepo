@@ -196,7 +196,7 @@ export async function getProfitLossReport(params: {
       .where(eq(branches.isActive, true))
       .orderBy(branches.name),
 
-    // Query 4: Kerugian barang rusak per cabang (RUSAK/EXPIRED/HILANG) dalam periode
+    // Query 4: Kerugian barang rusak per cabang (RUSAK/EXPIRED; HILANG hanya data lama) dalam periode
     db
       .select({
         branchId: damagedGoods.branchId,
@@ -495,6 +495,7 @@ export async function getDamagedGoodsReport(params: {
       branchId: damagedGoods.branchId,
       branchName: branches.name,
       reportedByName: users.name,
+      hrisEmployeeName: damagedGoods.hrisEmployeeName,
       reportedAt: damagedGoods.reportedAt,
       reason: damagedGoods.reason,
       notes: damagedGoods.notes,
@@ -555,7 +556,7 @@ export async function getDamagedGoodsReport(params: {
       id: row.id,
       branchId: row.branchId,
       branchName: row.branchName,
-      reportedByName: row.reportedByName ?? 'Tidak diketahui',
+      reportedByName: row.reportedByName ?? (row.hrisEmployeeName ? `${row.hrisEmployeeName} (lewat HRIS)` : 'Tidak diketahui'),
       reportedAt:
         row.reportedAt instanceof Date ? row.reportedAt.toISOString() : String(row.reportedAt),
       reason: row.reason,

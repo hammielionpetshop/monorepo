@@ -39,9 +39,9 @@ function goodsItems(sales: SalesRow[], names: Map<number, string>, month: string
     const name = names.get(s.branchId) ?? `Cabang ${s.branchId}`;
     const cogs = new Big(s.cogs).minus(s.returnCogs).toNumber();
     return [
-      { branchId: s.branchId, line: 'goods' as const, amount: cogs, date, label: `Harga pokok ${name} (Laba Rugi)`, ref: 'pl:cogs' },
-      { branchId: s.branchId, line: 'goods' as const, amount: s.damaged, date, label: `Barang rusak ${name} (Laba Rugi)`, ref: 'pl:damaged' },
-      { branchId: s.branchId, line: 'goods' as const, amount: -s.costAdjustment, date, label: `Penyesuaian Modal ${name} (Laba Rugi)`, ref: 'pl:adjustment' },
+      { branchId: s.branchId, line: 'goods' as const, amount: cogs, date, label: `Modal barang yang terjual ${name} (Untung / Rugi)`, ref: 'pl:cogs' },
+      { branchId: s.branchId, line: 'goods' as const, amount: s.damaged, date, label: `Barang rusak ${name} (Untung / Rugi)`, ref: 'pl:damaged' },
+      { branchId: s.branchId, line: 'goods' as const, amount: -s.costAdjustment, date, label: `Koreksi modal barang kiriman antar toko ${name} (Untung / Rugi)`, ref: 'pl:adjustment' },
     ].filter((i) => i.amount !== 0);
   });
 }
@@ -99,12 +99,12 @@ async function internalSalesItems(sql: Sql, month: string, sales: SalesRow[], na
     .filter((s) => s.revisionRevenue !== 0)
     .map((s) => ({
       branchId: s.branchId, line: 'internal-sales', amount: s.revisionRevenue, date: from,
-      label: `Koreksi omzet Revisi Harga Beli kiriman internal ${names.get(s.branchId) ?? ''} (sudah dikurangkan di Penjualan bersih)`, ref: 'pl:revision',
+      label: `Koreksi omzet Revisi Harga Beli kiriman internal ${names.get(s.branchId) ?? ''} (sudah dikurangkan di Uang penjualan)`, ref: 'pl:revision',
     }));
   return [...toItems('internal-sales', rows), ...revisions];
 }
 
-/** C: piutang pelanggan non-internal: nota kredit bulan ini (−) dan pelunasan piutang bulan ini (+). */
+/** C: piutang pelanggan non-internal: nota kredit bulan ini (−), pelunasan piutang & isi deposit pelanggan bulan ini (+), pengembalian deposit (−). */
 async function receivableItems(sql: Sql, month: string): Promise<BridgeItem[]> {
   const { from, to } = monthRange(month);
   const rows = await sql<Row[]>`
@@ -125,7 +125,19 @@ async function receivableItems(sql: Sql, month: string): Promise<BridgeItem[]> {
     left join petshop.transactions t on t.id = cd.transaction_id
     left join petshop.shifts s on s.id = dp.shift_id
     where dp.voided_at is null and coalesce(c.is_internal_branch, false) = false
-      and ${sql.unsafe(WIB_DATE('dp.created_at'))} between ${from}::date and ${to}::date`;
+      and ${sql.unsafe(WIB_DATE('dp.created_at'))} between ${from}::date and ${to}::date
+    union all
+    -- Isi Deposit Pelanggan (Tahap 4a): uang titipan masuk tanpa penjualan — saldo pelanggan berkurang.
+    -- Pengembalian deposit (Tahap 4c, amount negatif): uang titipan keluar lagi.
+    select coalesce(s.branch_id, de.branch_id), de.amount, ${sql.unsafe(WIB_TEXT('de.created_at'))},
+      case when de.kind = 'REFUND' then 'Pengembalian deposit pelanggan — ' else 'Isi deposit pelanggan — ' end
+        || coalesce(c.name, 'pelanggan') || ' (' || pm.name || ')', 'de:' || de.id
+    from petshop.customer_deposit_entries de
+    join petshop.payment_methods pm on pm.id = de.payment_method_id
+    left join petshop.customers c on c.id = de.customer_id
+    left join petshop.shifts s on s.id = de.shift_id
+    where de.kind in ('TOPUP', 'REFUND') and de.voided_at is null and coalesce(c.is_internal_branch, false) = false
+      and ${sql.unsafe(WIB_DATE('de.created_at'))} between ${from}::date and ${to}::date`;
   return toItems('receivables', rows);
 }
 

@@ -143,7 +143,7 @@ async function recordBonus(tx: Tx, s: PosService, d: NonNullable<Desired>, extra
 export async function syncBonuses() {
   const [services, links, resolve] = await Promise.all([readPosServices(), activeGroomerLinks(), makeResolver()]);
   const live = await db.select().from(bonusEntries)
-    .where(and(ne(bonusEntries.status, 'CANCELLED'), ne(bonusEntries.kind, 'TYPED'), ne(bonusEntries.kind, 'MEASURED'), ne(bonusEntries.kind, 'PROMO'), sql`coalesce(${bonusEntries.flag}, '') <> 'CORRECTION'`));
+    .where(and(ne(bonusEntries.status, 'CANCELLED'), ne(bonusEntries.kind, 'TYPED'), ne(bonusEntries.kind, 'MEASURED'), ne(bonusEntries.kind, 'PROMO'), ne(bonusEntries.kind, 'SO_HELP'), sql`coalesce(${bonusEntries.flag}, '') <> 'CORRECTION'`));
   const byKey = new Map(live.map((r) => [r.originKey, r]));
   const changes = await db.select().from(bonusPosChanges);
   const counts = { created: 0, updated: 0, replaced: 0, cancelled: 0, flagged: 0, unpaired: 0 };
@@ -305,6 +305,8 @@ export async function rejectOrCancelBonus(actor: Actor | null, id: number, reaso
           ? `Bonus Terukur "${row.serviceName ?? '-'}" ${rupiah(row.amount)} ${cancelling ? 'dibatalkan' : 'ditolak'}.`
           : row.kind === 'PROMO'
             ? `Bonus promo ${row.serviceName ?? '-'} ${rupiah(row.amount)} (${row.trxNumber ?? '-'}) ${cancelling ? 'dibatalkan' : 'ditolak'}.`
+          : row.kind === 'SO_HELP'
+            ? `Bonus Hitung SO ${rupiah(row.amount)} (${row.serviceName ?? '-'}) ${cancelling ? 'dibatalkan' : 'ditolak'}.`
           : `Bonus ${BONUS_KIND_LABELS[row.kind as BonusKind].toLowerCase()} ${rupiah(row.amount)} (${row.trxNumber ?? '-'}) ${cancelling ? 'dibatalkan' : 'ditolak'}.`,
       body: `Alasan: ${reason.reason}`,
     });
@@ -565,11 +567,11 @@ const kindKey = (r: Pick<EntryRow, 'kind' | 'typeId'>) => (r.kind === 'TYPED' ? 
 
 /** Jumlah per jenis: Grooming dan Ongkir selalu tampil, jenis ketik bila ada barisnya. */
 function totalsByKind(rows: Pick<EntryRow, 'kind' | 'typeId' | 'amount'>[], types: Map<number, string>) {
-  const keys = ['GROOMING', 'DELIVERY', ...new Set(rows.filter((r) => r.kind === 'TYPED').map(kindKey)), ...(rows.some((r) => r.kind === 'MEASURED') ? ['MEASURED'] : []), ...(rows.some((r) => r.kind === 'PROMO') ? ['PROMO'] : [])];
+  const keys = ['GROOMING', 'DELIVERY', ...new Set(rows.filter((r) => r.kind === 'TYPED').map(kindKey)), ...(rows.some((r) => r.kind === 'MEASURED') ? ['MEASURED'] : []), ...(rows.some((r) => r.kind === 'PROMO') ? ['PROMO'] : []), ...(rows.some((r) => r.kind === 'SO_HELP') ? ['SO_HELP'] : [])];
   return keys.map((kind) => {
     const own = rows.filter((r) => kindKey(r) === kind);
     const typeId = kind.startsWith('TYPED:') ? Number(kind.slice(6)) : null;
-    return { kind, label: typeId != null ? types.get(typeId) ?? 'Bonus Bebas' : kind === 'MEASURED' ? 'Bonus Terukur' : kind === 'PROMO' ? 'Bonus Promo' : BONUS_KIND_LABELS[kind as BonusKind], amount: own.reduce((s, r) => s + r.amount, 0) };
+    return { kind, label: typeId != null ? types.get(typeId) ?? 'Bonus Bebas' : kind === 'MEASURED' ? 'Bonus Terukur' : kind === 'PROMO' ? 'Bonus Promo' : kind === 'SO_HELP' ? 'Bonus Hitung SO' : BONUS_KIND_LABELS[kind as BonusKind], amount: own.reduce((s, r) => s + r.amount, 0) };
   });
 }
 

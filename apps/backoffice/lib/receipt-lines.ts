@@ -110,3 +110,20 @@ export function savingsText(savings: ReceiptSavings): string {
   const causes = [savings.discount > 0 ? 'diskon' : null, savings.freeShipping > 0 ? 'gratis ongkir' : null].filter(Boolean)
   return `Anda hemat Rp ${savings.total.toLocaleString('id-ID')} (${causes.join(' + ')})`
 }
+
+/** Bagian nota yang dibayar dari Deposit Pelanggan (Tahap 4b); null/absen = tidak dicetak. */
+export interface ReceiptDeposit {
+  applied: number
+  balance: number
+}
+
+/**
+ * Baris deposit di bawah "Kembali" — sama untuk tiga penyusun struk. Owner 4 Des: struk menulis
+ * "dibayar dari deposit" dan sisa deposit bila ada.
+ */
+export function depositReceiptRows(deposit: ReceiptDeposit | null | undefined): { label: string; amount: number }[] {
+  if (!deposit || deposit.applied <= 0) return []
+  const rows = [{ label: 'Dibayar dari deposit', amount: deposit.applied }]
+  if (deposit.balance > 0) rows.push({ label: 'Sisa deposit', amount: deposit.balance })
+  return rows
+}

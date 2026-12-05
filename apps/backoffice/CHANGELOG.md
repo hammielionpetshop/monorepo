@@ -2,12 +2,132 @@
 
 # Changelog
 
+## [1.107.152] - 2026-12-05
+
+### Added
+- **Buku Panduan: bab baru "Uang Shift Harian".** Kartu "Buka & Tutup Shift" yang dulu bertulisan "Segera hadir" sekarang bisa dibuka (menu Panduan di Back Office, tombol Panduan di POS). Isinya satu alur lengkap dari POS Buka Shift → Catat Expense → Settlement / Tutup Shift → Setor Tunai → Back Office Setoran (verifikasi) → Minus Kasir → HRIS Minus Kas → Finance Dana Perusahaan. Setiap langkah menyebut aplikasi dan menu, siapa yang mengerjakan, akibatnya, dan contoh tampilan bernomor. Ada juga bagian "Kalau ada masalah", termasuk Pengeluaran Susulan.
+  - Tampilan saja. Tidak ada perubahan data, uang, atau stok.
+
+## [1.107.151] - 2026-12-05
+
+### Changed
+- Kasir (Jual, Grooming, Pelunasan Piutang) hanya menampilkan metode bayar yang ditautkan ke rekening di toko itu (BO › Pengaturan › Tempat Uang). Tunai dan Piutang selalu tampil. Toko yang belum punya tautan sama sekali tetap melihat semua metode seperti dulu.
+- POS › Setor Tunai: toko yang tujuan setorannya rekening tetap (Toko Raja & Toko Markas → BRI saepulloh) terkunci ke rekening itu. Toko lain bisa memilih semua rekening aktif kecuali rekening tetap toko lain. Server menolak rekening yang tidak boleh.
+
+## [1.107.150] - 2026-12-05
+
+### Added
+- **Kembalikan Deposit (Owner/GM).** Di layar Pelunasan Piutang, kotak Saldo Deposit kini punya tombol **Kembalikan Deposit**: isi nominal (boleh sebagian, paling banyak sebesar saldo cabang itu), pilih dikembalikan **tunai** (mengurangi uang laci shift yang berjalan) atau **transfer/non-tunai** (dengan foto bukti opsional), dan alasan wajib. Riwayat deposit menampilkan baris "Dikembalikan ke pelanggan".
+- **Batalkan pengembalian deposit** (Owner/GM, beralasan) bila uangnya ternyata tidak jadi dikembalikan atau salah catat. Saldo bertambah lagi dan langsung melunasi nota piutang terbuka pelanggan di cabang itu bila ada.
+- **Deposit dipakai otomatis untuk nota Hutang.** Bila pelanggan punya saldo deposit di cabang itu, nota yang dibayar dengan metode **Hutang** langsung dibayar dari deposit lebih dulu; hanya kekurangannya yang jadi piutang. Berlaku juga untuk koreksi nota dan hutang manual di Master Data. Bila pelanggan bayar penuh tunai/non-tunai, deposit tidak tersentuh.
+- **Tanda deposit di layar bayar kasir.** Saat pelanggan dipilih dan punya deposit, layar bayar menampilkan "Deposit pelanggan Rp …" beserta perkiraan yang akan terpakai dan sisanya.
+- **Struk kasir** mencetak "Dibayar dari deposit" dan "Sisa deposit" (bila masih ada) di bawah Kembalian.
+- **Isi Deposit dari kasir.** Menu Piutang kasir kini bernama "Piutang & Deposit Pelanggan": menampilkan saldo deposit, pencarian menemukan semua pelanggan (bukan hanya yang berpiutang), dan uang yang melebihi piutang otomatis masuk deposit. Hanya kasir yang bergabung di shift aktif.
+- **Deposit Pelanggan (uang titipan per cabang).** Di layar Pelunasan Piutang pelanggan (Laporan Piutang › Buka) ada kotak **Saldo Deposit** dan tombol **"Isi Deposit"**. Uang yang diterima melunasi nota piutang pelanggan di cabang itu lebih dulu (nota tertua), sisanya masuk deposit. Keterangan tidak wajib.
+- **Uang lebih jadi deposit.** Bila uang diterima lebih besar dari nota yang dicentang, muncul jendela konfirmasi: nota dicentang lunas, kelebihannya melunasi nota lain yang belum dicentang (tertua dulu), lalu sisanya masuk deposit.
+- **Riwayat Deposit + Batalkan.** Layar pelunasan menampilkan riwayat isi deposit; Owner/GM bisa membatalkan isi deposit dengan alasan selama saldonya belum terpakai.
+- **Kolom "Deposit"** di Laporan Piutang per pelanggan. Pelanggan yang punya deposit tetap muncul di daftar walau tidak punya piutang.
+- **Laporan Piutang per pelanggan.** Daftar Laporan Piutang kini bawaannya satu baris per pelanggan per cabang: jumlah nota belum lunas, nota tertua, nilai yang lewat jatuh tempo, dan total sisa piutang. Tampilan lama per nota (beserta filter tanggal) tetap ada lewat tombol "Per nota".
+- **Layar kerja pelunasan per pelanggan.** Tombol "Buka" membuka daftar nota belum lunas pelanggan itu di cabang itu. Karyawan mencentang nota yang dibayar, mengisi uang diterima, dan melihat hasilnya sebelum disimpan (uang dibagi mulai dari nota paling lama).
+  - Bila uang kurang dari total nota yang dicentang, muncul jendela wajib pilih yang menyebut sisa yang tetap menjadi piutang (menggantung).
+  - Bila uang lebih, kelebihannya masuk Deposit Pelanggan (lihat di bawah).
+  - Karyawan cabang hanya bisa membuka dan melunasi nota cabangnya sendiri.
+- **Putihkan sisa piutang (khusus Owner/GM).** Di layar Pelunasan Piutang pelanggan (Laporan Piutang › Buka), sisa nota yang tidak akan ditagih lagi bisa diputihkan jadi beban, dengan alasan wajib:
+  - pilihan **"Simpan & putihkan sisanya"** di jendela "uang kurang" — uang dicatat sebagai pembayaran, sisa nota yang dicentang diputihkan;
+  - tombol **"Putihkan nota dicentang"** tanpa uang masuk (mis. pelanggan pindah).
+  - Nota yang diputihkan tertutup (tidak muncul lagi sebagai piutang, tidak ditagih kasir/driver).
+- **Riwayat Pemutihan + Batalkan.** Layar pelunasan menampilkan riwayat pemutihan pelanggan di cabang itu; Owner/GM bisa membatalkan pemutihan dengan alasan, dan sisanya kembali menjadi piutang.
+- **Kolom "Akumulasi Diputihkan"** di Laporan Piutang per pelanggan. Pelanggan yang semua notanya sudah diputihkan tetap bisa ditemukan lewat kotak Cari.
+- **Web Finance › Laba Rugi: baris beban "Piutang diputihkan"** per cabang, menurut tanggal pemutihan. Pembatalan pemutihan mengurangi beban di bulan pembatalannya.
+
+### Changed
+- Uang pengembalian deposit ikut dihitung di laci kasir (baris "Kembali deposit" bernilai minus di rincian pelunasan shift, struk settlement, dan Riwayat Shift), perkiraan kas dashboard, verifikasi non-tunai, dan Finance (Setoran bebas vs laba: "Pengembalian deposit pelanggan").
+- **Retur, pembatalan (void), dan koreksi nota** yang dibayar dari deposit mengembalikan bagian itu ke saldo deposit (bukan uang tunai). Saldo yang kembali langsung melunasi nota terbuka lain pelanggan di cabang itu, sehingga deposit dan piutang tidak pernah ada bersamaan. Membatalkan retur menarik lagi saldo itu sebatas saldo yang masih ada; kekurangannya kembali jadi tagihan.
+- Riwayat deposit di layar Pelunasan Piutang menampilkan pemakaian (merah) dan pengembalian deposit; tabel nota menampilkan bagian "+ deposit".
+- Uang Isi Deposit dihitung seperti pelunasan piutang: tunai masuk hitungan laci shift (tutup shift, struk settlement "Isi deposit", Riwayat Shift, selisih kasir, perkiraan kas di Dashboard), non-tunai masuk angka sistem Verifikasi Non-Tunai, dan web Finance (Setoran bebas vs laba, Dana belum cair).
+- Retur barang atas nota yang sisanya sudah diputihkan memotong bagian yang diputihkan lebih dulu (beban berkurang); uang tunai hanya dikembalikan sebesar yang benar-benar pernah dibayar pelanggan. Membatalkan retur itu mengembalikan pemutihannya.
+- Nota yang sisanya sudah diputihkan tidak bisa dibatalkan (void) atau dikoreksi sebelum pemutihannya dibatalkan Owner/GM.
+
+## [1.107.149] - 2026-12-05
+
+### Added
+- Menu Shift › Setoran: tombol **Panduan** seperti di web Finance — langkah demi langkah dengan tampilan contoh bernomor, menjelaskan cara mengisi dan kaitannya ke menu lain (Dana Perusahaan, QRIS & Transfer Belum Masuk, Minus Kasir, Utang Antar Toko, Riwayat Shift). Ada di keempat tab (Menunggu Verifikasi, Non-tunai, Tunai belum disetor, Riwayat) serta di jendela Terima Setoran, Verifikasi setoran tunai, dan Verifikasi non-tunai. Selama Panduan terbuka, tombol Esc tidak menutup formulir di belakangnya.
+- Riwayat Shift: kotak petunjuk bahwa verifikasi uang shift dilakukan di menu Shift › Setoran; kolom Setoran hanya menunjukkan status.
+
+## [1.107.148] - 2026-12-05
+
+### Fixed
+- Layar bayar kasir: galat acak "Nilai gratis ongkir belum termuat" saat memilih kurir + Gratis ongkir (tombol bayar terkunci) tidak muncul lagi. Nilai gratis ongkir kini dimuat terpisah dari daftar kurir sehingga tidak terbuang bila daftar kurir selesai lebih dulu.
+
+## [1.107.147] - 2026-12-05
+
+### Added
+- Web Finance: tombol **Panduan** di halaman Dana Perusahaan dan Riwayat masuk-keluar. Panduan dibuka langkah demi langkah (1 dari n) memakai tabel contoh yang mirip tampilan asli: bagian yang dijelaskan diberi bingkai dan nomor, lalu diterangkan artinya dengan bahasa sederhana dan dari menu Back Office/HRIS mana angkanya berasal.
+- Web Finance: tombol **Panduan** (langkah bernomor dengan tampilan contoh, seperti di Dana Perusahaan) di halaman Untung / Rugi (15 langkah), QRIS & Transfer Belum Masuk (7 langkah), Uang Masuk & Keluar (8 langkah), Cek Uang Fisik (8 langkah), dan Kunci Bulan (6 langkah). Setiap langkah menyebut menu Back Office/HRIS asal angkanya.
+- Web Finance › Utang Antar Toko: bagian baru **Ringkasan per bulan** — per toko yang berutang: sisa awal bulan + utang baru − dipotong otomatis dari setoran − dibayar manual − dipotong retur/saldo (− dihapuskan bila ada) = sisa akhir, ditambah satu kalimat ringkas ("Awal Desember semua toko berutang … jadi sisanya …"). Pilihan bulan dipindah ke atas halaman.
+- Web Finance: tombol **Panduan** di halaman Utang Antar Toko (13 langkah) dan Kenapa Setoran Beda dengan Untung (12 langkah), memakai tampilan contoh bernomor seperti di Dana Perusahaan.
+- Web Finance: halaman baru **Ringkasan** sebagai halaman pertama. Menjawab empat pertanyaan dalam satu layar: uang perusahaan ada berapa (tunai & rekening), untung berapa bulan ini (dan bulan lalu), uang yang belum di tangan (QRIS/transfer belum masuk, utang antar toko), dan daftar yang belum beres — tiap butir bisa diklik ke halaman tempat membereskannya.
+- Kasir toko 2 laci: layar **Pilih Laci** saat masuk kasir — laci yang sudah terbuka bisa digabung (nama kasir di dalamnya ditampilkan), laci yang masih tertutup bisa dibuka dengan modal awal (saran modal dari serah terima laci yang sama). Nama laci tampil besar di kepala layar kasir dan tercetak di struk penjualan serta struk settlement.
+- Peringatan (tidak memblokir) saat nota di Laci Retail memakai harga Reseller/Grosir.
+- Pengaturan › Cabang › **Laci Kasir**: tiap cabang bisa diatur memakai 1 atau 2 laci kasir (bawaan Laci Retail & Laci Reseller), nama laci bisa diganti, dan dipilih laci tujuan uang dari Backoffice (pelunasan piutang & penjualan grosir). Jumlah laci hanya bisa diubah saat semua shift cabang itu sudah tutup.
+- **Pengeluaran Susulan** di Riwayat Shift › detail shift yang sudah tutup: pengeluaran kasir yang lupa dicatat bisa diajukan (Owner, GM, Admin/Manager, Finance) lengkap dengan keterangan dan foto bukti. Setelah disetujui Owner/GM, kas sistem shift berkurang sehingga minus dihitung ulang — Laporan Minus Kasir dan HRIS Kurang Kas ikut menyesuaikan. Penolakan dan pembatalan wajib beralasan; pembatalan sesudah disetujui mengembalikan angka persis seperti semula. Hanya bisa selama slip gaji periode shift itu belum ditutup di HRIS.
+- Pita kuning di atas Riwayat Shift menampilkan Pengeluaran Susulan yang menunggu keputusan Owner/GM.
+- Menu Riwayat Shift kini juga tampil untuk Admin/Manager (cabang sendiri) supaya bisa mengajukan Pengeluaran Susulan.
+
+### Changed
+- Dana Perusahaan: tabel kini memuat kolom **Uang awal 5 Des** dan **Pindah dana**, sehingga satu baris bisa dibaca dari kiri ke kanan: uang awal + masuk − keluar ± pindah dana = uang yang ada. Kolom Hitung terakhir menjadi **Cek fisik terakhir** dan dipindah ke paling kanan.
+- Dana Perusahaan dan Riwayat masuk-keluar: tombol kecil "Cara membaca" diganti tombol Panduan; Riwayat masuk-keluar menampilkan hitungan uang akhir langsung di bawah tabel.
+- Web Finance › Untung / Rugi: setiap angka di tabel bisa diklik — baris penjualan/modal membuka Laporan Laba Rugi Back Office, baris biaya/pendapatan membuka daftar catatan asalnya.
+- Web Finance › Uang Masuk & Keluar: nama tiap jenis uang masuk/keluar bisa diklik untuk membuka layar asalnya; rujukan "Arus Kas" ditulis sesuai nama menu Back Office "Pendapatan & Pengeluaran".
+- Kenapa Setoran Beda dengan Untung disederhanakan: kotak **Ringkasnya** di atas (untung bersih, setoran bersih, bedanya, 3 sebab terbesar, selisih yang belum ketemu sebabnya); tabel awalnya hanya menampilkan jumlah per kelompok A–D, rincian per baris dibuka lewat tombol **Tampilkan rincian per baris** dan memuat arti + asal angka setiap baris. Hitungannya tidak berubah.
+- Utang Antar Toko dan Kenapa Setoran Beda dengan Untung: tombol kecil "Cara membaca" diganti tombol Panduan.
+- Finance mulai Desember (keputusan owner 4 Des 2026: data uang November tidak dipakai). Saldo awal Tempat Uang kini per **5 Desember 2026** (hasil hitung uang 4 Des jam 17.00) di Pengaturan › Tempat Uang; Hitung Kas paling awal 5 Des 2026. Web Finance: Saldo, Mutasi, dan Arus Uang dihitung sejak 5 Des 2026; Laba Rugi, Setoran vs Laba, dan Tutup Bulan mulai Desember 2026; Dana non-tunai belum cair mulai 1 Des 2026. Utang Antar Cabang tetap bisa dilihat sejak November.
+- Web Finance memakai nama menu dan istilah sehari-hari sesuai Kamus Istilah yang disetujui owner (istilah resmi kecil dalam kurung): Saldo → **Dana Perusahaan** (pindah ke alamat `/balances`; tautan lama tetap diarahkan), Arus Uang → **Uang Masuk & Keluar**, Laba Rugi → **Untung / Rugi**, Setoran vs Laba → **Kenapa Setoran Beda dengan Untung**, Utang Antar Cabang → **Utang Antar Toko**, Dana Belum Cair → **QRIS & Transfer Belum Masuk**, Hitung Kas → **Cek Uang Fisik**, Tutup Bulan → **Kunci Bulan**. Baris Untung / Rugi: Penjualan bersih → Uang penjualan, Harga pokok → Modal barang yang terjual, Laba kotor → Untung dari jualan, Laba bersih → Untung bersih, kolom Gabungan → Semua toko. Nama menu Back Office/HRIS tidak berubah.
+- Toko 2 laci: pelunasan piutang dan penjualan grosir (Bulk Sale) dari Backoffice masuk ke laci sesuai pengaturan **Uang dari Backoffice masuk laci** (Pengaturan › Cabang › Laci Kasir). Bila laci itu belum dibuka kasir, Backoffice membuka shift sendiri di laci itu. Dua laci terbuka bersamaan tidak lagi membuat pelunasan/Bulk Sale gagal dengan pesan "lebih dari satu shift aktif".
+- Setoran tunai (Setor Tunai di kasir dan Terima Setoran di Backoffice): satu setoran hanya untuk satu laci. Toko 2 laci memilih laci dulu; uang tercatat keluar dari laci itu.
+- Riwayat Shift menampilkan nama laci di kolom Cabang, di detail shift, dan di struk settlement yang dicetak ulang; shift estafet dikelompokkan per laci.
+- Dashboard menampilkan status shift per laci untuk toko 2 laci, dan "Kas di tangan" menjumlah semua laci yang masih terbuka. Ringkasan Kepala Toko menampilkan shift Buka bila salah satu laci masih terbuka.
+- Toko dengan 1 laci tidak mengalami perubahan.
+- Halaman kasir, Shift, Settlement, Riwayat, Grooming, dan pelunasan piutang di kasir kini memakai shift laci tempat kasir bergabung. Di toko 2 laci, Keluar (juga keluar otomatis) = keluar dari laci; login lagi memilih laci lagi. Serah terima dan rekap hari di struk dihitung per laci. Toko dengan 1 laci tidak mengalami perubahan.
+- Setiap shift kini tercatat di laci kasirnya, nomor shift dihitung per laci, dan satu laci hanya boleh punya satu shift berjalan (dijaga database). Toko dengan 1 laci tidak mengalami perubahan.
+
+### Fixed
+- Halaman Piutang di kasir memeriksa shift laci kasir yang login (sebelumnya bisa menganggap tidak ada shift saat dua laci terbuka).
+
+### Removed
+- Web Finance: tombol kecil "Cara membaca" dihapus dari semua halaman, digantikan tombol Panduan.
+
 ## [1.107.146] - 2026-12-03
 
 ### Fixed
 - **Utang Stok (Oversell) kini dilunasi dengan satu aturan untuk semua barang masuk.** Sebelumnya hanya terima PO, terima kiriman IBT, void, dan Stock Opname yang melunasi utang stok; barang dari retur pelanggan, koreksi nota (jumlah dikurangi), batal Retur Internal, batal Retur Supplier, dan selisih kirim IBT yang kembali ke pengirim masuk utuh ke stok sementara utang lamanya tetap terbuka, sehingga Nilai Stok bisa membengkak saat PO berikutnya datang. Angka stok di layar tidak berubah oleh perbaikan ini.
 - **Void, retur pelanggan, dan koreksi nota melunasi utang nota itu sendiri dulu**, baru utang lain yang tertua. Sebelumnya void melunasi utang nota lain yang lebih tua, sehingga nota yang sudah dibatalkan masih tercatat berutang.
 - Pembatalan retur yang ditolak karena stok sistem tidak cukup kini menampilkan pesan yang mudah dipahami ("Hitung barangnya di rak, lalu hubungi kantor"), bukan galat teknis.
+
+## [1.107.145] - 2026-12-04
+
+### Added
+- **Laporan Barang Rusak dari HRIS (Penjaga Produk tahap 6).** Karyawan bisa melapor barang rusak/kedaluwarsa lewat HP
+  (menu HRIS Saya › Lapor Barang Rusak, foto wajib per barang). Laporan masuk ke antrean **Approval Barang Rusak** yang
+  sama dengan laporan dari kasir, ditandai "(lewat HRIS)". Kiriman ulang dari HP tidak membuat laporan dobel.
+- **Tombol "Tutup menu SO di kasir"** di halaman Stock Opname (hanya Owner/GM). Saat ditutup, kasir tidak bisa membuat
+  SO dari POS; Owner/GM tetap bisa. Setiap perubahan tercatat di log audit.
+- **SO Bulanan dari HRIS**: penjaga produk menghitung barangnya lewat HP (HRIS) tanpa melihat stok sistem. Hitungan masuk ke SO Besar khusus per cabang per periode gaji (nomor `SOB-…`), stok dibaca saat barang dihitung, dan stok baru berubah setelah kantor menyetujui per barang seperti SO Besar biasa.
+- **SO Bulanan — halaman periksa kantor** (Stock Opname › tanda "SO Bulanan"): hitungan penjaga produk per barang dengan peringatan (kiriman antar cabang belum diterima, penjualan dekat waktu hitung, laporan barang rusak menunggu). Per barang pilih **Setujui** (stok dikoreksi) atau **Hitung Ulang** (sekali saja, batas 3 hari dan tidak lewat tanggal 25; hitungan ke-2 adalah yang terakhir).
+
+### Changed
+- Alasan **"Hilang"** dihapus untuk laporan barang rusak baru (tinggal Rusak dan Kedaluwarsa). Barang hilang menjadi
+  minus SO penjaganya. Laporan lama beralasan Hilang tetap tampil apa adanya.
+- **SO Bulanan:** barang yang masih punya Laporan Barang Rusak menunggu keputusan **tidak bisa disetujui** dulu
+  (tombol Setujui nonaktif, pesan jelas). Putuskan laporannya dulu, baru setujui SO-nya.
+- SO Bulanan tidak menghalangi pembuatan SO Besar/Hitung Ulang lain di cabang yang sama dan tidak muncul di layar SO Besar kasir.
+- SO Bulanan tidak memakai Tolak dan angka fisiknya tidak bisa diubah kantor — hanya dari hitungan penjaga.
+
+### Fixed
+- **Pintu HRIS → kasir tidak lagi tertolak "Pintu kasir tidak tersedia".** Next.js selalu mengisi header
+  `x-forwarded-for`/`x-forwarded-host` sendiri, sehingga pagar pintu internal menganggap semua panggilan HRIS datang dari
+  luar. Sekarang pagar memeriksa Host internal, `x-forwarded-host` yang harus sama dengan Host itu, dan kunci layanan;
+  jalur dari internet tetap ditutup gerbang Caddy. Berdampak pada Buka/Hitung SO Bulanan dan pintu HRIS lain.
 
 ## [1.107.144] - 2026-12-03
 

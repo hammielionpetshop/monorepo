@@ -20,7 +20,7 @@ export function originLink(kind: LineKind): { href: string; label: string } | nu
       return bo('/cash-flow/transfers', 'Pindah Dana (Back Office)');
     case 'CASHFLOW_IN':
     case 'CASHFLOW_OUT':
-      return bo('/cash-flow', 'Arus Kas (Back Office)');
+      return bo('/cash-flow', 'Pendapatan & Pengeluaran (Back Office)');
     case 'SUPPLIER':
       return bo('/purchase-orders/supplier-payables', 'Hutang Supplier (Back Office)');
     case 'PAYROLL':

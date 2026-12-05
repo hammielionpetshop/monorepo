@@ -10,7 +10,7 @@ import {
 } from '@/modules/payroll';
 import {
   approveApproval, cancelLoss, cancelManual, linkPosUser, manualCandidates, previewLoss, proposeNow, recordLossDirect, recordManualDirect, reviewApproval,
-  saveOfficePercent, unlinkPosUser,
+  saveOfficePercent, saveSoSettings, unlinkPosUser,
 } from '@/modules/payroll';
 import { cancelOther, otherFromShortHandover, recordOtherDirect, rescheduleOther, saveDeductionType } from '@/modules/payroll';
 import { approveGrooming, approveMeasuredBonus, decidePosChange, linkGroomer, rejectOrCancelBonus, saveBonusPercents, syncNow, unlinkGroomer, BONUS_PERCENT_KEYS } from '@/modules/payroll';
@@ -45,6 +45,7 @@ const bodySchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('loss_preview'), branchId: id, foundOn: z.string().max(10), amount: z.number().int() }),
   z.object({ kind: z.literal('loss_cancel'), id, reason }),
   z.object({ kind: z.literal('office_percent_save'), branchId: id, value: z.number().int(), effectiveFrom: z.string().max(10), reason, expectedLatestId: id.nullable(), firstFill: z.boolean(), announcement: announcementChoiceSchema.optional() }),
+  z.object({ kind: z.literal('so_settings_save'), mode: z.enum(['PER_GUARD', 'SHARED']), fine: z.number().int().min(0).max(1_000_000), helpBonus: z.number().int().min(0).max(1_000_000), helpMin: z.number().int().min(1).max(1000), effectiveFrom: z.string().max(10), reason, announcement: announcementChoiceSchema.optional() }),
   z.object({ kind: z.literal('shortage_review'), id }),
   z.object({ kind: z.literal('shortage_approve'), id, waivers: z.array(z.object({ rowId: id, reason })).max(200) }),
   z.object({ kind: z.literal('shortage_propose_now'), employeeId: id }),
@@ -154,6 +155,7 @@ export async function POST(req: Request) {
     case 'loss_preview': return respond(await previewLoss(actor, body));
     case 'loss_cancel': return respond(await cancelLoss(actor, body.id, body.reason, announceToOwners));
     case 'office_percent_save': return respond(await saveOfficePercent(actor, body, announceToOwners, toAnnounceChoice(body.announcement)));
+    case 'so_settings_save': return respond(await saveSoSettings(actor, body, announceToOwners, toAnnounceChoice(body.announcement)));
     case 'shortage_review': return respond(await reviewApproval(actor, body.id, announceToOwners));
     case 'shortage_approve': return respond(await approveApproval(actor, body.id, body.waivers, announceToOwners));
     case 'shortage_propose_now': return respond(await proposeNow(actor, body.employeeId));

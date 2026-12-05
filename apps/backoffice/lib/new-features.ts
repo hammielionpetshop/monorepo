@@ -14,6 +14,9 @@ export const NEW_FEATURES: Record<string, string> = {
   'fitur/po-filter-periode': '2026-10-31',
   'fitur/transaksi-filter-kasir': '2026-10-31',
   'fitur/piutang-filter-periode': '2026-10-31',
+  'fitur/piutang-per-pelanggan': '2026-12-05', // Laporan Piutang per pelanggan + layar kerja centang nota
+  'fitur/deposit-pelanggan': '2026-12-05', // Deposit Pelanggan 4a: Isi Deposit + lebih bayar jadi deposit + kolom Deposit
+  'fitur/putihkan-piutang': '2026-12-05', // Putihkan sisa piutang (Owner/GM) + kolom Akumulasi Diputihkan
   'fitur/po-cari-produk': '2026-11-01', // kotak Cari Nama Produk di daftar Purchase Order
   'fitur/so-detail-cari-produk': '2026-11-01', // kotak cari nama produk/SKU di Detail Hasil Stock Opname
   'fitur/langkah-pengiriman': '2026-11-04', // langkah Pengiriman sebelum layar bayar kasir: ambil sendiri / kurir + pengantar + ongkir / truk (samakan dengan tanggal rilis saat merge)
@@ -31,6 +34,8 @@ export const NEW_FEATURES: Record<string, string> = {
   'fitur/ganti-satuan-dasar': '2026-11-02', // Migrasi Satuan Stok jadi Ganti Satuan Dasar 1 klik (samakan dengan tanggal rilis saat merge)
   'fitur/riwayat-satuan': '2026-11-19', // tab Riwayat Satuan di detail produk (samakan dengan tanggal rilis saat merge)
   'fitur/po-diskon': '2026-11-25', // kolom Diskon (Rp) di Buat/Edit PO & Cocokkan Harga Faktur (rilis produksi 1.107.140)
+  'fitur/pengaturan-laci': '2026-12-05', // Pengaturan Laci Kasir (1/2 laci) di Pengaturan Cabang, multi laci Tahap 1 (rilis produksi 1.107.147)
+  'fitur/pengeluaran-susulan': '2026-12-05', // Pengeluaran Susulan di detail Riwayat Shift (rilis produksi 1.107.147)
   'fitur/po-total-diterima': '2026-11-25', // Total Diterima + penjelasan Total Diterima vs Total pesanan di detail PO (rilis produksi 1.107.141)
   // Back Office — menu samping
   '/purchase-orders': '2026-10-10', // alur PO baru (tahap PO, harga menyusul)
@@ -39,7 +44,7 @@ export const NEW_FEATURES: Record<string, string> = {
   '/purchase-orders/internal/payables': '2026-10-11', // Saldo Internal otomatis
   '/shift-history': '2026-10-11', // Riwayat Shift digabung per estafet
   '/cashier-variance': '2026-11-02', // laporan Minus Kasir (samakan dengan tanggal rilis saat merge)
-  '/reports/receivables': '2026-10-11', // foto bukti transfer saat Bayar
+  '/reports/receivables': '2026-12-05', // Laporan Piutang per pelanggan + putihkan + Deposit Pelanggan (sebelumnya foto bukti transfer 2026-10-11)
   '/reports/debt-payments': '2026-10-11', // "Lihat bukti"
   '/master-data/pets': '2026-10-12', // Data Kucing (jasa grooming)
   '/settings/groomers': '2026-10-12', // daftar groomer (jasa grooming)
@@ -119,7 +124,10 @@ export const NEW_FEATURES: Record<string, string> = {
   'fitur/koreksi-bulan-lalu': '2026-11-14', // Koreksi bulan lalu di Arus Kas, F2-6f-3 (ganti tanggal rilis produksi saat merge)
   'fitur/kelola-kategori-kasir': '2026-11-14', // tambah/ganti nama/nonaktifkan kategori Pengeluaran Kasir di Kategori Kas (ganti tanggal rilis produksi saat merge)
   'fitur/biaya-rutin-nominal-berubah': '2026-11-14', // centang Nominal berubah tiap bulan di Biaya Rutin (ganti tanggal rilis produksi saat merge)
+  'fitur/so-bulanan': '2026-12-04', // SO Bulanan dari penjaga produk HRIS: halaman periksa + Hitung Ulang (SO-3)
   'fitur/promo-paket': '2026-12-03', // bentuk Paket Harga Spesial + kartu slot di form Promo, S3 promo slot
+  'fitur/panduan-setoran': '2026-12-05', // tombol Panduan di semua tab & jendela Setoran + petunjuk di Riwayat Shift (rilis produksi 1.107.149)
+  'fitur/panduan-uang-shift': '2026-12-05', // Buku Panduan bab Uang Shift Harian (rilis 1.107.152)
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000

@@ -3,7 +3,7 @@
 import Big from 'big.js'
 import { ongkirReceiptRows } from '@/lib/ongkir'
 import { toReceiptItem, type ReceiptItemPromo } from '@/lib/receipt-data'
-import { GIFT_RECEIPT_AMOUNT, giftNoteRows, isGiftLine, lineDiscountRows, lineGrossAmount, receiptNoteDiscount, receiptSavings, savingsText } from '@/lib/receipt-lines'
+import { depositReceiptRows, GIFT_RECEIPT_AMOUNT, giftNoteRows, isGiftLine, lineDiscountRows, lineGrossAmount, receiptNoteDiscount, receiptSavings, savingsText, type ReceiptDeposit } from '@/lib/receipt-lines'
 import { formatWIB } from '@petshop/shared'
 import type { CartItem } from './cart-store'
 import type { DeliveryPrintLine } from '@/lib/delivery-method'
@@ -23,6 +23,8 @@ interface ReceiptPrintProps {
   storePhone?: string | null
   transactionDate: Date
   cashierName: string
+  /** Multi laci: nama laci (toko 2 laci saja). */
+  drawerName?: string | null
   discountAmount?: string
   customerName?: string
   isReprint?: boolean
@@ -30,6 +32,8 @@ interface ReceiptPrintProps {
   payments?: { name: string; amount: string }[]
   /** Cara kirim tercetak di bawah pelanggan (lihat `deliveryPrintLine`). */
   delivery?: DeliveryPrintLine | null
+  /** Bagian nota yang dibayar dari Deposit Pelanggan (Tahap 4b). */
+  deposit?: ReceiptDeposit | null
   /**
    * Skala cetak, 1 = ukuran penuh. Kotak "Scale" di dialog cetak browser tidak bisa
    * disetel dari halaman, jadi struknya sendiri yang dikecilkan supaya kasir tidak
@@ -80,12 +84,14 @@ export default function ReceiptPrint({
   storePhone,
   transactionDate,
   cashierName,
+  drawerName = null,
   discountAmount,
   customerName,
   isReprint = false,
   isVoided = false,
   payments,
   delivery,
+  deposit,
   printScale,
 }: ReceiptPrintProps) {
   const scale = normalizePrintScale(printScale)
@@ -175,6 +181,7 @@ export default function ReceiptPrint({
           <p>No: {receiptNumber}</p>
           <p>Tgl: {formatDate(transactionDate)}</p>
           <p>Kasir: {cashierName}</p>
+          {drawerName && <p>Laci: {drawerName}</p>}
           {customerName && <p>Pelanggan: {customerName}</p>}
           {delivery && <p style={delivery.bold ? { fontWeight: 'bold' } : undefined}>{delivery.text}</p>}
         </div>
@@ -258,6 +265,12 @@ export default function ReceiptPrint({
             <span>Kembalian</span>
             <span>{formatRupiahSimple(kembalian)}</span>
           </div>
+          {depositReceiptRows(deposit).map((row) => (
+            <div key={row.label} style={{ display: 'flex', justifyContent: 'space-between' }}>
+              <span>{row.label}</span>
+              <span>{formatRupiahSimple(String(row.amount))}</span>
+            </div>
+          ))}
         </div>
 
         {/* Footer */}

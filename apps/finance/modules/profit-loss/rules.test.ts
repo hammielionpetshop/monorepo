@@ -72,7 +72,7 @@ describe('Laba Rugi F2-6b', () => {
       branches: [...branches, { id: 3, name: 'Toko Tutup', isActive: false }, { id: 4, name: 'Toko Lama', isActive: false }],
       sales: [sale(3, { sales: 1000 })], costs: [], internalSales: 0,
     });
-    expect(pl.columns.map((c) => c.name)).toEqual(['Toko A', 'Gudang', 'Toko Tutup', 'Kantor', 'Gabungan']);
+    expect(pl.columns.map((c) => c.name)).toEqual(['Toko A', 'Gudang', 'Toko Tutup', 'Kantor', 'Semua toko']);
   });
 
   it('bulan gaji: slip bulanan 26–25 = bulan akhir; slip mingguan = bulan hari terakhir', () => {

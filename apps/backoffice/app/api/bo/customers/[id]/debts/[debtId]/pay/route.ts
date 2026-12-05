@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { verifyAccessToken } from '@/lib/auth'
 import { db, customerDebts, debtPayments, paymentMethods, eq } from '@/lib/db'
 import { findOpenShiftId, resolveShiftId } from '@/lib/services/shift-resolver'
+import { BranchDrawerError } from '@/lib/services/branch-drawer-service'
 import { proofPhotoUrlSchema } from '@/lib/proof-photo'
 
 export const dynamic = 'force-dynamic'
@@ -96,11 +97,8 @@ export async function POST(
         ? await resolveShiftId(branchId, payload.userId)
         : await findOpenShiftId(db, branchId)
     } catch (e) {
-      if (e instanceof Error && e.message === 'MULTIPLE_OPEN_SHIFTS') {
-        return NextResponse.json(
-          { error: 'Ada lebih dari satu shift aktif di cabang ini, tutup salah satunya dulu' },
-          { status: 409 }
-        )
+      if (e instanceof BranchDrawerError) {
+        return NextResponse.json({ error: e.message }, { status: e.status })
       }
       throw e
     }
@@ -135,7 +133,8 @@ export async function POST(
       }).returning()
 
       const newPaidAmount = debt.paidAmount + parsed.data.amount
-      const newRemainingAmount = debt.totalAmount - newPaidAmount
+      // Bagian yang sudah diputihkan bukan tagihan lagi (migrasi 0081).
+      const newRemainingAmount = debt.totalAmount - newPaidAmount - debt.writtenOffAmount - debt.depositAppliedAmount
       const newStatus = newRemainingAmount <= 0 ? 'PAID' : 'PARTIAL'
 
       const updatedRows = await trx

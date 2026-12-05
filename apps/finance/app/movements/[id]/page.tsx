@@ -1,16 +1,16 @@
 import Link from 'next/link';
-import { CaraMembaca, COMMON_NOTES } from '@/components/explain';
 import { getSql } from '@/lib/db';
 import { rupiah, tanggal } from '@/lib/format';
 import { gate } from '@/lib/gate';
 import { originLink } from '@/lib/links';
+import { MovementsGuide } from './guide';
 import { countCheck, isDate, ledger, loadCashCounts, loadLines, loadPlaces, START_DATE, todayWib, type LedgerRow } from '@/modules/money';
 
 export const dynamic = 'force-dynamic';
 
 const SOURCE_LABEL = { BO: 'Back Office', HRIS: 'HRIS', LOGISTIK: 'Logistik' } as const;
 
-export default async function MutasiPage({
+export default async function MovementsPage({
   params, searchParams,
 }: { params: Promise<{ id: string }>; searchParams: Promise<{ dari?: string; sampai?: string }> }) {
   const g = await gate();
@@ -30,7 +30,7 @@ export default async function MutasiPage({
   const [places, lines, counts] = await Promise.all([loadPlaces(sql), loadLines(sql, to), loadCashCounts(sql, to)]);
   const place = places.find((p) => p.id === Number(id));
   if (!place) {
-    return <p className="text-sm text-muted-foreground">Tempat Uang tidak ditemukan. <Link href="/" className="text-primary">Kembali ke Saldo</Link></p>;
+    return <p className="text-sm text-muted-foreground">Tempat Uang tidak ditemukan. <Link href="/balances" className="text-primary">Kembali ke Dana Perusahaan</Link></p>;
   }
   const result = ledger(place, lines, from, to);
   const inSum = result.rows.filter((r) => r.amount > 0).reduce((a, r) => a + r.amount, 0);
@@ -51,10 +51,13 @@ export default async function MutasiPage({
 
   return (
     <div>
-      <Link href={`/?tanggal=${to}`} className="text-sm text-primary hover:underline">← Saldo</Link>
+      <Link href={`/balances?tanggal=${to}`} className="text-sm text-primary hover:underline">← Dana Perusahaan</Link>
       <div className="mb-5 mt-2 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold">Mutasi — {place.name}</h1>
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="text-xl font-semibold">Riwayat masuk-keluar — {place.name} <span className="ml-1 text-sm font-normal text-muted-foreground">(Mutasi)</span></h1>
+            <MovementsGuide />
+          </div>
           <p className="mt-0.5 text-sm text-muted-foreground">
             {place.branchName} · {place.kind === 'BANK' ? 'Rekening' : 'Tunai'} · {tanggal(from)} s.d. {tanggal(to)}, menurut tanggal uang.
           </p>
@@ -81,7 +84,7 @@ export default async function MutasiPage({
               <th className="px-4 py-2 text-left font-medium">Sumber</th>
               <th className="px-4 py-2 text-right font-medium">Masuk</th>
               <th className="px-4 py-2 text-right font-medium">Keluar</th>
-              <th className="px-4 py-2 text-right font-medium">Saldo</th>
+              <th className="px-4 py-2 text-right font-medium">Uang yang ada</th>
             </tr>
           </thead>
           <tbody>
@@ -89,8 +92,8 @@ export default async function MutasiPage({
               <td className="px-4 py-2">{tanggal(from)}</td>
               <td className="px-4 py-2 font-medium" colSpan={4}>
                 {from === START_DATE
-                  ? place.opening == null ? 'Saldo awal 1 Nov 2026 (belum diisi, dihitung 0)' : 'Saldo awal 1 Nov 2026'
-                  : 'Saldo awal periode (akhir hari sebelumnya)'}
+                  ? `Uang di awal ${tanggal(START_DATE)}${place.opening == null ? ' (belum diisi, dihitung 0)' : ''}`
+                  : 'Uang di awal periode (akhir hari sebelumnya)'}
               </td>
               <td className="px-4 py-2 text-right font-semibold tabular-nums">{rupiah(result.startBalance)}</td>
             </tr>
@@ -102,7 +105,7 @@ export default async function MutasiPage({
                     <td className="whitespace-nowrap px-4 py-2">{tanggal(count.countedOn)}</td>
                     <td className="px-4 py-2" colSpan={4}>
                       <Link href={`/cash-counts?bulan=${count.countedOn.slice(0, 7)}&tempat=${place.id}`} className="font-medium hover:underline">
-                        Dihitung nyata (Hitung Kas #{count.id}): {rupiah(count.amount)}
+                        Dihitung nyata (Cek Uang Fisik #{count.id}): {rupiah(count.amount)}
                       </Link>
                       {' · '}saldo menurut catatan akhir hari itu {rupiah(systemBalance)} ·{' '}
                       <span className={variance < 0 ? 'text-red-600' : variance > 0 ? 'text-blue-700' : ''}>
@@ -137,20 +140,11 @@ export default async function MutasiPage({
       </div>
 
       <div className="mt-4 rounded-lg border border-border bg-card p-4 text-sm">
-        Saldo akhir {tanggal(to)}: <span className={`font-semibold tabular-nums ${result.endBalance < 0 ? 'text-red-600' : ''}`}>{rupiah(result.endBalance)}</span>
-        <CaraMembaca
-          title={`Saldo akhir ${place.name}`}
-          e={{
-            meaning: 'uang di tempat ini pada akhir tanggal "Sampai".',
-            origin: 'saldo awal periode ditambah semua baris masuk dan dikurangi semua baris keluar di tabel di atas (urut tanggal uang).',
-            calc: `${rupiah(result.startBalance)} + ${rupiah(inSum)} − ${rupiah(outSum)} = ${rupiah(result.endBalance)}`,
-            notes: [
-              'Baris "(koreksi)" / "(batal)" adalah pembalikan dari Back Office; ia meniadakan baris asalnya.',
-              'Catatan yang dibatalkan di layar asal tidak tampil di sini.',
-              ...COMMON_NOTES,
-            ],
-          }}
-        />
+        Uang yang ada akhir {tanggal(to)}: <span className={`font-semibold tabular-nums ${result.endBalance < 0 ? 'text-red-600' : ''}`}>{rupiah(result.endBalance)}</span>
+        <div className="mt-1 text-xs text-muted-foreground tabular-nums">
+          = uang di awal {rupiah(result.startBalance)} + masuk {rupiah(inSum)} − keluar {rupiah(outSum)}. Sama dengan &quot;Uang yang ada&quot; tempat ini
+          di Dana Perusahaan per {tanggal(to)}.
+        </div>
       </div>
     </div>
   );
