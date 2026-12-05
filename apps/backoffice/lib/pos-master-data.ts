@@ -1,6 +1,7 @@
 import { unstable_cache } from 'next/cache'
 
-import { db, paymentMethods, unitsOfMeasure } from '@/lib/db'
+import { db, paymentMethodMoneyPlaces, paymentMethods, unitsOfMeasure } from '@/lib/db'
+import { paymentMethodsForBranch } from '@/lib/pos-payment-scope'
 
 /**
  * Satuan ukur & metode pembayaran untuk layar POS.
@@ -31,3 +32,19 @@ export const getCachedPaymentMethods = unstable_cache(
   ['pos-payment-methods'],
   { revalidate: REVALIDATE_SECONDS, tags: [POS_MASTER_CACHE_TAG] },
 )
+
+/** Tautan metode bayar → Tempat Uang per cabang (cache sama: berubah terlihat paling lama 5 menit). */
+export const getCachedPaymentLinks = unstable_cache(
+  async () =>
+    db
+      .select({ paymentMethodId: paymentMethodMoneyPlaces.paymentMethodId, branchId: paymentMethodMoneyPlaces.branchId })
+      .from(paymentMethodMoneyPlaces),
+  ['pos-payment-links'],
+  { revalidate: REVALIDATE_SECONDS, tags: [POS_MASTER_CACHE_TAG] },
+)
+
+/** Metode bayar yang tampil di layar bayar POS cabang ini (lihat `paymentMethodsForBranch`). */
+export async function getPosPaymentMethods(branchId: number) {
+  const [methods, links] = await Promise.all([getCachedPaymentMethods(), getCachedPaymentLinks()])
+  return paymentMethodsForBranch(methods, links, branchId)
+}

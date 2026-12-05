@@ -12,7 +12,7 @@ import {
   sql,
 } from '@/lib/db'
 import { autoCloseOverdueShifts, isShiftAutoCloseEnabled } from '@/lib/services/shift-auto-close'
-import { getCachedPaymentMethods, getCachedUnitsOfMeasure } from '@/lib/pos-master-data'
+import { getCachedUnitsOfMeasure, getPosPaymentMethods } from '@/lib/pos-master-data'
 import PosClient from '@/components/pos/pos-client'
 import { getPosShiftContext } from '@/lib/services/pos-drawer-shift'
 
@@ -47,7 +47,7 @@ export default async function PosHomePage() {
   const [ctx, uoms, payments] = await Promise.all([
     getPosShiftContext(branchId, payload.userId),
     getCachedUnitsOfMeasure(),
-    getCachedPaymentMethods(),
+    getPosPaymentMethods(branchId),
   ])
 
   const activeShift = ctx.shift

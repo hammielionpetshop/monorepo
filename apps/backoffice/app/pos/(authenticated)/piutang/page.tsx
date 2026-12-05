@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation'
 import { verifyAccessTokenCached } from '@/lib/auth-cache'
 import { hasPermission } from '@/lib/authz'
 import { getPosBranchId } from '@/lib/pos-branch'
-import { getCachedPaymentMethods } from '@/lib/pos-master-data'
+import { getPosPaymentMethods } from '@/lib/pos-master-data'
 import { db } from '@/lib/db'
 import { findCashierOpenShift } from '@/lib/services/pos-drawer-shift'
 import PiutangClient from './_components/piutang-client'
@@ -30,7 +30,7 @@ export default async function PiutangPage({
 
   const branchId = getPosBranchId(payload, cookieStore)
   const [methods, openShiftId] = await Promise.all([
-    getCachedPaymentMethods(),
+    getPosPaymentMethods(branchId),
     // Multi laci: pelunasan POS masuk laci kasir yang login (sama dengan API pelunasan POS).
     findCashierOpenShift(db, branchId, payload.userId).then((r) => r.shift?.id ?? null).catch(() => null),
   ])
