@@ -677,6 +677,14 @@ export function ShiftHistoryClient({
   return (
     <div className="space-y-4">
       <LateExpensePendingBanner onOpenShift={(id) => void openDetail(id)} refreshKey={lateExpenseRefresh} />
+      <div className="flex flex-wrap items-center gap-2 rounded-lg border border-blue-500/20 bg-blue-500/5 px-4 py-2 text-sm text-foreground">
+        <span>
+          Verifikasi uang shift (tunai dan non-tunai) dilakukan di menu{' '}
+          <Link href="/deposits" className="font-medium text-primary hover:underline">Shift › Setoran</Link>. Kolom
+          {' '}<strong>Setoran</strong> di bawah hanya menunjukkan statusnya — klik untuk membukanya di menu Setoran.
+        </span>
+        <NewBadge feature="fitur/panduan-setoran" />
+      </div>
       {/* Filter bar */}
       <div className="bg-card border border-border rounded-lg p-4 shadow-sm">
         <div className="flex flex-wrap gap-3 items-end">
