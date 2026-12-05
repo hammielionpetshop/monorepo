@@ -41,6 +41,7 @@ const STATUS_BY_CODE: Record<string, number> = {
   SHIFT_CLOSED: 409,
   HAS_RETURN: 409,
   DEBT_HAS_PAYMENT: 409,
+  DEBT_WRITTEN_OFF: 409,
   LINKED_SOURCE: 409,
 }
 

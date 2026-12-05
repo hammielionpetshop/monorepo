@@ -3,7 +3,7 @@
 import Big from 'big.js'
 import { ongkirReceiptRows } from '@/lib/ongkir'
 import { toReceiptItem, type ReceiptItemPromo } from '@/lib/receipt-data'
-import { GIFT_RECEIPT_AMOUNT, giftNoteRows, isGiftLine, lineDiscountRows, lineGrossAmount, receiptNoteDiscount, receiptSavings, savingsText } from '@/lib/receipt-lines'
+import { depositReceiptRows, GIFT_RECEIPT_AMOUNT, giftNoteRows, isGiftLine, lineDiscountRows, lineGrossAmount, receiptNoteDiscount, receiptSavings, savingsText, type ReceiptDeposit } from '@/lib/receipt-lines'
 import { formatWIB } from '@petshop/shared'
 import type { CartItem } from './cart-store'
 import type { DeliveryPrintLine } from '@/lib/delivery-method'
@@ -32,6 +32,8 @@ interface ReceiptPrintProps {
   payments?: { name: string; amount: string }[]
   /** Cara kirim tercetak di bawah pelanggan (lihat `deliveryPrintLine`). */
   delivery?: DeliveryPrintLine | null
+  /** Bagian nota yang dibayar dari Deposit Pelanggan (Tahap 4b). */
+  deposit?: ReceiptDeposit | null
   /**
    * Skala cetak, 1 = ukuran penuh. Kotak "Scale" di dialog cetak browser tidak bisa
    * disetel dari halaman, jadi struknya sendiri yang dikecilkan supaya kasir tidak
@@ -89,6 +91,7 @@ export default function ReceiptPrint({
   isVoided = false,
   payments,
   delivery,
+  deposit,
   printScale,
 }: ReceiptPrintProps) {
   const scale = normalizePrintScale(printScale)
@@ -262,6 +265,12 @@ export default function ReceiptPrint({
             <span>Kembalian</span>
             <span>{formatRupiahSimple(kembalian)}</span>
           </div>
+          {depositReceiptRows(deposit).map((row) => (
+            <div key={row.label} style={{ display: 'flex', justifyContent: 'space-between' }}>
+              <span>{row.label}</span>
+              <span>{formatRupiahSimple(String(row.amount))}</span>
+            </div>
+          ))}
         </div>
 
         {/* Footer */}

@@ -6,7 +6,9 @@ import { db, customerDebts, debtPayments, paymentMethods, eq, and, notInArray, a
 import { findOpenShiftId, resolveShiftId } from '@/lib/services/shift-resolver'
 import { BranchDrawerError } from '@/lib/services/branch-drawer-service'
 import { proofPhotoUrlSchema } from '@/lib/proof-photo'
-import { alokasiPembayaranHutang } from '@/lib/debt-payment-alloc'
+import { alokasiPembayaranHutang, pickSelectedDebts } from '@/lib/debt-payment-alloc'
+import { DebtWriteOffError, WRITE_OFF_ROLES, writeOffDebtsInTx } from '@/lib/services/debt-write-off-service'
+import { CustomerDepositError, topUpCustomerDepositInTx } from '@/lib/services/customer-deposit-service'
 
 export const dynamic = 'force-dynamic'
 
@@ -22,7 +24,24 @@ const paySchema = z.object({
   paymentMethodId: z.number().int('Metode pembayaran tidak valid').positive('Metode pembayaran tidak valid'),
   note: z.string().trim().max(255, 'Keterangan maksimal 255 karakter').optional(),
   proofPhotoUrl: proofPhotoUrlSchema,
+  // Layar kerja Laporan Piutang: hanya nota yang dicentang. Kosong = semua hutang aktif (FIFO).
+  debtIds: z
+    .array(z.number().int('Nota tidak valid').positive('Nota tidak valid'))
+    .min(1, 'Centang minimal satu nota')
+    .max(500, 'Terlalu banyak nota sekaligus')
+    .optional(),
+  // Tahap 3: "Simpan & putihkan sisanya" — sisa nota dicentang sesudah pembayaran jadi beban (Owner/GM).
+  writeOffRemainder: z
+    .object({ reason: z.string().trim().min(1, 'Alasan pemutihan wajib diisi').max(255, 'Alasan maksimal 255 karakter') })
+    .optional(),
+  // Tahap 4a deposit: uang melebihi nota dicentang → lunasi nota terbuka lain cabang ini (tertua), sisanya
+  // jadi deposit cabang itu. Wajib dengan debtIds; semua nota dicentang harus dari cabang ini.
+  overpayToDeposit: z
+    .object({ branchId: z.number().int('Cabang tidak valid').positive('Cabang tidak valid') })
+    .optional(),
 })
+
+const GLOBAL_ROLES = ['OWNER', 'GM']
 
 const activeColumns = {
   id: customerDebts.id,
@@ -68,24 +87,64 @@ export async function POST(
     if (!parsed.success) {
       return NextResponse.json({ error: parsed.error.issues[0]?.message ?? 'Data tidak valid' }, { status: 400 })
     }
-    const { amount, paymentMethodId, note, proofPhotoUrl } = parsed.data
+    const { amount, paymentMethodId, note, proofPhotoUrl, debtIds, writeOffRemainder, overpayToDeposit } = parsed.data
+    const isGlobal = GLOBAL_ROLES.includes(payload.role)
+    if (writeOffRemainder) {
+      if (!WRITE_OFF_ROLES.includes(payload.role)) {
+        return NextResponse.json({ error: 'Hanya Owner/GM yang boleh memutihkan piutang' }, { status: 403 })
+      }
+      if (!debtIds) {
+        return NextResponse.json({ error: 'Pemutihan hanya untuk nota yang dicentang' }, { status: 400 })
+      }
+    }
+    if (overpayToDeposit) {
+      if (!debtIds) {
+        return NextResponse.json({ error: 'Kelebihan ke deposit hanya untuk nota yang dicentang' }, { status: 400 })
+      }
+      if (writeOffRemainder) {
+        return NextResponse.json({ error: 'Uang lebih tidak bisa sekaligus memutihkan sisa' }, { status: 400 })
+      }
+      if (!isGlobal && overpayToDeposit.branchId !== payload.branchId) {
+        return NextResponse.json({ error: 'Deposit cabang lain tidak bisa diisi dari akun ini' }, { status: 403 })
+      }
+    }
 
     // Validasi & penentuan shift dilakukan sebelum transaksi DB dibuka: resolveShiftId
     // membuka transaksinya sendiri, jadi tidak boleh dipanggil sambil memegang lock baris.
-    const active = await db
+    const allActive = await db
       .select(activeColumns)
       .from(customerDebts)
       .where(and(eq(customerDebts.customerId, customerId), notInArray(customerDebts.status, ['PAID', 'VOIDED'])))
       .orderBy(asc(customerDebts.createdAt), asc(customerDebts.id))
+
+    let active = allActive
+    if (debtIds) {
+      const picked = pickSelectedDebts(allActive, debtIds)
+      if (picked.missingIds.length > 0) {
+        return NextResponse.json(
+          { error: 'Ada nota yang sudah lunas atau berubah. Muat ulang halaman.' },
+          { status: 409 }
+        )
+      }
+      // Karyawan cabang hanya boleh melunasi nota cabangnya sendiri (hutang lama tanpa cabang
+      // tetap boleh, mengikuti Laporan Piutang yang menampilkannya untuk Owner/GM saja).
+      if (!isGlobal && picked.selected.some((d) => d.branchId !== payload.branchId)) {
+        return NextResponse.json({ error: 'Nota cabang lain tidak bisa dilunasi dari akun ini' }, { status: 403 })
+      }
+      active = picked.selected
+    }
 
     if (active.length === 0) {
       return NextResponse.json({ error: 'Tidak ada hutang aktif untuk dilunasi' }, { status: 400 })
     }
 
     const totalOutstanding = active.reduce((sum, d) => sum + d.remainingAmount, 0)
-    if (amount > totalOutstanding) {
+    if (overpayToDeposit && active.some((d) => d.branchId !== overpayToDeposit.branchId)) {
+      return NextResponse.json({ error: 'Uang lebih hanya bisa jadi deposit bila semua nota dicentang dari cabang yang sama' }, { status: 400 })
+    }
+    if (amount > totalOutstanding && !overpayToDeposit) {
       return NextResponse.json(
-        { error: `Nominal melebihi total hutang (${IDR.format(totalOutstanding)})` },
+        { error: `Nominal melebihi total ${debtIds ? 'nota yang dicentang' : 'hutang'} (${IDR.format(totalOutstanding)})` },
         { status: 400 }
       )
     }
@@ -105,6 +164,7 @@ export async function POST(
     const activeById = new Map(active.map((d) => [d.id, d]))
     const preAlloc = alokasiPembayaranHutang(active, amount)
     const touchedBranches = new Set<number>()
+    if (overpayToDeposit && amount > totalOutstanding) touchedBranches.add(overpayToDeposit.branchId)
     for (const a of preAlloc.alokasi) {
       const debt = activeById.get(a.debtId)
       if (debt) touchedBranches.add(debt.branchId ?? payload.branchId)
@@ -133,10 +193,19 @@ export async function POST(
         .orderBy(asc(customerDebts.createdAt), asc(customerDebts.id))
         .for('update')
 
-      const outstandingNow = locked.reduce((sum, d) => sum + d.remainingAmount, 0)
-      if (amount > outstandingNow) throw new Error('AMOUNT_EXCEEDS_REMAINING')
+      let lockedTarget = locked
+      if (debtIds) {
+        const picked = pickSelectedDebts(locked, debtIds)
+        if (picked.missingIds.length > 0) throw new Error('SELECTED_DEBT_CHANGED')
+        lockedTarget = picked.selected
+      }
 
-      const { alokasi } = alokasiPembayaranHutang(locked, amount)
+      const outstandingNow = lockedTarget.reduce((sum, d) => sum + d.remainingAmount, 0)
+      if (amount > outstandingNow && !overpayToDeposit) throw new Error('AMOUNT_EXCEEDS_REMAINING')
+      const excess = overpayToDeposit ? Math.max(0, amount - outstandingNow) : 0
+      if (excess > 0 && !shiftByBranch.has(overpayToDeposit!.branchId)) throw new Error('SHIFT_RESOLUTION_STALE')
+
+      const { alokasi } = alokasiPembayaranHutang(lockedTarget, amount - excess)
       if (alokasi.length === 0) throw new Error('NO_ACTIVE_DEBT')
 
       const lockedById = new Map(locked.map((d) => [d.id, d]))
@@ -174,7 +243,31 @@ export async function POST(
         payments.push(createdPayment)
       }
 
+      const deposit = excess > 0
+        ? await topUpCustomerDepositInTx(trx, {
+            customerId,
+            branchId: overpayToDeposit!.branchId,
+            amount: excess,
+            paymentMethodId,
+            methodType: method.type,
+            shiftId: shiftByBranch.get(overpayToDeposit!.branchId) ?? null,
+            note: note ?? null,
+            proofPhotoUrl: proofPhotoUrl ?? null,
+            userId: payload.userId,
+          })
+        : null
+
+      const writeOff = writeOffRemainder && debtIds
+        ? await writeOffDebtsInTx(trx, { customerId, debtIds, reason: writeOffRemainder.reason, userId: payload.userId })
+        : null
+
       return {
+        writtenOffCount: writeOff?.count ?? 0,
+        // Kelebihan: nota terbuka lain cabang itu yang ikut dilunasi + yang masuk saldo deposit.
+        otherDebtsPaid: deposit?.paidToDebts ?? 0,
+        deposited: deposit?.deposited ?? 0,
+        depositBalance: deposit?.balance ?? null,
+        writtenOffTotal: writeOff?.total ?? 0,
         totalPaid: alokasi.reduce((sum, a) => sum + a.bayar, 0),
         settledCount: alokasi.filter((a) => a.statusBaru === 'PAID').length,
         touchedCount: alokasi.length,
@@ -190,10 +283,22 @@ export async function POST(
 
     return NextResponse.json(result, { status: 201 })
   } catch (error: unknown) {
+    if (error instanceof DebtWriteOffError) {
+      return NextResponse.json({ error: error.message }, { status: 409 })
+    }
+    if (error instanceof CustomerDepositError) {
+      return NextResponse.json({ error: error.message }, { status: 400 })
+    }
     if (error instanceof Error) {
       if (error.message === 'AMOUNT_EXCEEDS_REMAINING') {
         return NextResponse.json(
           { error: 'Total hutang berubah, nominal kini melebihi sisa. Muat ulang halaman.' },
+          { status: 409 }
+        )
+      }
+      if (error.message === 'SELECTED_DEBT_CHANGED') {
+        return NextResponse.json(
+          { error: 'Ada nota yang sudah lunas atau berubah. Muat ulang halaman.' },
           { status: 409 }
         )
       }

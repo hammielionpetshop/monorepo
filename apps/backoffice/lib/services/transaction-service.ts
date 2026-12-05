@@ -9,6 +9,7 @@ import { assertManualDiscounts, recordManualDiscountInTx } from './line-discount
 import { judgeSalePromos, recordPromoDiscountInTx, recordPromoUsageInTx } from './promo-sale-service'
 import { attachGroomingOrderInTx, attachDeliveryInTx, GroomingOrderError } from './grooming-order-service'
 import { lockGroomingHoldForNotaInTx, markGroomingHoldConvertedInTx } from './grooming-hold-service'
+import { applyDepositToOpenDebtsInTx } from './customer-deposit-service'
 import { BelowCostSaleError, findBelowCostLines, unitCostFor, type BelowCostPolicy } from '../below-cost'
 
 export function generateTrxNumber() {
@@ -546,6 +547,13 @@ export class TransactionService {
           status: 'UNPAID',
           dueAt,
           createdBy: cashierId ?? null,
+        });
+        // Deposit Pelanggan 4b: saldo deposit pelanggan di cabang ini otomatis membayar nota piutang ini dulu.
+        await applyDepositToOpenDebtsInTx(tx, {
+          customerId: payload.customerId,
+          branchId,
+          userId: cashierId ?? null,
+          note: `Dipakai untuk nota ${trx.trxNumber}`,
         });
       }
 

@@ -133,7 +133,8 @@ export async function POST(
       }).returning()
 
       const newPaidAmount = debt.paidAmount + parsed.data.amount
-      const newRemainingAmount = debt.totalAmount - newPaidAmount
+      // Bagian yang sudah diputihkan bukan tagihan lagi (migrasi 0081).
+      const newRemainingAmount = debt.totalAmount - newPaidAmount - debt.writtenOffAmount - debt.depositAppliedAmount
       const newStatus = newRemainingAmount <= 0 ? 'PAID' : 'PARTIAL'
 
       const updatedRows = await trx

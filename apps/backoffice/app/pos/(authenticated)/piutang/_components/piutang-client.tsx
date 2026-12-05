@@ -4,11 +4,13 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { ArrowLeft, ChevronLeft, HandCoins, Loader2, Search } from 'lucide-react'
 import { formatRupiahInput, parseRupiahInput } from '@/lib/number-input'
+import { NewBadge } from '@/components/ui/new-badge'
 import type {
   PayAtPosResult,
   PiutangPaymentMethod,
   PosCustomerDebtDetail,
   PosDebtor,
+  TopUpResult,
 } from './types'
 
 function formatRupiah(value: number): string {
@@ -53,7 +55,7 @@ export default function PiutangClient({ paymentMethods, hasOpenShift, initialCus
   const [confirming, setConfirming] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [payError, setPayError] = useState('')
-  const [success, setSuccess] = useState<(PayAtPosResult & { customerName: string }) | null>(null)
+  const [success, setSuccess] = useState<string | null>(null)
 
   const debounceRef = useRef<NodeJS.Timeout | null>(null)
 
@@ -116,7 +118,9 @@ export default function PiutangClient({ paymentMethods, hasOpenShift, initialCus
 
   const amount = parseRupiahInput(amountText)
   const outstanding = detail?.outstanding ?? 0
-  const amountInvalid = amount <= 0 || amount > outstanding
+  // Deposit Pelanggan 4b: nominal boleh melebihi piutang — lebihnya masuk saldo deposit cabang ini.
+  const amountInvalid = amount <= 0
+  const toDeposit = Math.max(0, amount - outstanding)
   const selectedMethod = paymentMethods.find((m) => m.id === methodId)
 
   const handleSelect = (customerId: number) => {
@@ -133,18 +137,37 @@ export default function PiutangClient({ paymentMethods, hasOpenShift, initialCus
     setSubmitting(true)
     setPayError('')
     try {
-      const res = await fetch(`/api/pos/customers/${detail.customer.id}/debts/pay`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ amount, paymentMethodId: methodId, note: note.trim() || undefined }),
-      })
+      // Nominal ≤ piutang: pelunasan biasa. Lebih dari itu: Isi Deposit (melunasi semua nota dulu, sisanya saldo).
+      const viaDeposit = toDeposit > 0
+      const res = await fetch(
+        viaDeposit ? `/api/pos/customers/${detail.customer.id}/deposit` : `/api/pos/customers/${detail.customer.id}/debts/pay`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ amount, paymentMethodId: methodId, note: note.trim() || undefined }),
+        },
+      )
       const data = await res.json()
       if (!res.ok) {
-        setPayError(data.error ?? 'Gagal mencatat pelunasan')
+        setPayError(data.error ?? 'Gagal mencatat pembayaran')
         setConfirming(false)
         return
       }
-      setSuccess({ ...(data as PayAtPosResult), customerName: detail.customer.name })
+      if (viaDeposit) {
+        const r = data as TopUpResult
+        setSuccess(
+          `${formatRupiah(amount)} dari ${detail.customer.name} tercatat` +
+            (r.paidToDebts > 0 ? ` — ${formatRupiah(r.paidToDebts)} melunasi piutang` : '') +
+            `, ${formatRupiah(r.deposited)} masuk deposit. Saldo deposit: ${formatRupiah(r.balance)}`,
+        )
+      } else {
+        const r = data as PayAtPosResult
+        setSuccess(
+          `Pelunasan ${formatRupiah(r.totalPaid)} dari ${detail.customer.name} tercatat` +
+            (r.settledCount > 0 ? ` — ${r.settledCount} nota lunas` : '') +
+            `. Sisa piutang: ${formatRupiah(r.remainingOutstanding)}`,
+        )
+      }
       setAmountText('')
       setNote('')
       setConfirming(false)
@@ -173,8 +196,10 @@ export default function PiutangClient({ paymentMethods, hasOpenShift, initialCus
           >
             <ChevronLeft className="w-3.5 h-3.5" aria-hidden="true" /> Kembali ke Kasir
           </Link>
-          <h1 className="text-base font-bold text-foreground">Piutang Pelanggan</h1>
-          <p className="text-xs text-muted-foreground">Hanya piutang cabang ini</p>
+          <h1 className="text-base font-bold text-foreground">
+            Piutang &amp; Deposit Pelanggan <NewBadge feature="fitur/deposit-pelanggan" className="ml-1" />
+          </h1>
+          <p className="text-xs text-muted-foreground">Hanya cabang ini · cari nama untuk Isi Deposit pelanggan lain</p>
           <div className="relative mt-2">
             <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
             <input
@@ -194,7 +219,7 @@ export default function PiutangClient({ paymentMethods, hasOpenShift, initialCus
             <p className="p-4 text-sm text-destructive text-center" role="alert">{listError}</p>
           ) : debtors.length === 0 ? (
             <p className="p-4 text-sm text-muted-foreground text-center">
-              {query.trim() ? 'Tidak ada pelanggan berpiutang yang cocok' : 'Tidak ada piutang aktif'}
+              {query.trim() ? 'Tidak ada pelanggan yang cocok' : 'Tidak ada piutang atau deposit aktif'}
             </p>
           ) : (
             <ul className="divide-y divide-border">
@@ -211,12 +236,23 @@ export default function PiutangClient({ paymentMethods, hasOpenShift, initialCus
                     <span className="min-w-0">
                       <span className="block text-sm font-semibold text-foreground truncate">{d.name}</span>
                       <span className="block text-xs text-muted-foreground truncate">
-                        {d.debtCount} nota · sejak {formatTanggal(d.oldestAt)}
+                        {d.debtCount > 0 && d.oldestAt
+                          ? `${d.debtCount} nota · sejak ${formatTanggal(d.oldestAt)}`
+                          : 'Tidak ada piutang'}
                         {d.phone ? ` · ${d.phone}` : ''}
                       </span>
                     </span>
-                    <span className="text-sm font-bold text-red-600 dark:text-red-400 tabular-nums flex-shrink-0">
-                      {formatRupiah(d.outstanding)}
+                    <span className="text-right flex-shrink-0">
+                      {d.outstanding > 0 && (
+                        <span className="block text-sm font-bold text-red-600 dark:text-red-400 tabular-nums">
+                          {formatRupiah(d.outstanding)}
+                        </span>
+                      )}
+                      {d.deposit > 0 && (
+                        <span className="block text-xs font-semibold text-emerald-700 dark:text-emerald-400 tabular-nums">
+                          Deposit {formatRupiah(d.deposit)}
+                        </span>
+                      )}
                     </span>
                   </button>
                 </li>
@@ -236,9 +272,7 @@ export default function PiutangClient({ paymentMethods, hasOpenShift, initialCus
             className="m-4 mb-0 rounded-lg border border-emerald-200 dark:border-emerald-900 bg-emerald-50 dark:bg-emerald-950/40 px-4 py-3 text-sm text-emerald-800 dark:text-emerald-200"
             role="status"
           >
-            Pelunasan {formatRupiah(success.totalPaid)} dari {success.customerName} tercatat
-            {success.settledCount > 0 ? ` — ${success.settledCount} nota lunas` : ''}. Sisa piutang:{' '}
-            <span className="font-bold">{formatRupiah(success.remainingOutstanding)}</span>
+            {success}
           </div>
         )}
 
@@ -275,6 +309,10 @@ export default function PiutangClient({ paymentMethods, hasOpenShift, initialCus
                 <p className="text-xl font-bold text-red-600 dark:text-red-400 tabular-nums">
                   {formatRupiah(detail.outstanding)}
                 </p>
+                <p className="text-xs text-muted-foreground mt-1">Saldo deposit</p>
+                <p className="text-base font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">
+                  {formatRupiah(detail.depositBalance)}
+                </p>
               </div>
             </div>
 
@@ -283,7 +321,6 @@ export default function PiutangClient({ paymentMethods, hasOpenShift, initialCus
                 Pelanggan ini tidak punya piutang aktif.
               </p>
             ) : (
-              <>
                 <div className="rounded-lg border border-border overflow-x-auto">
                   <table className="w-full text-sm">
                     <thead className="bg-muted/50 text-xs text-muted-foreground">
@@ -316,6 +353,11 @@ export default function PiutangClient({ paymentMethods, hasOpenShift, initialCus
                                   dibayar {formatRupiah(d.paidAmount)}
                                 </span>
                               )}
+                              {d.depositAppliedAmount > 0 && (
+                                <span className="block text-[11px] text-emerald-700 dark:text-emerald-400">
+                                  dari deposit {formatRupiah(d.depositAppliedAmount)}
+                                </span>
+                              )}
                             </td>
                             <td className="px-3 py-2 text-right tabular-nums font-semibold whitespace-nowrap">
                               {formatRupiah(d.remainingAmount)}
@@ -326,6 +368,7 @@ export default function PiutangClient({ paymentMethods, hasOpenShift, initialCus
                     </tbody>
                   </table>
                 </div>
+            )}
 
                 <form
                   className="rounded-lg border border-border p-4 flex flex-col gap-3"
@@ -334,9 +377,13 @@ export default function PiutangClient({ paymentMethods, hasOpenShift, initialCus
                     handleSubmit()
                   }}
                 >
-                  <h3 className="text-sm font-bold text-foreground">Terima Pembayaran</h3>
+                  <h3 className="text-sm font-bold text-foreground">
+                    {outstanding > 0 ? 'Terima Pembayaran' : 'Isi Deposit'}
+                  </h3>
                   <p className="text-xs text-muted-foreground -mt-2">
-                    Pembayaran dialokasikan ke nota paling lama lebih dulu.
+                    {outstanding > 0
+                      ? 'Pembayaran dialokasikan ke nota paling lama lebih dulu. Uang lebih masuk deposit pelanggan.'
+                      : 'Uang titipan pelanggan disimpan sebagai deposit cabang ini dan otomatis dipakai saat belanja dengan metode Hutang.'}
                   </p>
 
                   {!hasOpenShift && (
@@ -368,19 +415,23 @@ export default function PiutangClient({ paymentMethods, hasOpenShift, initialCus
                         className="flex-1 min-w-0 rounded-lg border border-border bg-background px-3 py-2.5 text-right text-base font-semibold tabular-nums text-foreground focus:outline-none focus:ring-2 focus:ring-primary min-h-[44px]"
                         autoComplete="off"
                       />
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setAmountText(formatRupiahInput(detail.outstanding))
-                          setConfirming(false)
-                        }}
-                        className="min-h-[44px] px-3 rounded-lg border border-border text-sm font-medium text-foreground hover:bg-accent flex-shrink-0"
-                      >
-                        Lunasi semua
-                      </button>
+                      {outstanding > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAmountText(formatRupiahInput(detail.outstanding))
+                            setConfirming(false)
+                          }}
+                          className="min-h-[44px] px-3 rounded-lg border border-border text-sm font-medium text-foreground hover:bg-accent flex-shrink-0"
+                        >
+                          Lunasi semua
+                        </button>
+                      )}
                     </div>
-                    {amount > outstanding && (
-                      <p className="text-xs text-destructive">Nominal melebihi total piutang ({formatRupiah(outstanding)})</p>
+                    {toDeposit > 0 && outstanding > 0 && (
+                      <p className="text-xs text-emerald-700 dark:text-emerald-400">
+                        Melunasi semua piutang ({formatRupiah(outstanding)}), lebihnya {formatRupiah(toDeposit)} masuk deposit.
+                      </p>
                     )}
                   </div>
 
@@ -441,13 +492,15 @@ export default function PiutangClient({ paymentMethods, hasOpenShift, initialCus
                     >
                       {submitting && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
                       {confirming
-                        ? `Konfirmasi terima ${formatRupiah(amount)} (${selectedMethod?.name ?? ''})`
-                        : 'Terima Pembayaran'}
+                        ? toDeposit > 0
+                          ? `Konfirmasi terima ${formatRupiah(amount)} (${selectedMethod?.name ?? ''}) — ${formatRupiah(toDeposit)} jadi deposit`
+                          : `Konfirmasi terima ${formatRupiah(amount)} (${selectedMethod?.name ?? ''})`
+                        : outstanding > 0
+                          ? 'Terima Pembayaran'
+                          : 'Isi Deposit'}
                     </button>
                   </div>
                 </form>
-              </>
-            )}
 
             {detail.recentPayments.length > 0 && (
               <div>

@@ -15,8 +15,11 @@ import {
   asc,
   desc,
   sql,
+  inArray,
 } from '@/lib/db'
 import { alokasiPembayaranHutang } from '@/lib/debt-payment-alloc'
+import { findCashierOpenShift } from '@/lib/services/pos-drawer-shift'
+import { customerDepositBalance, listCustomerDepositBalances } from '@/lib/services/customer-deposit-service'
 
 const STATUS_TIDAK_AKTIF = ['PAID', 'VOIDED']
 
@@ -36,7 +39,10 @@ export interface PosDebtor {
   phone: string | null
   outstanding: number
   debtCount: number
-  oldestAt: string
+  /** null = pelanggan tanpa piutang (muncul karena punya deposit atau hasil pencarian). */
+  oldestAt: string | null
+  /** Saldo Deposit Pelanggan di cabang ini (Tahap 4b). */
+  deposit: number
 }
 
 export async function listDebtors(branchId: number, q: string, limit = 50): Promise<PosDebtor[]> {
@@ -64,14 +70,44 @@ export async function listDebtors(branchId: number, q: string, limit = 50): Prom
     .orderBy(desc(outstanding))
     .limit(limit)
 
-  return rows.map((r) => ({
+  const debtors: PosDebtor[] = rows.map((r) => ({
     customerId: r.customerId,
     name: r.name,
     phone: r.phone ?? null,
     outstanding: Number(r.outstanding),
     debtCount: Number(r.debtCount),
     oldestAt: new Date(r.oldestAt).toISOString(),
+    deposit: 0,
   }))
+
+  // Deposit Pelanggan 4b: pemegang saldo deposit cabang ini ikut tampil, dan pencarian juga menemukan
+  // pelanggan tanpa piutang supaya kasir bisa Isi Deposit untuk siapa saja.
+  const deposits = await listCustomerDepositBalances(db, { branchId })
+  const depositById = new Map(deposits.filter((d) => d.balance > 0).map((d) => [d.customerId, d.balance]))
+  for (const d of debtors) d.deposit = depositById.get(d.customerId) ?? 0
+
+  const known = new Set(debtors.map((d) => d.customerId))
+  const extraIds = [...depositById.keys()].filter((id) => !known.has(id))
+  const nameFilter = cari ? or(ilike(customers.name, `%${cari}%`), ilike(customers.phone, `%${cari}%`)) : undefined
+  const extra = extraIds.length > 0 || cari.length >= 2
+    ? await db
+        .select({ id: customers.id, name: customers.name, phone: customers.phone })
+        .from(customers)
+        .where(and(
+          eq(customers.isInternalBranch, false),
+          // Pencarian ≥ 2 huruf: semua pelanggan yang cocok. Tanpa itu: hanya pemegang deposit.
+          cari.length >= 2 ? nameFilter : and(inArray(customers.id, extraIds), nameFilter),
+        ))
+        .orderBy(asc(customers.name))
+        .limit(limit)
+    : []
+  for (const c of extra) {
+    if (known.has(c.id)) continue
+    const deposit = depositById.get(c.id) ?? 0
+    debtors.push({ customerId: c.id, name: c.name, phone: c.phone ?? null, outstanding: 0, debtCount: 0, oldestAt: null, deposit })
+    known.add(c.id)
+  }
+  return debtors.slice(0, limit)
 }
 
 export interface PosDebtRow {
@@ -82,6 +118,8 @@ export interface PosDebtRow {
   branchName: string | null
   totalAmount: number
   paidAmount: number
+  /** Bagian nota yang dibayar dari deposit (Tahap 4b). */
+  depositAppliedAmount: number
   remainingAmount: number
   status: string
   note: string | null
@@ -102,6 +140,8 @@ export interface PosDebtPaymentRow {
 export interface PosCustomerDebtDetail {
   customer: { id: number; name: string; phone: string | null }
   outstanding: number
+  /** Saldo Deposit Pelanggan di cabang ini. */
+  depositBalance: number
   debts: PosDebtRow[]
   recentPayments: PosDebtPaymentRow[]
 }
@@ -127,6 +167,7 @@ export async function getCustomerDebtDetail(
         branchName: branches.name,
         totalAmount: customerDebts.totalAmount,
         paidAmount: customerDebts.paidAmount,
+        depositAppliedAmount: customerDebts.depositAppliedAmount,
         remainingAmount: customerDebts.remainingAmount,
         status: customerDebts.status,
         note: customerDebts.note,
@@ -167,6 +208,7 @@ export async function getCustomerDebtDetail(
     branchName: d.branchName ?? null,
     totalAmount: d.totalAmount,
     paidAmount: d.paidAmount,
+    depositAppliedAmount: d.depositAppliedAmount,
     remainingAmount: d.remainingAmount,
     status: d.status,
     note: d.note ?? null,
@@ -175,6 +217,7 @@ export async function getCustomerDebtDetail(
   return {
     customer: { id: customer.id, name: customer.name, phone: customer.phone ?? null },
     outstanding: debts.reduce((n, d) => n + d.remainingAmount, 0),
+    depositBalance: await customerDepositBalance(db, customerId, branchId),
     debts,
     recentPayments: paymentRows.map((p) => ({
       id: p.id,
@@ -284,4 +327,23 @@ export async function getPaymentMethodForDebt(paymentMethodId: number) {
     .where(eq(paymentMethods.id, paymentMethodId))
     .limit(1)
   return method ?? null
+}
+
+export class PosShiftError extends Error {
+  constructor(public readonly status: number, message: string) {
+    super(message)
+    this.name = 'PosShiftError'
+  }
+}
+
+/**
+ * Uang yang diterima kasir (pelunasan piutang, Isi Deposit) masuk laci, jadi wajib ada shift terbuka di
+ * cabang POS ini dan penerimanya kasir aktif di shift itu — sama seperti syarat mencatat transaksi.
+ */
+export async function requireCashierShiftForPos(branchId: number, userId: number): Promise<number> {
+  // Multi laci: uang masuk laci (shift) tempat kasir ini bergabung.
+  const { shift, isCashierInShift } = await findCashierOpenShift(db, branchId, userId)
+  if (!shift) throw new PosShiftError(409, 'Belum ada shift aktif di cabang ini. Buka shift dulu.')
+  if (!isCashierInShift) throw new PosShiftError(403, 'Anda belum bergabung di shift yang sedang berjalan')
+  return shift.id
 }
