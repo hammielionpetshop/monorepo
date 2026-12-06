@@ -6,7 +6,7 @@ import { placementOn, todayWib } from '@/modules/employees';
 import { loadRows, resolveSetting, setSettingsBatch, settingOn, upcomingRows, type AnnounceChoice } from '@/modules/settings';
 import type { DeductionInput, SlipLineDetails } from '../rules/payslip';
 import { addPeriods, longDate, periodEndOf, rupiah, type IsoDate } from '../rules/salary';
-import { SO_MODE_LABELS, lateProducts, settleSo, signedValue, type SoLossMode, type SoRow, type SoSettlement } from '../rules/so-variance';
+import { SO_BASELINE_PERIODS, SO_MODE_LABELS, isSoBaseline, lateProducts, settleSo, signedValue, type SoLossMode, type SoRow, type SoSettlement } from '../rules/so-variance';
 import { periodChoices } from './attendance-pay';
 import { loadTimelines, lossHolders, periodOf, type Timeline } from './deduction-data';
 import { officePercentOn } from './losses';
@@ -29,7 +29,10 @@ async function kasirBranches(): Promise<{ id: number; name: string }[]> {
   return rows.map((r) => ({ id: Number(r.id), name: r.name }));
 }
 
-/** Barang SO Bulanan yang disetujui di periode q (tanggal WIB), dengan penjaganya saat disetujui. */
+/**
+ * Barang SO Bulanan yang disetujui di periode q (tanggal WIB), dengan penjaganya saat disetujui. Barang SO Dasar
+ * (`SO_BASELINE_PERIODS`) tidak pernah ikut, kapan pun disetujuinya.
+ */
 async function approvedRows(q: IsoDate, branchId: number | null = null): Promise<ItemRow[]> {
   const rows = await db.execute<ItemRow>(sql`
     select i.item_id, b.id as branch_id, i.product_id, i.sku, i.product_name, i.uom_name, i.variance_qty, i.cost_value,
@@ -44,6 +47,7 @@ async function approvedRows(q: IsoDate, branchId: number | null = null): Promise
     ) g on true
     left join hris.employees e on e.id = g.employee_id
     where i.item_status = 'APPROVED' and i.variance_qty <> 0 and i.decided_at is not null
+      and i.so_period_start::text not in (${sql.join(SO_BASELINE_PERIODS.map((p) => sql`${p}`), sql`, `)})
       and i.decided_at >= ${wibStart(q)} and i.decided_at < ${wibStart(addPeriods(q, 1))}
       ${branchId != null ? sql`and b.id = ${branchId}` : sql``}
     order by i.product_name, i.item_id`);
@@ -123,6 +127,8 @@ async function lateOf(branchId: number, q: IsoDate, today: IsoDate): Promise<Map
 }
 
 async function lateFineOf(branchId: number, q: IsoDate): Promise<number> {
+  // SO Dasar: tanpa denda terlambat (keputusan owner 2026-12-07, "tanpa potongan").
+  if (isSoBaseline(q)) return 0;
   return Math.max(0, Number(await settingOn<number>('payroll.so_late_fine', q, { branchId })) || 0);
 }
 
@@ -221,7 +227,7 @@ export async function soVarianceScreen(actor: Actor | null, input: { period: str
       late: [...late].map(([employeeId, count]) => ({ employeeId, name: names.get(employeeId) ?? `#${employeeId}`, count })),
     });
   }
-  return { period, periods, periodEnded: period.end < today, branches };
+  return { period, periods, periodEnded: period.end < today, baseline: isSoBaseline(period.start), branches };
 }
 
 // ---- Pengaturan (tab Selisih SO Bulanan di Tanggungan Kehilangan) ----

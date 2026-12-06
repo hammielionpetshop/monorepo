@@ -33,6 +33,9 @@ CREATE TABLE IF NOT EXISTS petshop.products (
 );
 CREATE TABLE IF NOT EXISTS petshop.product_uom_conversions (id serial PRIMARY KEY, product_id integer NOT NULL, uom_id integer NOT NULL, ratio integer NOT NULL DEFAULT 1, weight_gram integer);
 CREATE TABLE IF NOT EXISTS petshop.suppliers (id serial PRIMARY KEY, name varchar(100) NOT NULL, is_active boolean NOT NULL DEFAULT true);
+-- SO verifikasi kantor Tahap 1 (migrasi hris 0087): barcode utama + tambahan untuk view hris.pos_product_barcodes.
+ALTER TABLE petshop.products ADD COLUMN IF NOT EXISTS barcode varchar(50);
+CREATE TABLE IF NOT EXISTS petshop.product_barcodes (id serial PRIMARY KEY, product_id integer NOT NULL, barcode varchar(50) NOT NULL UNIQUE);
 -- LT1a (migrasi logistics 0003): pelanggan, cara kirim nota, dan PO Internal untuk view logistics.pos_customers,
 -- pos_truck_sales, pos_truck_transfers. Jam kasir `timestamp` UTC tanpa zona, seperti aslinya.
 CREATE TABLE IF NOT EXISTS petshop.customers (
