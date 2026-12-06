@@ -220,7 +220,7 @@ export default function PriceReviewPanel({
     <div className="space-y-4">
       <p className="text-sm text-muted-foreground">
         Barang yang modalnya naik dari barang masuk. Usulan harga mempertahankan persentase untung lama dan dibulatkan
-        ke atas ke Rp 100. <b className="text-foreground">Setujui</b> langsung mengubah harga di Manajemen Harga cabang
+        ke atas: harga Retail ke Rp 500 (mudah kembalian), jenis harga lain ke Rp 100. <b className="text-foreground">Setujui</b> langsung mengubah harga di Manajemen Harga cabang
         itu; modal yang masih ditahan (naik ≥ 30%) ikut disetujui. Selama belum diperiksa, kasir menolak harga yang di
         bawah modal.
       </p>

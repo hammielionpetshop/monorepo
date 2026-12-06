@@ -147,7 +147,7 @@ function buildLines(
       marginPercent: unitCost !== null ? marginPercent(price, unitCost) : null,
       suggested:
         unitCost !== null && costs.newCostPerBase !== null
-          ? suggestSellPrice({ price, oldCostPerBase, newCostPerBase: costs.newCostPerBase, unitCost })
+          ? suggestSellPrice({ price, oldCostPerBase, newCostPerBase: costs.newCostPerBase, unitCost, tierType: r.tierType })
           : price,
     }
   })
