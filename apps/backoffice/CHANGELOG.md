@@ -2,6 +2,22 @@
 
 # Changelog
 
+## [1.107.153] - 2026-12-06
+
+### Fixed
+- **Halaman Utang Stok kini bisa dibaca tanpa istilah teknis.** Judul, penjelasan, dan nama kolom memakai bahasa sehari-hari (tanpa "Oversell", "FIFO", "write-off"), dan menjelaskan bahwa utang lunas sendiri saat barang yang sama masuk.
+  - Kolom jumlah sebelumnya terbalik (yang tampil "sisa / kurang" padahal judulnya "kurang / sisa"); sekarang ditulis "Belum tertutup", ditambah "dari N yang terjual lebih" bila sudah lunas sebagian.
+  - Nomor nota atau nomor kiriman cabang bisa diklik untuk membuka dokumennya.
+  - Label umur "N HARI — TINJAU" diganti "Sudah N hari. Cek apakah barangnya ada di rak."
+  - Tombol tutup manual diganti tombol kecil "Barang hilang/rusak" dan jendelanya wajib dijawab (tidak tertutup bila klik di luar), dengan penjelasan sederhana.
+  - Nama menu "Utang Stok (Oversell)" menjadi "Utang Stok".
+
+## [1.107.152] - 2026-12-05
+
+### Added
+- **Buku Panduan: bab baru "Uang Shift Harian".** Kartu "Buka & Tutup Shift" yang dulu bertulisan "Segera hadir" sekarang bisa dibuka (menu Panduan di Back Office, tombol Panduan di POS). Isinya satu alur lengkap dari POS Buka Shift → Catat Expense → Settlement / Tutup Shift → Setor Tunai → Back Office Setoran (verifikasi) → Minus Kasir → HRIS Minus Kas → Finance Dana Perusahaan. Setiap langkah menyebut aplikasi dan menu, siapa yang mengerjakan, akibatnya, dan contoh tampilan bernomor. Ada juga bagian "Kalau ada masalah", termasuk Pengeluaran Susulan.
+  - Tampilan saja. Tidak ada perubahan data, uang, atau stok.
+
 ## [1.107.151] - 2026-12-05
 
 ### Changed

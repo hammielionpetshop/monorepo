@@ -12,6 +12,7 @@ import {
   permissions,
   rolePermissions,
   userPermissions,
+  userBranchAssignments,
   eq,
   and,
   or,
@@ -81,7 +82,12 @@ async function resolveApprover(branchId: number, pin: string): Promise<number | 
         ? inArray(users.roleId, roleIds)
         : inArray(users.id, userIds)
 
-  // Penyetuju harus berada di cabang yang sama, kecuali OWNER/GM yang cakupannya lintas cabang.
+  // Penyetuju harus berada di cabang yang sama (cabang utama atau cabang tambahan yang
+  // ditugaskan), kecuali OWNER/GM yang cakupannya lintas cabang.
+  const assignedHere = db
+    .select({ userId: userBranchAssignments.userId })
+    .from(userBranchAssignments)
+    .where(eq(userBranchAssignments.branchId, branchId))
   const candidates = await db
     .select({ id: users.id, pinHash: users.pinHash })
     .from(users)
@@ -91,7 +97,7 @@ async function resolveApprover(branchId: number, pin: string): Promise<number | 
         eq(users.isActive, true),
         isNotNull(users.pinHash),
         authorityFilter,
-        or(eq(users.branchId, branchId), inArray(roles.name, ['OWNER', 'GM'])),
+        or(eq(users.branchId, branchId), inArray(users.id, assignedHere), inArray(roles.name, ['OWNER', 'GM'])),
       ),
     )
     .limit(30)
