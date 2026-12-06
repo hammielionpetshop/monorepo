@@ -197,7 +197,7 @@ export function PriceReviewPrint({
       howto={
         <>
           <b>Harga jual usulan</b> = harga jual baru yang disarankan sistem supaya persentase untung tetap sama seperti
-          sebelum modal naik (dibulatkan ke atas ke Rp 100). <b>Untung bila harga jual tidak naik</b> = untung yang tersisa
+          sebelum modal naik (dibulatkan ke atas: Retail ke Rp 500, jenis harga lain ke Rp 100). <b>Untung bila harga jual tidak naik</b> = untung yang tersisa
           kalau harga jual lama tetap dipakai dengan modal baru; merah berarti rugi. Centang satu keputusan per barang. Bila
           owner menentukan harga sendiri, tulis di kolom &quot;Harga ACC owner&quot;.
         </>

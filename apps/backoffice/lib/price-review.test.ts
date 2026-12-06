@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { costChangePercent, roundUpPrice, suggestSellPrice } from './price-review'
+import { costChangePercent, priceRoundingFor, roundUpPrice, suggestSellPrice } from './price-review'
 
 describe('roundUpPrice', () => {
   it('dibulatkan ke atas ke 100, kelipatan pas tetap', () => {
@@ -25,6 +25,32 @@ describe('suggestSellPrice', () => {
   it('tanpa modal lama: harga lama, dinaikkan ke modal bila kurang', () => {
     expect(suggestSellPrice({ price: 8000, oldCostPerBase: null, newCostPerBase: 5000, unitCost: 5000 })).toBe(8000)
     expect(suggestSellPrice({ price: 4000, oldCostPerBase: 0, newCostPerBase: 5000, unitCost: 5000 })).toBe(5000)
+  })
+})
+
+describe('harga RETAIL dibulatkan ke atas ke Rp500 (keputusan owner 2026-12-06)', () => {
+  it('contoh owner: 10.100 → 10.500, 10.600 → 11.000, kelipatan 500 pas tetap', () => {
+    expect(roundUpPrice(10100, 500)).toBe(10500)
+    expect(roundUpPrice(10600, 500)).toBe(11000)
+    expect(roundUpPrice(10500, 500)).toBe(10500)
+    expect(roundUpPrice(10000, 500)).toBe(10000)
+  })
+
+  it('hanya RETAIL; jenis harga lain tetap Rp100', () => {
+    expect(priceRoundingFor('RETAIL')).toBe(500)
+    expect(priceRoundingFor('GROSIR')).toBe(100)
+    expect(priceRoundingFor('RESELLER')).toBe(100)
+    expect(priceRoundingFor(null)).toBe(100)
+  })
+
+  it('usulan RETAIL: 6.666,67 → 7.000; usulan GROSIR yang sama → 6.700', () => {
+    const base = { price: 5000, oldCostPerBase: 3750, newCostPerBase: 5000, unitCost: 5000 }
+    expect(suggestSellPrice({ ...base, tierType: 'RETAIL' })).toBe(7000)
+    expect(suggestSellPrice({ ...base, tierType: 'GROSIR' })).toBe(6700)
+  })
+
+  it('batas bawah modal RETAIL juga dibulatkan ke 500', () => {
+    expect(suggestSellPrice({ price: 3000, oldCostPerBase: 3750, newCostPerBase: 5000, unitCost: 5050, tierType: 'RETAIL' })).toBe(5500)
   })
 })
 
