@@ -610,6 +610,13 @@
       "when": 1796474866777,
       "tag": "0086_weekly_pay_payments",
       "breakpoints": true
+    },
+    {
+      "idx": 87,
+      "version": "7",
+      "when": 1796578613785,
+      "tag": "0087_so_barcodes",
+      "breakpoints": true
     }
   ]
 }

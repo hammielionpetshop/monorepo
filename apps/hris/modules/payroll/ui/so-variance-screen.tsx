@@ -32,16 +32,25 @@ function ItemList({ items }: { items: Item[] }) {
 }
 
 /** SO-4 Selisih SO Bulanan: per cabang per periode (tanggal disetujui kantor), siapa menanggung berapa. Hanya baca. */
-export function SoVarianceScreen({ period, periods, periodEnded, branches }: {
+export function SoVarianceScreen({ period, periods, periodEnded, baseline, branches }: {
   period: { start: string; label: string };
   periods: { start: string; label: string }[];
   periodEnded: boolean;
+  /** Periode SO Dasar (keputusan owner 2026-12-07): tanpa potongan. */
+  baseline: boolean;
   branches: Branch[];
 }) {
   const missing = branches.filter((b) => b.officePercent == null && b.rowCount > 0);
   return (
     <div className="space-y-4">
-      {missing.length > 0 && (
+      {baseline && (
+        <Alert tone="info" title="SO Dasar — tanpa potongan">
+          SO Bulanan periode ini adalah SO pertama sesudah barang dibagi ke penjaga. Angka yang disetujui kantor menjadi stok yang
+          disepakati; tidak ada potongan kehilangan dan tidak ada denda terlambat, walau disetujui sesudah tanggal 25.
+          Potongan mulai SO periode berikutnya.
+        </Alert>
+      )}
+      {!baseline && missing.length > 0 && (
         <Alert tone="danger" title="Persen kantor belum diisi">
           {missing.map((b) => b.branchName).join(', ')} belum punya persen kantor untuk periode ini, jadi selisih SO-nya belum dipotong.{' '}
           <Link className="underline" href="/settings/loss-liabilities">Isi di Tanggungan Kehilangan</Link>

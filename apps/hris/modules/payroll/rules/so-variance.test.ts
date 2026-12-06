@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { afterOffice, lateProducts, netSo, settleSo, signedValue, type SoRow } from './so-variance';
+import { afterOffice, isSoBaseline, lateProducts, netSo, settleSo, signedValue, type SoRow } from './so-variance';
 
 let nextId = 1;
 const row = (guardId: number | null, varianceQty: number, costValue: number, extra: Partial<SoRow> = {}): SoRow => ({
@@ -97,5 +97,15 @@ describe('lateProducts (U5)', () => {
   it('belum terkirim tepat waktu atau hitung ulang belum dikirim = terlambat', () => {
     expect(lateProducts({ guarded: [1, 2, 3, 4], countedInTime: new Set([1, 2, 4]), openRecounts: new Set([4]) })).toEqual([3, 4]);
     expect(lateProducts({ guarded: [1], countedInTime: new Set([1]), openRecounts: new Set() })).toEqual([]);
+  });
+});
+
+describe('isSoBaseline (SO Dasar, owner 2026-12-07)', () => {
+  it('periode 26 Nov 2026 = SO Dasar, tanpa potongan', () => {
+    expect(isSoBaseline('2026-11-26')).toBe(true);
+  });
+  it('periode berikutnya dan sebelumnya bukan SO Dasar', () => {
+    expect(isSoBaseline('2026-12-26')).toBe(false);
+    expect(isSoBaseline('2026-10-26')).toBe(false);
   });
 });
