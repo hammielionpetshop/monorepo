@@ -5,6 +5,7 @@ const verifyAccessToken = vi.fn();
 const eq = vi.fn((left, right) => ({ type: "eq", left, right }));
 const or = vi.fn((...conditions) => ({ type: "or", conditions }));
 const and = vi.fn((...conditions) => ({ type: "and", conditions }));
+const inArray = vi.fn((left, right) => ({ type: "inArray", left, right }));
 
 const cookieStore = {
   get: vi.fn((name: string) => {
@@ -32,7 +33,12 @@ vi.mock("@/lib/db", () => ({
     branchId: "users.branchId",
   },
   roles: { id: "roles.id", name: "roles.name" },
+  userBranchAssignments: {
+    userId: "uba.userId",
+    branchId: "uba.branchId",
+  },
   eq,
+  inArray,
   or,
   and,
 }));
@@ -63,5 +69,23 @@ describe("GET /api/pos/users", () => {
     expect(res.status).toBe(403);
     expect(json.error).toContain("Cabang");
     expect(db.select).not.toHaveBeenCalled();
+  });
+
+  it("includes kasir yang ditugaskan ke cabang ini sebagai cabang tambahan", async () => {
+    selectChain.where
+      .mockReturnValueOnce({ subquery: "assigned" })
+      .mockResolvedValueOnce([{ id: 37, name: "Mutiara", role: "KASIR" }]);
+    const { GET } = await import("./route");
+
+    const res = await GET(new NextRequest("http://localhost/api/pos/users?branchId=2"));
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual([{ id: 37, name: "Mutiara", role: "KASIR" }]);
+    expect(eq).toHaveBeenCalledWith("uba.branchId", 2);
+    expect(inArray).toHaveBeenCalledWith("users.id", { subquery: "assigned" });
+    expect(or).toHaveBeenCalledWith(
+      { type: "eq", left: "users.branchId", right: 2 },
+      { type: "inArray", left: "users.id", right: { subquery: "assigned" } },
+    );
   });
 });

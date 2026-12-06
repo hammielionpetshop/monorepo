@@ -2,7 +2,7 @@ import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
 
 import { verifyAccessToken } from "@/lib/auth";
-import { and, db, eq, or, roles, users } from "@/lib/db";
+import { and, db, eq, inArray, or, roles, userBranchAssignments, users } from "@/lib/db";
 import { getPosBranchId } from "@/lib/pos-branch";
 
 export const dynamic = "force-dynamic";
@@ -33,8 +33,12 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    // Kasir dan Manager difilter per cabang (branchId di record mereka).
-    // Owner tidak terikat cabang — ditampilkan untuk semua cabang.
+    // Kasir dan Manager tampil di cabang utamanya DAN di cabang tambahan yang ditugaskan
+    // (user_branch_assignments), sama seperti aturan login. Owner tampil di semua cabang.
+    const assignedHere = db
+      .select({ userId: userBranchAssignments.userId })
+      .from(userBranchAssignments)
+      .where(eq(userBranchAssignments.branchId, branchId));
     const result = await db
       .select({
         id: users.id,
@@ -48,7 +52,7 @@ export async function GET(req: NextRequest) {
           eq(users.isActive, true),
           or(
             and(
-              eq(users.branchId, branchId),
+              or(eq(users.branchId, branchId), inArray(users.id, assignedHere)),
               or(
                 eq(roles.name, 'KASIR'),
                 eq(roles.name, 'MANAGER')
