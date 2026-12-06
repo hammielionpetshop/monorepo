@@ -39,9 +39,16 @@ export type BackofficeAccessView = {
 
 const fail = (status: 400 | 404 | 409, error: string) => ({ ok: false as const, status, error });
 
-/** Username dari bagian depan email; diberi akhiran angka bila sudah dipakai. */
-async function freeUsername(email: string | null, code: string): Promise<string> {
-  const base = ((email ?? '').split('@')[0] || code).toLowerCase().replace(/[^a-z0-9._-]/g, '').slice(0, 40) || code.toLowerCase();
+/** Kata pertama nama karyawan, huruf kecil (keputusan owner 2026-12-06: "Naswa Fauziah" → "naswa"). */
+export function usernameBase(employeeName: string, email: string | null, code: string): string {
+  const clean = (value: string) => value.toLowerCase().replace(/[^a-z0-9._-]/g, '').slice(0, 40);
+  const firstWord = employeeName.trim().split(/\s+/)[0] ?? '';
+  return clean(firstWord) || clean((email ?? '').split('@')[0]) || clean(code) || 'kasir';
+}
+
+/** Username dari kata pertama nama; diberi akhiran angka bila sudah dipakai. */
+async function freeUsername(employeeName: string, email: string | null, code: string): Promise<string> {
+  const base = usernameBase(employeeName, email, code);
   for (let n = 1; n < 100; n += 1) {
     const candidate = n === 1 ? base : `${base}${n}`;
     const [taken] = await db.select({ id: users.id }).from(users).where(sql`lower(${users.username}) = ${candidate}`).limit(1);
@@ -65,7 +72,7 @@ async function revokeOpenAccess(userId: number, accountId: number, reason: strin
  */
 export async function setBackofficeAccess(input: BackofficeAccessInput): Promise<BackofficeAccessOutcome> {
   const authSql = getAuthSql();
-  const [account] = await authSql`select id, email, password_hash, is_active from auth.accounts where id = ${input.accountId}`;
+  const [account] = await authSql`select id, email, login_email, password_hash, is_active from auth.accounts where id = ${input.accountId}`;
   if (!account) return fail(404, 'Akun tidak ditemukan.');
   if (input.accountId === input.actorAccountId) return fail(400, 'Akses kasir akun sendiri tidak bisa diubah.');
 
@@ -89,12 +96,13 @@ export async function setBackofficeAccess(input: BackofficeAccessInput): Promise
       userId = existing.id;
     } else {
       if (!account.password_hash) return fail(400, 'Akun belum punya password.');
-      const email = account.email as string | null;
+      // Akun dari formulir pendaftaran hanya punya email login @hammielion.com (kolom email kosong).
+      const email = (account.email ?? account.login_email) as string | null;
       const [emailTaken] = email
         ? await db.select({ id: users.id }).from(users).where(sql`lower(${users.email}) = ${email}`).limit(1)
         : [];
       const { pin } = await getDefaultCredentials();
-      const username = await freeUsername(email, input.employeeCode);
+      const username = await freeUsername(input.employeeName, email, input.employeeCode);
       const pinHash = await argon2.hash(pin);
       userId = await db.transaction(async (trx) => {
         const [row] = await trx.insert(users).values({
