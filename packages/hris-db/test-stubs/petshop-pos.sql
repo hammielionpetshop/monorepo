@@ -117,5 +117,7 @@ CREATE TABLE IF NOT EXISTS petshop.stock_opnames (
 CREATE TABLE IF NOT EXISTS petshop.stock_opname_items (
   id serial PRIMARY KEY, so_id integer NOT NULL, product_id integer NOT NULL, uom_id integer NOT NULL DEFAULT 1,
   variance_qty integer NOT NULL DEFAULT 0, variance_cost_value integer, is_recounted boolean NOT NULL DEFAULT false,
-  recount_variance_qty integer, item_status varchar(20), decided_at timestamp, recount_requested_at timestamp, recounted_at timestamp
+  recount_variance_qty integer, item_status varchar(20), decided_at timestamp, recount_requested_at timestamp, recounted_at timestamp,
+  -- SO verifikasi kantor Tahap 2a (petshop 0085): Hitung Kantor disaksikan + penghitung HRIS.
+  office_counted_at timestamp, office_variance_qty integer, office_witnesses varchar(500), counted_by_hris_employee_id integer
 );

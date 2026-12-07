@@ -12,8 +12,9 @@ vi.mock('@/lib/authz', () => ({
 import { POST as createSoRoute } from '../../app/api/bo/stock-opnames/route'
 import { PATCH as decideRoute } from '../../app/api/bo/stock-opnames/[id]/items/decide/route'
 import { PATCH as editItemsRoute } from '../../app/api/bo/stock-opnames/[id]/items/route'
+import { POST as officeCountRoute } from '../../app/api/bo/stock-opnames/[id]/monthly/office-count/route'
 import {
-  monthlyProgress, monthlyReview, monthlySoNumber, openMonthlySo, recordMonthlyCount, recordMonthlyRecount, recountDueOn, requestMonthlyRecount,
+  monthlyProgress, monthlyReview, monthlySoNumber, officeCountMonthly, openMonthlySo, recordMonthlyCount, recordMonthlyRecount, recountDueOn, requestMonthlyRecount,
   SoMonthlyError,
 } from './so-monthly'
 
@@ -168,5 +169,55 @@ describe('SO Bulanan (DB lokal)', () => {
     expect((await pendingDamagedProductIds(branchId, [d])).size).toBe(0)
     expect((await decideRoute(json({ decisions: [{ itemId: item.id, action: 'APPROVE' }] }, 'PATCH') as never, ctx)).status).toBeLessThan(300)
     expect(await stockOf(d)).toBe(6)
+  })
+
+  it('Tahap 2a: Hitung Kantor — saat menunggu hitung ulang, barang belum dihitung penjaga; langsung disetujui pakai angka kantor', async () => {
+    const [so] = await db.select().from(stockOpnames).where(and(eq(stockOpnames.branchId, branchId), eq(stockOpnames.periodStart, period)))
+    const ctx = { params: Promise.resolve({ id: String(so.id) }) }
+    const [pcs] = await db.select({ uomId: products.baseUomId }).from(products).where(eq(products.id, b))
+    const make = async (name: string, qty: number) => {
+      const id = (await db.insert(products).values({ name: `${name} ${run}`, baseUomId: pcs.uomId, defaultCostPrice: 1000 }).returning())[0].id
+      await db.insert(productStocks).values({ productId: id, branchId, uomId: pcs.uomId, qty })
+      await db.insert(productStockBatches).values({ productId: id, branchId, uomId: pcs.uomId, qtyReceived: qty, qtyRemaining: qty, costPrice: 1000 })
+      return id
+    }
+    // E: stok 10, penjaga hitung 4 (−6), kantor minta hitung ulang, lalu kantor datang sendiri: 9 (−1).
+    const e = await make('SB E', 10)
+    const counted = await recordMonthlyCount({ branchId, periodStart: period, productId: e, physicalBaseQty: 4, employeeId: 7, employeeName: 'Ani' })
+    await requestMonthlyRecount({ soId: so.id, itemId: counted.itemId, userId, note: 'selisih terlalu besar', today: '2027-01-10' })
+    await expect(officeCountMonthly({ soId: so.id, userId, itemId: counted.itemId, physicalBaseQty: 9, witnesses: [' ', ''] })).rejects.toMatchObject({ status: 400 })
+    await expect(officeCountMonthly({ soId: so.id, userId, itemId: counted.itemId, physicalBaseQty: -1, witnesses: ['Ani'] })).rejects.toMatchObject({ status: 400 })
+    const res = await officeCountRoute(json({ itemId: counted.itemId, physicalQty: 9, witnesses: ['Ani', 'Ani', 'Budi'], note: 'satu di gudang' }) as never, ctx)
+    expect(res.status).toBe(200)
+    expect(await res.json()).toMatchObject({ varianceQty: -1, varianceCostValue: 1000 })
+    expect(await stockOf(e)).toBe(9)
+    const [item] = await db.select().from(stockOpnameItems).where(eq(stockOpnameItems.id, counted.itemId))
+    expect(item).toMatchObject({
+      itemStatus: 'APPROVED', decidedById: userId, physicalQty: 4, varianceQty: -6, countedByName: 'Ani',
+      officeSystemQty: 10, officePhysicalQty: 9, officeVarianceQty: -1, officeWitnesses: 'Ani, Budi', officeNote: 'satu di gudang', varianceCostValue: 1000,
+    })
+    // Sudah diputuskan: hitung kantor kedua, hitung ulang penjaga, dan Setujui ditolak.
+    await expect(officeCountMonthly({ soId: so.id, userId, itemId: counted.itemId, physicalBaseQty: 8, witnesses: ['Ani'] })).rejects.toMatchObject({ status: 409 })
+    await expect(recordMonthlyRecount({ branchId, periodStart: period, productId: e, physicalBaseQty: 9, employeeId: 7, employeeName: 'Ani' }))
+      .rejects.toMatchObject({ status: 409 })
+    expect((await decideRoute(json({ decisions: [{ itemId: counted.itemId, action: 'APPROVE' }] }, 'PATCH') as never, ctx)).status).toBe(409)
+    const progress = await monthlyProgress({ branchId, periodStart: period })
+    expect(progress.open && progress.items.find((i) => i.productId === e)).toMatchObject({ done: true, recountWanted: false })
+
+    // F: belum dihitung penjaga sama sekali → muncul di daftar belum dihitung; kantor hitung 3 dari stok 5 (−2).
+    const f = await make('SB F', 5)
+    expect((await monthlyReview(so.id))?.uncounted.map((u) => u.productId)).toContain(f)
+    const fr = await officeCountMonthly({ soId: so.id, userId, productId: f, physicalBaseQty: 3, witnesses: ['Budi'] })
+    expect(fr.varianceQty).toBe(-2)
+    expect(await stockOf(f)).toBe(3)
+    const review = await monthlyReview(so.id)
+    expect(review?.uncounted.map((u) => u.productId)).not.toContain(f)
+    expect(review?.items.find((i) => i.productId === f)).toMatchObject({ itemStatus: 'APPROVED', countedByName: null, officePhysicalQty: 3, officeVarianceQty: -2 })
+    // Penjaga yang menyusul mengirim hitungan barang itu ditolak (sudah masuk SO), dan kantor tidak bisa menghitungnya dobel.
+    await expect(recordMonthlyCount({ branchId, periodStart: period, productId: f, physicalBaseQty: 3, employeeId: 7, employeeName: 'Ani' }))
+      .rejects.toMatchObject({ status: 409 })
+    await expect(officeCountMonthly({ soId: so.id, userId, productId: f, physicalBaseQty: 3, witnesses: ['Budi'] })).rejects.toMatchObject({ status: 409 })
+    // Pilihan saksi = akun kasir aktif cabang (pengguna tes ini bukan KASIR/MANAGER, jadi tidak ikut).
+    expect(review?.witnessChoices).not.toContain(`SB${run}`)
   })
 })

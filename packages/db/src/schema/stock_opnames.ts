@@ -90,6 +90,15 @@ export const stockOpnameItems = petshop.table('stock_opname_items', {
   recountDueOn: date('recount_due_on', { mode: 'string' }),
   recountedByHrisEmployeeId: integer('recounted_by_hris_employee_id'),
   recountedByName: varchar('recounted_by_name', { length: 150 }),
+  // SO Bulanan — Hitung Kantor disaksikan (verifikasi kantor Tahap 2a): angka kantor sendiri yang langsung menyetujui
+  // barang. Bila terisi, selisih kantor ini yang membetulkan stok & jadi dasar tanggungan; hitungan penjaga tetap utuh.
+  officeCountedAt: timestamp('office_counted_at'),
+  officeCountedById: integer('office_counted_by_id').references(() => users.id),
+  officeSystemQty: integer('office_system_qty'),
+  officePhysicalQty: integer('office_physical_qty'),
+  officeVarianceQty: integer('office_variance_qty'),
+  officeWitnesses: varchar('office_witnesses', { length: 500 }),
+  officeNote: text('office_note'),
 }, (t) => [
   // Antrean item selisih yang masih menunggu keputusan admin, dipakai review
   // per-item SO Besar dan badge "SO Besar ada pending" — lihat idx di
