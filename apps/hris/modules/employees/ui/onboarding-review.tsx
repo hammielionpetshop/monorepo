@@ -189,7 +189,7 @@ function ReviewCard({ row, branches, positions, today, canDecide, canCorrect }: 
         footer={(
           <>
             <Button variant="ghost" onClick={() => setMode('view')}>Batal</Button>
-            <Button onClick={approve} loading={busy}>Setuju</Button>
+            <Button data-check-required onClick={approve} loading={busy}>Setuju</Button>
           </>
         )}
       >
@@ -203,15 +203,16 @@ function ReviewCard({ row, branches, positions, today, canDecide, canCorrect }: 
               {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
             </Select>
           </Field>
-          <Field id={`ap-position-${row.id}`} label="Jabatan">
-            <Select id={`ap-position-${row.id}`} value={approval.positionId} onChange={(e) => setApproval({ ...approval, positionId: e.target.value })}>
+          <Field id={`ap-position-${row.id}`} label="Jabatan" required>
+            <Select id={`ap-position-${row.id}`} value={approval.positionId} onChange={(e) => setApproval({ ...approval, positionId: e.target.value })} required>
               <option value="">— pilih jabatan —</option>
               {positions.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             </Select>
           </Field>
-          <Field id={`ap-status-${row.id}`} label="Status kerja">
+          <Field id={`ap-status-${row.id}`} label="Status kerja" required>
             <Select
               id={`ap-status-${row.id}`}
+              required
               value={approval.workStatus}
               onChange={(e) => setApproval({ ...approval, workStatus: e.target.value as WorkStatus })}
             >
@@ -219,9 +220,9 @@ function ReviewCard({ row, branches, positions, today, canDecide, canCorrect }: 
               {WORK_STATUSES.map((s) => <option key={s} value={s}>{WORK_STATUS_LABELS[s]}</option>)}
             </Select>
           </Field>
-          <Field id={`ap-joined-${row.id}`} label="Tanggal masuk" hint={row.values.joinedOn ? 'Diisi karyawan; betulkan bila salah.' : undefined}>
+          <Field id={`ap-joined-${row.id}`} label="Tanggal masuk" hint={row.values.joinedOn ? 'Diisi karyawan; betulkan bila salah.' : undefined} required>
             <Input
-              id={`ap-joined-${row.id}`} type="date" max={today} value={approval.joinedOn}
+              id={`ap-joined-${row.id}`} type="date" max={today} value={approval.joinedOn} required
               onChange={(e) => setApproval({ ...approval, joinedOn: e.target.value })}
             />
           </Field>
@@ -236,7 +237,7 @@ function ReviewCard({ row, branches, positions, today, canDecide, canCorrect }: 
         footer={(
           <>
             <Button variant="ghost" onClick={() => setMode('view')}>Batal</Button>
-            <Button variant="danger" onClick={() => send({ kind: 'reject', id: row.id, reason: note }, 'Pendaftaran ditolak dan dihapus.')} loading={busy}>
+            <Button variant="danger" data-check-required onClick={() => send({ kind: 'reject', id: row.id, reason: note }, 'Pendaftaran ditolak dan dihapus.')} loading={busy}>
               Tolak & hapus
             </Button>
           </>
@@ -247,8 +248,8 @@ function ReviewCard({ row, branches, positions, today, canDecide, canCorrect }: 
             Pendaftaran ini dihapus dan orangnya tidak pernah mendapat akun. Pakai untuk pendaftar yang bukan karyawan atau daftar ganda.
             Bila hanya ada data yang salah, pakai <span className="font-semibold">Tandai salah</span>.
           </p>
-          <Field id={`reject-note-${row.id}`} label="Alasan">
-            <Textarea id={`reject-note-${row.id}`} value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} />
+          <Field id={`reject-note-${row.id}`} label="Alasan" required>
+            <Textarea id={`reject-note-${row.id}`} value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} required minLength={5} />
           </Field>
           {error && <Alert tone="danger">{error}</Alert>}
         </div>
@@ -261,7 +262,7 @@ function ReviewCard({ row, branches, positions, today, canDecide, canCorrect }: 
         footer={(
           <>
             <Button variant="ghost" onClick={() => setMode('view')}>Batal</Button>
-            <Button variant="danger" onClick={() => send({ kind: 'needs_fix', id: row.id, note }, 'Ditandai salah. HR akan memperbaiki.')} loading={busy}>
+            <Button variant="danger" data-check-required onClick={() => send({ kind: 'needs_fix', id: row.id, note }, 'Ditandai salah. HR akan memperbaiki.')} loading={busy}>
               Kirim ke HR
             </Button>
           </>
@@ -269,8 +270,8 @@ function ReviewCard({ row, branches, positions, today, canDecide, canCorrect }: 
       >
         <div className="space-y-3">
           <p>HR akan memperbaiki data ini lalu memberi tahu karyawannya. Tulis apa yang salah.</p>
-          <Field id={`fix-note-${row.id}`} label="Yang salah">
-            <Textarea id={`fix-note-${row.id}`} value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} />
+          <Field id={`fix-note-${row.id}`} label="Yang salah" required>
+            <Textarea id={`fix-note-${row.id}`} value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} required minLength={5} />
           </Field>
           {error && <Alert tone="danger">{error}</Alert>}
         </div>

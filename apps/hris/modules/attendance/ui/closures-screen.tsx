@@ -77,7 +77,7 @@ export function ClosuresScreen({ rows, branches, canManage, today }: {
         footer={(
           <>
             {step > 1 ? <Button variant="secondary" onClick={() => setStep(step - 1)}>Kembali</Button> : <Button variant="secondary" onClick={() => setAdding(false)}>Batal</Button>}
-            {step < 3 ? <Button onClick={() => { setError(null); setStep(step + 1); }}>Lanjut</Button> : (
+            {step < 3 ? <Button data-check-required onClick={() => { setError(null); setStep(step + 1); }}>Lanjut</Button> : (
               <Button loading={busy} onClick={() => send(
                 { kind: 'closure', branchId: branchId ? Number(branchId) : null, startDate, endDate: end, reason },
                 'Hari tutup terpasang. Orang di cabang itu diberi tahu.', () => setAdding(false),
@@ -94,11 +94,11 @@ export function ClosuresScreen({ rows, branches, canManage, today }: {
                 {branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.name}</option>)}
               </Select>
             </Field>
-            <Field id="cl-start" label="Tanggal mulai"><Input id="cl-start" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} /></Field>
+            <Field id="cl-start" label="Tanggal mulai" required><Input id="cl-start" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} required /></Field>
             <Field id="cl-end" label="Tanggal akhir" hint="Kosongkan bila hanya satu hari."><Input id="cl-end" type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} /></Field>
           </div>
         )}
-        {step === 2 && <Field id="cl-reason" label="Alasan"><Textarea id="cl-reason" value={reason} onChange={(e) => setReason(e.target.value)} /></Field>}
+        {step === 2 && <Field id="cl-reason" label="Alasan" required><Textarea id="cl-reason" value={reason} onChange={(e) => setReason(e.target.value)} required /></Field>}
         {step === 3 && (
           <div className="space-y-2 text-sm">
             <p><b>{branchName}</b> tutup <b>{startDate || '-'}</b>{end !== startDate ? ` s.d. ${end}` : ''}.</p>
@@ -116,14 +116,14 @@ export function ClosuresScreen({ rows, branches, canManage, today }: {
         footer={(
           <>
             <Button variant="secondary" onClick={() => setCancelling(null)}>Kembali</Button>
-            <Button loading={busy} onClick={() => cancelling && send(
+            <Button loading={busy} data-check-required onClick={() => cancelling && send(
               { kind: 'closure_cancel', id: cancelling.id, reason: cancelReason }, 'Hari tutup dibatalkan.', () => setCancelling(null),
             )}>Batalkan hari tutup</Button>
           </>
         )}
       >
         <div className="space-y-3">
-          <Field id="cl-cancel" label="Alasan"><Textarea id="cl-cancel" value={cancelReason} onChange={(e) => setCancelReason(e.target.value)} /></Field>
+          <Field id="cl-cancel" label="Alasan" required><Textarea id="cl-cancel" value={cancelReason} onChange={(e) => setCancelReason(e.target.value)} required /></Field>
           {error && <Alert tone="danger">{error}</Alert>}
         </div>
       </Dialog>

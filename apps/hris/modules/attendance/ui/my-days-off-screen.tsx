@@ -124,16 +124,16 @@ export function MyDaysOffScreen(props: Props) {
             {row.chosenDate ? `Dipilih ${shortDate(row.chosenDate)}.` : `Paling lambat ${shortDate(row.chooseBy)}; lewat itu hangus.`} Boleh jatuh di periode berikutnya.
           </p>
           {row.movable && (
-            <div className="flex flex-wrap items-end gap-2">
-              <Field id={`rep-${row.id}`} label={row.chosenDate ? 'Geser ke tanggal' : 'Pilih tanggal'}>
-                <Select id={`rep-${row.id}`} value={replacementChoice[row.id] ?? ''} onChange={(e) => setReplacementChoice({ ...replacementChoice, [row.id]: e.target.value })}>
+            <div className="flex flex-wrap items-end gap-2" data-required-scope>
+              <Field id={`rep-${row.id}`} label={row.chosenDate ? 'Geser ke tanggal' : 'Pilih tanggal'} required>
+                <Select id={`rep-${row.id}`} value={replacementChoice[row.id] ?? ''} onChange={(e) => setReplacementChoice({ ...replacementChoice, [row.id]: e.target.value })} required>
                   <option value="">Pilih</option>
                   {row.options.map((option) => (
                     <option key={option.date} value={option.date} disabled={Boolean(option.block)}>{option.label}{option.block ? ` · ${option.block}` : ''}</option>
                   ))}
                 </Select>
               </Field>
-              <Button loading={busy} disabled={!replacementChoice[row.id]} onClick={async () => {
+              <Button loading={busy} data-check-required onClick={async () => {
                 if (await send({ action: 'replacement', id: row.id, date: replacementChoice[row.id] })) { toast('Libur pengganti tersimpan.', 'ok'); router.refresh(); }
               }}>Simpan</Button>
             </div>

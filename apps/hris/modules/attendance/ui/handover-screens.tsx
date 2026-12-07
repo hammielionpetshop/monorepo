@@ -33,11 +33,11 @@ export function AddNote({ endpoint, id }: { endpoint: string; id: number }) {
     router.refresh();
   }
   return (
-    <div className="space-y-2">
+    <div className="space-y-2" data-required-scope>
       {error && <Alert tone="danger">{error}</Alert>}
-      <Textarea aria-label="Keterangan tambahan" rows={2} value={body} maxLength={1000} onChange={(event) => setBody(event.target.value)} />
+      <Textarea aria-label="Keterangan tambahan" rows={2} value={body} maxLength={1000} onChange={(event) => setBody(event.target.value)} required />
       <div className="flex gap-2">
-        <Button size="sm" loading={busy} onClick={() => void save()}>Simpan keterangan</Button>
+        <Button size="sm" loading={busy} data-check-required onClick={() => void save()}>Simpan keterangan</Button>
         <Button size="sm" variant="ghost" disabled={busy} onClick={() => setOpen(false)}>Batal</Button>
       </div>
     </div>

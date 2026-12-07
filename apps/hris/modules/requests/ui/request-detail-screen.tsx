@@ -215,8 +215,8 @@ export function RequestDetailScreen({ detail, mode, nextId, resubmitHref }: {
                 </Select>
               </Field>
               {reduced && (
-                <Field id="reduction-reason" label="Alasan menurunkan jam">
-                  <Textarea id="reduction-reason" value={reason} onChange={(e) => setReason(e.target.value)} />
+                <Field id="reduction-reason" label="Alasan menurunkan jam" required>
+                  <Textarea id="reduction-reason" value={reason} onChange={(e) => setReason(e.target.value)} required />
                 </Field>
               )}
             </>
@@ -226,7 +226,7 @@ export function RequestDetailScreen({ detail, mode, nextId, resubmitHref }: {
               <legend className="text-sm font-medium">{detail.approveChoices.label}</legend>
               {detail.approveChoices.options.map((o) => (
                 <label key={o.value} className="flex items-start gap-2 rounded-lg border border-line p-2 text-sm">
-                  <input type="radio" name="approve-choice" className="mt-1" checked={choice === o.value} onChange={() => setChoice(o.value)} />
+                  <input type="radio" name="approve-choice" className="mt-1" checked={choice === o.value} onChange={() => setChoice(o.value)} required />
                   <span><span className="font-medium">{o.label}</span><span className="block text-ink-muted">{o.hint}</span></span>
                 </label>
               ))}
@@ -236,21 +236,21 @@ export function RequestDetailScreen({ detail, mode, nextId, resubmitHref }: {
           {action === 'cancel' && <p className="text-sm text-ink-muted">Pengajuan yang dibatalkan tidak bisa dibuka lagi; ajukan baru bila perlu.</p>}
           {action === 'revoke' && <p className="text-sm text-ink-muted">Persetujuan dicabut dan akibatnya dikembalikan. Orangnya diberi tahu alasannya.</p>}
           {action === 'approve' && detail.approveNoteMin != null && (
-            <Field id="approve-note" label="Catatan" hint={`Paling sedikit ${detail.approveNoteMin} huruf; dibaca pengaju.`}>
-              <Textarea id="approve-note" value={reason} onChange={(e) => setReason(e.target.value)} />
+            <Field id="approve-note" label="Catatan" hint={`Paling sedikit ${detail.approveNoteMin} huruf; dibaca pengaju.`} required>
+              <Textarea id="approve-note" value={reason} onChange={(e) => setReason(e.target.value)} required minLength={detail.approveNoteMin} />
             </Field>
           )}
           {action !== 'approve' && (
-            <Field id="decision-reason" label="Alasan">
-              <Textarea id="decision-reason" value={reason} onChange={(e) => setReason(e.target.value)} />
+            <Field id="decision-reason" label="Alasan" required>
+              <Textarea id="decision-reason" value={reason} onChange={(e) => setReason(e.target.value)} required />
             </Field>
           )}
           {error && <Alert tone="danger">{error}</Alert>}
           <div className="flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setAction(null)}>Kembali</Button>
             {action === 'approve'
-              ? <HoldButton loading={busy} onClick={submit}>{detail.approveHours ? `Sahkan ${hours} jam` : labels?.approve ?? 'Setujui'}</HoldButton>
-              : <Button variant="danger" loading={busy} onClick={submit}>{action === 'reject' ? labels?.reject ?? 'Tolak' : action === 'revoke' ? 'Cabut persetujuan' : 'Batalkan pengajuan'}</Button>}
+              ? <HoldButton loading={busy} data-check-required onClick={submit}>{detail.approveHours ? `Sahkan ${hours} jam` : labels?.approve ?? 'Setujui'}</HoldButton>
+              : <Button variant="danger" loading={busy} data-check-required onClick={submit}>{action === 'reject' ? labels?.reject ?? 'Tolak' : action === 'revoke' ? 'Cabut persetujuan' : 'Batalkan pengajuan'}</Button>}
           </div>
         </div>
       </Dialog>

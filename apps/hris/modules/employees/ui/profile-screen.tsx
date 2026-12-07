@@ -54,16 +54,16 @@ function PasswordCard() {
       </div>
       <Dialog open={open} onClose={() => setOpen(false)} title="Ganti password">
         <form onSubmit={submit} className="space-y-3">
-          <Field id="pw-current" label="Password sekarang">
-            <Input id="pw-current" type="password" autoComplete="current-password" value={form.currentPassword}
+          <Field id="pw-current" label="Password sekarang" required>
+            <Input id="pw-current" type="password" autoComplete="current-password" value={form.currentPassword} required
               onChange={(e) => setForm({ ...form, currentPassword: e.target.value })} />
           </Field>
-          <Field id="pw-new" label="Password baru" hint="Minimal 8 karakter.">
-            <Input id="pw-new" type="password" autoComplete="new-password" value={form.newPassword}
+          <Field id="pw-new" label="Password baru" hint="Minimal 8 karakter." required>
+            <Input id="pw-new" type="password" autoComplete="new-password" value={form.newPassword} required minLength={8}
               onChange={(e) => setForm({ ...form, newPassword: e.target.value })} />
           </Field>
-          <Field id="pw-repeat" label="Ulangi password baru">
-            <Input id="pw-repeat" type="password" autoComplete="new-password" value={form.repeat}
+          <Field id="pw-repeat" label="Ulangi password baru" required>
+            <Input id="pw-repeat" type="password" autoComplete="new-password" value={form.repeat} required
               onChange={(e) => setForm({ ...form, repeat: e.target.value })} />
           </Field>
           <p className="text-ink-muted">Setelah diganti, semua perangkat lain keluar; perangkat ini tetap masuk.</p>

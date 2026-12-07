@@ -55,8 +55,10 @@ export function DoctorLetterScreen({ letters }: { letters: Letter[] }) {
           )}
           {selected === letter.id && (
             <div className="mt-3 space-y-3">
-              <Field id={`dl-${letter.id}`} label="1. Foto surat dokter" hint="Kamera atau galeri.">
-                <input id={`dl-${letter.id}`} type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => choose(e.target.files?.[0] ?? null)} className="block w-full text-sm" />
+              <Field id={`dl-${letter.id}`} label="1. Foto surat dokter" hint="Kamera atau galeri." required>
+                <div data-required data-filled={photo ? 'true' : 'false'} data-required-message="Ambil atau pilih foto surat dulu.">
+                  <input id={`dl-${letter.id}`} type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => choose(e.target.files?.[0] ?? null)} className="block w-full text-sm" />
+                </div>
               </Field>
               {preview && (
                 // eslint-disable-next-line @next/next/no-img-element -- pratinjau lokal sebelum dikirim
@@ -67,7 +69,7 @@ export function DoctorLetterScreen({ letters }: { letters: Letter[] }) {
               <div className="flex gap-2">
                 <Button variant="secondary" onClick={() => { setSelected(null); choose(null); }}>Kembali</Button>
                 {photo && <Button variant="ghost" onClick={() => choose(null)}>Foto ulang</Button>}
-                <Button loading={busy} disabled={!photo} onClick={() => send(letter)}>Kirim</Button>
+                <Button loading={busy} data-check-required onClick={() => send(letter)}>Kirim</Button>
               </div>
             </div>
           )}
