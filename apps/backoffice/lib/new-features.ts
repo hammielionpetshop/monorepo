@@ -125,7 +125,7 @@ export const NEW_FEATURES: Record<string, string> = {
   'fitur/kelola-kategori-kasir': '2026-11-14', // tambah/ganti nama/nonaktifkan kategori Pengeluaran Kasir di Kategori Kas (ganti tanggal rilis produksi saat merge)
   'fitur/biaya-rutin-nominal-berubah': '2026-11-14', // centang Nominal berubah tiap bulan di Biaya Rutin (ganti tanggal rilis produksi saat merge)
   'fitur/so-bulanan': '2026-12-04', // SO Bulanan dari penjaga produk HRIS: halaman periksa + Hitung Ulang (SO-3)
-  'fitur/hitung-kantor': '2026-12-07', // SO Bulanan: Hitung Kantor disaksikan (verifikasi kantor Tahap 2a) — ganti ke tanggal rilis
+  'fitur/hitung-kantor': '2026-12-08', // SO Bulanan: Hitung Kantor disaksikan (verifikasi kantor Tahap 2a)
   'fitur/promo-paket': '2026-12-03', // bentuk Paket Harga Spesial + kartu slot di form Promo, S3 promo slot
   'fitur/panduan-setoran': '2026-12-05', // tombol Panduan di semua tab & jendela Setoran + petunjuk di Riwayat Shift (rilis produksi 1.107.149)
   'fitur/panduan-uang-shift': '2026-12-05', // Buku Panduan bab Uang Shift Harian (rilis 1.107.152)

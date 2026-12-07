@@ -5,6 +5,11 @@ Semua perubahan HRIS yang sudah dirilis ke produksi. Ditulis otomatis oleh
 Perubahan yang sudah tayang di staging tetapi belum dirilis tampil di halaman **Apa yang baru**
 sebagai "Sedang diuji".
 
+## [1.19.0] - 2026-12-08
+
+### Changed
+- **Selisih SO memakai hitungan kantor bila ada.** Bila kantor menghitung sendiri barang SO Bulanan (Hitung kantor disaksikan di Back Office), selisih kantor itu yang masuk Potongan › Selisih SO dan slip gaji, bukan hitungan penjaga.
+
 ## [1.18.0] - 2026-12-07
 
 ### Added
