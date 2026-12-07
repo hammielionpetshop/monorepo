@@ -11,6 +11,7 @@ import { useToast } from '@/components/ui/toast';
 // Komponen klien langkah Pengumuman; pintu modul announcements memuat kode server.
 // eslint-disable-next-line @typescript-eslint/no-restricted-imports
 import { MustAnnounceStep, announceProblem, initialAnnounce, loadSettingAnnounce, type MustAnnounceData, type MustAnnounceValue } from '@/modules/announcements/ui/must-announce-step';
+import { SETTING_NO_REASON } from '../rules/registry';
 import type { SettingCell, SettingMeta } from '../server/screens';
 
 const MONTHS = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
@@ -130,7 +131,8 @@ export function ChangeDialog({
       if (!effectiveFrom || effectiveFrom < meta.earliest) {
         return setError(meta.affectsMoney ? 'Pengaturan ini paling cepat berlaku besok.' : 'Tanggal berlaku tidak boleh mundur.');
       }
-      if (!reason.trim()) return setError('Alasan wajib diisi.');
+      // Alasan hanya diminta saat mengusulkan ke Pemilik/GM; ubah langsung tanpa alasan (owner 2026-12-07).
+      if (propose && !reason.trim()) return setError('Alasan wajib diisi.');
     }
     setStep(step + 1);
   }
@@ -147,7 +149,7 @@ export function ChangeDialog({
       fields: { key: meta.key, targetKind: cell.targetKind, targetId: cell.targetId, value: parsed, effectiveFrom, reason, ...extra },
     }, `Usulan terkirim. Nilai lama tetap berlaku sampai Pemilik atau GM menyetujui.${announced}`) : await send({
       kind: 'set', key: meta.key, targetKind: cell.targetKind, targetId: cell.targetId, value: parsed,
-      effectiveFrom, reason, expectedLatestId: cell.latestId, ...extra,
+      effectiveFrom, expectedLatestId: cell.latestId, ...extra,
     }, `${meta.label} disimpan.${announced}`);
     if (ok) onClose();
   }
@@ -195,11 +197,11 @@ export function ChangeDialog({
         )}
         {step === 2 && (
           <>
-            <StepLabel step={2} total={total} title="Tanggal berlaku dan alasan" />
+            <StepLabel step={2} total={total} title={propose ? 'Tanggal berlaku dan alasan' : 'Tanggal berlaku'} />
             <Field id="st-date" label="Berlaku mulai" hint={meta.affectsMoney ? 'Menyangkut uang/hitungan: paling cepat besok.' : 'Boleh hari ini; tidak boleh mundur.'}>
               <Input id="st-date" type="date" min={meta.earliest} value={effectiveFrom} onChange={(e) => setEffectiveFrom(e.target.value)} />
             </Field>
-            <Field id="st-reason" label="Alasan"><Textarea id="st-reason" value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
+            {propose && <Field id="st-reason" label="Alasan"><Textarea id="st-reason" value={reason} onChange={(e) => setReason(e.target.value)} /></Field>}
           </>
         )}
         {step === 3 && (
@@ -235,12 +237,11 @@ export function HistoryDialog({
   meta, cell, targetLabel, onClose,
 }: { meta: SettingMeta; cell: SettingCell; targetLabel: string; onClose: () => void }) {
   const [cancelling, setCancelling] = useState<number | null>(null);
-  const [reason, setReason] = useState('');
   const { busy, error, setError, send } = useSend();
 
   async function cancel() {
     if (cancelling == null) return;
-    if (await send({ kind: 'cancel', id: cancelling, reason }, 'Nilai dibatalkan.')) setCancelling(null);
+    if (await send({ kind: 'cancel', id: cancelling }, 'Nilai dibatalkan.')) setCancelling(null);
   }
 
   return (
@@ -260,14 +261,13 @@ export function HistoryDialog({
                   {h.effectiveFrom === '2026-01-01' ? 'Sejak awal' : `Mulai ${longDate(h.effectiveFrom)}`}
                   {h.until ? ` sampai ${longDate(h.until)}` : ''} · {h.by}
                 </p>
-                <p>{h.reason}</p>
-                {h.status === 'CANCELLED' && <p className="text-ink-muted">Dibatalkan {h.cancelledBy}: {h.cancelReason}</p>}
+                {h.reason !== SETTING_NO_REASON && <p>{h.reason}</p>}
+                {h.status === 'CANCELLED' && <p className="text-ink-muted">Dibatalkan {h.cancelledBy}{h.cancelReason && h.cancelReason !== SETTING_NO_REASON ? `: ${h.cancelReason}` : ''}</p>}
                 {h.cancellable && meta.canEdit && cancelling !== h.id && (
-                  <Button size="sm" variant="ghost" onClick={() => { setError(null); setReason(''); setCancelling(h.id); }}>Batalkan</Button>
+                  <Button size="sm" variant="ghost" onClick={() => { setError(null); setCancelling(h.id); }}>Batalkan</Button>
                 )}
                 {cancelling === h.id && (
                   <div className="space-y-2">
-                    <Field id={`cx-${h.id}`} label="Alasan pembatalan"><Textarea id={`cx-${h.id}`} value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
                     {error && <Alert tone="danger">{error}</Alert>}
                     <div className="flex justify-end gap-2">
                       <Button size="sm" variant="secondary" onClick={() => setCancelling(null)}>Kembali</Button>

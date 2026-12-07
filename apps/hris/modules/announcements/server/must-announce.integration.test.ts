@@ -97,7 +97,7 @@ describe.skipIf(!ADMIN_URL)('F3-3b: wajib umumkan', () => {
     key, targetKind: 'ALL', targetId: null, value, effectiveFrom, reason: 'Uji wajib umumkan', expectedLatestId: await latestId(key),
   }, undefined, svc.toAnnounceChoice(announcement));
 
-  it('pengaturan wajib umumkan tanpa pengumuman/alasan ditolak; dengan alasan tersimpan dan tercatat di audit', async () => {
+  it('pengaturan wajib umumkan tanpa pilihan pengumuman ditolak; alasan lewati tersimpan di audit, boleh kosong', async () => {
     const date = addDays(today(), 10);
     const missing = await set('attendance.late_tolerance_minutes', 7, date);
     expect(missing.ok).toBe(false);
@@ -107,7 +107,9 @@ describe.skipIf(!ADMIN_URL)('F3-3b: wajib umumkan', () => {
     const [audit] = await sql`select after->>'noAnnounceReason' as reason from hris.audit_events
       where entity = 'setting' and entity_id = ${skipped.data.id} and action = 'setting.set'`;
     expect(audit.reason).toBe('Hanya merapikan angka uji');
-    expect((await sql`select count(*)::int as n from hris.announcements where ${skipped.data.id} = any(setting_value_ids)`)[0].n).toBe(0);
+    expect((await sql`select count(*)::int as n from hris.announcements where ${skipped.data.id} = any(setting_value_ids)`)[0].n).toBe(0);    // Tanpa alasan juga boleh (owner 2026-12-07).
+    const bare = await set('attendance.late_tolerance_minutes', 8, addDays(today(), 11), { mode: 'skip', reason: '' });
+    if (!bare.ok) throw new Error(bare.error);
   });
 
   it('dengan pengumuman: nilai + pengumuman satu transaksi; jarak kurang ditolak tanpa menyimpan nilai', async () => {
