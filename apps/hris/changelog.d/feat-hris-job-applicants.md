@@ -1,4 +1,4 @@
-<!-- tayang: 2026-12-07 10:30 -->
+<!-- tayang: 2026-12-07 11:00 -->
 ### Added
 
 - **Pelamar Kerja** (Karyawan › Pelamar Kerja, Owner/GM): semua lamaran kerja masuk ke satu daftar. Saring per status (Baru, Dipanggil interview, Diterima, Ditolak) dan posisi; lihat foto, data diri, pengalaman kerja (lama bekerja dan alasan keluar), dan penjelasan lowongan yang dibaca pelamar. Ubah status, isi jadwal interview (tanggal, jam, tempat), catatan untuk pelamar, dan catatan internal. Tombol **Chat WA** langsung membuka WhatsApp pelamar. Nomor WA yang pernah melamar sebelumnya diberi tanda.
