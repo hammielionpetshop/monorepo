@@ -87,10 +87,10 @@ export function GroomerLinksScreen({ rows, people, canManage }: { rows: Row[]; p
       )}
       {unlinking && (
         <Dialog open onClose={close} title={`Lepas pasangan "${unlinking.name}"`}
-          footer={<><Button variant="secondary" onClick={close}>Kembali</Button><Button variant="danger" loading={busy} disabled={!text.trim()} onClick={() => send({ kind: 'groomer_unlink', posGroomerId: unlinking.posGroomerId, reason: text }, 'Pasangan dilepas.')}>Lepas</Button></>}>
+          footer={<><Button variant="secondary" onClick={close}>Kembali</Button><Button variant="danger" loading={busy} data-check-required onClick={() => send({ kind: 'groomer_unlink', posGroomerId: unlinking.posGroomerId, reason: text }, 'Pasangan dilepas.')}>Lepas</Button></>}>
           <div className="space-y-3">
             <p>Bonus yang sudah disahkan tetap atas nama {unlinking.linkedTo?.name ?? 'penerimanya'}. Bonus yang belum disahkan berpindah ke pasangan baru begitu nama ini dipasangkan lagi.</p>
-            <Field id="gl-reason" label="Alasan"><Textarea id="gl-reason" value={text} onChange={(e) => setText(e.target.value)} /></Field>
+            <Field id="gl-reason" label="Alasan" required><Textarea id="gl-reason" value={text} onChange={(e) => setText(e.target.value)} required /></Field>
             {error && <Alert tone="danger">{error}</Alert>}
           </div>
         </Dialog>

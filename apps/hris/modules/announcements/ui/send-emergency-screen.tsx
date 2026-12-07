@@ -88,11 +88,11 @@ export function SendEmergencyScreen({ branches, positions, limits }: { branches:
 
       {step === 0 && (
         <div className="space-y-4">
-          <Field id="emergency-title" label="Judul" hint={`${letterCount(title.trim())}/${EMERGENCY_TITLE_MAX} huruf`}>
-            <Input id="emergency-title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Contoh: Toko Singaparna tutup hari ini" />
+          <Field id="emergency-title" label="Judul" required hint={`${letterCount(title.trim())}/${EMERGENCY_TITLE_MAX} huruf`}>
+            <Input id="emergency-title" value={title} onChange={(e) => setTitle(e.target.value)} required placeholder="Contoh: Toko Singaparna tutup hari ini" />
           </Field>
-          <Field id="emergency-message" label="Pesan" hint={`${messageCount}/${limits.maxChars} huruf — pendek supaya terbaca dalam 5 detik`} error={messageCount > limits.maxChars ? `Pesan lebih dari ${limits.maxChars} huruf.` : null}>
-            <Textarea id="emergency-message" value={message} onChange={(e) => setMessage(e.target.value)} rows={5} />
+          <Field id="emergency-message" label="Pesan" required hint={`${messageCount}/${limits.maxChars} huruf — pendek supaya terbaca dalam 5 detik`} error={messageCount > limits.maxChars ? `Pesan lebih dari ${limits.maxChars} huruf.` : null}>
+            <Textarea id="emergency-message" value={message} onChange={(e) => setMessage(e.target.value)} rows={5} required />
           </Field>
         </div>
       )}
@@ -159,7 +159,7 @@ export function SendEmergencyScreen({ branches, positions, limits }: { branches:
           {step === 0 ? 'Batal' : 'Kembali'}
         </Button>
         {step < 2
-          ? <Button onClick={next} disabled={step === 1 && recipients == null}>Lanjut</Button>
+          ? <Button data-check-required onClick={next} disabled={step === 1 && recipients == null}>Lanjut</Button>
           : <HoldButton key="send" variant="danger" loading={busy} onClick={() => void send()}>Kirim ke {recipients ?? '…'} orang</HoldButton>}
       </div>
     </Card>

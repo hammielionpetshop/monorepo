@@ -254,10 +254,10 @@ function CancelManualDialog({ target, onClose }: { target: Manual | null; onClos
   }
   return (
     <Dialog open onClose={close} title="Batalkan minus kas"
-      footer={<><Button variant="secondary" onClick={close}>Kembali</Button><HoldButton variant="danger" loading={busy} disabled={!reason.trim()} onClick={save}>Batalkan</HoldButton></>}>
+      footer={<><Button variant="secondary" onClick={close}>Kembali</Button><HoldButton variant="danger" loading={busy} data-check-required onClick={save}>Batalkan</HoldButton></>}>
       <div className="space-y-3">
         <p>Minus kas {rupiah(target.amount)} ({longDate(target.occurredOn)}, {target.branchName}) tidak jadi dipotong.</p>
-        <Field id="cm-reason" label="Alasan membatalkan"><Textarea id="cm-reason" value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
+        <Field id="cm-reason" label="Alasan membatalkan" required><Textarea id="cm-reason" value={reason} onChange={(e) => setReason(e.target.value)} required /></Field>
         {error && <Alert tone="danger">{error}</Alert>}
       </div>
     </Dialog>

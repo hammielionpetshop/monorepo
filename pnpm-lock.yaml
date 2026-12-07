@@ -128,6 +128,9 @@ importers:
 
   apps/finance:
     dependencies:
+      '@petshop/shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
       big.js:
         specifier: 7.0.1
         version: 7.0.1
