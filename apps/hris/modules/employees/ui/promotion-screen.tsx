@@ -80,16 +80,16 @@ export function PromotionScreen({ rows, today, nextPeriodStart }: { rows: Row[];
       <Dialog open={!!deferring} onClose={() => setDeferring(null)} title="Tunda promosi">
         {deferring && (
           <div className="space-y-3">
-            <Field id="pr-date" label="Nilai lagi pada">
-              <Input id="pr-date" type="date" min={today} value={deferForm.reviewAgainOn} onChange={(e) => setDeferForm({ ...deferForm, reviewAgainOn: e.target.value })} />
+            <Field id="pr-date" label="Nilai lagi pada" required>
+              <Input id="pr-date" type="date" min={today} value={deferForm.reviewAgainOn} onChange={(e) => setDeferForm({ ...deferForm, reviewAgainOn: e.target.value })} required />
             </Field>
-            <Field id="pr-reason" label="Alasan">
-              <Textarea id="pr-reason" value={deferForm.reason} onChange={(e) => setDeferForm({ ...deferForm, reason: e.target.value })} />
+            <Field id="pr-reason" label="Alasan" required>
+              <Textarea id="pr-reason" value={deferForm.reason} onChange={(e) => setDeferForm({ ...deferForm, reason: e.target.value })} required />
             </Field>
             {error && <Alert tone="danger">{error}</Alert>}
             <div className="flex justify-end gap-2">
               <Button variant="secondary" onClick={() => setDeferring(null)} disabled={busy}>Kembali</Button>
-              <Button loading={busy} onClick={async () => {
+              <Button loading={busy} data-check-required onClick={async () => {
                 if (await send({ kind: 'promotion', decision: 'DEFER', ...deferForm },
                   `Penilaian ${deferring.name} ditunda sampai ${deferForm.reviewAgainOn ? formatLongDate(deferForm.reviewAgainOn) : '—'}.`)) setDeferring(null);
               }}>Tunda</Button>

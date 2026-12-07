@@ -106,16 +106,16 @@ export function LeaveScreen(props: Props) {
       <Dialog open={open} onClose={() => setOpen(false)} title="Sesuaikan sisa cuti">
         <div className="space-y-3">
           <p className="text-sm text-ink-muted">Untuk memasukkan cuti yang sudah dipakai di sistem lama. Isi minus untuk mengurangi. Tercatat dan orangnya diberi tahu.</p>
-          <Field id="lv-days" label="Jumlah hari (+/-)">
-            <Input id="lv-days" type="number" inputMode="numeric" value={days} onChange={(e) => setDays(e.target.value)} />
+          <Field id="lv-days" label="Jumlah hari (+/-)" required>
+            <Input id="lv-days" type="number" inputMode="numeric" value={days} onChange={(e) => setDays(e.target.value)} required />
           </Field>
-          <Field id="lv-reason" label="Alasan">
-            <Textarea id="lv-reason" value={reason} onChange={(e) => setReason(e.target.value)} />
+          <Field id="lv-reason" label="Alasan" required>
+            <Textarea id="lv-reason" value={reason} onChange={(e) => setReason(e.target.value)} required />
           </Field>
           {error && <Alert tone="danger">{error}</Alert>}
           <div className="flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setOpen(false)}>Kembali</Button>
-            <Button loading={busy} onClick={adjust}>Simpan</Button>
+            <Button loading={busy} data-check-required onClick={adjust}>Simpan</Button>
           </div>
         </div>
       </Dialog>

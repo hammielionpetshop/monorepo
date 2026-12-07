@@ -233,8 +233,8 @@ function FixPanel({ data }: { data: FixData }) {
                             {options(value.branchId).map((shift) => <option key={shift.id} value={shift.id}>{shift.name} ({shift.hours})</option>)}
                           </Select>
                         </Field>
-                        <Field id={`i-${person.employeeId}`} label={person.current.inAt ? 'Jam masuk' : 'Tambah absen: jam masuk'}>
-                          <Input id={`i-${person.employeeId}`} type="datetime-local" min={minLocal} max={maxLocal} value={value.inAt} onChange={(event) => set(person.employeeId, { inAt: event.target.value })} />
+                        <Field id={`i-${person.employeeId}`} label={person.current.inAt ? 'Jam masuk' : 'Tambah absen: jam masuk'} required>
+                          <Input id={`i-${person.employeeId}`} type="datetime-local" min={minLocal} max={maxLocal} value={value.inAt} onChange={(event) => set(person.employeeId, { inAt: event.target.value })} required />
                         </Field>
                         <Field id={`o-${person.employeeId}`} label="Jam pulang" hint="Kosongkan bila belum pulang.">
                           <Input id={`o-${person.employeeId}`} type="datetime-local" min={minLocal} max={maxLocal} value={value.outAt} onChange={(event) => set(person.employeeId, { outAt: event.target.value })} />
@@ -251,8 +251,8 @@ function FixPanel({ data }: { data: FixData }) {
 
       {step === 3 && (
         <Card className="space-y-3">
-          <Field id="fix-reason" label="Alasan">
-            <Select id="fix-reason" value={reasonCode} onChange={(event) => setReasonCode(event.target.value)}>
+          <Field id="fix-reason" label="Alasan" required>
+            <Select id="fix-reason" value={reasonCode} onChange={(event) => setReasonCode(event.target.value)} required>
               <option value="">Pilih alasan</option>
               {data.reasons.map((reason) => <option key={reason.value} value={reason.value}>{reason.label}</option>)}
             </Select>
@@ -288,7 +288,7 @@ function FixPanel({ data }: { data: FixData }) {
         <div className="flex flex-wrap gap-2">
           {step > 2 && <Button variant="secondary" onClick={() => { setError(null); setStep(step - 1); }}>Kembali</Button>}
           {step < 4 ? (
-            <Button onClick={() => {
+            <Button data-check-required onClick={() => {
               const problem = stepError();
               setError(problem);
               if (!problem) setStep(step + 1);
@@ -376,13 +376,13 @@ function HistoryPanel({ data }: { data: HistoryData }) {
         footer={(
           <>
             <Button variant="secondary" onClick={() => setReversing(null)}>Kembali</Button>
-            <Button loading={busy} onClick={reverse}>Balik koreksi</Button>
+            <Button loading={busy} data-check-required onClick={reverse}>Balik koreksi</Button>
           </>
         )}
       >
         <div className="space-y-3 text-sm">
           <p>Nilai kembali ke: <b>{reversing?.before}</b>. Keduanya tetap tampil di riwayat.</p>
-          <Field id="rev-reason" label="Alasan"><Textarea id="rev-reason" value={reason} onChange={(event) => setReason(event.target.value)} /></Field>
+          <Field id="rev-reason" label="Alasan" required><Textarea id="rev-reason" value={reason} onChange={(event) => setReason(event.target.value)} required /></Field>
           {error && <Alert tone="danger">{error}</Alert>}
         </div>
       </Dialog>
