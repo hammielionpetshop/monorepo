@@ -8,6 +8,7 @@ import {
   APPLICANT_STATUS_TEXT, APPLICATION_STATUSES, cleanApplication, cleanPosting, cleanText, interviewInstant, isIsoDate,
   normalizeWhatsapp, postingOpen, type ApplicationStatus, type Experience, type Posting,
 } from '../rules/applications';
+import { newTestToken, testResultsByApplication, type TestResult } from './math-test';
 
 /*
  * Pelamar Kerja (permintaan owner 2026-12-07). Halaman lamaran & cek status tanpa masuk (link/QR umum);
@@ -95,7 +96,7 @@ export async function savePosting(actor: Actor | null, input: Record<string, unk
 /** Kirim lamaran (tanpa sesi). Urutan: lowongan dibuka → isian → batas perangkat → antrean → lamaran ganda → foto. */
 export async function submitApplication(input: {
   data: Record<string, unknown>; photo: File | null; clientKey: string;
-}): Promise<ServiceResult<{ name: string }>> {
+}): Promise<ServiceResult<{ name: string; testToken: string }>> {
   const { posting, open, today } = await publicPosting();
   if (!open) return fail(409, 'Lowongan sedang tutup. Lamaran tidak bisa dikirim.');
   const cleaned = cleanApplication(input.data, posting.positions, today);
@@ -115,9 +116,10 @@ export async function submitApplication(input: {
 
   const saved = await saveRegistrationPhoto(input.photo);
   if (!saved.ok) return saved;
+  const test = newTestToken();
   await db.transaction(async (tx) => {
     const [row] = await tx.insert(jobApplications).values({
-      ...values, photoFileId: saved.data.id, postingSnapshot: posting,
+      ...values, photoFileId: saved.data.id, postingSnapshot: posting, testTokenHash: test.hash,
     }).returning({ id: jobApplications.id });
     await recordAudit(tx, {
       // Pelamar tidak punya akun: dicatat sebagai proses "lamaran-publik".
@@ -125,7 +127,7 @@ export async function submitApplication(input: {
       before: null, after: { position: values.position, status: 'NEW' },
     });
   });
-  return { ok: true, data: { name: values.name } };
+  return { ok: true, data: { name: values.name, testToken: test.token } };
 }
 
 export type ApplicantStatusView = {
@@ -192,11 +194,15 @@ export type ApplicationRow = {
   statusChangedAt: string | null;
   /** Lamaran lain dengan nomor WA yang sama. */
   otherApplications: number;
+  /** Tes matematika per bagian yang sudah dimulai (kosong = belum tes). */
+  tests: TestResult[];
 };
 
 export async function listApplications(actor: Actor | null): Promise<ServiceResult<ApplicationRow[]>> {
   if (!mayManage(actor)) return fail(403, NO_ACCESS);
-  const rows = await db.select().from(jobApplications).orderBy(desc(jobApplications.submittedAt));
+  const [rows, tests] = await Promise.all([
+    db.select().from(jobApplications).orderBy(desc(jobApplications.submittedAt)), testResultsByApplication(),
+  ]);
   const perPhone = new Map<string, number>();
   for (const row of rows) perPhone.set(row.phone, (perPhone.get(row.phone) ?? 0) + 1);
   return {
@@ -211,6 +217,7 @@ export async function listApplications(actor: Actor | null): Promise<ServiceResu
       applicantNote: row.applicantNote, internalNote: row.internalNote,
       submittedAt: row.submittedAt.toISOString(), statusChangedAt: row.statusChangedAt?.toISOString() ?? null,
       otherApplications: (perPhone.get(row.phone) ?? 1) - 1,
+      tests: tests.get(row.id) ?? [],
     })),
   };
 }

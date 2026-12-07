@@ -1,4 +1,19 @@
 CREATE TYPE "hris"."job_application_status" AS ENUM('NEW', 'INTERVIEW', 'ACCEPTED', 'REJECTED');--> statement-breakpoint
+CREATE TYPE "hris"."job_test_section" AS ENUM('ADD', 'SUBTRACT', 'MULTIPLY');--> statement-breakpoint
+CREATE TABLE "hris"."job_application_tests" (
+	"id" serial PRIMARY KEY NOT NULL,
+	"application_id" integer NOT NULL,
+	"section" "hris"."job_test_section" NOT NULL,
+	"seconds" smallint NOT NULL,
+	"started_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"finished_at" timestamp with time zone,
+	"questions" jsonb NOT NULL,
+	"answers" jsonb DEFAULT '[]'::jsonb NOT NULL,
+	"answered" smallint DEFAULT 0 NOT NULL,
+	"correct" smallint DEFAULT 0 NOT NULL,
+	CONSTRAINT "job_application_tests_counts" CHECK ("hris"."job_application_tests"."correct" between 0 and "hris"."job_application_tests"."answered")
+);
+--> statement-breakpoint
 CREATE TABLE "hris"."job_applications" (
 	"id" serial PRIMARY KEY NOT NULL,
 	"status" "hris"."job_application_status" DEFAULT 'NEW' NOT NULL,
@@ -13,6 +28,7 @@ CREATE TABLE "hris"."job_applications" (
 	"address" text NOT NULL,
 	"position" text NOT NULL,
 	"photo_file_id" uuid NOT NULL,
+	"test_token_hash" text,
 	"no_experience" boolean DEFAULT false NOT NULL,
 	"experiences" jsonb DEFAULT '[]'::jsonb NOT NULL,
 	"posting_snapshot" jsonb NOT NULL,
@@ -49,7 +65,9 @@ CREATE TABLE "hris"."job_posting" (
 	CONSTRAINT "job_posting_bonus_not_negative" CHECK ("hris"."job_posting"."training_bonus" >= 0)
 );
 --> statement-breakpoint
+ALTER TABLE "hris"."job_application_tests" ADD CONSTRAINT "job_application_tests_application_id_job_applications_id_fk" FOREIGN KEY ("application_id") REFERENCES "hris"."job_applications"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "hris"."job_applications" ADD CONSTRAINT "job_applications_photo_file_id_files_id_fk" FOREIGN KEY ("photo_file_id") REFERENCES "hris"."files"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+CREATE UNIQUE INDEX "job_application_tests_section_unique" ON "hris"."job_application_tests" USING btree ("application_id","section");--> statement-breakpoint
 CREATE INDEX "job_applications_phone_idx" ON "hris"."job_applications" USING btree ("phone","birth_date");--> statement-breakpoint
 CREATE INDEX "job_applications_status_idx" ON "hris"."job_applications" USING btree ("status","submitted_at");--> statement-breakpoint
 INSERT INTO "hris"."job_posting" ("id", "positions") VALUES (1, ARRAY['Kasir', 'Pramuniaga', 'Helper Gudang']) ON CONFLICT DO NOTHING;

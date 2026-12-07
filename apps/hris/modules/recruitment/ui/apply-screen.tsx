@@ -9,8 +9,9 @@ import {
   EDUCATIONS, GENDERS, GENDER_LABELS, MARITAL_STATUSES, MAX_EXPERIENCES, RELIGIONS, formatRupiah, formatWibDateTime,
   type ApplicationStatus, type Posting,
 } from '../rules/applications';
+import { MathTestScreen } from './math-test-screen';
 
-type Step = 'choose' | 'info' | 'form' | 'sent' | 'status';
+type Step = 'choose' | 'info' | 'form' | 'test' | 'sent' | 'status';
 type ExperienceInput = { company: string; role: string; years: string; months: string; leaveReason: string };
 type StatusView = {
   name: string; position: string; status: ApplicationStatus; statusText: string; submittedAt: string;
@@ -89,6 +90,7 @@ export function ApplyScreen({ posting, open }: { posting: Posting; open: boolean
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sentName, setSentName] = useState('');
+  const [testToken, setTestToken] = useState('');
   const [check, setCheck] = useState({ phone: '', birthDate: '' });
   const [statusView, setStatusView] = useState<StatusView | null>(null);
 
@@ -113,7 +115,8 @@ export function ApplyScreen({ posting, open }: { posting: Posting; open: boolean
     setBusy(false);
     if (!result.ok) return setError(result.error ?? 'Lamaran gagal dikirim.');
     setSentName(String(result.data?.name ?? form.name));
-    go('sent');
+    setTestToken(String(result.data?.testToken ?? ''));
+    go(result.data?.testToken ? 'test' : 'sent');
   }
 
   async function checkStatus(event: React.SyntheticEvent) {
@@ -199,13 +202,15 @@ export function ApplyScreen({ posting, open }: { posting: Posting; open: boolean
     );
   }
 
+  if (step === 'test') return <MathTestScreen token={testToken} onDone={() => go('sent')} />;
+
   if (step === 'sent') {
     return (
       <div className="space-y-4">
-        <h1 className="text-xl font-semibold">Lamaran terkirim</h1>
+        <h1 className="text-xl font-semibold">Lamaran dan tes terkirim</h1>
         <Card>
           <div className="space-y-2">
-            <p>Terima kasih, {sentName}. Lamaran Anda sudah kami terima.</p>
+            <p>Terima kasih, {sentName}. Lamaran dan tes Anda sudah kami terima.</p>
             <p>
               Cek status lamaran kapan saja lewat link/QR yang sama: pilih <span className="font-semibold">Cek status lamaran</span>, lalu masukkan
               nomor WhatsApp dan tanggal lahir Anda.
@@ -245,7 +250,7 @@ export function ApplyScreen({ posting, open }: { posting: Posting; open: boolean
       <Button type="button" variant="ghost" size="sm" onClick={() => go('info')}>← Kembali ke penjelasan</Button>
       <div>
         <h1 className="text-xl font-semibold">Formulir lamaran</h1>
-        <p className="text-sm text-ink-muted">Semua isian bertanda * wajib.</p>
+        <p className="text-sm text-ink-muted">Semua isian bertanda * wajib. Sesudah kirim, langsung ada tes singkat matematika dasar 3 menit.</p>
       </div>
       <Card>
         <form onSubmit={submit} className="space-y-6">

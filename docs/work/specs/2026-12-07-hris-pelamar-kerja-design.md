@@ -25,6 +25,21 @@ QR lowongan, masa terima, isi data diri, sampai wawancara. Pertanyaan tambahan d
 10. Kalimat untuk yang ditolak: "Mohon maaf, Anda belum lolos untuk saat ini."
 11. Pelamar salah ketik nama tidak dibetulkan (owner: tanda tidak teliti).
 
+## Tes kecepatan matematika (keputusan owner 7 Des 2026, lanjutan)
+
+- Langsung sesudah lamaran terkirim. Diukur: berapa soal terjawab dalam waktu. Total **3 menit**, diatur sistem
+  (bukan pengaturan): **Penambahan 70 detik, Pengurangan 70 detik, Perkalian 40 detik**. Tanpa pembagian dan soal cerita.
+- Bertingkat menurut waktu (tambah & kurang): detik 0–20 satu angka ± satu angka; 20–45 dua angka ± satu angka;
+  45–70 dua angka ± dua angka. Pengurangan tidak pernah minus/nol. Perkalian: angka 2–9 × 5/6/7/8/9.
+- Tiap bagian: penjelasan → 1 contoh soal tidak dinilai → hitung mundur 3-2-1 → soal + tombol angka besar + OK.
+  Tanpa tanda benar/salah; pelamar tidak melihat nilai; tidak ada gugur otomatis.
+- Satu kesempatan, urut. Soal satu bagian dibuat server (acak kriptografis) dan dikirim sekaligus; jawaban dinilai
+  server. Dibuang: lewat waktu bagian, ganda, soal tak ada, soal tingkat lebih tinggi sebelum waktunya. Kiriman yang
+  tiba > 20 detik lewat waktu bagian tidak dinilai. Halaman ditutup = bagian "tidak selesai".
+- Pelamar tanpa akun: lamaran terkirim mendapat kunci tes acak (hash di `job_applications.test_token_hash`), berlaku 2 jam.
+- Owner/GM melihat per bagian: dijawab, benar, salah, dan rincian tiap soal (detik ke berapa).
+- Tabel `hris.job_application_tests` (satu baris per bagian; unik per lamaran+bagian).
+
 ## Data
 
 - `hris.job_posting` (satu baris, id 1): `opens_on`, `closes_on`, `positions text[]`, `operating_hours`,

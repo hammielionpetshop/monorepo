@@ -10,6 +10,8 @@ import {
   APPLICATION_STATUSES, GENDER_LABELS, STATUS_LABELS, durationText, formatWibDateTime, totalExperience, whatsappLinkNumber,
   type ApplicationStatus,
 } from '../rules/applications';
+import { SECTION_RULES } from '../rules/math-test';
+import type { TestResult } from '../server/math-test';
 import type { ApplicationRow } from '../server/recruitment';
 import { PostingDetails } from './apply-screen';
 
@@ -35,6 +37,52 @@ function wibParts(iso: string | null): { date: string; time: string } {
   }).formatToParts(new Date(iso));
   const get = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
   return { date: `${get('year')}-${get('month')}-${get('day')}`, time: `${get('hour') === '24' ? '00' : get('hour')}:${get('minute')}` };
+}
+
+function TestSummary({ tests }: { tests: TestResult[] }) {
+  if (!tests.length) return <p className="text-sm text-ink-muted">Tes matematika: belum dikerjakan.</p>;
+  return (
+    <p className="text-sm">
+      Tes: {tests.map((t) => `${SECTION_RULES[t.section].label} ${t.finished ? `${t.correct} benar dari ${t.answered}` : 'tidak selesai'}`).join(' · ')}
+    </p>
+  );
+}
+
+function TestDetail({ tests }: { tests: TestResult[] }) {
+  if (!tests.length) return null;
+  return (
+    <div className="space-y-2">
+      <p className="font-semibold">Tes matematika (kecepatan)</p>
+      <table className="w-full text-sm">
+        <thead>
+          <tr className="text-left text-ink-muted"><th>Bagian</th><th>Waktu</th><th>Dijawab</th><th>Benar</th><th>Salah</th></tr>
+        </thead>
+        <tbody>
+          {tests.map((t) => (
+            <tr key={t.section} className="border-t border-line">
+              <td>{SECTION_RULES[t.section].label}</td>
+              <td>{t.seconds} dtk</td>
+              <td>{t.finished ? t.answered : 'tidak selesai'}</td>
+              <td>{t.finished ? t.correct : '—'}</td>
+              <td>{t.finished ? t.answered - t.correct : '—'}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {tests.map((t) => t.answers.length > 0 && (
+        <details key={t.section} className="rounded-lg border border-line p-2 text-sm">
+          <summary className="cursor-pointer">Rincian soal {SECTION_RULES[t.section].label}</summary>
+          <ol className="list-inside list-decimal pt-2">
+            {t.answers.map((a, i) => (
+              <li key={i} className={a.correct ? '' : 'text-danger-fg'}>
+                {a.a} {SECTION_RULES[t.section].symbol} {a.b} = {a.value} {a.correct ? '✓' : `✗ (benar ${a.expected})`} · detik ke-{Math.floor(a.ms / 1000)}
+              </li>
+            ))}
+          </ol>
+        </details>
+      ))}
+    </div>
+  );
 }
 
 function DecisionForm({ row, onSaved }: { row: ApplicationRow; onSaved: () => void }) {
@@ -120,6 +168,7 @@ function ApplicationCard({ row, today, onSaved }: { row: ApplicationRow; today: 
             {row.otherApplications > 0 && <Badge tone="warn">Nomor ini sudah melamar {row.otherApplications}× sebelumnya</Badge>}
           </div>
         </div>
+        <TestSummary tests={row.tests} />
         {row.status === 'INTERVIEW' && row.interviewAt && (
           <p className="text-sm">Interview: {formatWibDateTime(new Date(row.interviewAt))}{row.interviewPlace ? ` · ${row.interviewPlace}` : ''}</p>
         )}
@@ -156,6 +205,7 @@ function ApplicationCard({ row, today, onSaved }: { row: ApplicationRow; today: 
                 </div>
               ))}
             </div>
+            <TestDetail tests={row.tests} />
             <details className="rounded-lg border border-line p-2 text-sm">
               <summary className="cursor-pointer">Penjelasan lowongan yang dibaca pelamar ini</summary>
               <div className="pt-2"><PostingDetails posting={row.postingSnapshot} /></div>

@@ -15,6 +15,8 @@ const requireAuth = createRequire(new URL('auth/package.json', root));
 let admin: postgres.Sql;
 let sql: postgres.Sql;
 let recruitment: typeof import('./recruitment');
+let mathTest: typeof import('./math-test');
+let firstToken = '';
 let gm: Actor;
 let hr: Actor;
 
@@ -68,6 +70,7 @@ describe.skipIf(!ADMIN_URL)('pelamar kerja', () => {
       UPLOAD_DIR: fileURLToPath(new URL(`./.tmp-${databaseName}/`, import.meta.url)),
     });
     recruitment = await import('./recruitment');
+    mathTest = await import('./math-test');
     const { loadActor } = await import('@/modules/access');
     gm = (await loadActor(gmPerson.account, gmPerson.employee)) as Actor;
     hr = (await loadActor(hrPerson.account, hrPerson.employee)) as Actor;
@@ -98,12 +101,36 @@ describe.skipIf(!ADMIN_URL)('pelamar kerja', () => {
 
   it('kirim lamaran: foto wajib, salinan penjelasan disimpan, lamaran berjalan dengan nomor sama ditolak', async () => {
     expect(await recruitment.submitApplication({ data: form(), photo: null, clientKey: 'b' })).toMatchObject({ ok: false, status: 400 });
-    expect(await recruitment.submitApplication({ data: form(), photo: photo(), clientKey: 'b' })).toMatchObject({ ok: true, data: { name: 'Sari Wulandari' } });
+    const sent = await recruitment.submitApplication({ data: form(), photo: photo(), clientKey: 'b' });
+    expect(sent).toMatchObject({ ok: true, data: { name: 'Sari Wulandari', testToken: expect.any(String) } });
+    firstToken = sent.ok ? sent.data.testToken : '';
     expect(await recruitment.submitApplication({ data: form({ phone: '+62 812-0000-0101' }), photo: photo(), clientKey: 'c' }))
       .toMatchObject({ ok: false, status: 409, error: expect.stringContaining('Cek status') });
     const [row] = await sql`select phone, posting_snapshot from hris.job_applications`;
     expect(row.phone).toBe('081200000101');
     expect(row.posting_snapshot).toMatchObject({ trainingWages: [100, 100], trainingBonus: 50 });
+  });
+
+  it('tes matematika: urutan bagian, satu kali, dinilai server, kunci salah ditolak', async () => {
+    expect(await mathTest.startTestSection({ token: 'kunci-palsu-yang-cukup-panjang-123', section: 'ADD' })).toMatchObject({ ok: false, status: 403 });
+    expect(await mathTest.startTestSection({ token: firstToken, section: 'SUBTRACT' })).toMatchObject({ ok: false, status: 409 });
+    const started = await mathTest.startTestSection({ token: firstToken, section: 'ADD' });
+    expect(started).toMatchObject({ ok: true, data: { seconds: 70, tierUntil: [20, 45, 70] } });
+    expect(await mathTest.startTestSection({ token: firstToken, section: 'ADD' })).toMatchObject({ ok: false, status: 409 });
+    const pool = started.ok ? started.data.pool : [];
+    const q0 = pool[0][0];
+    const q1 = pool[0][1];
+    const answers = [
+      { tier: 0, index: 0, value: q0.a + q0.b, ms: 1200 },
+      { tier: 0, index: 1, value: q1.a + q1.b + 1, ms: 2500 },
+      { tier: 0, index: 2, value: 1, ms: 90_000 },
+    ];
+    expect(await mathTest.finishTestSection({ token: firstToken, section: 'ADD', answers })).toMatchObject({ ok: true });
+    expect(await mathTest.finishTestSection({ token: firstToken, section: 'ADD', answers })).toMatchObject({ ok: false, status: 409 });
+    expect(await mathTest.startTestSection({ token: firstToken, section: 'SUBTRACT' })).toMatchObject({ ok: true, data: { seconds: 70 } });
+    const list = await recruitment.listApplications(gm);
+    const tests = list.ok ? list.data[0].tests : [];
+    expect(tests.map((t) => [t.section, t.finished, t.answered, t.correct])).toEqual([['ADD', true, 2, 1], ['SUBTRACT', false, 0, 0]]);
   });
 
   it('cek status: nomor WA + tanggal lahir harus cocok; pesan gagal sama', async () => {

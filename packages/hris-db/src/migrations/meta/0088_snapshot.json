@@ -1,5 +1,5 @@
 {
-  "id": "659db72d-346f-4239-9c20-11cb565a69db",
+  "id": "c2875457-c6ac-41e6-a58c-336cb0984a0e",
   "prevId": "6685a087-6b92-44c2-aff8-23c62817a64c",
   "version": "7",
   "dialect": "postgresql",
@@ -27942,6 +27942,126 @@
       },
       "isRLSEnabled": false
     },
+    "hris.job_application_tests": {
+      "name": "job_application_tests",
+      "schema": "hris",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "serial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "application_id": {
+          "name": "application_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "section": {
+          "name": "section",
+          "type": "job_test_section",
+          "typeSchema": "hris",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "seconds": {
+          "name": "seconds",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "started_at": {
+          "name": "started_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "finished_at": {
+          "name": "finished_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "questions": {
+          "name": "questions",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "answers": {
+          "name": "answers",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
+        "answered": {
+          "name": "answered",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "correct": {
+          "name": "correct",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        }
+      },
+      "indexes": {
+        "job_application_tests_section_unique": {
+          "name": "job_application_tests_section_unique",
+          "columns": [
+            {
+              "expression": "application_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "section",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "job_application_tests_application_id_job_applications_id_fk": {
+          "name": "job_application_tests_application_id_job_applications_id_fk",
+          "tableFrom": "job_application_tests",
+          "tableTo": "job_applications",
+          "schemaTo": "hris",
+          "columnsFrom": [
+            "application_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "job_application_tests_counts": {
+          "name": "job_application_tests_counts",
+          "value": "\"hris\".\"job_application_tests\".\"correct\" between 0 and \"hris\".\"job_application_tests\".\"answered\""
+        }
+      },
+      "isRLSEnabled": false
+    },
     "hris.job_applications": {
       "name": "job_applications",
       "schema": "hris",
@@ -28026,6 +28146,12 @@
           "type": "uuid",
           "primaryKey": false,
           "notNull": true
+        },
+        "test_token_hash": {
+          "name": "test_token_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         },
         "no_experience": {
           "name": "no_experience",
@@ -28795,6 +28921,15 @@
         "INTERVIEW",
         "ACCEPTED",
         "REJECTED"
+      ]
+    },
+    "hris.job_test_section": {
+      "name": "job_test_section",
+      "schema": "hris",
+      "values": [
+        "ADD",
+        "SUBTRACT",
+        "MULTIPLY"
       ]
     }
   },
