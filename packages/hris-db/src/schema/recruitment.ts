@@ -67,6 +67,12 @@ export const jobApplications = hrisSchema.table(
     testTokenHash: text('test_token_hash'),
     /** Kapan kunci tes terakhir diberikan (saat melamar, atau saat Cek status untuk melanjutkan tes). */
     testTokenIssuedAt: timestamp('test_token_issued_at', { withTimezone: true }),
+    /**
+     * Link pribadi "lengkapi data karyawan" untuk pelamar Diterima (owner 2026-12-07): hash kunci + batas berlaku 7 hari.
+     * Dikosongkan begitu formulirnya terkirim (sekali pakai) atau diganti saat link dibuat ulang.
+     */
+    hireTokenHash: text('hire_token_hash'),
+    hireTokenExpiresAt: timestamp('hire_token_expires_at', { withTimezone: true }),
     noExperience: boolean('no_experience').notNull().default(false),
     experiences: jsonb('experiences').notNull().default(sql`'[]'::jsonb`),
     postingSnapshot: jsonb('posting_snapshot').notNull(),
@@ -86,6 +92,8 @@ export const jobApplications = hrisSchema.table(
     check('job_applications_experience_list', sql`jsonb_typeof(${t.experiences}) = 'array' and jsonb_array_length(${t.experiences}) <= 5`),
     check('job_applications_experience_or_none', sql`${t.noExperience} = (jsonb_array_length(${t.experiences}) = 0)`),
     check('job_applications_interview_has_time', sql`${t.status} <> 'INTERVIEW' or ${t.interviewAt} is not null`),
+    check('job_applications_hire_token_pair', sql`(${t.hireTokenHash} is null) = (${t.hireTokenExpiresAt} is null)`),
+    uniqueIndex('job_applications_hire_token_unique').on(t.hireTokenHash).where(sql`${t.hireTokenHash} is not null`),
   ],
 );
 
