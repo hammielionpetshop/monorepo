@@ -52,7 +52,7 @@ export function DepositChecks({ rows, canCheck }: { rows: PendingDepositView[]; 
           const value = actual[r.id] ?? String(r.amount);
           const differs = Number(value || 0) !== r.amount;
           return (
-            <li key={r.id} className="space-y-2 rounded-lg border border-line p-2 text-sm">
+            <li key={r.id} data-required-scope className="space-y-2 rounded-lg border border-line p-2 text-sm">
               <div className="flex items-start justify-between gap-2">
                 <span><b>{r.store}</b> · dilaporkan <b className="tabular-nums">{rupiah(r.amount)}</b></span>
                 {r.tripId && <Link className="text-xs underline" href={`/logistics/trips/${r.tripId}`}>{r.tripNumber}</Link>}
@@ -64,11 +64,11 @@ export function DepositChecks({ rows, canCheck }: { rows: PendingDepositView[]; 
                     <Input id={`dep-${r.id}`} inputMode="numeric" value={value} onChange={(e) => setActual({ ...actual, [r.id]: digits(e.target.value) })} className="w-36" />
                   </Field>
                   {differs && (
-                    <Field id={`dep-note-${r.id}`} label="Catatan (wajib bila beda)">
-                      <Input id={`dep-note-${r.id}`} value={note[r.id] ?? ''} onChange={(e) => setNote({ ...note, [r.id]: e.target.value })} maxLength={300} />
+                    <Field id={`dep-note-${r.id}`} label="Catatan (wajib bila beda)" required>
+                      <Input id={`dep-note-${r.id}`} value={note[r.id] ?? ''} onChange={(e) => setNote({ ...note, [r.id]: e.target.value })} maxLength={300} required minLength={5} />
                     </Field>
                   )}
-                  <Button size="sm" loading={busy} onClick={() => act({ action: 'check_deposit', id: r.id, actual: Number(value || 0), note: note[r.id] ?? null }, `Titipan ${r.store} diperiksa.`)}>
+                  <Button size="sm" loading={busy} data-check-required onClick={() => act({ action: 'check_deposit', id: r.id, actual: Number(value || 0), note: note[r.id] ?? null }, `Titipan ${r.store} diperiksa.`)}>
                     {differs ? 'Simpan (tidak cocok)' : 'Cocok'}
                   </Button>
                 </div>
@@ -148,15 +148,15 @@ export function DepositsScreen({ stores, canAct }: { stores: DepositStoreView[];
       <Dialog
         open={!!ask} onClose={() => setAsk(null)}
         title={ask?.kind === 'use' ? `Pakai titipan ${ask.store.store}` : ask?.kind === 'refund' ? `Kembalikan titipan ${ask.store.store}` : 'Batalkan'}
-        footer={<><Button variant="secondary" disabled={busy} onClick={() => setAsk(null)}>Batal</Button><Button loading={busy} onClick={save}>Simpan</Button></>}
+        footer={<><Button variant="secondary" disabled={busy} onClick={() => setAsk(null)}>Batal</Button><Button loading={busy} data-check-required onClick={save}>Simpan</Button></>}
       >
         <div className="space-y-3">
           {error && <Alert tone="danger">{error}</Alert>}
           {ask?.kind === 'use' && (
             <>
               <p className="text-sm">Saldo {rupiah(ask.store.balance)}. Sesudah disimpan, catat <b>Pelunasan Piutang</b> nota itu di kasir lalu tandai Sudah dicatat di menu Perlu dicatat di kasir.</p>
-              <Field id="dep-trx" label="Nota berpiutang">
-                <Select id="dep-trx" value={trx} onChange={(e) => { setTrx(e.target.value); const d = ask.store.debts.find((x) => String(x.transactionId) === e.target.value); if (d) setAmount(String(Math.min(d.remaining, ask.store.balance))); }}>
+              <Field id="dep-trx" label="Nota berpiutang" required>
+                <Select id="dep-trx" required value={trx} onChange={(e) => { setTrx(e.target.value); const d = ask.store.debts.find((x) => String(x.transactionId) === e.target.value); if (d) setAmount(String(Math.min(d.remaining, ask.store.balance))); }}>
                   <option value="">Pilih nota</option>
                   {ask.store.debts.map((d) => <option key={d.transactionId} value={d.transactionId}>{d.number} · sisa {rupiah(d.remaining)}</option>)}
                 </Select>
@@ -164,13 +164,13 @@ export function DepositsScreen({ stores, canAct }: { stores: DepositStoreView[];
             </>
           )}
           {(ask?.kind === 'use' || ask?.kind === 'refund') && (
-            <Field id="dep-amount" label="Nominal (Rp)" hint={chosenDebt ? `Paling banyak ${rupiah(Math.min(chosenDebt.remaining, ask.store.balance))}.` : undefined}>
-              <Input id="dep-amount" inputMode="numeric" value={amount} onChange={(e) => setAmount(digits(e.target.value))} />
+            <Field id="dep-amount" label="Nominal (Rp)" required hint={chosenDebt ? `Paling banyak ${rupiah(Math.min(chosenDebt.remaining, ask.store.balance))}.` : undefined}>
+              <Input id="dep-amount" inputMode="numeric" value={amount} onChange={(e) => setAmount(digits(e.target.value))} required />
             </Field>
           )}
           {(ask?.kind === 'refund' || ask?.kind === 'void') && (
-            <Field id="dep-reason" label="Alasan (wajib, paling sedikit 5 huruf)">
-              <Textarea id="dep-reason" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} />
+            <Field id="dep-reason" label="Alasan (wajib, paling sedikit 5 huruf)" required>
+              <Textarea id="dep-reason" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} required minLength={5} />
             </Field>
           )}
         </div>
@@ -191,11 +191,11 @@ export function DepositUsesToRecord({ waiting, done }: { waiting: DepositUseView
       {error && <Alert tone="danger">{error}</Alert>}
       <ul className="space-y-2">
         {waiting.map((w) => (
-          <li key={w.id} className="flex flex-wrap items-end justify-between gap-2 rounded-lg border border-line p-2 text-sm">
+          <li key={w.id} data-required-scope className="flex flex-wrap items-end justify-between gap-2 rounded-lg border border-line p-2 text-sm">
             <span><b>{w.store}</b> · {w.trxNumber} · <b className="tabular-nums">{rupiah(w.amount)}</b><span className="block text-xs text-ink-muted">{w.on} · {w.by}</span></span>
             <span className="flex items-end gap-2">
-              <Input aria-label="Nomor / keterangan" placeholder="No. pelunasan / keterangan" value={ref[w.id] ?? ''} onChange={(e) => setRef({ ...ref, [w.id]: e.target.value })} maxLength={100} className="w-48" />
-              <Button size="sm" loading={busy} disabled={(ref[w.id] ?? '').trim().length < 3} onClick={() => act({ action: 'record_deposit_use', id: w.id, ref: ref[w.id] }, 'Tercatat di kasir.')}>Sudah dicatat</Button>
+              <Input aria-label="Nomor / keterangan" placeholder="No. pelunasan / keterangan" value={ref[w.id] ?? ''} onChange={(e) => setRef({ ...ref, [w.id]: e.target.value })} maxLength={100} className="w-48" required minLength={3} />
+              <Button size="sm" loading={busy} data-check-required onClick={() => act({ action: 'record_deposit_use', id: w.id, ref: ref[w.id] }, 'Tercatat di kasir.')}>Sudah dicatat</Button>
             </span>
           </li>
         ))}

@@ -183,8 +183,8 @@ export function RatesScreen({ pairs, counts, canManage }: {
       <Dialog open={creating} onClose={closeCreate} title={announce.active ? 'Pengumuman tarif baru' : 'Tarif baru'}
         footer={<>
           <Button variant="secondary" disabled={busy} onClick={announce.active ? announce.reset : closeCreate}>{announce.active ? 'Kembali' : 'Batal'}</Button>
-          {!preview ? <Button loading={busy} onClick={checkPreview}>Lanjut</Button> : (
-            <HoldButton loading={busy || announce.loading} onClick={() => void saveRate()}>Simpan tarif</HoldButton>
+          {!preview ? <Button loading={busy} data-check-required onClick={checkPreview}>Lanjut</Button> : (
+            <HoldButton loading={busy || announce.loading} data-check-required onClick={() => void saveRate()}>Simpan tarif</HoldButton>
           )}
         </>}
       >
@@ -196,8 +196,8 @@ export function RatesScreen({ pairs, counts, canManage }: {
         ) : (
         <div className="space-y-3">
           {error && <Alert tone="danger">{error}</Alert>}
-          <Field id="rate-pair" label="Mobil dan rute">
-            <Select id="rate-pair" value={pairKey} onChange={(e) => { setPairKey(e.target.value); setPreview(null); setNums(toText(pairs.find((p) => p.key === e.target.value)?.current ?? null)); }}>
+          <Field id="rate-pair" label="Mobil dan rute" required>
+            <Select id="rate-pair" required value={pairKey} onChange={(e) => { setPairKey(e.target.value); setPreview(null); setNums(toText(pairs.find((p) => p.key === e.target.value)?.current ?? null)); }}>
               <option value="">Pilih</option>
               {pairs.filter((p) => p.active).map((p) => <option key={p.key} value={p.key}>{p.route} · {p.vehicle}{p.current ? '' : ' (belum ada tarif)'}</option>)}
             </Select>
@@ -208,8 +208,8 @@ export function RatesScreen({ pairs, counts, canManage }: {
           {preview && selected && (
             <>
               <Alert tone="info">{CHANGE_TEXT[preview.change]}</Alert>
-              <Field id="rate-from" label="Mulai berlaku" hint={`Paling cepat ${preview.earliest}`}>
-                <Input id="rate-from" type="date" min={preview.earliest} value={from} onChange={(e) => setFrom(e.target.value)} />
+              <Field id="rate-from" label="Mulai berlaku" required hint={`Paling cepat ${preview.earliest}`}>
+                <Input id="rate-from" type="date" min={preview.earliest} value={from} onChange={(e) => setFrom(e.target.value)} required />
               </Field>
               <p>Mulai <b>{from}</b>, {selected.vehicle} ke {selected.route}: driver ada kenek {rp(toNumbers(nums).driverWithAssistant)}, kenek {rp(toNumbers(nums).assistant)}, driver tanpa kenek {rp(toNumbers(nums).driverAlone)}. Driver dan kenek diberi tahu.</p>
             </>
@@ -220,7 +220,7 @@ export function RatesScreen({ pairs, counts, canManage }: {
 
       <Dialog open={!!cancelRow} onClose={() => setCancelRow(null)} title="Batalkan tarif terjadwal"
         footer={<><Button variant="secondary" disabled={busy} onClick={() => setCancelRow(null)}>Kembali</Button>
-          <Button variant="danger" loading={busy} onClick={async () => {
+          <Button variant="danger" loading={busy} data-check-required onClick={async () => {
             if (!cancelRow) return;
             const result = await send({ action: 'cancel_rate', rateId: cancelRow.row.id, reason });
             if (result.ok) { toast('Tarif terjadwal dibatalkan.', 'ok'); setCancelRow(null); router.refresh(); }
@@ -230,7 +230,7 @@ export function RatesScreen({ pairs, counts, canManage }: {
           <div className="space-y-3">
             <p>{cancelRow.pair.vehicle} ke {cancelRow.pair.route}, mulai {cancelRow.row.from}. Tetap tersimpan bertanda Dibatalkan.</p>
             {error && <Alert tone="danger">{error}</Alert>}
-            <Field id="cr-reason" label="Alasan"><Textarea id="cr-reason" value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
+            <Field id="cr-reason" label="Alasan" required><Textarea id="cr-reason" value={reason} onChange={(e) => setReason(e.target.value)} required minLength={5} /></Field>
           </div>
         )}
       </Dialog>
@@ -245,7 +245,7 @@ export function RatesScreen({ pairs, counts, canManage }: {
               if (result.ok) setImpact(result.data as unknown as FixImpact);
             }}>Lihat akibatnya</Button>
           ) : !impact.blocked && !impact.same && (
-            <HoldButton loading={busy} onClick={async () => {
+            <HoldButton loading={busy} data-check-required onClick={async () => {
               if (!fixRow) return;
               const result = await send({ action: 'fix_rate', rateId: fixRow.row.id, reason, ...toNumbers(nums) });
               if (result.ok) { toast(String(result.data?.message ?? 'Tarif dibetulkan.'), 'ok'); setFixRow(null); router.refresh(); }
@@ -266,7 +266,7 @@ export function RatesScreen({ pairs, counts, canManage }: {
                 {impact.perPerson.length > 0 && (
                   <ul className="list-disc pl-5">{impact.perPerson.map((p) => <li key={p.name}>{p.name}: {p.diff >= 0 ? '+' : '−'}{rp(Math.abs(p.diff))}</li>)}</ul>
                 )}
-                <Field id="fx-reason" label="Alasan"><Textarea id="fx-reason" value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
+                <Field id="fx-reason" label="Alasan" required><Textarea id="fx-reason" value={reason} onChange={(e) => setReason(e.target.value)} required minLength={5} /></Field>
               </>
             )}
           </div>

@@ -132,7 +132,8 @@ function AskDialog({ ask, onClose }: { ask: Ask; onClose: () => void }) {
     : ask.kind === 'handover' ? `Alihkan PJ ${ask.trip.number}`
       : `${ask.decision === 'RESEND' ? 'Kirim ulang' : 'Batal kirim'} ${ask.stop.trxNumber}`;
   const reasonRequired = !(ask.kind === 'decide' && ask.decision === 'RESEND');
-  const ready = (!reasonRequired || reason.trim().length >= 5) && (ask.kind !== 'handover' || !!to);
+  // Kotak kosong ditunjuk penjaga kotak wajib; tombol hanya mati bila belum ada calon PJ sama sekali.
+  const noCandidate = ask.kind === 'handover' && !ask.trip.candidates.length;
 
   async function run() {
     if (!ask) return;
@@ -154,7 +155,7 @@ function AskDialog({ ask, onClose }: { ask: Ask; onClose: () => void }) {
   return (
     <Dialog
       open onClose={close} title={title}
-      footer={<><Button variant="secondary" disabled={busy} onClick={close}>Batal</Button><Button loading={busy} disabled={!ready} onClick={run}>Simpan</Button></>}
+      footer={<><Button variant="secondary" disabled={busy} onClick={close}>Batal</Button><Button loading={busy} disabled={noCandidate} data-check-required onClick={run}>Simpan</Button></>}
     >
       <div className="space-y-3">
         {error && <Alert tone="danger">{error}</Alert>}
@@ -163,8 +164,8 @@ function AskDialog({ ask, onClose }: { ask: Ask; onClose: () => void }) {
         )}
         {ask.kind === 'handover' && (
           ask.trip.candidates.length ? (
-            <Field id="self-handover-to" label="PJ baru" hint="Karyawan cabang ini yang berhak antar, sudah absen masuk, dan tidak sedang antar.">
-              <Select id="self-handover-to" value={to} onChange={(e) => setTo(e.target.value)}>
+            <Field id="self-handover-to" label="PJ baru" required hint="Karyawan cabang ini yang berhak antar, sudah absen masuk, dan tidak sedang antar.">
+              <Select id="self-handover-to" required value={to} onChange={(e) => setTo(e.target.value)}>
                 <option value="">Pilih karyawan</option>
                 {ask.trip.candidates.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
               </Select>
@@ -178,8 +179,8 @@ function AskDialog({ ask, onClose }: { ask: Ask; onClose: () => void }) {
               : 'Nota tidak diantar lagi. Bila pelanggan mengambil sendiri atau batal, ubah cara kirim / batalkan nota di kasir BO.'}
           </p>
         )}
-        <Field id="self-office-reason" label={reasonRequired ? 'Alasan (wajib)' : 'Catatan (boleh kosong)'}>
-          <Textarea id="self-office-reason" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} />
+        <Field id="self-office-reason" label={reasonRequired ? 'Alasan (wajib)' : 'Catatan (boleh kosong)'} required={reasonRequired}>
+          <Textarea id="self-office-reason" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} required={reasonRequired} minLength={5} />
         </Field>
       </div>
     </Dialog>

@@ -54,7 +54,7 @@ export function ReportForm({ destination, origins, endpoint, fields, hint, onDon
       <h2 className="font-semibold">Lapor masalah: {destination}</h2>
       <p className="text-sm text-ink-muted">{hint}</p>
       {error && <Alert tone="danger">{error}</Alert>}
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-2 gap-2" data-required data-filled={kind ? 'true' : 'false'} data-required-message="Pilih jenis laporan dulu.">
         {REPORT_KINDS.map((k) => (
           <Button key={k.code} className="min-h-11" variant={kind === k.code ? 'primary' : 'secondary'} onClick={() => setKind(k.code)}>{k.label}</Button>
         ))}
@@ -64,9 +64,9 @@ export function ReportForm({ destination, origins, endpoint, fields, hint, onDon
           <p className="text-sm font-medium">Barang retur yang dibawa pulang</p>
           {items.map((item, n) => (
             <div key={n} className="grid grid-cols-[1fr_4.5rem_4.5rem] gap-1">
-              <Input aria-label={`Nama barang ${n + 1}`} placeholder="Nama barang" value={item.name} maxLength={120} onChange={(e) => setItem(n, 'name', e.target.value)} />
-              <Input aria-label={`Jumlah ${n + 1}`} placeholder="Jml" inputMode="decimal" value={item.quantity} maxLength={10} onChange={(e) => setItem(n, 'quantity', e.target.value)} />
-              <Input aria-label={`Satuan ${n + 1}`} placeholder="pcs" value={item.unit} maxLength={20} onChange={(e) => setItem(n, 'unit', e.target.value)} />
+              <Input aria-label={`Nama barang ${n + 1}`} placeholder="Nama barang" value={item.name} maxLength={120} onChange={(e) => setItem(n, 'name', e.target.value)} required minLength={2} />
+              <Input aria-label={`Jumlah ${n + 1}`} placeholder="Jml" inputMode="decimal" value={item.quantity} maxLength={10} onChange={(e) => setItem(n, 'quantity', e.target.value)} required />
+              <Input aria-label={`Satuan ${n + 1}`} placeholder="pcs" value={item.unit} maxLength={20} onChange={(e) => setItem(n, 'unit', e.target.value)} required />
             </div>
           ))}
           <div className="flex gap-2">
@@ -78,22 +78,22 @@ export function ReportForm({ destination, origins, endpoint, fields, hint, onDon
           {origins.length > 1 && (
             <div className="space-y-1">
               <p className="text-sm font-medium">Barang ini milik cabang</p>
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap gap-2" data-required data-filled={owner != null ? 'true' : 'false'} data-required-message="Pilih cabang pemilik barang.">
                 {origins.map((o) => <Button key={o.id} size="sm" variant={owner === o.id ? 'primary' : 'secondary'} onClick={() => setOwner(o.id)}>{o.name}</Button>)}
               </div>
             </div>
           )}
         </div>
       )}
-      <Field id="report-note" label={kind === 'OTHER' ? 'Ceritakan kendalanya (wajib)' : kind === 'PRICE' ? 'Harga yang diminta toko (wajib)' : kind === 'RETURN' ? 'Catatan (alasan retur)' : 'Catatan (barang apa, berapa)'}>
-        <Textarea id="report-note" value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} placeholder="Contoh: 2 sak Royal 10 kg sobek" />
+      <Field id="report-note" label={kind === 'OTHER' ? 'Ceritakan kendalanya (wajib)' : kind === 'PRICE' ? 'Harga yang diminta toko (wajib)' : kind === 'RETURN' ? 'Catatan (alasan retur)' : 'Catatan (barang apa, berapa)'} required={kind === 'OTHER' || kind === 'PRICE'}>
+        <Textarea id="report-note" value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} required={kind === 'OTHER' || kind === 'PRICE'} minLength={5} placeholder="Contoh: 2 sak Royal 10 kg sobek" />
       </Field>
       {photo ? (
         <>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={URL.createObjectURL(photo)} alt="Foto masalah" className="w-full rounded-lg" />
           <div className="flex gap-2">
-            <Button block className="min-h-12" loading={busy} disabled={!ready} onClick={send}>Kirim laporan</Button>
+            <Button block className="min-h-12" loading={busy} data-check-required onClick={send}>Kirim laporan</Button>
             <Button variant="secondary" className="min-h-12" disabled={busy} onClick={() => setPhoto(null)}>Ulangi</Button>
           </div>
           {!ready && <p className="text-xs text-ink-muted">Pilih jenis laporan dulu (Kendala lain wajib cerita; Harga beda wajib tulis harga yang diminta toko; Retur wajib nama, jumlah, dan satuan barang).</p>}

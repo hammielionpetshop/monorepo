@@ -42,6 +42,26 @@ Back Office Inventory/PO/Master Data → Back Office Keuangan/Laporan → Financ
 Tiap layar: tambah `required`/`minLength` di kotak, `data-check-required` di tombol simpan,
 hapus syarat "kotak kosong" dari `disabled` (syarat lain seperti `busy` tetap).
 
+## Tahap 4 — HRIS Logistik, Rapat, Kinerja, Promo & Stok (2026-12-07, `feat/hris-required-ops`)
+
+37 berkas di `apps/hris/modules/{logistics,meetings,performance,promo,stock}/ui`. Sama dengan Tahap 2–3: kotak diberi
+`required`/`minLength` sesuai pemeriksaan layar & server (alasan logistik 5 huruf, Promo 10, Bonus Terukur & koreksi rapor 15),
+tombol Simpan/Lanjut/Kirim diberi `data-check-required`, syarat "kotak kosong" dihapus dari `disabled`. Syarat lain tetap
+mematikan tombol bila kotaknya sudah terisi tapi salah (jumlah per nota belum pas, uang titip ≤ tagihan, bobot belum 100,
+tanggal terlalu cepat, jumlah bukan angka bulat, belum ada calon PJ, belum absen masuk). Pilihan berupa tombol (cara bayar,
+alasan kunjungan/selisih, keadaan mobil, Ya/Tidak bensin, Sesuai/Tidak sesuai, keputusan potong nota, nota, cabang pemilik,
+jenis laporan, toko/produk hasil cari, nota di Laporan Muat & Antar Sendiri, jabatan penerima, barang Hitung Bantuan, satuan
+hitung SO) memakai `data-required` + `data-filled`; foto kamera langsung yang wajib (Barang Kembali, Tutup trip atas nama
+driver) memakai kotak `data-filled="false"` yang hanya tampil selama foto belum diambil. `data-required-scope` dipasang di
+baris/kartu yang berbagi halaman (Titipan per baris, Perlu dicatat per baris, Jemput Retur buat tugas & tiap baris Menunggu,
+titik garasi & pagar uji, Mulai antar, hentikan tugas rapat, langkah 1 koreksi rapor); tarik catatan rapat memakai
+`data-check-required="#withdraw-reason-box"`.
+Sengaja tidak ditandai: saringan/pencarian, kotak opsional ("boleh kosong", foto struk tidak wajib, catatan pengiriman toko,
+perkiraan barang), angka tarif ritase (kosong = Rp0), bobot kriteria (diperiksa jumlahnya), "Simpan draf" catatan rapat
+(boleh setengah jadi), tombol Selesai Laporan Muat (menunggu foto, ada keterangan), tombol pilih baris tabel (Pindahkan N barang),
+tombol bantu (Tambah sasaran, + Barang), dan langkah Pengumuman wajib di tarif (`must-announce-step`, dipegang
+`fix/hris-pengaturan-tanpa-alasan`).
+
 ## Aturan untuk fitur baru
 
 Dicatat di `AGENTS.md` (bagian "Kotak wajib") lewat branch `docs/aturan-kotak-wajib`.

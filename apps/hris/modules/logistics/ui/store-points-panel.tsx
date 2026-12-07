@@ -56,13 +56,13 @@ function DecideButtons({ row }: { row: PointRow }) {
       </div>
       <Dialog
         open={rejecting} onClose={() => setRejecting(false)} title={`Tolak titik ${row.store}`}
-        footer={<><Button variant="secondary" disabled={busy} onClick={() => setRejecting(false)}>Batal</Button><Button variant="danger" loading={busy} onClick={() => run('REJECT')}>Tolak</Button></>}
+        footer={<><Button variant="secondary" disabled={busy} onClick={() => setRejecting(false)}>Batal</Button><Button variant="danger" loading={busy} data-check-required onClick={() => run('REJECT')}>Tolak</Button></>}
       >
         <div className="space-y-3">
           {error && <Alert tone="danger">{error}</Alert>}
           <p className="text-sm">{row.by} diberi tahu alasannya. {row.kindLabel === 'Laporan titik salah' ? 'Titik lama tetap dipakai.' : 'Toko tetap tanpa titik.'}</p>
-          <Field id={`reject-${row.id}`} label="Alasan">
-            <Textarea id={`reject-${row.id}`} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} placeholder="Contoh: foto bukan toko ini, titik di jalan raya" />
+          <Field id={`reject-${row.id}`} label="Alasan" required>
+            <Textarea id={`reject-${row.id}`} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} required minLength={5} placeholder="Contoh: foto bukan toko ini, titik di jalan raya" />
           </Field>
         </div>
       </Dialog>
@@ -168,15 +168,15 @@ export function StorePointCard({ customerId, name, approved, pending, history, c
       )}
       <Dialog
         open={open} onClose={() => setOpen(false)} title={`Titik ${name}`}
-        footer={<><Button variant="secondary" disabled={busy} onClick={() => setOpen(false)}>Batal</Button><Button loading={busy} onClick={paste}>Simpan titik</Button></>}
+        footer={<><Button variant="secondary" disabled={busy} onClick={() => setOpen(false)}>Batal</Button><Button loading={busy} data-check-required onClick={paste}>Simpan titik</Button></>}
       >
         <div className="space-y-3">
           {error && <Alert tone="danger">{error}</Alert>}
           <Field
-            id="paste-point" label="Koordinat atau tautan Google Maps"
+            id="paste-point" label="Koordinat atau tautan Google Maps" required
             hint="Di Google Maps tekan lama titik toko, salin angka koordinatnya (contoh: -7.35050, 108.10860), lalu tempel di sini. Titik langsung dipakai tanpa foto."
           >
-            <Input id="paste-point" value={text} onChange={(e) => setText(e.target.value)} maxLength={2000} />
+            <Input id="paste-point" value={text} onChange={(e) => setText(e.target.value)} maxLength={2000} required />
           </Field>
           {(approved || pending) && <Alert tone="warn">{approved ? 'Titik lama menjadi Diganti. ' : ''}{pending ? 'Usulan yang menunggu ikut ditolak.' : ''}</Alert>}
         </div>

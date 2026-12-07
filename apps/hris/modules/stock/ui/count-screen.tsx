@@ -97,7 +97,7 @@ function CountDialog({ branch, product, recount, onClose }: { branch: CountBranc
       <Dialog open dismissible={false} onClose={onClose} title={recount ? `Hitung ulang: ${product.name}` : product.name} footer={
         <div className="flex justify-end gap-2">
           <Button variant="secondary" onClick={onClose}>Tutup</Button>
-          <Button disabled={!valid} onClick={() => setConfirm(true)}>Kirim hitungan</Button>
+          <Button disabled={filled.length > 0 && !valid} data-check-required onClick={() => setConfirm(true)}>Kirim hitungan</Button>
         </div>
       }>
         <div className="space-y-3">
@@ -109,6 +109,7 @@ function CountDialog({ branch, product, recount, onClose }: { branch: CountBranc
             {recount ? 'Hitung sekali lagi dengan teliti (cek rak, gudang, dan barang di kasir). ' : ''}
             Hitung barang yang ada di toko/gudang lalu isi jumlahnya. Satuan yang tidak ada boleh dikosongkan; barang habis isi 0.
           </p>
+          <div className="space-y-3" data-required data-filled={filled.length > 0 ? 'true' : 'false'} data-required-message="Isi jumlah sedikitnya satu satuan (barang habis isi 0).">
           {product.units.map((u) => (
             <Field key={u.uomId} id={`count-${u.uomId}`} label={u.ratio > 1 ? `${u.name} (isi ${u.ratio} ${base})` : u.name}>
               <div className="flex items-center gap-2">
@@ -120,6 +121,7 @@ function CountDialog({ branch, product, recount, onClose }: { branch: CountBranc
               </div>
             </Field>
           ))}
+          </div>
           {total != null && <p className="text-base">Jumlah: <b>{total} {base}</b></p>}
         </div>
       </Dialog>

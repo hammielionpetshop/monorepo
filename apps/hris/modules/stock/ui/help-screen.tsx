@@ -79,7 +79,7 @@ function CreateDialog({ screen, onClose }: { screen: HelpScreen; onClose: () => 
     <Dialog open dismissible={false} onClose={onClose} title="Buat Tugas Hitung Bantuan" footer={
       <div className="flex justify-end gap-2">
         <Button variant="secondary" onClick={onClose}>Batal</Button>
-        <Button loading={busy} disabled={!helperId || !enough} onClick={async () => {
+        <Button loading={busy} data-check-required onClick={async () => {
           if (await send({ kind: 'help-create', branchId: screen.branchId, helperId, productIds: [...picked] }, 'Tugas dibuat.')) onClose();
         }}>Simpan tugas</Button>
       </div>
@@ -89,13 +89,15 @@ function CreateDialog({ screen, onClose }: { screen: HelpScreen; onClose: () => 
           Helper menghitung barang ini lewat HP tanpa melihat stok. Selisihnya tetap tanggungan Anda sebagai kepala gudang.
           Bonus {rupiah(screen.bonusAmount)} cair untuk helper saat semua barang tugas disetujui kantor.
         </p>
-        <Field id="help-helper" label="Helper">
-          <Select id="help-helper" value={helperId ?? ''} onChange={(e) => setHelperId(e.target.value ? Number(e.target.value) : null)}>
+        <Field id="help-helper" label="Helper" required>
+          <Select id="help-helper" required value={helperId ?? ''} onChange={(e) => setHelperId(e.target.value ? Number(e.target.value) : null)}>
             <option value="">— pilih —</option>
             {screen.helpers.map((h) => <option key={h.id} value={h.id}>{h.name} · {h.position}{h.training ? ' (training)' : ''}</option>)}
           </Select>
         </Field>
-        <ProductPicker screen={screen} picked={picked} setPicked={setPicked} />
+        <div data-required data-filled={enough ? 'true' : 'false'} data-required-message={`Pilih paling sedikit ${screen.minItems} barang.`}>
+          <ProductPicker screen={screen} picked={picked} setPicked={setPicked} />
+        </div>
         {!enough && <Alert tone="warn">Satu tugas paling sedikit {screen.minItems} barang.</Alert>}
       </div>
     </Dialog>
@@ -109,12 +111,14 @@ function AddDialog({ screen, task, onClose }: { screen: HelpScreen; task: HelpTa
     <Dialog open dismissible={false} onClose={onClose} title={`Tambah barang ke tugas #${task.id}`} footer={
       <div className="flex justify-end gap-2">
         <Button variant="secondary" onClick={onClose}>Batal</Button>
-        <Button loading={busy} disabled={!picked.size} onClick={async () => {
+        <Button loading={busy} data-check-required onClick={async () => {
           if (await send({ kind: 'help-add', taskId: task.id, productIds: [...picked] }, 'Barang ditambahkan.')) onClose();
         }}>Tambahkan</Button>
       </div>
     }>
-      <ProductPicker screen={screen} picked={picked} setPicked={setPicked} />
+      <div data-required data-filled={picked.size > 0 ? 'true' : 'false'} data-required-message="Pilih barang yang mau ditambahkan.">
+        <ProductPicker screen={screen} picked={picked} setPicked={setPicked} />
+      </div>
     </Dialog>
   );
 }
@@ -124,12 +128,11 @@ function ReasonDialog({ title, note, helpers, task, onClose }: { title: string; 
   const [reason, setReason] = useState('');
   const [toId, setToId] = useState<number | null>(null);
   const change = helpers != null;
-  const ready = reason.trim().length >= 5 && (!change || toId != null);
   return (
     <Dialog open dismissible={false} onClose={onClose} title={title} footer={
       <div className="flex justify-end gap-2">
         <Button variant="secondary" onClick={onClose}>Kembali</Button>
-        <Button loading={busy} disabled={!ready} variant={change ? undefined : 'danger'} onClick={async () => {
+        <Button loading={busy} data-check-required variant={change ? undefined : 'danger'} onClick={async () => {
           const ok = change
             ? await send({ kind: 'help-change', taskId: task.id, toEmployeeId: toId, reason }, 'Helper diganti.')
             : await send({ kind: 'help-cancel', taskId: task.id, reason }, 'Tugas dibatalkan.');
@@ -140,14 +143,14 @@ function ReasonDialog({ title, note, helpers, task, onClose }: { title: string; 
       <div className="space-y-3 text-sm">
         <p>{note}</p>
         {change && (
-          <Field id="help-to" label="Helper baru">
-            <Select id="help-to" value={toId ?? ''} onChange={(e) => setToId(e.target.value ? Number(e.target.value) : null)}>
+          <Field id="help-to" label="Helper baru" required>
+            <Select id="help-to" required value={toId ?? ''} onChange={(e) => setToId(e.target.value ? Number(e.target.value) : null)}>
               <option value="">— pilih —</option>
               {helpers.filter((h) => h.id !== task.helperId).map((h) => <option key={h.id} value={h.id}>{h.name} · {h.position}</option>)}
             </Select>
           </Field>
         )}
-        <Field id="help-reason" label="Alasan (wajib)"><Textarea id="help-reason" value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
+        <Field id="help-reason" label="Alasan (wajib)" required><Textarea id="help-reason" value={reason} onChange={(e) => setReason(e.target.value)} required minLength={5} /></Field>
       </div>
     </Dialog>
   );

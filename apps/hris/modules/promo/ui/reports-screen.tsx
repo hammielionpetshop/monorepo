@@ -128,30 +128,30 @@ function ReportWizard({ today, onDone }: { today: string; onDone: () => void }) 
             </div>
           )}
           {typed ? (
-            <Field id="promo-no" label="Nomor nota" hint="Nota yang tidak ada di daftar akan ditandai untuk pemeriksa.">
-              <Input id="promo-no" value={receiptNo} maxLength={RECEIPT_NO_MAX} onChange={(e) => setReceiptNo(e.target.value)} />
+            <Field id="promo-no" label="Nomor nota" required hint="Nota yang tidak ada di daftar akan ditandai untuk pemeriksa.">
+              <Input id="promo-no" value={receiptNo} maxLength={RECEIPT_NO_MAX} onChange={(e) => setReceiptNo(e.target.value)} required />
             </Field>
           ) : (
             <Button variant="ghost" onClick={() => setTyped(true)}>Nota tidak ada di daftar? Ketik nomornya</Button>
           )}
           <div className="flex gap-2">
             <Button variant="secondary" onClick={() => setStep(1)}>Kembali</Button>
-            {typed && <Button disabled={!receiptNo.trim()} onClick={() => setStep(3)}>Lanjut</Button>}
+            {typed && <Button data-check-required onClick={() => setStep(3)}>Lanjut</Button>}
           </div>
         </>
       )}
       {step === 3 && product && (
         <>
           <p className="font-medium">{product.name} · nota {receiptNo}</p>
-          <Field id="promo-qty" label={`Jumlah ${product.unit} yang Anda jual`}>
-            <Input id="promo-qty" type="number" inputMode="numeric" min={1} value={qty} onChange={(e) => setQty(e.target.value)} />
+          <Field id="promo-qty" label={`Jumlah ${product.unit} yang Anda jual`} required>
+            <Input id="promo-qty" type="number" inputMode="numeric" min={1} value={qty} onChange={(e) => setQty(e.target.value)} required />
           </Field>
           <Field id="promo-photo" label="Foto struk (tidak wajib)">
             <Input id="promo-photo" type="file" accept="image/*" onChange={(e) => setPhoto(e.target.files?.[0] ?? null)} />
           </Field>
           <div className="flex gap-2">
             <Button variant="secondary" onClick={() => setStep(2)}>Kembali</Button>
-            <Button disabled={!(Number.isInteger(pcs) && pcs > 0)} onClick={() => setStep(4)}>Periksa</Button>
+            <Button disabled={qty !== '' && !(Number.isInteger(pcs) && pcs > 0)} data-check-required onClick={() => setStep(4)}>Periksa</Button>
           </div>
         </>
       )}

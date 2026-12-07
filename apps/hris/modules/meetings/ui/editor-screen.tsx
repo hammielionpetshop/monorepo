@@ -146,14 +146,14 @@ export function NoteEditorView({ editor }: { editor: NoteEditor }) {
 
       {step === 0 && (
         <div className="space-y-4">
-          <Field id="note-title" label="Judul">
-            <Input id="note-title" value={title} maxLength={TITLE_MAX} onChange={(e) => setTitle(e.target.value)} placeholder="Contoh: Rapat bulanan cabang Raja" />
+          <Field id="note-title" label="Judul" required>
+            <Input id="note-title" value={title} maxLength={TITLE_MAX} onChange={(e) => setTitle(e.target.value)} required minLength={3} placeholder="Contoh: Rapat bulanan cabang Raja" />
           </Field>
-          <Field id="note-date" label="Tanggal rapat">
-            <Input id="note-date" type="date" max={editor.today} value={metOn} onChange={(e) => setMetOn(e.target.value)} />
+          <Field id="note-date" label="Tanggal rapat" required>
+            <Input id="note-date" type="date" max={editor.today} value={metOn} onChange={(e) => setMetOn(e.target.value)} required />
           </Field>
-          <Field id="note-body" label="Isi" hint={`Hasil rapat dengan bahasa sehari-hari. ${[...body].length}/${BODY_MAX} huruf.`}>
-            <Textarea id="note-body" rows={12} value={body} maxLength={BODY_MAX} onChange={(e) => setBody(e.target.value)} />
+          <Field id="note-body" label="Isi" required hint={`Hasil rapat dengan bahasa sehari-hari. ${[...body].length}/${BODY_MAX} huruf.`}>
+            <Textarea id="note-body" rows={12} value={body} maxLength={BODY_MAX} onChange={(e) => setBody(e.target.value)} required />
           </Field>
           <div className="space-y-2">
             <p className="text-sm font-medium">Lampiran ({files.length}/{FILES_MAX})</p>
@@ -189,7 +189,7 @@ export function NoteEditorView({ editor }: { editor: NoteEditor }) {
           <fieldset className="space-y-2">
             <legend className="text-sm font-medium">Sasaran: hanya mereka yang bisa membaca catatan ini</legend>
             {(Object.keys(TARGET_LABELS) as NoteTarget['kind'][]).map((k) => (
-              <label key={k} className="flex items-center gap-2 text-sm"><input type="radio" name="target" checked={kind === k} onChange={() => setKind(k)} /> {TARGET_LABELS[k]}</label>
+              <label key={k} className="flex items-center gap-2 text-sm"><input type="radio" name="target" checked={kind === k} onChange={() => setKind(k)} required /> {TARGET_LABELS[k]}</label>
             ))}
           </fieldset>
           {kind === 'GROUP' && (
@@ -242,8 +242,8 @@ export function NoteEditorView({ editor }: { editor: NoteEditor }) {
             </Alert>
           )}
           {revising && (
-            <Field id="note-summary" label="Apa yang berubah" hint={`Dikirim ke sasaran. 5–${CHANGE_MAX} huruf.`}>
-              <Textarea id="note-summary" rows={2} value={summary} maxLength={CHANGE_MAX} onChange={(e) => setSummary(e.target.value)} placeholder="Contoh: jam rapat berikutnya diperbaiki" />
+            <Field id="note-summary" label="Apa yang berubah" required hint={`Dikirim ke sasaran. 5–${CHANGE_MAX} huruf.`}>
+              <Textarea id="note-summary" rows={2} value={summary} maxLength={CHANGE_MAX} onChange={(e) => setSummary(e.target.value)} required minLength={5} placeholder="Contoh: jam rapat berikutnya diperbaiki" />
             </Field>
           )}
           <p className="text-sm">Terbit ke <strong>{preview ? `${preview.recipients} orang` : '…'}</strong>{followUps.length ? `, dengan ${followUps.length} tugas ${revising ? 'baru' : 'tindak lanjut'}` : ''}.</p>
@@ -253,11 +253,11 @@ export function NoteEditorView({ editor }: { editor: NoteEditor }) {
       {error && <Alert tone="danger">{error}</Alert>}
       <div className="flex flex-wrap gap-2">
         {step > 0 && <Button variant="ghost" onClick={() => { setError(null); setStep((n) => n - 1); }}>Kembali</Button>}
-        {step < 2 && <Button disabled={uploading} onClick={next}>Lanjut</Button>}
+        {step < 2 && <Button disabled={uploading} data-check-required onClick={next}>Lanjut</Button>}
         {!revising && <Button variant="secondary" loading={busy} disabled={uploading} onClick={onSaveDraft}>Simpan draf</Button>}
         {step === 2 && (revising
-          ? <HoldButton loading={busy} disabled={!summary.trim()} onClick={onRevise}>Terbitkan perubahan</HoldButton>
-          : <HoldButton loading={busy} onClick={onPublish}>Terbitkan</HoldButton>)}
+          ? <HoldButton loading={busy} data-check-required onClick={onRevise}>Terbitkan perubahan</HoldButton>
+          : <HoldButton loading={busy} data-check-required onClick={onPublish}>Terbitkan</HoldButton>)}
       </div>
     </Card>
   );
@@ -339,8 +339,8 @@ function FollowUpRow({ index, row, editor, onChange, onRemove }: {
             {editor.photoNeeds.map((need) => <option key={need.value} value={need.value}>{need.label}</option>)}
           </Select>
         </Field>
-        <Field id={`fu-due-${index}`} label="Tenggat">
-          <Input id={`fu-due-${index}`} type="date" min={editor.today} value={row.dueDate} onChange={(e) => onChange({ ...row, dueDate: e.target.value })} />
+        <Field id={`fu-due-${index}`} label="Tenggat" required>
+          <Input id={`fu-due-${index}`} type="date" min={editor.today} value={row.dueDate} onChange={(e) => onChange({ ...row, dueDate: e.target.value })} required />
         </Field>
       </div>
       <div className="flex flex-wrap gap-2">

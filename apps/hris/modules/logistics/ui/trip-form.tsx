@@ -72,8 +72,8 @@ export function TripForm({ id, initial, vehicles, deliveryRoutes, shoppingRoutes
   return (
     <Card className="max-w-3xl space-y-4">
       {error && <Alert tone="danger">{error}</Alert>}
-      <Field id="trip-vehicle" label="Mobil">
-        <Select id="trip-vehicle" value={vehicleId} onChange={(e) => setVehicleId(e.target.value)}>
+      <Field id="trip-vehicle" label="Mobil" required>
+        <Select id="trip-vehicle" required value={vehicleId} onChange={(e) => setVehicleId(e.target.value)}>
           <option value="">Pilih mobil</option>
           {vehicles.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
         </Select>
@@ -151,8 +151,8 @@ export function TripForm({ id, initial, vehicles, deliveryRoutes, shoppingRoutes
           {!shoppingRoutes.length && <p className="text-sm text-ink-muted">Belum ada rute belanja aktif.</p>}
         </div>
       </fieldset>
-      <Field id="trip-driver" label="Driver" hint="Hanya orang yang boleh menyetir.">
-        <Select id="trip-driver" value={driverId} onChange={(e) => setDriverId(e.target.value)}>
+      <Field id="trip-driver" label="Driver" required hint="Hanya orang yang boleh menyetir.">
+        <Select id="trip-driver" required value={driverId} onChange={(e) => setDriverId(e.target.value)}>
           <option value="">Pilih driver</option>
           {drivers.map((p) => <option key={p.id} value={p.id}>{p.name} · {p.detail}</option>)}
         </Select>
@@ -169,7 +169,7 @@ export function TripForm({ id, initial, vehicles, deliveryRoutes, shoppingRoutes
         </div>
       </fieldset>
       <div className="flex gap-2">
-        <Button loading={busy} onClick={save}>{id ? 'Simpan perubahan' : 'Buat trip'}</Button>
+        <Button loading={busy} data-check-required onClick={save}>{id ? 'Simpan perubahan' : 'Buat trip'}</Button>
         <Button variant="secondary" disabled={busy} onClick={() => router.back()}>Batal</Button>
       </div>
     </Card>

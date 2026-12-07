@@ -36,6 +36,9 @@ function CheckForm({ target, onDone }: { target: CheckTarget; onDone: (saved: bo
   const check = cleanCheck(target.kind, target.received, target.notes, input);
   const set = (i: number, patch: Partial<Line>) => { setLines((all) => all.map((l, j) => (j === i ? { ...l, ...patch } : l))); setError(null); };
   const sumReported = input.reduce((n, l) => n + l.reported, 0);
+  // Kotak kosong ditunjuk penjaga kotak wajib; tombol hanya mati untuk masalah lain (mis. jumlah per nota belum pas).
+  const noteNeeded = (l: Line) => l.actual !== '' && Number(l.actual) !== Number(l.reported || 0);
+  const empty = lines.some((l) => !l.match && (l.actual === '' || (noteNeeded(l) && l.note.trim().length < 5)));
 
   async function send() {
     if (!check.ok) return;
@@ -85,11 +88,11 @@ function CheckForm({ target, onDone }: { target: CheckTarget; onDone: (saved: bo
               </div>
               {!l.match && (
                 <>
-                  <Field id={`act-${n.transactionId}`} label="Jumlah yang benar-benar diterima (Rp)">
-                    <Input id={`act-${n.transactionId}`} inputMode="numeric" value={l.actual} onChange={(e) => set(i, { actual: digits(e.target.value) })} />
+                  <Field id={`act-${n.transactionId}`} label="Jumlah yang benar-benar diterima (Rp)" required>
+                    <Input id={`act-${n.transactionId}`} inputMode="numeric" value={l.actual} onChange={(e) => set(i, { actual: digits(e.target.value) })} required />
                   </Field>
-                  <Field id={`note-${n.transactionId}`} label="Catatan (wajib)" hint="Contoh: ikatan uang kurang 20 ribu, sudah ditanyakan ke driver.">
-                    <Textarea id={`note-${n.transactionId}`} value={l.note} maxLength={300} onChange={(e) => set(i, { note: e.target.value })} />
+                  <Field id={`note-${n.transactionId}`} label="Catatan (wajib)" required={noteNeeded(l)} hint="Contoh: ikatan uang kurang 20 ribu, sudah ditanyakan ke driver.">
+                    <Textarea id={`note-${n.transactionId}`} value={l.note} maxLength={300} onChange={(e) => set(i, { note: e.target.value })} required={noteNeeded(l)} minLength={5} />
                   </Field>
                 </>
               )}
@@ -97,10 +100,10 @@ function CheckForm({ target, onDone }: { target: CheckTarget; onDone: (saved: bo
           );
         })}
       </ul>
-      {!check.ok && <p className="text-xs text-danger-fg">{check.error}</p>}
+      {!check.ok && !empty && <p className="text-xs text-danger-fg">{check.error}</p>}
       <div className="flex gap-2">
         <Button variant="secondary" disabled={busy} onClick={() => onDone(false)}>Batal</Button>
-        <Button block loading={busy} disabled={!check.ok} onClick={send}>Simpan pemeriksaan</Button>
+        <Button block loading={busy} disabled={!check.ok && !empty} data-check-required onClick={send}>Simpan pemeriksaan</Button>
       </div>
     </div>
   );
@@ -144,12 +147,12 @@ export function MoneyCheckVoidButton({ source, paymentId, store }: { source: 'TR
           <div className="space-y-3">
             {error && <Alert tone="danger">{error}</Alert>}
             <p className="text-sm text-ink-muted">Pemeriksaan ditandai Dibatalkan (tetap tersimpan). Cara bayar bisa dikoreksi lalu diperiksa ulang.</p>
-            <Field id="void-reason" label="Alasan (wajib)">
-              <Textarea id="void-reason" value={reason} maxLength={500} onChange={(e) => { setReason(e.target.value); setError(null); }} />
+            <Field id="void-reason" label="Alasan (wajib)" required>
+              <Textarea id="void-reason" value={reason} maxLength={500} required minLength={5} onChange={(e) => { setReason(e.target.value); setError(null); }} />
             </Field>
             <div className="flex gap-2">
               <Button variant="secondary" disabled={busy} onClick={() => setOpen(false)}>Tutup</Button>
-              <Button block variant="danger" loading={busy} disabled={reason.trim().length < 5} onClick={send}>Batalkan pemeriksaan</Button>
+              <Button block variant="danger" loading={busy} data-check-required onClick={send}>Batalkan pemeriksaan</Button>
             </div>
           </div>
         )}

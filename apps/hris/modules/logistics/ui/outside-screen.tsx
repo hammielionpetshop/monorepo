@@ -65,12 +65,12 @@ export function OutsideScreen({ tab, radius, rows }: { tab: 'WAITING' | 'DONE'; 
       <Dialog
         open={!!notOk} onClose={() => setNotOk(null)} title={notOk ? `Tidak wajar: ${notOk.store}` : ''}
         footer={<><Button variant="secondary" disabled={busy} onClick={() => setNotOk(null)}>Batal</Button>
-          <Button loading={busy} onClick={() => notOk && review(notOk, 'NOT_OK')}>Simpan</Button></>}
+          <Button loading={busy} data-check-required onClick={() => notOk && review(notOk, 'NOT_OK')}>Simpan</Button></>}
       >
         <div className="space-y-3">
           {error && <Alert tone="danger">{error}</Alert>}
-          <Field id="outside-reason" label="Alasan" hint="Paling sedikit 5 huruf. Awak / PJ dan Pemilik/GM diberi tahu; tidak ada potongan otomatis.">
-            <Textarea id="outside-reason" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} />
+          <Field id="outside-reason" label="Alasan" required hint="Paling sedikit 5 huruf. Awak / PJ dan Pemilik/GM diberi tahu; tidak ada potongan otomatis.">
+            <Textarea id="outside-reason" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} required minLength={5} />
           </Field>
         </div>
       </Dialog>

@@ -98,6 +98,11 @@ export function VisitReportsScreen({ open, closed, canDecide }: { open: ReportRo
     ? cleanDecision(target.kind, { decision, noteId, amount: amount ? Number(amount) : null, reason, note }, target.noteOptions, { noteOptional: target.pickup })
     : null;
   const ready = !!check?.ok && (!target?.decision || changeReason.trim().length >= 5);
+  // Kotak/pilihan kosong ditunjuk penjaga kotak wajib; tombol hanya mati untuk masalah lain (mis. potongan melebihi nota).
+  const needNotePick = !!target && !!decision && decision !== 'NO_CUT' && !target.pickup && target.noteOptions.length > 0;
+  const noteRequired = decision === 'NO_CUT' || (decision === 'CUT' && reason === 'OTHER');
+  const empty = !decision || (needNotePick && noteId == null) || (decision === 'CUT' && (!amount || !reason))
+    || (noteRequired && note.trim().length < 5) || (!!target?.decision && changeReason.trim().length < 5);
 
   async function save() {
     if (!target || !decision) return;
@@ -137,13 +142,13 @@ export function VisitReportsScreen({ open, closed, canDecide }: { open: ReportRo
       )}
       <Dialog
         open={!!target} onClose={() => setTarget(null)} title={target ? `${target.decision ? 'Ubah keputusan' : 'Putuskan'}: ${target.label} ${target.store}` : ''}
-        footer={<><Button variant="secondary" disabled={busy} onClick={() => setTarget(null)}>Batal</Button><Button loading={busy} disabled={!ready} onClick={save}>Simpan</Button></>}
+        footer={<><Button variant="secondary" disabled={busy} onClick={() => setTarget(null)}>Batal</Button><Button loading={busy} disabled={!ready && !empty} data-check-required onClick={save}>Simpan</Button></>}
       >
         {target && (
           <div className="space-y-3">
             {error && <Alert tone="danger">{error}</Alert>}
             {target.note && <p className="text-sm">Laporan driver: {target.note}</p>}
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-2" data-required data-filled={decision ? 'true' : 'false'} data-required-message="Pilih keputusannya.">
               {choices.map((c) => (
                 <Button key={c} size="sm" variant={decision === c ? 'primary' : 'secondary'} onClick={() => setDecision(c)}>{DECISION_LABELS[c]}</Button>
               ))}
@@ -155,7 +160,7 @@ export function VisitReportsScreen({ open, closed, canDecide }: { open: ReportRo
               <div className="space-y-1">
                 <p className="text-sm font-medium">Nota</p>
                 {!target.noteOptions.length ? <p className="text-sm text-danger-fg">Kunjungan ini tidak punya nota kasir.</p> : (
-                  <div className="flex flex-wrap gap-2">
+                  <div className="flex flex-wrap gap-2" data-required data-filled={noteId != null ? 'true' : 'false'} data-required-message="Pilih notanya.">
                     {target.noteOptions.map((n) => (
                       <Button key={n.id} size="sm" variant={noteId === n.id ? 'primary' : 'secondary'} onClick={() => setNoteId(n.id)}>
                         {n.number} · {rupiah(n.amount)}
@@ -170,12 +175,12 @@ export function VisitReportsScreen({ open, closed, canDecide }: { open: ReportRo
             )}
             {decision === 'CUT' && (
               <>
-                <Field id="cut-amount" label="Nominal potongan (Rp)">
-                  <Input id="cut-amount" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, '').slice(0, 12))} />
+                <Field id="cut-amount" label="Nominal potongan (Rp)" required>
+                  <Input id="cut-amount" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, '').slice(0, 12))} required />
                 </Field>
                 <div className="space-y-1">
                   <p className="text-sm font-medium">Alasan potongan</p>
-                  <div className="flex flex-wrap gap-2">
+                  <div className="flex flex-wrap gap-2" data-required data-filled={reason ? 'true' : 'false'} data-required-message="Pilih alasan potongan.">
                     {CUT_REASONS.map((r) => <Button key={r.code} size="sm" variant={reason === r.code ? 'primary' : 'secondary'} onClick={() => setReason(r.code)}>{r.label}</Button>)}
                   </div>
                 </div>
@@ -186,13 +191,14 @@ export function VisitReportsScreen({ open, closed, canDecide }: { open: ReportRo
                 id="decision-note"
                 label={decision === 'NO_CUT' ? 'Catatan (wajib)' : decision === 'CUT' && reason === 'OTHER' ? 'Catatan (wajib untuk Lainnya)' : 'Catatan (boleh kosong)'}
                 hint={decision === 'RETURN_BO' ? 'Nilai retur tidak diisi di HRIS; Finance membuat Retur di Back Office.' : undefined}
+                required={noteRequired}
               >
-                <Textarea id="decision-note" value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} />
+                <Textarea id="decision-note" value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} required={noteRequired} minLength={5} />
               </Field>
             )}
             {target.decision && (
-              <Field id="change-reason" label="Alasan ubah keputusan (wajib)">
-                <Textarea id="change-reason" value={changeReason} onChange={(e) => setChangeReason(e.target.value)} maxLength={500} />
+              <Field id="change-reason" label="Alasan ubah keputusan (wajib)" required>
+                <Textarea id="change-reason" value={changeReason} onChange={(e) => setChangeReason(e.target.value)} maxLength={500} required minLength={5} />
               </Field>
             )}
             {check && !check.ok && (decision === 'NO_CUT' ? note : decision === 'CUT' ? amount : noteId) ? <p className="text-xs text-danger-fg">{check.error}</p> : null}

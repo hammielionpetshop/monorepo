@@ -49,6 +49,8 @@ export function DamagedView({ screen }: { screen: DamagedScreen }) {
   }
 
   const ready = lines.length > 0 && !!reason && lines.every((l) => /^\d+$/.test(l.qty.trim()) && Number(l.qty) > 0 && l.photo);
+  // Kotak kosong ditunjuk penjaga kotak wajib; tombol hanya mati bila jumlah diisi tapi bukan angka bulat > 0.
+  const empty = !reason || lines.some((l) => !l.qty.trim() || !l.photo);
   const update = (key: string, patch: Partial<Line>) => setLines((prev) => prev.map((l) => (l.key === key ? { ...l, ...patch } : l)));
 
   async function send() {
@@ -112,8 +114,8 @@ export function DamagedView({ screen }: { screen: DamagedScreen }) {
                   <Button size="sm" variant="secondary" onClick={() => setLines((prev) => prev.filter((x) => x.key !== l.key))}>Hapus</Button>
                 </div>
                 <div className="mt-2 grid grid-cols-2 gap-2">
-                  <Field id={`qty-${l.key}`} label="Jumlah">
-                    <Input id={`qty-${l.key}`} inputMode="numeric" value={l.qty} onChange={(e) => update(l.key, { qty: e.target.value })} />
+                  <Field id={`qty-${l.key}`} label="Jumlah" required>
+                    <Input id={`qty-${l.key}`} inputMode="numeric" value={l.qty} onChange={(e) => update(l.key, { qty: e.target.value })} required />
                   </Field>
                   <Field id={`uom-${l.key}`} label="Satuan">
                     <Select id={`uom-${l.key}`} value={l.uomId} onChange={(e) => update(l.key, { uomId: Number(e.target.value) })}>
@@ -121,13 +123,13 @@ export function DamagedView({ screen }: { screen: DamagedScreen }) {
                     </Select>
                   </Field>
                 </div>
-                <Field id={`photo-${l.key}`} label="Foto barang (wajib)">
-                  <Input id={`photo-${l.key}`} type="file" accept="image/*" capture="environment" onChange={(e) => update(l.key, { photo: e.target.files?.[0] ?? null })} />
+                <Field id={`photo-${l.key}`} label="Foto barang (wajib)" required>
+                  <Input id={`photo-${l.key}`} type="file" accept="image/*" capture="environment" onChange={(e) => update(l.key, { photo: e.target.files?.[0] ?? null })} required />
                 </Field>
               </div>
             ))}
-            <Field id="dmg-reason" label="Alasan">
-              <Select id="dmg-reason" value={reason} onChange={(e) => setReason(e.target.value as 'RUSAK' | 'EXPIRED' | '')}>
+            <Field id="dmg-reason" label="Alasan" required>
+              <Select id="dmg-reason" required value={reason} onChange={(e) => setReason(e.target.value as 'RUSAK' | 'EXPIRED' | '')}>
                 <option value="">— pilih —</option>
                 <option value="RUSAK">Rusak</option>
                 <option value="EXPIRED">Kedaluwarsa</option>
@@ -136,8 +138,8 @@ export function DamagedView({ screen }: { screen: DamagedScreen }) {
             <Field id="dmg-notes" label="Catatan (boleh kosong)">
               <Textarea id="dmg-notes" rows={2} maxLength={500} value={notes} onChange={(e) => setNotes(e.target.value)} />
             </Field>
-            <Button disabled={!ready} onClick={() => setConfirm(true)}>Kirim laporan</Button>
-            {!ready && <p className="text-xs text-ink-muted">Isi jumlah dan foto untuk setiap barang, lalu pilih alasan.</p>}
+            <Button disabled={!ready && !empty} data-check-required onClick={() => setConfirm(true)}>Kirim laporan</Button>
+            {!ready && !empty && <p className="text-xs text-ink-muted">Jumlah harus angka bulat lebih dari 0.</p>}
           </div>
         )}
       </Card>

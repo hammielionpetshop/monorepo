@@ -67,6 +67,9 @@ export function BonusRulesView({ screen }: { screen: RulesScreen }) {
   const prev = base ? base.scheduled.at(-1) ?? base.current : null;
   const unfavorable = !!(input && prev && !problem && isUnfavorable(prev, { ...input, comparator: input.comparator as Comparator, span: input.span }));
   const minDate = unfavorable ? screen.inSevenDays : screen.tomorrow;
+  // Kotak kosong ditunjuk penjaga kotak wajib; tombol Simpan hanya mati untuk isian yang salah (bukan kosong).
+  const empty = !!editing && (!editing.name.trim() || !editing.metricCode || editing.threshold === '' || (editing.span === 'STREAK' && editing.streakPeriods === '')
+    || editing.amount === '' || !editing.fund || !editing.positionIds.length || !editing.fromDate || editing.reason.trim().length < RULE_REASON_MIN);
   const dateProblem = editing && editing.fromDate < minDate ? `Paling cepat ${minDate}${unfavorable ? ' (perubahan merugikan karyawan: 7 hari)' : ''}.` : null;
 
   function open(rule?: RuleView) {
@@ -169,18 +172,18 @@ export function BonusRulesView({ screen }: { screen: RulesScreen }) {
         footer={(
           <>
             <Button variant="ghost" onClick={() => setEditing(null)}>Batal</Button>
-            <HoldButton loading={busy} disabled={!!problem || !!dateProblem} onClick={save}>Simpan</HoldButton>
+            <HoldButton loading={busy} disabled={(!!problem || !!dateProblem) && !empty} data-check-required onClick={save}>Simpan</HoldButton>
           </>
         )}
       >
         {editing && (
           <div className="space-y-4">
             <div className="text-sm font-medium">1. Nama dan angka yang dinilai</div>
-            <Field id="b-name" label="Nama aturan">
-              <Input id="b-name" maxLength={80} disabled={editing.ruleId != null} value={editing.name} placeholder="Kasir teliti harian" onChange={(e) => set({ name: e.target.value })} />
+            <Field id="b-name" label="Nama aturan" required>
+              <Input id="b-name" required maxLength={80} disabled={editing.ruleId != null} value={editing.name} placeholder="Kasir teliti harian" onChange={(e) => set({ name: e.target.value })} />
             </Field>
-            <Field id="b-metric" label="Angka">
-              <Select id="b-metric" value={editing.metricCode} onChange={(e) => {
+            <Field id="b-metric" label="Angka" required>
+              <Select id="b-metric" required value={editing.metricCode} onChange={(e) => {
                 const m = metricOf(e.target.value);
                 set({ metricCode: e.target.value, span: m && !m.spans.includes(editing.span) ? m.spans[0] : editing.span });
               }}>
@@ -202,13 +205,13 @@ export function BonusRulesView({ screen }: { screen: RulesScreen }) {
                   {(Object.keys(COMPARATOR_SIGNS) as Comparator[]).map((c) => <option key={c} value={c}>{COMPARATOR_SIGNS[c]}</option>)}
                 </Select>
               </Field>
-              <Field id="b-th" label={`Batas${metric ? ` (${metric.unit === 'RP' ? 'rupiah' : metric.unit === 'MINUTE' ? 'menit' : metric.unit === 'DAY' ? 'hari' : '%'})` : ''}`}>
-                <Input id="b-th" inputMode="decimal" value={editing.threshold} onChange={(e) => set({ threshold: e.target.value.replace(/[^0-9.,]/g, '') })} />
+              <Field id="b-th" label={`Batas${metric ? ` (${metric.unit === 'RP' ? 'rupiah' : metric.unit === 'MINUTE' ? 'menit' : metric.unit === 'DAY' ? 'hari' : '%'})` : ''}`} required>
+                <Input id="b-th" inputMode="decimal" required value={editing.threshold} onChange={(e) => set({ threshold: e.target.value.replace(/[^0-9.,]/g, '') })} />
               </Field>
             </div>
             {editing.span === 'STREAK' && (
-              <Field id="b-streak" label="Berapa periode berturut-turut">
-                <Input id="b-streak" inputMode="numeric" className="w-24" value={editing.streakPeriods} onChange={(e) => set({ streakPeriods: e.target.value.replace(/[^0-9]/g, '') })} />
+              <Field id="b-streak" label="Berapa periode berturut-turut" required>
+                <Input id="b-streak" inputMode="numeric" required className="w-24" value={editing.streakPeriods} onChange={(e) => set({ streakPeriods: e.target.value.replace(/[^0-9]/g, '') })} />
               </Field>
             )}
             {editing.span === 'STREAK' && <p className="text-xs text-ink-muted">Bonus di periode ke-N, lalu hitungan mulai dari nol. Periode tidak penuh memutus; pindah tidak memutus selama tempat barunya termasuk penerima.</p>}
@@ -217,11 +220,11 @@ export function BonusRulesView({ screen }: { screen: RulesScreen }) {
 
             <div className="text-sm font-medium">3. Nominal dan sumber dana</div>
             <div className="grid gap-3 sm:grid-cols-2">
-              <Field id="b-amount" label={editing.span === 'DAY' ? 'Nominal per hari terpenuhi' : 'Nominal'}>
-                <Input id="b-amount" inputMode="numeric" value={editing.amount} onChange={(e) => set({ amount: e.target.value.replace(/[^0-9]/g, '') })} />
+              <Field id="b-amount" label={editing.span === 'DAY' ? 'Nominal per hari terpenuhi' : 'Nominal'} required>
+                <Input id="b-amount" inputMode="numeric" required value={editing.amount} onChange={(e) => set({ amount: e.target.value.replace(/[^0-9]/g, '') })} />
               </Field>
-              <Field id="b-fund" label="Sumber dana (wajib)">
-                <Select id="b-fund" value={editing.fund} onChange={(e) => set({ fund: e.target.value })}>
+              <Field id="b-fund" label="Sumber dana (wajib)" required>
+                <Select id="b-fund" required value={editing.fund} onChange={(e) => set({ fund: e.target.value })}>
                   <option value="">Pilih sumber dana</option>
                   <option value="OFFICE">Uang kantor</option>
                   <option value="DISCIPLINE_FUND">Dana Disiplin</option>
@@ -233,7 +236,7 @@ export function BonusRulesView({ screen }: { screen: RulesScreen }) {
             )}
 
             <div className="text-sm font-medium">4. Penerima</div>
-            <div className="grid gap-1 sm:grid-cols-2">
+            <div className="grid gap-1 sm:grid-cols-2" data-required data-filled={editing.positionIds.length > 0 ? 'true' : 'false'} data-required-message="Pilih sedikitnya satu jabatan penerima.">
               {screen.positions.map((p) => (
                 <label key={p.id} className="flex items-center gap-2 text-sm">
                   <input type="checkbox" checked={editing.positionIds.includes(p.id)} onChange={(e) => set({
@@ -252,11 +255,11 @@ export function BonusRulesView({ screen }: { screen: RulesScreen }) {
             </Field>
 
             <div className="text-sm font-medium">5. Berlaku mulai</div>
-            <Field id="b-from" label="Tanggal mulai berlaku">
-              <Input id="b-from" type="date" min={minDate} value={editing.fromDate} onChange={(e) => set({ fromDate: e.target.value })} />
+            <Field id="b-from" label="Tanggal mulai berlaku" required>
+              <Input id="b-from" type="date" min={minDate} value={editing.fromDate} onChange={(e) => set({ fromDate: e.target.value })} required />
             </Field>
-            <Field id="b-reason" label={`Alasan (paling sedikit ${RULE_REASON_MIN} huruf)`}>
-              <Textarea id="b-reason" maxLength={500} value={editing.reason} onChange={(e) => set({ reason: e.target.value })} />
+            <Field id="b-reason" label={`Alasan (paling sedikit ${RULE_REASON_MIN} huruf)`} required>
+              <Textarea id="b-reason" maxLength={500} value={editing.reason} onChange={(e) => set({ reason: e.target.value })} required minLength={RULE_REASON_MIN} />
             </Field>
             {input && !problem && (
               <Alert tone="info" title="Periksa aturannya">
@@ -279,18 +282,18 @@ export function BonusRulesView({ screen }: { screen: RulesScreen }) {
         footer={(
           <>
             <Button variant="ghost" onClick={() => setStopping(null)}>Batal</Button>
-            <HoldButton variant="danger" loading={busy} disabled={stopReason.trim().length < 15 || stopDate < screen.inSevenDays} onClick={stop}>Hentikan</HoldButton>
+            <HoldButton variant="danger" loading={busy} disabled={!!stopDate && stopDate < screen.inSevenDays} data-check-required onClick={stop}>Hentikan</HoldButton>
           </>
         )}
       >
         {stopping && (
           <div className="space-y-3">
             <p className="text-sm">Mulai tanggal ini aturan tidak berlaku lagi. Paling cepat {screen.inSevenDays} (7 hari, karena merugikan karyawan).</p>
-            <Field id="st-date" label="Berhenti mulai">
-              <Input id="st-date" type="date" min={screen.inSevenDays} value={stopDate} onChange={(e) => setStopDate(e.target.value)} />
+            <Field id="st-date" label="Berhenti mulai" required>
+              <Input id="st-date" type="date" min={screen.inSevenDays} value={stopDate} onChange={(e) => setStopDate(e.target.value)} required />
             </Field>
-            <Field id="st-reason" label="Alasan (paling sedikit 15 huruf)">
-              <Textarea id="st-reason" maxLength={500} value={stopReason} onChange={(e) => setStopReason(e.target.value)} />
+            <Field id="st-reason" label="Alasan (paling sedikit 15 huruf)" required>
+              <Textarea id="st-reason" maxLength={500} value={stopReason} onChange={(e) => setStopReason(e.target.value)} required minLength={15} />
             </Field>
           </div>
         )}

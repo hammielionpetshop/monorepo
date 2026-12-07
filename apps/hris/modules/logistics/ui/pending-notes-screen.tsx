@@ -94,12 +94,12 @@ export function PendingNotesScreen({ rows, redDays, canClose, closed }: {
       )}
       <Dialog
         open={!!target} onClose={() => setTarget(null)} title={target ? `Tutup tertunda ${target.number}` : ''}
-        footer={<><Button variant="secondary" disabled={busy} onClick={() => setTarget(null)}>Batal</Button><Button loading={busy} onClick={close}>Simpan</Button></>}
+        footer={<><Button variant="secondary" disabled={busy} onClick={() => setTarget(null)}>Batal</Button><Button loading={busy} data-check-required onClick={close}>Simpan</Button></>}
       >
         <div className="space-y-3">
           {error && <Alert tone="danger">{error}</Alert>}
-          <Field id="pending-close" label="Keterangan" hint="Contoh: toko minta dikirim Senin; sudah ditelepon.">
-            <Textarea id="pending-close" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} />
+          <Field id="pending-close" label="Keterangan" required hint="Contoh: toko minta dikirim Senin; sudah ditelepon.">
+            <Textarea id="pending-close" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} required minLength={5} />
           </Field>
         </div>
       </Dialog>
