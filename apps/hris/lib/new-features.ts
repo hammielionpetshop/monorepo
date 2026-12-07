@@ -9,6 +9,9 @@
  *   rilis produksi di branch rilis.
  */
 export const NEW_FEATURES: Record<string, string> = {
+  // Pelamar Kerja: link/QR lamaran umum + cek status + Pengaturan Lowongan (owner 7 Des 2026; tanggal = tayang staging)
+  '/recruitment': '2026-12-07',
+  '/recruitment/posting': '2026-12-07',
   // Alasan telat saat absen + foto absen bisa diperbesar (owner 3 Des 2026; tanggal = tayang staging)
   'fitur/alasan-telat-saat-absen': '2026-12-03', // kotak "Ada kendala?" di layar Absen sesudah Masuk telat
   'fitur/alasan-pulang-cepat-saat-absen': '2026-12-04', // jendela peringatan + alasan wajib saat Pulang sebelum shift selesai
