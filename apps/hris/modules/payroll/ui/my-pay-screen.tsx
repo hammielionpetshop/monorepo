@@ -52,7 +52,7 @@ export function MyPayScreen({ data, tab }: { data: Data; tab: MyPayTab }) {
 
       <div className="grid grid-cols-3 gap-2">
         <Card className="p-3 sm:p-3">
-          <p className="text-xs text-ink-muted">Pendapatan periode ini{data.head.estimate ? ' (perkiraan)' : ''}</p>
+          <p className="text-xs text-ink-muted">{data.slip?.upToText ? `Pendapatan s.d. ${data.slip.upToText}` : `Pendapatan periode ini${data.head.estimate ? ' (perkiraan)' : ''}`}</p>
           <p className="font-semibold tabular-nums">{rupiah(data.head.income)}</p>
         </Card>
         <Card className="p-3 sm:p-3">
@@ -84,18 +84,21 @@ export function MyPayScreen({ data, tab }: { data: Data; tab: MyPayTab }) {
 }
 
 function SummaryTab({ data }: { data: Data }) {
-  if (!data.slip && !data.claims.length) return <Empty what="pendapatan" />;
+  if (!data.slip && !data.claims.length && !data.weekly?.rows.length) return <Empty what="pendapatan" />;
+  const twoKinds = Boolean(data.weekly?.rows.length);
   return (
     <div className="space-y-2">
+      {data.weekly && data.weekly.rows.length > 0 && <WeeklyCard weekly={data.weekly} />}
       {data.slip && (
         <Link href={`/earnings/payslips/${data.slip.id}`} className="block rounded-card border border-line bg-surface p-4 hover:bg-canvas">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <p className="font-medium">Slip gaji bulanan {data.slip.number ?? ''}</p>
+            <p className="font-medium">{data.slip.upToText ? `Gaji yang belum Anda terima s.d. ${data.slip.upToText}` : twoKinds ? 'Gaji bulanan (sisa sesudah uang mingguan)' : 'Slip gaji bulanan'} {data.slip.number ?? ''}</p>
             <Badge tone={data.slip.state.key === 'PAID' || data.slip.state.key === 'NO_MONEY' ? 'ok' : data.slip.state.key === 'LATE' || data.slip.state.key === 'HELD' ? 'warn' : 'info'}>{data.slip.state.label}</Badge>
           </div>
           <p className="text-sm text-ink-muted">Periode {data.period.label}</p>
           <p className="mt-1 text-lg font-semibold tabular-nums">{data.slip.hasSalary ? rupiah(data.slip.net) : '—'}</p>
           <p className="text-sm">{data.slip.state.text}</p>
+          {data.slip.upToText && <p className="text-xs text-ink-muted">Upah hari yang sudah berjalan, dikurangi potongan dan uang yang sudah Anda terima. Bertambah setiap hari sampai akhir periode.</p>}
           {data.slip.estimate && <p className="text-xs text-ink-muted">Dihitung pukul {timeFormat.format(new Date(data.computedAt))}. Ketuk untuk melihat rinciannya.</p>}
         </Link>
       )}
@@ -110,6 +113,36 @@ function SummaryTab({ data }: { data: Data }) {
         </Card>
       ))}
     </div>
+  );
+}
+
+const WEEKLY_TONE = { PAID: 'ok', PENDING: 'info', RUNNING: 'info', LATE: 'warn', IN_MONTHLY: 'info', FORFEITED: 'danger', UNTRACKED: 'warn', NONE: 'info' } as const;
+
+/** Gaji 2 jenis tahap 4: uang mingguan bagian periode ini, per minggu Selasa–Senin, dengan link ke slipnya. */
+function WeeklyCard({ weekly }: { weekly: NonNullable<Data['weekly']> }) {
+  return (
+    <Card className="space-y-2 text-sm">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <p className="flex items-center gap-2 font-medium">Uang mingguan (dibayar tiap Selasa) <NewBadge feature="fitur/uang-mingguan-saya" /></p>
+        <p className="text-ink-muted">Sudah diterima <b className="tabular-nums text-ink">{rupiah(weekly.received)}</b>
+          {weekly.coming > 0 && <> · akan dibayar <b className="tabular-nums text-ink">{rupiah(weekly.coming)}</b></>}</p>
+      </div>
+      <ul className="divide-y divide-line">
+        {weekly.rows.map((w) => (
+          <li key={w.weekStart}>
+            <Link href={`/earnings/weekly?minggu=${w.weekStart}`} className="block py-2 hover:bg-canvas">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <span>Kerja {w.label} <Badge tone={WEEKLY_TONE[w.state]}>{w.stateLabel}</Badge></span>
+                <span className="font-semibold tabular-nums">{w.days > 0 || w.amount > 0 ? rupiah(w.amount) : '—'}</span>
+              </div>
+              <p className="text-ink-muted">{w.days > 0 ? `${w.days} hari Hadir. ` : ''}{w.text}{w.split ? ' Minggu ini terbelah dua periode gaji; yang tampil hanya bagian periode ini.' : ''}</p>
+            </Link>
+          </li>
+        ))}
+      </ul>
+      <p className="text-xs text-ink-muted">Uang mingguan = tarif harian × hari Hadir. Uang mingguan bukan tambahan gaji: ini bagian dari gaji bulan ini yang dibayar lebih dulu.
+        Sisanya (sesudah potongan) dibayar sebagai gaji bulanan. Ketuk satu minggu untuk melihat slipnya.</p>
+    </Card>
   );
 }
 

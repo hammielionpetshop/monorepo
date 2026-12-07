@@ -98,14 +98,17 @@ export function lastSlipOf(person: Pick<PayrollPerson, 'lastStatus'>, periodStar
   return s?.kind === 'DEACTIVATE' && s.effectiveOn > periodStart && s.effectiveOn <= addDays(periodEndOf(periodStart), 1);
 }
 
+/** Jumlah hari kalender dari `from` sampai `to` (keduanya ikut). */
+const calendarDays = (from: IsoDate, to: IsoDate) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000) + 1;
+
 /**
  * Hitung slip satu orang satu periode (GAJ-91, spec L4e §3.2). Tidak menyimpan apa pun. Null = belum ada gaji berlaku.
  * Pendapatan: kehadiran + bonus Disahkan. Potongan: (a) kehadiran; (b) kehilangan, minus kas; (c) cicilan Potongan Lain,
  * koreksi bonus minus; sisa dari slip sebelumnya diambil lebih dulu di kelompoknya. L4e-2: Koreksi Periode Lalu,
  * pengembalian potongan yang ditiadakan sesudah terpotong, seluruh sisa cicilan di slip terakhir, Hangus + denda GAJ-58.
  */
-export async function computeSlip(person: PayrollPerson, periodStart: IsoDate, now: Date = new Date()): Promise<SlipResult | null> {
-  const pay = await computeAttendancePay(person, periodStart, now);
+export async function computeSlip(person: PayrollPerson, periodStart: IsoDate, now: Date = new Date(), upTo?: IsoDate): Promise<SlipResult | null> {
+  const pay = await computeAttendancePay(person, periodStart, now, upTo);
   if (!pay) return null;
   const end = periodEndOf(periodStart);
   const periods = sourcePeriods(periodStart, await closedPeriodsOf(person.id));
@@ -115,6 +118,12 @@ export async function computeSlip(person: PayrollPerson, periodStart: IsoDate, n
   const forfeitBonusIds: number[] = [];
   const voidCarryIds: number[] = [];
   const att = attendanceInputs(pay.lines, periodStart, LINE_LABELS);
+  if (upTo && upTo < end) {
+    // Tampilan karyawan "gaji sampai hari ini": sebut rentang hari kalender yang dihitung di baris gaji tetap.
+    const from = person.joinedOn > periodStart ? person.joinedOn : periodStart;
+    const base = att.income.find((i) => i.lineKind === 'BASE');
+    if (base && from <= upTo) base.label = `Gaji tetap ${longDate(from)} – ${longDate(upTo)} (${calendarDays(from, upTo)} dari ${calendarDays(periodStart, end)} hari)`;
+  }
   const income: IncomeInput[] = [...att.income];
   const deductions: DeductionInput[] = [...att.deductions];
 
@@ -709,22 +718,22 @@ function toView(slip: SlipRow, person: PayrollPerson, lines: SlipLine[], sums: O
 }
 
 /** Isi slip: tersimpan bila Ditutup, dihitung bila Perkiraan. */
-export async function slipContent(slip: SlipRow, person: PayrollPerson, now: Date) {
+export async function slipContent(slip: SlipRow, person: PayrollPerson, now: Date, upTo?: IsoDate) {
   const names = await accountNames();
   const payDate = isWeeklyKind(slip.kind) ? null : await monthlyPayDate(slip.periodStart);
   if (slip.status === 'CLOSED') {
     const lines = await storedLines(slip);
     return { view: toView(slip, person, lines, { income: slip.income ?? 0, taken: slip.taken ?? 0, net: slip.net ?? 0, carried: slip.carried ?? 0 }, names, payDate), hasSalary: true };
   }
-  const result = await computeAny(slip, person, now);
+  const result = await computeAny(slip, person, now, upTo);
   const c = result?.computation ?? { lines: [], income: 0, taken: 0, net: 0, carried: 0 };
   return { view: toView(slip, person, c.lines, { income: c.income, taken: c.taken, net: c.net, carried: c.carried }, names, payDate), hasSalary: result != null };
 }
 
 /** Penghitung menurut jenis slip: bulanan `computeSlip`, mingguan `computeWeeklySlip`. Null = slip bulanan tanpa gaji berlaku. */
-export async function computeAny(slip: SlipRow, person: PayrollPerson, now: Date): Promise<(SlipResult & { tripValueIds?: number[]; holds?: SlipHold[] }) | null> {
+export async function computeAny(slip: SlipRow, person: PayrollPerson, now: Date, upTo?: IsoDate): Promise<(SlipResult & { tripValueIds?: number[]; holds?: SlipHold[] }) | null> {
   if (isWeeklyKind(slip.kind)) return computeWeeklySlip(person, { kind: slip.kind as SlipKind, periodStart: slip.periodStart }, now);
-  return computeSlip(person, slip.periodStart, now);
+  return computeSlip(person, slip.periodStart, now, upTo);
 }
 
 /** Penahan slip menurut jenisnya. */

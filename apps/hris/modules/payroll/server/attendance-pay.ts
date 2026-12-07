@@ -99,8 +99,12 @@ export async function earlyLeaveEstimate(employeeId: number, workDate: IsoDate, 
   return earlyLeaveAmount(monthlyTotal(pkg.lines), divisor, workMinutes, shortHours);
 }
 
-/** Hitungan kehadiran satu orang untuk satu periode (spec L4b §3.2). Null bila belum ada gaji. */
-export async function computeAttendancePay(person: PayrollPerson, periodStart: IsoDate, now: Date = new Date()): Promise<PayResult | null> {
+/**
+ * Hitungan kehadiran satu orang untuk satu periode (spec L4b §3.2). Null bila belum ada gaji.
+ * `upTo` (owner 7 Des 2026): gaji tetap hanya sampai tanggal itu (hari kalender, sama dengan prorata masuk/berhenti di tengah
+ * periode) — dipakai tampilan karyawan "gaji sampai hari ini". Tanpa `upTo` = hitungan penuh seperti biasa.
+ */
+export async function computeAttendancePay(person: PayrollPerson, periodStart: IsoDate, now: Date = new Date(), upTo?: IsoDate): Promise<PayResult | null> {
   const period = { start: periodStart, end: periodEnd(periodStart) };
   const [packages, rules, facts, tolerance, waivers, compensation] = await Promise.all([
     loadPackages([person.id]), payRulesOn(periodStart), payFacts(person.id, periodStart, now), toleranceReader(),
@@ -112,10 +116,11 @@ export async function computeAttendancePay(person: PayrollPerson, periodStart: I
   const workedFrom = person.joinedOn > period.start ? person.joinedOn : period.start;
   const stop = person.lastStatus?.kind === 'DEACTIVATE' && person.lastStatus.effectiveOn <= period.end && person.lastStatus.effectiveOn > period.start
     ? minusDay(person.lastStatus.effectiveOn) : period.end;
+  const until = upTo && upTo < stop ? upTo : stop;
   const waived = new Map<string, string>();
   for (const row of waivers) waived.set(waiverKey(row.kind, row.workDate, row.fineKind), row.reason);
   return attendancePay({
-    monthly: monthlyTotal(pkg.lines), period, workedFrom, workedUntil: stop,
+    monthly: monthlyTotal(pkg.lines), period, workedFrom, workedUntil: until,
     ownerPosition: person.isOwnerPosition, training: person.workStatus === 'TRAINING', compensationApplies: compensation === 'YES',
     tracked: facts.tracked, days: facts.days as PayDay[], lateTolerance: tolerance, lateExplained: new Set(facts.lateExplained), earlyLeave: facts.earlyLeave,
     overtime: facts.overtime, forgot: facts.forgot, dayOffMissing: facts.dayOffMissing, workRequests: facts.workRequests, dayOffWorked: facts.dayOffWorked, waived, rules,

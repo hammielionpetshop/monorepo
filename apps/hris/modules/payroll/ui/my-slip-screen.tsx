@@ -38,12 +38,19 @@ export function MySlipScreen({ data }: { data: Data }) {
         <p>{data.state.text}</p>
         {data.cancelled.map((c) => <p key={c.text} className="text-ink-muted">{c.text}</p>)}
       </Card>
+      {data.upToText && (
+        <Alert tone="info" title={`Dihitung sampai ${data.upToText}`}>
+          Slip ini hanya berisi gaji untuk hari yang sudah berjalan (gaji sebulan × hari berjalan ÷ jumlah hari periode), dikurangi potongan
+          dan uang yang sudah Anda terima. Angka bersihnya = gaji yang belum Anda terima sampai hari ini. Angkanya bertambah setiap hari
+          sampai akhir periode; slip lengkap sebulan terbentuk saat slip ditutup.
+        </Alert>
+      )}
       {estimate && (
         <Alert tone="warn" title="Perkiraan, belum final">
           Angka bisa berubah sampai slip ditutup. Dihitung pukul {timeFormat.format(new Date(data.computedAt))}. Perkiraan tidak bisa diunduh.
         </Alert>
       )}
-      <Card><SlipDocument slip={data.view} self /></Card>
+      <Card><SlipDocument slip={data.view} self upToText={data.upToText} /></Card>
       {data.versions.length > 0 && (
         <Card className="space-y-1 text-sm">
           <p className="font-medium">Versi lama</p>

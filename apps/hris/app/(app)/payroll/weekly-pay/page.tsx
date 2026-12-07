@@ -1,6 +1,7 @@
 import { PageHeader } from '@/components/ui/surface';
 import { requirePageAnyAction } from '@/lib/authz';
 import { NoAccess } from '@/modules/access';
+import { SettingsGuideButton } from '@/modules/guides';
 import { WeeklyPayScreen, weeklyPayScreen } from '@/modules/payroll';
 
 export const dynamic = 'force-dynamic';
@@ -17,6 +18,7 @@ export default async function WeeklyPayPage({ searchParams }: { searchParams: Pr
       <PageHeader
         title="Uang Mingguan"
         description="Uang mingguan = tarif harian × hari Hadir, minggu Selasa–Senin, dibayar Selasa sesudahnya. Sisanya dibayar sebagai gaji bulanan tanggal 1."
+        actions={<SettingsGuideButton guideKey="/payroll/weekly-pay" />}
       />
       <WeeklyPayScreen {...data} />
     </>

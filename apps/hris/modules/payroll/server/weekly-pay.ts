@@ -10,10 +10,11 @@ import { filesUploadedBy } from '@/modules/files';
 import { notify } from '@/modules/notifications';
 import { PAY_METHOD_LABELS, moneyDateProblem, tailDigits, type PayMethod } from '../rules/payment';
 import { reasonProblem } from '../rules/payslip';
-import { addDays, longDate, periodName, rupiah, type IsoDate } from '../rules/salary';
+import { addDays, longDate, periodEndOf, periodName, rupiah, type IsoDate } from '../rules/salary';
 import { rateOn } from '../rules/weekly-rate';
 import {
-  datesText, forfeited, isStaffWeekStart, lastEndedWeek, payOpen, previousWeek, staffWeekOf, weekLabel, weeklyPayLines, type StaffWeek, type WeeklyPayLine,
+  STAFF_WEEKLY_FROM, datesText, forfeited, isStaffWeekStart, lastEndedWeek, payOpen, previousWeek, staffWeekOf, weekLabel, weeklyPayLines,
+  type StaffWeek, type WeeklyPayLine,
 } from '../rules/weekly-pay';
 import { accountNames, loadPeriodPeople, type PayrollPerson } from './data';
 import { wibTime } from './payslip';
@@ -234,6 +235,7 @@ export async function payWeekly(actor: Actor | null, input: WeeklyPayInput, anno
           await notify(tx, [account], {
             kind: 'weekly_pay.paid', title: `Uang mingguan ${weekLabel(week)} ${rupiah(computed.amount)} sudah dibayar.`,
             body: `${computed.days} hari hadir. Tanggal ${longDate(moneyDate)} lewat ${PAY_METHOD_LABELS[source.method as PayMethod]}.`, entity: 'weekly_pay_payment', entityId: paid.id,
+            link: mySlipLink(week.start),
           }, actor.accountId);
         }
       });
@@ -283,6 +285,7 @@ export async function cancelWeeklyPay(actor: Actor | null, paymentId: number, re
     if (account) {
       await notify(tx, [account], {
         kind: 'weekly_pay.cancelled', title: `Pembayaran uang mingguan ${weekLabel(week)} dibatalkan.`, body: `Alasan: ${reason}`, entity: 'weekly_pay_payment', entityId: row.id,
+        link: mySlipLink(week.start),
       }, actor!.accountId);
     }
     await announce(tx, actor!.accountId, {
@@ -294,10 +297,27 @@ export async function cancelWeeklyPay(actor: Actor | null, paymentId: number, re
 
 /** Slip uang mingguan satu orang satu minggu (layar & cetak): rincian hari hadir per periode dan status bayar. */
 export async function weeklyPaySlip(actor: Actor | null, employeeId: number, weekStart: string, now: Date = new Date()) {
+  return slipOf(employeeId, weekStart, now, (person) => canSee(actor, person));
+}
+
+/** Link slip uang mingguan milik karyawan sendiri (Pendapatan Saya), dipakai notifikasi bayar/batal. */
+export const mySlipLink = (weekStart: IsoDate) => `/earnings/weekly?minggu=${weekStart}`;
+
+/**
+ * Gaji 2 jenis tahap 4: slip uang mingguan MILIK SENDIRI (Pendapatan Saya). Hanya minggu yang sudah mulai,
+ * dan hanya bila orangnya bertarif mingguan atau pernah dibayar minggu itu.
+ */
+export async function myWeeklyPaySlip(actor: Actor | null, weekStart: string, now: Date = new Date()) {
+  if (!actor || !isStaffWeekStart(weekStart) || weekStart > todayWib(now)) return null;
+  const data = await slipOf(actor.personId, weekStart, now, () => true);
+  return data && (data.paid || data.hasRate) ? data : null;
+}
+
+async function slipOf(employeeId: number, weekStart: string, now: Date, allowed: (person: PayrollPerson) => boolean) {
   if (!isStaffWeekStart(weekStart)) return null;
   const week = staffWeekOf(weekStart);
   const person = (await loadPeriodPeople(week.start, week.end, 'MONTHLY')).find((p) => p.id === employeeId);
-  if (!person || !canSee(actor, person)) return null;
+  if (!person || !allowed(person)) return null;
   const [active] = [...(await activeOf([employeeId], week.start)).values()];
   const places = active ? await moneyPlaces() : [];
   const names = active ? await accountNames() : new Map<number, string>();
@@ -313,6 +333,8 @@ export async function weeklyPaySlip(actor: Actor | null, employeeId: number, wee
       moneyDate: longDate(active.moneyDate), method: PAY_METHOD_LABELS[active.method as PayMethod], place: places.find((s) => s.id === active.moneyPlaceId)?.name ?? '-',
       by: names.get(active.paidByAccountId) ?? '-', accountTail: active.accountTail,
     } : null,
+    hasRate: computed.hasRate,
+    forfeited: !active && computed.forfeited,
     printedAt: wibTime(now),
   };
 }
@@ -325,4 +347,80 @@ export async function openWeeklyPayProof(actor: Actor | null, paymentId: number)
   const week = staffWeekOf(row.weekStart);
   const person = (await loadPeriodPeople(week.start, week.end, 'ANY')).find((p) => p.id === row.employeeId);
   return person && canSee(actor, person) ? row.proof : null;
+}
+
+export type MyWeeklyState = 'PAID' | 'PENDING' | 'RUNNING' | 'LATE' | 'IN_MONTHLY' | 'FORFEITED' | 'UNTRACKED' | 'NONE';
+export type MyWeeklyRow = {
+  weekStart: IsoDate; label: string; state: MyWeeklyState; stateLabel: string; text: string;
+  /** Hari Hadir dan uang bagian PERIODE INI saja (minggu yang melewati tanggal 25/26 terbelah dua). */
+  days: number; amount: number;
+  /** Minggu ini terbelah dua periode gaji. */
+  split: boolean;
+};
+
+const STATE_LABELS: Record<MyWeeklyState, string> = {
+  PAID: 'Sudah diterima', PENDING: 'Akan dibayar', RUNNING: 'Minggu berjalan', LATE: 'Belum dibayar', IN_MONTHLY: 'Ikut gaji bulanan',
+  FORFEITED: 'Hangus', UNTRACKED: 'Tidak dihitung', NONE: 'Tidak ada hari Hadir',
+};
+
+/**
+ * Gaji 2 jenis tahap 4: daftar uang mingguan karyawan sendiri untuk satu periode gaji 26–25 (Pendapatan Saya › Ringkasan).
+ * Tiap minggu Selasa–Senin yang menyentuh periode ini dan sudah mulai: sudah diterima (tanggal, cara), akan dibayar
+ * Selasa kapan, atau ikut gaji bulanan. Null bila orangnya tidak bertarif mingguan dan belum pernah dibayar mingguan.
+ */
+export async function myWeeklyPays(personId: number, periodStart: IsoDate, now: Date = new Date()) {
+  const today = todayWib(now);
+  const periodEnd = periodEndOf(periodStart);
+  const last = periodEnd < today ? periodEnd : today;
+  if (last < STAFF_WEEKLY_FROM) return null;
+  const weeks: StaffWeek[] = [];
+  for (let w: StaffWeek | null = staffWeekOf(last); w && w.end >= periodStart; w = previousWeek(w)) weeks.push(w);
+  const [payments, rates] = await Promise.all([
+    db.select().from(weeklyPayPayments).where(and(eq(weeklyPayPayments.employeeId, personId), inArray(weeklyPayPayments.weekStart, weeks.map((w) => w.start)),
+      eq(weeklyPayPayments.status, 'ACTIVE'))),
+    loadWeeklyRates([personId]),
+  ]);
+  if (!payments.length && !(rates.get(personId) ?? []).some((r) => !r.cancelled && r.dailyRate > 0)) return null;
+  const rows: MyWeeklyRow[] = [];
+  for (const week of weeks) {
+    const split = week.start < periodStart || week.end > periodEnd;
+    const paid = payments.find((p) => p.weekStart === week.start);
+    const base = { weekStart: week.start, label: weekLabel(week), split };
+    if (paid) {
+      const mine = (paid.lines as WeeklyPayLine[]).filter((l) => l.periodStart === periodStart);
+      if (!mine.length) continue;
+      rows.push({
+        ...base, state: 'PAID', stateLabel: STATE_LABELS.PAID, days: mine.reduce((s, l) => s + l.dates.length, 0), amount: mine.reduce((s, l) => s + l.amount, 0),
+        text: `Diterima ${longDate(paid.moneyDate)} lewat ${PAY_METHOD_LABELS[paid.method as PayMethod]}${paid.accountTail ? ` ke rekening •••${paid.accountTail}` : ''}.`,
+      });
+      continue;
+    }
+    const person = (await loadPeriodPeople(week.start, week.end, 'MONTHLY')).find((p) => p.id === personId);
+    if (!person) continue;
+    const computed = await computeFor(person, week, rates, now);
+    if (!computed.hasRate) continue;
+    const mine = computed.lines.filter((l) => l.periodStart === periodStart);
+    const days = mine.reduce((s, l) => s + l.dates.length, 0);
+    const amount = mine.reduce((s, l) => s + l.amount, 0);
+    const inMonthly = computed.inMonthly.find((m) => m.periodStart === periodStart);
+    const state: MyWeeklyState = computed.forfeited ? 'FORFEITED' : !computed.tracked ? 'UNTRACKED' : inMonthly && !days ? 'IN_MONTHLY'
+      : !days ? 'NONE' : week.end >= today ? 'RUNNING' : today > week.payDay ? 'LATE' : 'PENDING';
+    const text = {
+      PAID: '',
+      PENDING: `Akan dibayar Selasa, ${longDate(week.payDay)}. Angka masih bisa berubah bila absen dibetulkan.`,
+      RUNNING: `Dihitung dari hari Hadir sampai hari ini. Dibayar Selasa, ${longDate(week.payDay)}.`,
+      LATE: `Jadwal bayarnya Selasa, ${longDate(week.payDay)}, tetapi belum tercatat dibayar. Tanyakan ke Finance.`,
+      IN_MONTHLY: inMonthly?.text ?? '',
+      FORFEITED: 'Tidak dibayar: berhenti tanpa pemberitahuan.',
+      UNTRACKED: 'Hari Hadir tidak bisa dihitung karena absen Anda tidak tercatat di HRIS minggu ini.',
+      NONE: 'Tidak ada hari Hadir di minggu ini.',
+    }[state];
+    rows.push({ ...base, state, stateLabel: STATE_LABELS[state], days, amount: state === 'FORFEITED' || state === 'IN_MONTHLY' ? 0 : amount, text });
+  }
+  const paidRows = rows.filter((r) => r.state === 'PAID');
+  return {
+    rows,
+    received: paidRows.reduce((s, r) => s + r.amount, 0),
+    coming: rows.filter((r) => r.state === 'PENDING' || r.state === 'RUNNING' || r.state === 'LATE').reduce((s, r) => s + r.amount, 0),
+  };
 }

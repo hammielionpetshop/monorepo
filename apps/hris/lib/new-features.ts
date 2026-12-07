@@ -9,6 +9,8 @@
  *   rilis produksi di branch rilis.
  */
 export const NEW_FEATURES: Record<string, string> = {
+  // Gaji 2 jenis tahap 4: uang mingguan di Pendapatan Saya + Buku Panduan 3 menu gaji (owner 7 Des 2026; tanggal = tayang staging)
+  'fitur/uang-mingguan-saya': '2026-12-07', // kartu Uang mingguan + slip mingguan sendiri di Pendapatan Saya
   // Pelamar Kerja: link/QR lamaran umum + cek status + Pengaturan Lowongan (owner 7 Des 2026; tanggal = tayang staging)
   '/recruitment': '2026-12-07',
   '/recruitment/posting': '2026-12-07',

@@ -6,12 +6,15 @@ import { PrintSlipButton } from './print-slip-button';
 type Data = NonNullable<Awaited<ReturnType<typeof weeklyPaySlip>>>;
 
 /** Slip uang mingguan (gaji 2 jenis tahap 2): A4 tegak; baris dipecah per periode gaji bila minggu melewati tanggal 25/26. */
-export function WeeklyPaySlipView({ name, code, branchName, positionName, week, lines, days, amount, paid, printedAt, inMonthly }: Data) {
+export function WeeklyPaySlipView({ name, code, branchName, positionName, week, lines, days, amount, paid, printedAt, inMonthly, forfeited, back }: Data & {
+  /** Link kembali: layar Uang Mingguan (kantor) atau Pendapatan Saya (karyawan sendiri). */
+  back?: { href: string; label: string };
+}) {
   return (
     <div className="mx-auto max-w-[210mm] bg-white text-black">
       <style>{'@page { size: A4 portrait; margin: 14mm; }'}</style>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2 print:hidden">
-        <Link className="text-sm text-brand-700 hover:underline" href={`/payroll/weekly-pay?minggu=${week.start}`}>← Uang Mingguan</Link>
+        <Link className="text-sm text-brand-700 hover:underline" href={back?.href ?? `/payroll/weekly-pay?minggu=${week.start}`}>← {back?.label ?? 'Uang Mingguan'}</Link>
         <PrintSlipButton />
       </div>
       <section className="border border-line p-6 text-sm print:border-0 print:p-0">
@@ -40,7 +43,7 @@ export function WeeklyPaySlipView({ name, code, branchName, positionName, week, 
           <tfoot><tr><td className="py-1 font-semibold">Jumlah</td><td className="py-1">{days} hari</td><td /><td className="py-1 text-right font-semibold tabular-nums">{rupiah(amount)}</td></tr></tfoot>
         </table>
         <p className="mt-4">
-          {paid ? <>Dibayar {paid.moneyDate} lewat {paid.method} dari {paid.place}{paid.accountTail ? ` ke rekening •••${paid.accountTail}` : ''} oleh {paid.by}.</> : <>Belum dibayar (angka masih bisa berubah mengikuti absen).</>}
+          {forfeited ? <>Tidak dibayar: berhenti tanpa pemberitahuan (uang mingguan hangus).</> : paid ? <>Dibayar {paid.moneyDate} lewat {paid.method} dari {paid.place}{paid.accountTail ? ` ke rekening •••${paid.accountTail}` : ''} oleh {paid.by}.</> : <>Belum dibayar (angka masih bisa berubah mengikuti absen).</>}
         </p>
         {inMonthly.map((t) => <p key={t} className="mt-2 text-sm">{t}</p>)}
         <p className="mt-2 text-xs">Uang mingguan adalah bagian dari gaji bulan itu, tidak ada potongan di slip ini. Semua potongan diambil dari gaji bulanan; sisa gaji dibayar sebagai gaji bulanan tanggal 1 (lihat slip gaji bulanan).</p>
