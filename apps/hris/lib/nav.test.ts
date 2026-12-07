@@ -71,10 +71,10 @@ describe('navForWeb (F2-7b §3)', () => {
     expect(list.every((href) => ['/', '/my-trips', '/notifications'].includes(href) || href.startsWith('/logistics/'))).toBe(true);
   });
 
-  it('web HRIS: tanpa kelompok Logistik dan Trip Saya; Absen Trip dan Upah Ritase tetap', () => {
+  it('web HRIS: tanpa kelompok Logistik dan Trip Saya; Absen Trip dan Gajian Driver (Upah Ritase) tetap', () => {
     const list = hrefs(navForWeb(NAV_GROUPS, 'hris', true));
     expect(list.some((href) => href.startsWith('/logistics') || href === '/my-trips')).toBe(false);
-    expect(list).toEqual(expect.arrayContaining(['/attendance/trip-attendance', '/payroll/trip-wages', '/settings/trip-rates']));
+    expect(list).toEqual(expect.arrayContaining(['/attendance/trip-attendance', '/penggajian/driver']));
   });
 });
 

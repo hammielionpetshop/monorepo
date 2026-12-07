@@ -7,6 +7,7 @@ import { NewFeaturesProvider } from '@/components/ui/new-badge';
 import { Alert, EmptyState } from '@/components/ui/surface';
 import { getRequestActor, stagingRestricted } from '@/lib/authz';
 import { NAV_GROUPS, navForWeb, visibleNav } from '@/lib/nav';
+import { allowedHubHrefs } from '@/lib/menu-hubs';
 import { NEW_FEATURES, activeNewFeatures } from '@/lib/new-features';
 import { LIMITED_BANNER, getOrgLookup, hasAction } from '@/modules/access';
 import { EmailNoticeDialog, OnboardingScreen, approvedEmailNotice, ownOnboarding, pendingOnboardingCount } from '@/modules/employees';
@@ -132,10 +133,12 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const tripMenu = await myTripMenuVisible(actor, shell.today);
   const groups = navForWeb(visibleNav((action) => (action === 'attendance.self.check' ? checksIn : hasAction(actor, action)))
     .map((group) => ({ ...group, items: group.items.filter((item) => (item.href !== '/overtime' || overtimeMenu) && (item.href !== '/earnings' || myPay) && (item.href !== '/my-trips' || tripMenu)) })), web, split);
+  // Menu bertab Penggajian: hanya di web HRIS (web Logistik tidak memuat menu gaji).
+  const hubHrefs = web === 'logistik' && split ? [] : allowedHubHrefs((action) => hasAction(actor, action));
   return (
     <HoldSecondsProvider seconds={shell.holdSeconds}>
       <NewFeaturesProvider keys={activeNewFeatures(NEW_FEATURES, shell.today, shell.newBadgeDays)}>
-        <AppShell groups={groups} counts={{ notifications: unread, approvals: waiting.count, clarifications: clarify, overtime, onboarding: onboardingWaiting, recruitment: applicants }} switchUrl={switchUrl} title={web === 'logistik' ? 'Logistik' : 'HRIS'} queueHoldSeconds={shell.reminderHoldSeconds}>
+        <AppShell groups={groups} hubHrefs={hubHrefs} counts={{ notifications: unread, approvals: waiting.count, clarifications: clarify, overtime, onboarding: onboardingWaiting, recruitment: applicants }} switchUrl={switchUrl} title={web === 'logistik' ? 'Logistik' : 'HRIS'} queueHoldSeconds={shell.reminderHoldSeconds}>
           {emailNotice && <EmailNoticeDialog email={emailNotice} stage="approved" />}
           {children}
         </AppShell>

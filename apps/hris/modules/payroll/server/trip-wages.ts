@@ -147,7 +147,7 @@ export async function syncTripWages(filter: Filter, actorAccountId: number | nul
     if (unratedNew.size) {
       await notify(tx, await rateManagerAccounts(), {
         kind: 'wage.trip_unrated', title: `Ada upah ritase belum bertarif: ${[...unratedNew].join(', ')}`,
-        body: 'Isi tarifnya di Pengaturan › Tarif Ritase; upahnya dinilai ulang otomatis.', link: '/settings/trip-rates', entity: 'trip_rate', entityId: null,
+        body: 'Isi tarifnya di Penggajian › Gajian Driver & Kenek › Pengaturan › Tarif Ritase; upahnya dinilai ulang otomatis.', link: '/settings/trip-rates', entity: 'trip_rate', entityId: null,
       }, null);
     }
     return { written, cancelled };

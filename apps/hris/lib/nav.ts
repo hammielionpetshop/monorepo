@@ -1,5 +1,6 @@
 import type { NavIconName } from '@/components/nav-links';
 import type { ActionName } from '@/modules/access';
+import { PAYROLL_HUBS, hubActions } from './menu-hubs';
 
 /**
  * Daftar menu HRIS, dikelompokkan. Satu tempat; tiap modul menambah barisnya di kelompok yang sesuai.
@@ -15,6 +16,8 @@ export type NavItem = {
   mobile?: boolean;
   /** Angka penanda di samping menu (dihitung kerangka aplikasi tiap permintaan). */
   count?: NavCountKey;
+  /** Menu bertab (`lib/menu-hubs.ts`): menyala selama halaman salah satu tabnya dibuka. */
+  hub?: string;
 };
 
 export type NavCountKey = 'approvals' | 'notifications' | 'clarifications' | 'overtime' | 'onboarding' | 'recruitment';
@@ -79,27 +82,13 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: '/stock/guards', label: 'Penjaga Produk', icon: 'users', action: ['product_guard.view', 'product_guard.manage', 'product_guard.split'] },
       { href: '/meeting-notes/office', label: 'Catatan Rapat', icon: 'list', action: 'meeting.manage' },
       { href: '/announcements', label: 'Pengumuman', icon: 'bell', action: ['announcement.view', 'announcement.emergency.send', 'announcement.rule.draft', 'announcement.rule.publish'] },
-      { href: '/payroll', label: 'Gaji Karyawan', icon: 'table', action: ['salary.view', 'salary.change'] },
-      { href: '/payroll/weekly-rates', label: 'Gaji & Uang Mingguan', icon: 'table', action: ['salary.view', 'salary.change'] },
-      { href: '/payroll/weekly-pay', label: 'Uang Mingguan', icon: 'history', action: 'weekly_pay.pay' },
-      { href: '/payroll/periods', label: 'Periode Slip', icon: 'list', action: ['payslip.view', 'payslip.view_periods'] },
-      { href: '/payroll/pay-schedule', label: 'Jadwal Bayar', icon: 'history', action: ['payslip.pay', 'pay_schedule.view'] },
-      { href: '/payroll/total-received', label: 'Total Diterima per Orang', icon: 'table', action: 'payroll_totals.view' },
-      { href: '/payroll/comparison', label: 'Uji Banding', icon: 'table', action: 'migration.comparison' },
-      { href: '/payroll/advances', label: 'Kasbon', icon: 'list', action: ['advance.view', 'advance.review', 'advance.hand_over', 'advance.decide', 'advance.repay'] },
-      { href: '/payroll/trip-wages', label: 'Upah Ritase', icon: 'table', action: 'wage.trip.view' },
-      { href: '/payroll/driver-fines', label: 'Denda Driver & Kenek', icon: 'list', action: ['fine.propose', 'fine.view', 'fine.decide'] },
-      { href: '/payroll/unloading', label: 'Laporan Bongkaran', icon: 'truck', action: ['unloading.view', 'unloading.create', 'unloading.decide'] },
-      { href: '/payroll/receivables', label: 'Piutang Lain', icon: 'table', action: ['receivable.view', 'receivable.manage'] },
-      { href: '/payroll/waivers', label: 'Tiadakan Potongan', icon: 'shield', action: ['salary.view', 'pay_waiver.manage'] },
-      { href: '/deductions/lost-items', label: 'Kehilangan Barang', icon: 'list', action: ['inventory_loss.view', 'deduction.approve'] },
-      { href: '/deductions/so-variance', label: 'Selisih SO', icon: 'table', action: ['inventory_loss.view', 'deduction.approve'] },
-      { href: '/deductions/cash-shortages', label: 'Minus Kas', icon: 'table', action: ['cash_shortage.view', 'deduction.approve'] },
-      { href: '/deductions/other', label: 'Potongan Lain', icon: 'list', action: ['other_deduction.view', 'deduction.approve'] },
-      { href: '/bonuses/approvals', label: 'Persetujuan Bonus', icon: 'check', action: 'bonus.view' },
-      { href: '/bonuses/ledger', label: 'Buku Bonus', icon: 'table', action: ['bonus.view', 'bonus.view_totals'] },
-      { href: '/funds', label: 'Dana Disiplin & Tidak Hadir', icon: 'table', action: 'fund.view' },
     ],
+  },
+  {
+    // Kantor › Penggajian (permintaan owner 2026-12-08): 31 menu gaji lama jadi 3 menu bertab, lihat lib/menu-hubs.ts.
+    id: 'payroll',
+    label: 'Penggajian',
+    items: PAYROLL_HUBS.map((hub) => ({ href: hub.href, label: hub.label, icon: 'table' as const, action: hubActions(hub), hub: hub.id })),
   },
   {
     id: 'logistics',
@@ -132,7 +121,6 @@ export const NAV_GROUPS: NavGroup[] = [
     label: 'Karyawan',
     items: [
       { href: '/employees', label: 'Karyawan', icon: 'users', action: ['employee.list', 'employee.directory'] },
-      { href: '/employees/casual-workers', label: 'Pekerja Lepas', icon: 'users', action: ['freelancer.manage', 'unloading.create'] },
       { href: '/employees/onboarding', label: 'Formulir Data Karyawan', icon: 'check', action: ['onboarding.decide', 'onboarding.correct'], count: 'onboarding' },
       { href: '/recruitment', label: 'Pelamar Kerja', icon: 'inbox', action: 'recruitment.manage', count: 'recruitment' },
       { href: '/recruitment/posting', label: 'Pengaturan Lowongan', icon: 'list', action: 'recruitment.manage' },
@@ -177,17 +165,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: '/settings/task-titles', label: 'Judul Tugas', icon: 'list', action: ['task.title.manage', 'task.manage'] },
       { href: '/settings/racks', label: 'Daftar Rak', icon: 'list', action: ['rack.manage', 'rack.view'] },
       { href: '/settings/performance', label: 'Kriteria Rapor', icon: 'sliders', action: ['performance.criteria.manage', 'performance.report.view', 'measured_bonus.view'] },
-      { href: '/settings/salary-components', label: 'Jenis Komponen Gaji', icon: 'list', action: ['salary.view', 'salary_components.manage'] },
-      { href: '/settings/standard-pay', label: 'Gaji Standar', icon: 'sliders', action: ['salary.view', 'salary_standard.manage'] },
-      { href: '/settings/deductions-overtime', label: 'Potongan & Lembur', icon: 'sliders', action: ['settings.view', 'settings.manage'] },
-      { href: '/settings/loss-liabilities', label: 'Tanggungan Kehilangan', icon: 'sliders', action: ['inventory_loss.view', 'settings.manage'] },
-      { href: '/settings/other-deduction-types', label: 'Jenis Potongan Lain', icon: 'list', action: ['other_deduction.view', 'other_deduction_types.manage'] },
-      { href: '/settings/bonus-types', label: 'Jenis Bonus', icon: 'list', action: ['bonus.view', 'settings.manage'] },
       { href: '/settings/money-sources', label: 'Sumber Uang', icon: 'list', action: 'payment_sources.manage' },
-      { href: '/settings/trip-rates', label: 'Tarif Ritase', icon: 'list', action: 'wage.rate.view' },
-      { href: '/settings/wage-types', label: 'Jenis Upah', icon: 'list', action: 'wage.rate.view' },
-      { href: '/settings/fine-types', label: 'Jenis Denda', icon: 'list', action: ['fine.view', 'fine.propose', 'fine_kind.manage'] },
-      { href: '/bonuses/pairings', label: 'Pasangkan Groomer', icon: 'users', action: ['bonus.view', 'pos_groomer_link.manage'] },
     ],
   },
   {
@@ -206,6 +184,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: '/accounts', label: 'Akun & Tautan', icon: 'key', action: 'account.manage' },
       { href: '/accounts/login-policy', label: 'Login Email Lama', icon: 'key', action: 'login_policy.manage' },
       { href: '/login-history', label: 'Riwayat Masuk', icon: 'history', action: 'login_history.view_all' },
+      { href: '/payroll/comparison', label: 'Uji Banding', icon: 'table', action: 'migration.comparison' },
       { href: '/whats-new', label: 'Apa yang baru', icon: 'sparkle' },
     ],
   },

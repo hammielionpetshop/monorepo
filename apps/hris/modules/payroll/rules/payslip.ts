@@ -194,7 +194,7 @@ export const HOLD_LABELS: Record<HoldKind, { title: string; resolver: string }> 
   OVERTIME_CLAIM: { title: 'Klaim lembur menunggu keputusan', resolver: 'HR, Pemilik, GM' },
   NO_SALARY: { title: 'Belum ada gaji berlaku di periode ini', resolver: 'Pemilik, GM (atau usulan HR)' },
   LAST_SLIP_BONUS: { title: 'Slip terakhir: bonus masih Menunggu atau Ditahan', resolver: 'HR, Pemilik, GM' },
-  UNRATED: { title: 'Upah ritase belum bertarif', resolver: 'Pemilik, GM (Pengaturan › Tarif Ritase)' },
+  UNRATED: { title: 'Upah ritase belum bertarif', resolver: 'Pemilik, GM (Penggajian › Gajian Driver & Kenek › Pengaturan › Tarif Ritase)' },
 };
 
 export function holdsFrom(
