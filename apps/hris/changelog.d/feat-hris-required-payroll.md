@@ -1,3 +1,0 @@
-<!-- tayang: 2026-12-07 11:30 -->
-### Changed
-- Kotak wajib di menu **Gaji** dan **Kasbon** kini ditunjukkan langsung: tekan Lanjut/Simpan saat ada kotak yang belum diisi, layar menggulir ke kotak itu dan menandainya merah dengan pesannya (mis. "Minimal 15 huruf"). Tombol yang dulu abu-abu karena kotak kosong sekarang bisa ditekan dan langsung menunjuk kotak yang kurang. Berlaku di: Bonus Lepas, Potongan Lain (formulir & jendela batal/hapuskan/jadwal ulang), Denda Sopir, Kehilangan Barang, Minus Kas manual & pengesahan, Ubah Gaji, Pembetulan Gaji, Gaji Standar, Banding Gaji, Uang Mingguan, Laporan & Bayar Bongkaran, Piutang Lain, Tiadakan potongan, Tautan Kasir & Pasangan Groomer, Jenis Potongan, serta Kasbon (ajukan, khusus, serahkan, kelola, saldo awal).

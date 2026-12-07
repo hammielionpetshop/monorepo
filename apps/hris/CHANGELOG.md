@@ -5,6 +5,15 @@ Semua perubahan HRIS yang sudah dirilis ke produksi. Ditulis otomatis oleh
 Perubahan yang sudah tayang di staging tetapi belum dirilis tampil di halaman **Apa yang baru**
 sebagai "Sedang diuji".
 
+## [1.15.0] - 2026-12-07
+
+### Changed
+- Kotak wajib di menu **Absen**, **Pengajuan** dan **Karyawan** kini ditunjukkan langsung: tekan Lanjut/Simpan/Kirim saat ada kotak yang belum diisi, layar menggulir ke kotak itu dan menandainya merah dengan pesannya. Tombol yang dulu abu-abu karena kotak kosong sekarang bisa ditekan dan langsung menunjuk kotak yang kurang (termasuk pilihan shift/cabang/teman dan foto surat dokter). Berlaku di: Ajukan izin/sakit/cuti (juga atas nama orang lain), layar Absen (pilih shift lain, perbantuan, alasan pulang cepat), Laporan Pulang, alasan telat, Perlu Dijelaskan, susulan surat dokter, klaim lembur, Lapor Masalah & tambah keterangan, tukar libur/shift, libur pengganti, libur cabang, minta masuk, hari tutup, jadwal shift, koreksi absen & balik koreksi, tinjau absen, catatan pola absen, sesuaikan sisa cuti, keputusan pengajuan (setujui/tolak/batalkan/cabut), serta Karyawan (penempatan, nonaktifkan/aktifkan lagi, cabut izin, tunda promosi, pekerja lepas, ganti password, ubah identitas, persetujuan pendaftaran).
+- Kotak wajib di menu **Gaji** dan **Kasbon** kini ditunjukkan langsung: tekan Lanjut/Simpan saat ada kotak yang belum diisi, layar menggulir ke kotak itu dan menandainya merah dengan pesannya (mis. "Minimal 15 huruf"). Tombol yang dulu abu-abu karena kotak kosong sekarang bisa ditekan dan langsung menunjuk kotak yang kurang. Berlaku di: Bonus Lepas, Potongan Lain (formulir & jendela batal/hapuskan/jadwal ulang), Denda Sopir, Kehilangan Barang, Minus Kas manual & pengesahan, Ubah Gaji, Pembetulan Gaji, Gaji Standar, Banding Gaji, Uang Mingguan, Laporan & Bayar Bongkaran, Piutang Lain, Tiadakan potongan, Tautan Kasir & Pasangan Groomer, Jenis Potongan, serta Kasbon (ajukan, khusus, serahkan, kelola, saldo awal).
+- Mengubah atau membatalkan pengaturan kini **tanpa kotak Alasan**: Pengaturan umum, Tanggungan Kehilangan (persen kantor & Selisih SO), Potongan & Lembur, Jenis Bonus, dan radius Lokasi Absen. Sebelumnya tombol Simpan tidak bisa ditekan atau muncul peringatan "alasan wajib diisi (paling sedikit 15 huruf)".
+- Di langkah Pengumuman, pilihan **Tidak perlu diumumkan** tidak lagi meminta alasan.
+- Usulan Pengaturan Jabatan dari HR tetap memakai alasan, karena dibaca Pemilik atau GM sebelum disetujui.
+
 ## [1.14.0] - 2026-12-07
 
 ### Added
