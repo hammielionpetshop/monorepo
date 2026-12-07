@@ -57,6 +57,8 @@ export async function openCountPeriod(actor: Actor | null, input: { branchId: nu
 export type CountUnit = { uomId: number; name: string; ratio: number };
 export type CountProduct = {
   productId: number; sku: string | null; name: string; category: string | null; units: CountUnit[];
+  /** Barcode barang (utama + tambahan) untuk dicari lewat ketik/alat scan/kamera. Bukan angka stok. */
+  barcodes: string[];
   /** Barang Tugas Hitung Bantuan (orang ini helper-nya, SO-5). */
   help: boolean;
   status: 'NONE' | 'SENDING' | 'SENT' | 'FAILED'; error: string | null;
@@ -72,7 +74,20 @@ export type CountBranch = {
   /** Permintaan hitung ulang tidak bisa dibaca dari kasir (sambungan gagal) — tampilkan peringatan. */
   recountUnknown: boolean;
 };
-export type CountScreen = { periodStart: string; deadline: string; branches: CountBranch[] };
+export type CountScreen = {
+  periodStart: string; deadline: string; today: string;
+  branches: CountBranch[];
+};
+
+async function barcodesOf(productIds: number[]): Promise<Map<number, string[]>> {
+  const out = new Map<number, string[]>();
+  if (!productIds.length) return out;
+  const rows = await db.execute<{ product_id: number; barcode: string }>(sql`
+    select product_id, barcode from hris.pos_product_barcodes
+    where product_id in (${sql.join(productIds.map((id) => sql`${id}`), sql`, `)})`);
+  for (const r of rows) out.set(Number(r.product_id), [...(out.get(Number(r.product_id)) ?? []), r.barcode.trim()]);
+  return out;
+}
 
 async function unitsOf(productIds: number[]): Promise<Map<number, CountUnit[]>> {
   const out = new Map<number, CountUnit[]>();
@@ -126,13 +141,14 @@ export async function myCountScreen(actor: Actor | null): Promise<CountScreen | 
       branches.push({ branchId, branch: branch.name, open: !!period, soNumber: period?.soNumber ?? null, recountUnknown: false, products: [] });
       continue;
     }
-    const [rows, units, counts] = await Promise.all([
+    const [rows, units, counts, barcodes] = await Promise.all([
       db.execute<{ id: number; sku: string | null; name: string; category: string | null }>(sql`
         select p.id, p.sku, p.name, bp.category from hris.pos_products p
         left join hris.pos_branch_products bp on bp.product_id = p.id and bp.kasir_branch_id = ${branch.kasirBranchId}
         where p.id in (${sql.join(ids.map((id) => sql`${id}`), sql`, `)}) order by bp.category nulls last, p.name`),
       unitsOf(ids),
       period ? db.select().from(stockCounts).where(and(eq(stockCounts.periodId, period.id), inArray(stockCounts.posProductId, ids))) : Promise.resolve([]),
+      barcodesOf(ids),
     ]);
     const countOf = new Map(counts.map((c) => [c.posProductId, c]));
     const sentIds = counts.filter((c) => c.status === 'SENT').map((c) => c.id);
@@ -151,7 +167,7 @@ export async function myCountScreen(actor: Actor | null): Promise<CountScreen | 
           ? { status: rc.status as 'SENDING' | 'SENT' | 'FAILED', dueOn: want?.dueOn ?? null, note: want?.note ?? null, error: rc.error }
           : want ? { status: 'WANTED', dueOn: want.dueOn, note: want.note, error: null } : null;
         return {
-          productId: Number(r.id), sku: r.sku, name: r.name, category: r.category, units: units.get(Number(r.id)) ?? [], help: helpIds.has(Number(r.id)),
+          productId: Number(r.id), sku: r.sku, name: r.name, category: r.category, units: units.get(Number(r.id)) ?? [], barcodes: barcodes.get(Number(r.id)) ?? [], help: helpIds.has(Number(r.id)),
           status: (c?.status as CountProduct['status']) ?? 'NONE', error: c?.error ?? null,
           lines: c && c.employeeId === actor.personId ? (c.lines as CountLine[]) : null,
           recount,
@@ -160,7 +176,7 @@ export async function myCountScreen(actor: Actor | null): Promise<CountScreen | 
       }),
     });
   }
-  return { periodStart, deadline: countDeadline(periodStart), branches };
+  return { periodStart, deadline: countDeadline(periodStart), today: todayWib(), branches };
 }
 
 /**
