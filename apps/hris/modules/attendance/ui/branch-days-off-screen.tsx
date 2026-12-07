@@ -182,12 +182,12 @@ export function BranchDaysOffScreen(props: Props) {
         footer={mode === 'menu' ? <Button variant="secondary" onClick={() => setTarget(null)}>Tutup</Button> : (
           <>
             {step > 1 ? <Button variant="secondary" onClick={() => setStep(step - 1)}>Kembali</Button> : <Button variant="secondary" onClick={() => setMode('menu')}>Kembali</Button>}
-            {mode === 'change' && step < 3 && <Button disabled={step === 1 && !newDate} onClick={() => setStep(step + 1)}>Lanjut</Button>}
+            {mode === 'change' && step < 3 && <Button data-check-required onClick={() => setStep(step + 1)}>Lanjut</Button>}
             {mode === 'change' && step === 3 && (
               <Button loading={busy} onClick={() => target && submit({ action: 'change', pickId: target.person.pickId, date: newDate, reason }, 'Libur dipindah. Orangnya diberi tahu.')}>Simpan</Button>
             )}
             {mode === 'revoke' && (
-              <Button variant="danger" loading={busy} onClick={() => target && submit({ action: 'revoke', pickId: target.person.pickId, reason }, 'Libur dicabut. Orangnya diberi tahu.')}>Cabut libur</Button>
+              <Button variant="danger" loading={busy} data-check-required onClick={() => target && submit({ action: 'revoke', pickId: target.person.pickId, reason }, 'Libur dicabut. Orangnya diberi tahu.')}>Cabut libur</Button>
             )}
           </>
         )}
@@ -207,11 +207,11 @@ export function BranchDaysOffScreen(props: Props) {
           </div>
         )}
         {mode === 'change' && step === 1 && (
-          <Field id="dl-date" label="Tanggal libur baru" hint="Untuk keadaan mendadak. Hanya diperiksa batas libur bersamaan per cabang.">
-            <Input id="dl-date" type="date" min={props.today} value={newDate} onChange={(e) => setNewDate(e.target.value)} />
+          <Field id="dl-date" label="Tanggal libur baru" hint="Untuk keadaan mendadak. Hanya diperiksa batas libur bersamaan per cabang." required>
+            <Input id="dl-date" type="date" min={props.today} value={newDate} onChange={(e) => setNewDate(e.target.value)} required />
           </Field>
         )}
-        {mode === 'change' && step === 2 && <Field id="dl-reason" label="Alasan"><Textarea id="dl-reason" value={reason} onChange={(e) => setReason(e.target.value)} /></Field>}
+        {mode === 'change' && step === 2 && <Field id="dl-reason" label="Alasan" required><Textarea id="dl-reason" value={reason} onChange={(e) => setReason(e.target.value)} required /></Field>}
         {mode === 'change' && step === 3 && target && (
           <div className="space-y-2">
             <p>Libur <b>{target.person.name}</b> pindah dari <b>{shortDate(target.date)}</b> ke <b>{newDate ? shortDate(newDate) : '-'}</b>.</p>
@@ -220,7 +220,7 @@ export function BranchDaysOffScreen(props: Props) {
         )}
         {mode === 'revoke' && (
           <div className="space-y-2">
-            <Field id="dl-revoke" label="Alasan mencabut"><Textarea id="dl-revoke" value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
+            <Field id="dl-revoke" label="Alasan mencabut" required><Textarea id="dl-revoke" value={reason} onChange={(e) => setReason(e.target.value)} required /></Field>
             <p className="text-ink-muted">Status menjadi Dicabut; tidak dihapus. Orangnya bisa memilih lagi lewat jalur terlambat.</p>
           </div>
         )}

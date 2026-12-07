@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { Button, buttonClass } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
-import { Field, Input, Textarea } from '@/components/ui/field';
+import { Field, Input } from '@/components/ui/field';
 import { HoldButton } from '@/components/ui/hold-button';
 import { Alert, Badge, Card } from '@/components/ui/surface';
 import { useToast } from '@/components/ui/toast';
@@ -29,7 +29,6 @@ export function LocationScreen({ branches, canManageQr, canUpdateRadius, canEdit
   const [radiusTarget, setRadiusTarget] = useState<Branch | null>(null);
   const [meters, setMeters] = useState('');
   const [effectiveFrom, setEffectiveFrom] = useState('');
-  const [reason, setReason] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -66,7 +65,7 @@ export function LocationScreen({ branches, canManageQr, canUpdateRadius, canEdit
     setBusy(true);
     const result = await postJson('/api/settings', {
       kind: 'set', key: 'attendance.radius_m', targetKind: 'BRANCH', targetId: radiusTarget.id, value: Number(meters),
-      effectiveFrom, reason, expectedLatestId: radiusTarget.radiusLatestId, ...extra,
+      effectiveFrom, expectedLatestId: radiusTarget.radiusLatestId, ...extra,
     });
     setBusy(false);
     if (!result.ok) return setError(result.error ?? 'Gagal menyimpan.');
@@ -103,7 +102,7 @@ export function LocationScreen({ branches, canManageQr, canUpdateRadius, canEdit
             {canEditPoint && <Link className={buttonClass({ variant: 'secondary', size: 'sm' })} href="/settings/organization">Ubah titik</Link>}
             {canUpdateRadius && (
               <Button size="sm" variant="secondary" onClick={() => {
-                setRadiusTarget(branch); setMeters(String(branch.radius)); setEffectiveFrom(addDays(today, 1)); setReason(''); setError(null);
+                setRadiusTarget(branch); setMeters(String(branch.radius)); setEffectiveFrom(addDays(today, 1)); setError(null);
               }}>Ubah radius</Button>
             )}
             {canManageQr && branch.qr && <Link className={buttonClass({ variant: 'secondary', size: 'sm' })} href={`/attendance/qr/print?branch=${branch.id}`}>Cetak QR</Link>}
@@ -155,7 +154,6 @@ export function LocationScreen({ branches, canManageQr, canUpdateRadius, canEdit
         <div className="space-y-3">
           <Field id="rad-m" label="Radius (meter)" hint="10 sampai 1000. Pemilik dan GM lain diberi tahu."><Input id="rad-m" inputMode="numeric" value={meters} onChange={(e) => setMeters(e.target.value)} /></Field>
           <Field id="rad-from" label="Berlaku mulai" hint="Paling cepat besok."><Input id="rad-from" type="date" value={effectiveFrom} onChange={(e) => setEffectiveFrom(e.target.value)} /></Field>
-          <Field id="rad-reason" label="Alasan"><Textarea id="rad-reason" value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
           {error && <Alert tone="danger">{error}</Alert>}
         </div>
         )}

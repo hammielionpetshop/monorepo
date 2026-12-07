@@ -6,7 +6,7 @@ export {
 export { formatSettingValue, multiplierText, resolveSetting, upcomingRows, type SettingRow, type SettingTarget } from './rules/resolve';
 export { loadRows, shellSettingsToday, settingOn, settingVersions, settingsOn } from './server/read';
 export {
-  cancelSetting, checkAnnounceChoice, checkReason, setSetting, setSettingsBatch, settingAnnouncePreview,
+  cancelSetting, checkAnnounceChoice, checkReason, optionalReason, setSetting, setSettingsBatch, settingAnnouncePreview,
   type SetSettingInput, type SetSettingsBatchInput,
 } from './server/write';
 export { positionSettingHandler, type ProposalAnnouncer } from './server/proposals';

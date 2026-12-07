@@ -122,8 +122,8 @@ export function SwapScreen(props: Props) {
           <>
             {step > 1 ? <Button variant="secondary" onClick={() => setStep(step - 1)}>Kembali</Button> : <Button variant="secondary" onClick={() => setWizard(false)}>Batal</Button>}
             {step === 1 && <Button onClick={() => setStep(2)}>Lanjut</Button>}
-            {step === 2 && <Button disabled={!date} loading={busy} onClick={loadOptions}>Lanjut</Button>}
-            {step === 3 && <Button disabled={!friend} onClick={() => setStep(4)}>Lanjut</Button>}
+            {step === 2 && <Button disabled={kind === 'DAY_OFF' && !props.myDaysOff.length} loading={busy} data-check-required onClick={loadOptions}>Lanjut</Button>}
+            {step === 3 && <Button disabled={tooLate || !options?.length} data-check-required onClick={() => setStep(4)}>Lanjut</Button>}
             {step === 4 && (
               <Button loading={busy} onClick={async () => {
                 if (!friend) return;
@@ -148,16 +148,16 @@ export function SwapScreen(props: Props) {
         )}
         {step === 2 && (kind === 'DAY_OFF' ? (
           props.myDaysOff.length ? (
-            <Field id="sw-date" label="Libur saya yang ditukar">
-              <Select id="sw-date" value={date} onChange={(e) => setDate(e.target.value)}>
+            <Field id="sw-date" label="Libur saya yang ditukar" required>
+              <Select id="sw-date" value={date} onChange={(e) => setDate(e.target.value)} required>
                 <option value="">Pilih</option>
                 {props.myDaysOff.map((row) => <option key={row.date} value={row.date}>{row.label}</option>)}
               </Select>
             </Field>
           ) : <Alert tone="info">Anda belum punya libur yang bisa ditukar. <Link className="underline" href="/days-off">Pilih libur</Link></Alert>
         ) : (
-          <Field id="sw-sdate" label="Tanggal shift yang ditukar">
-            <Input id="sw-sdate" type="date" min={props.today} value={date} onChange={(e) => setDate(e.target.value)} />
+          <Field id="sw-sdate" label="Tanggal shift yang ditukar" required>
+            <Input id="sw-sdate" type="date" min={props.today} value={date} onChange={(e) => setDate(e.target.value)} required />
           </Field>
         ))}
         {step === 3 && options && (tooLate ? (
@@ -166,7 +166,7 @@ export function SwapScreen(props: Props) {
             <Link href="/requests" className="underline">Ke Pengajuan Saya</Link>
           </div>
         ) : options.length ? (
-          <ul className="space-y-2">
+          <ul className="space-y-2" data-required data-filled={friend ? 'true' : 'false'} data-required-message="Pilih teman dan tanggalnya.">
             {options.map((row) => (
               <li key={row.employeeId} className="rounded-lg border border-line p-2">
                 <p className="font-medium">{row.name}{row.shiftName ? ` · shift ${row.shiftName}` : ''}</p>

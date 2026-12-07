@@ -250,7 +250,7 @@ function PlacementCard({ detail, path, canRecord }: { detail: EmployeeDetail; pa
                 <div className="grid gap-2">
                   {CHANGE_KINDS.map((kind) => (
                     <label key={kind} className="flex min-h-11 items-center gap-2 rounded-lg border border-line px-3">
-                      <input type="radio" name="kind" checked={draft.kind === kind} onChange={() => setDraft({ ...draft, kind, value: '' })} />
+                      <input type="radio" name="kind" checked={draft.kind === kind} onChange={() => setDraft({ ...draft, kind, value: '' })} required />
                       {PLACEMENT_KIND_LABELS[kind]}
                     </label>
                   ))}
@@ -261,8 +261,8 @@ function PlacementCard({ detail, path, canRecord }: { detail: EmployeeDetail; pa
               <>
                 <StepLabel step={2} total={4} title="Isi" />
                 <p className="text-ink-muted">Sekarang: {currentLabel(draft.kind)}</p>
-                <Field id="pl-value" label="Nilai baru" hint={draft.kind === 'WORK_STATUS' ? 'Training menjadi Karyawan lewat Promosi Training.' : undefined}>
-                  <Select id="pl-value" value={draft.value} onChange={(e) => setDraft({ ...draft, value: e.target.value })}>
+                <Field id="pl-value" label="Nilai baru" hint={draft.kind === 'WORK_STATUS' ? 'Training menjadi Karyawan lewat Promosi Training.' : undefined} required>
+                  <Select id="pl-value" value={draft.value} onChange={(e) => setDraft({ ...draft, value: e.target.value })} required>
                     <option value="">Pilih</option>
                     {draft.kind === 'BRANCH' && branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
                     {draft.kind === 'POSITION' && positions.map((p) => <option key={p.id} value={p.id}>{p.name} — {p.departmentName}</option>)}
@@ -274,11 +274,11 @@ function PlacementCard({ detail, path, canRecord }: { detail: EmployeeDetail; pa
             {draft.step === 3 && (
               <>
                 <StepLabel step={3} total={4} title="Tanggal berlaku dan alasan" />
-                <Field id="pl-date" label="Berlaku mulai" hint="Boleh tanggal lalu (membetulkan salah isi) atau tanggal depan.">
-                  <Input id="pl-date" type="date" value={draft.effectiveFrom} onChange={(e) => setDraft({ ...draft, effectiveFrom: e.target.value })} />
+                <Field id="pl-date" label="Berlaku mulai" hint="Boleh tanggal lalu (membetulkan salah isi) atau tanggal depan." required>
+                  <Input id="pl-date" type="date" value={draft.effectiveFrom} onChange={(e) => setDraft({ ...draft, effectiveFrom: e.target.value })} required />
                 </Field>
-                <Field id="pl-reason" label="Alasan">
-                  <Textarea id="pl-reason" value={draft.reason} onChange={(e) => setDraft({ ...draft, reason: e.target.value })} />
+                <Field id="pl-reason" label="Alasan" required>
+                  <Textarea id="pl-reason" value={draft.reason} onChange={(e) => setDraft({ ...draft, reason: e.target.value })} required />
                 </Field>
               </>
             )}
@@ -298,7 +298,7 @@ function PlacementCard({ detail, path, canRecord }: { detail: EmployeeDetail; pa
               <Button variant="secondary" onClick={() => (draft.step === 1 ? setDraft(null) : setDraft({ ...draft, step: draft.step - 1 }))} disabled={busy}>
                 Kembali
               </Button>
-              {draft.step < 4 ? <Button onClick={() => step(draft.step + 1)}>Lanjut</Button> : <HoldButton onClick={save} loading={busy}>Simpan</HoldButton>}
+              {draft.step < 4 ? <Button data-check-required onClick={() => step(draft.step + 1)}>Lanjut</Button> : <HoldButton onClick={save} loading={busy}>Simpan</HoldButton>}
             </div>
           </div>
         )}
@@ -307,13 +307,13 @@ function PlacementCard({ detail, path, canRecord }: { detail: EmployeeDetail; pa
       <Dialog open={cancelId != null} onClose={() => setCancelId(null)} title="Batalkan catatan penempatan">
         <div className="space-y-3">
           <p>Catatan bertanggal depan ini dibatalkan dan tidak akan berlaku. Catatannya tetap tersimpan.</p>
-          <Field id="pl-cancel" label="Alasan pembatalan">
-            <Textarea id="pl-cancel" value={cancelReason} onChange={(e) => setCancelReason(e.target.value)} />
+          <Field id="pl-cancel" label="Alasan pembatalan" required>
+            <Textarea id="pl-cancel" value={cancelReason} onChange={(e) => setCancelReason(e.target.value)} required />
           </Field>
           {error && <Alert tone="danger">{error}</Alert>}
           <div className="flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setCancelId(null)}>Kembali</Button>
-            <Button variant="danger" onClick={cancel} loading={busy}>Batalkan catatan</Button>
+            <Button variant="danger" data-check-required onClick={cancel} loading={busy}>Batalkan catatan</Button>
           </div>
         </div>
       </Dialog>
@@ -402,19 +402,19 @@ function StatusCard({ detail, path, canChange }: { detail: EmployeeDetail; path:
             {draft.step === 1 && (
               <>
                 <StepLabel step={1} total={total} title={draft.mode === 'DEACTIVATE' ? 'Tanggal dan alasan' : 'Tanggal dan alasan'} />
-                <Field id="st-date" label={draft.mode === 'DEACTIVATE' ? 'Tanggal terakhir bekerja' : 'Tanggal mulai aktif lagi'}>
-                  <Input id="st-date" type="date" value={draft.date} onChange={(e) => setDraft({ ...draft, date: e.target.value })} />
+                <Field id="st-date" label={draft.mode === 'DEACTIVATE' ? 'Tanggal terakhir bekerja' : 'Tanggal mulai aktif lagi'} required>
+                  <Input id="st-date" type="date" value={draft.date} onChange={(e) => setDraft({ ...draft, date: e.target.value })} required />
                 </Field>
                 {draft.mode === 'DEACTIVATE' && (
-                  <Field id="st-reason" label="Alasan">
-                    <Select id="st-reason" value={draft.reasonKind} onChange={(e) => setDraft({ ...draft, reasonKind: e.target.value as StatusDraft['reasonKind'] })}>
+                  <Field id="st-reason" label="Alasan" required>
+                    <Select id="st-reason" value={draft.reasonKind} onChange={(e) => setDraft({ ...draft, reasonKind: e.target.value as StatusDraft['reasonKind'] })} required>
                       <option value="">Pilih</option>
                       {Object.entries(REASON_LABELS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
                     </Select>
                   </Field>
                 )}
-                <Field id="st-note" label={draft.mode === 'DEACTIVATE' ? 'Keterangan' : 'Alasan'}>
-                  <Textarea id="st-note" value={draft.note} onChange={(e) => setDraft({ ...draft, note: e.target.value })} />
+                <Field id="st-note" label={draft.mode === 'DEACTIVATE' ? 'Keterangan' : 'Alasan'} required>
+                  <Textarea id="st-note" value={draft.note} onChange={(e) => setDraft({ ...draft, note: e.target.value })} required minLength={3} />
                 </Field>
                 {draft.mode === 'REACTIVATE' && <p className="text-ink-muted">Penempatan memakai yang terakhir; bila perlu diubah, catat lewat Penempatan.</p>}
               </>
@@ -426,7 +426,7 @@ function StatusCard({ detail, path, canChange }: { detail: EmployeeDetail; path:
                   const locked = key === 'WITHOUT_NOTICE' && !detail.rights.setUnnotified;
                   return (
                     <label key={key} className="flex min-h-11 items-center gap-2 rounded-lg border border-line px-3">
-                      <input type="radio" name="notice" disabled={locked} checked={draft.notice === key} onChange={() => setDraft({ ...draft, notice: key })} />
+                      <input type="radio" name="notice" disabled={locked} checked={draft.notice === key} onChange={() => setDraft({ ...draft, notice: key })} required />
                       {NOTICE_LABELS[key]}{locked && <span className="text-ink-muted"> — hanya Pemilik dan GM</span>}
                     </label>
                   );
@@ -461,7 +461,7 @@ function StatusCard({ detail, path, canChange }: { detail: EmployeeDetail; path:
             <div className="flex justify-between gap-2">
               <Button variant="secondary" onClick={() => (draft.step === 1 ? setDraft(null) : setDraft({ ...draft, step: 1 }))} disabled={busy}>Kembali</Button>
               {draft.step < total
-                ? <Button onClick={advance}>Lanjut</Button>
+                ? <Button data-check-required onClick={advance}>Lanjut</Button>
                 : <HoldButton variant={draft.mode === 'DEACTIVATE' ? 'danger' : 'primary'} onClick={save} loading={busy}>Simpan</HoldButton>}
             </div>
           </div>
@@ -517,11 +517,11 @@ function PermitCard({ detail, path }: { detail: EmployeeDetail; path: string }) 
       {error && !revoking && <div className="mt-2"><Alert tone="danger">{error}</Alert></div>}
       <Dialog open={!!revoking} onClose={() => setRevoking(null)} title="Cabut izin">
         <div className="space-y-3">
-          <Field id="pm-reason" label="Alasan mencabut"><Textarea id="pm-reason" value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
+          <Field id="pm-reason" label="Alasan mencabut" required><Textarea id="pm-reason" value={reason} onChange={(e) => setReason(e.target.value)} required /></Field>
           {error && <Alert tone="danger">{error}</Alert>}
           <div className="flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setRevoking(null)}>Kembali</Button>
-            <Button variant="danger" onClick={revoke} loading={busy}>Cabut izin</Button>
+            <Button variant="danger" data-check-required onClick={revoke} loading={busy}>Cabut izin</Button>
           </div>
         </div>
       </Dialog>

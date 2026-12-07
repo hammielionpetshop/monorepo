@@ -52,7 +52,7 @@ export function WaiveDialog({ target, onClose }: { target: WaiveTarget | null; o
       footer={step === 1 ? (
         <>
           <Button variant="secondary" onClick={close}>Kembali</Button>
-          <Button onClick={() => { setError(null); setStep(2); }} disabled={!reason.trim()}>Periksa</Button>
+          <Button data-check-required onClick={() => { setError(null); setStep(2); }}>Periksa</Button>
         </>
       ) : (
         <>
@@ -64,8 +64,8 @@ export function WaiveDialog({ target, onClose }: { target: WaiveTarget | null; o
       {target && step === 1 && (
         <div className="space-y-3">
           <p>{target.name} · {longDate(target.workDate)} · {target.what}</p>
-          <Field id="waive-reason" label={target.mode === 'cancel' ? 'Alasan membatalkan' : 'Alasan meniadakan'}>
-            <Textarea id="waive-reason" value={reason} onChange={(e) => setReason(e.target.value)} />
+          <Field id="waive-reason" label={target.mode === 'cancel' ? 'Alasan membatalkan' : 'Alasan meniadakan'} required>
+            <Textarea id="waive-reason" value={reason} onChange={(e) => setReason(e.target.value)} required />
           </Field>
           {error && <Alert tone="danger">{error}</Alert>}
         </div>

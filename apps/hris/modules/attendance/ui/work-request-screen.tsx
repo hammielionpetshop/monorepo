@@ -84,7 +84,7 @@ export function WorkRequestScreen(props: Props) {
         footer={(
           <>
             {step > 1 ? <Button variant="secondary" onClick={() => setStep(step - 1)}>Kembali</Button> : <Button variant="secondary" onClick={() => setOpen(false)}>Batal</Button>}
-            {step < 3 ? <Button disabled={step === 1 && !day} onClick={() => setStep(step + 1)}>Lanjut</Button> : (
+            {step < 3 ? <Button data-check-required onClick={() => setStep(step + 1)}>Lanjut</Button> : (
               <Button loading={busy} onClick={() => send({ action: 'work_request', pickId: Number(pickId), reason }, 'Permintaan terkirim. Orangnya diberi tahu.', () => setOpen(false))}>Kirim</Button>
             )}
           </>
@@ -92,15 +92,15 @@ export function WorkRequestScreen(props: Props) {
       >
         {step === 1 && (
           <div className="space-y-3">
-            <Field id="wr-person" label="Orang">
-              <Select id="wr-person" value={employeeId} onChange={(e) => { setEmployeeId(e.target.value); setPickId(''); }}>
+            <Field id="wr-person" label="Orang" required>
+              <Select id="wr-person" value={employeeId} onChange={(e) => { setEmployeeId(e.target.value); setPickId(''); }} required>
                 <option value="">Pilih</option>
                 {props.options.map((row) => <option key={row.employeeId} value={row.employeeId}>{row.name}</option>)}
               </Select>
             </Field>
             {person && (
-              <Field id="wr-day" label="Tanggal liburnya">
-                <Select id="wr-day" value={pickId} onChange={(e) => setPickId(e.target.value)}>
+              <Field id="wr-day" label="Tanggal liburnya" required>
+                <Select id="wr-day" value={pickId} onChange={(e) => setPickId(e.target.value)} required>
                   <option value="">Pilih</option>
                   {person.days.map((row) => <option key={row.pickId} value={row.pickId}>{row.label}</option>)}
                 </Select>
@@ -108,7 +108,7 @@ export function WorkRequestScreen(props: Props) {
             )}
           </div>
         )}
-        {step === 2 && <Field id="wr-reason" label="Alasan"><Textarea id="wr-reason" value={reason} onChange={(e) => setReason(e.target.value)} /></Field>}
+        {step === 2 && <Field id="wr-reason" label="Alasan" required><Textarea id="wr-reason" value={reason} onChange={(e) => setReason(e.target.value)} required /></Field>}
         {step === 3 && person && day && (
           <div className="space-y-2">
             <p><b>{person.name}</b> diminta masuk <b>{day.label}</b>.</p>
@@ -128,13 +128,13 @@ export function WorkRequestScreen(props: Props) {
         footer={(
           <>
             <Button variant="secondary" onClick={() => setCancelling(null)}>Kembali</Button>
-            <Button loading={busy} onClick={() => cancelling && send({ action: 'work_cancel', id: cancelling, reason }, 'Permintaan dibatalkan. Hari itu tetap libur.', () => setCancelling(null))}>
+            <Button loading={busy} data-check-required onClick={() => cancelling && send({ action: 'work_cancel', id: cancelling, reason }, 'Permintaan dibatalkan. Hari itu tetap libur.', () => setCancelling(null))}>
               Batalkan permintaan
             </Button>
           </>
         )}
       >
-        <Field id="wr-cancel" label="Alasan"><Textarea id="wr-cancel" value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
+        <Field id="wr-cancel" label="Alasan" required><Textarea id="wr-cancel" value={reason} onChange={(e) => setReason(e.target.value)} required /></Field>
         {error && <div className="mt-3"><Alert tone="danger">{error}</Alert></div>}
       </Dialog>
     </div>

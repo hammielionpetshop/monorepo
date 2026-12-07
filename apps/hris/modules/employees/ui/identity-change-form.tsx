@@ -100,8 +100,9 @@ export function IdentityChangeForm({ current, prefill, resubmittedFromId }: {
           </Field>
         ))}
         {bankChanged && (
-          <Field id="id-photo" label="Foto buku tabungan atau kartu ATM" hint="Wajib saat mengganti rekening. JPG, PNG, atau WebP, paling besar 10 MB.">
+          <Field id="id-photo" label="Foto buku tabungan atau kartu ATM" hint="Wajib saat mengganti rekening. JPG, PNG, atau WebP, paling besar 10 MB." required>
             <input
+              required
               id="id-photo"
               type="file"
               accept="image/jpeg,image/png,image/webp"

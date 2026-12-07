@@ -81,20 +81,20 @@ export function ManualShortageForm({ branches, today, direct }: { branches: { id
       <p className="text-sm text-ink-muted">Langkah {step} dari 4 · {direct ? 'langsung berlaku' : 'usulan ke Pemilik atau GM'}</p>
       {step === 1 && (
         <div className="space-y-3">
-          <Field id="mf-branch" label="Cabang">
-            <Select id="mf-branch" value={branchId} onChange={(e) => setBranchId(e.target.value)}>
+          <Field id="mf-branch" label="Cabang" required>
+            <Select id="mf-branch" value={branchId} onChange={(e) => setBranchId(e.target.value)} required>
               <option value="">Pilih cabang</option>{branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
             </Select>
           </Field>
-          <Field id="mf-date" label="Tanggal kejadian"><Input id="mf-date" type="date" max={today} value={occurredOn} onChange={(e) => setOccurredOn(e.target.value)} /></Field>
+          <Field id="mf-date" label="Tanggal kejadian" required><Input id="mf-date" type="date" max={today} value={occurredOn} onChange={(e) => setOccurredOn(e.target.value)} required /></Field>
         </div>
       )}
       {step === 2 && (
         <div className="space-y-3">
-          <Field id="mf-amount" label="Nilai (rupiah)"><Input id="mf-amount" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, ''))} /></Field>
+          <Field id="mf-amount" label="Nilai (rupiah)" required><Input id="mf-amount" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, ''))} required /></Field>
           {value > 0 && <p className="text-sm tabular-nums">{rupiah(value)}</p>}
-          <Field id="mf-reason" label="Alasan" hint="Paling sedikit 15 huruf; jelaskan kenapa tidak lewat shift POS.">
-            <Textarea id="mf-reason" value={reason} onChange={(e) => setReason(e.target.value)} />
+          <Field id="mf-reason" label="Alasan" hint="Paling sedikit 15 huruf; jelaskan kenapa tidak lewat shift POS." required>
+            <Textarea id="mf-reason" value={reason} onChange={(e) => setReason(e.target.value)} required minLength={15} />
           </Field>
         </div>
       )}
@@ -102,7 +102,7 @@ export function ManualShortageForm({ branches, today, direct }: { branches: { id
         <div className="space-y-3 text-sm">
           <label className="flex items-center gap-2"><input type="radio" checked={mode === 'named'} onChange={() => setMode('named')} /> Bernama (ditanggung penuh satu orang)</label>
           {mode === 'named' && (
-            <Select aria-label="Penanggung" value={named} onChange={(e) => setNamed(e.target.value)}>
+            <Select aria-label="Penanggung" value={named} onChange={(e) => setNamed(e.target.value)} required>
               <option value="">Pilih orang yang ditempatkan atau hadir di cabang itu</option>
               {candidates.named.map((p) => <option key={p.employeeId} value={p.employeeId}>{p.name}</option>)}
             </Select>
@@ -127,7 +127,7 @@ export function ManualShortageForm({ branches, today, direct }: { branches: { id
         {step > 1
           ? <Button variant="secondary" onClick={() => { setError(null); setStep(step - 1); }}>Kembali</Button>
           : <Link className={buttonClass({ variant: 'secondary' })} href="/deductions/cash-shortages?tab=manual">Batal</Link>}
-        {step < 4 ? <Button loading={busy} onClick={next}>Lanjut</Button> : <HoldButton loading={busy} onClick={save}>{direct ? 'Simpan' : 'Kirim usulan'}</HoldButton>}
+        {step < 4 ? <Button loading={busy} data-check-required onClick={next}>Lanjut</Button> : <HoldButton loading={busy} onClick={save}>{direct ? 'Simpan' : 'Kirim usulan'}</HoldButton>}
       </div>
     </Card>
   );

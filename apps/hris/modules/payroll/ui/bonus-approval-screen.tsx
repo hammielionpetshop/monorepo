@@ -356,8 +356,10 @@ function MeasuredTab({ groups, me, canApprove, busy, periodLabel, approve, rejec
   );
 }
 
-export function ReasonDialog({ title, confirm, onClose, onSubmit, done }: {
+export function ReasonDialog({ title, confirm, onClose, onSubmit, done, noReason = false }: {
   title: string; confirm: string; onClose: () => void; onSubmit: (reason: string) => Promise<{ ok: boolean; error?: string }>; done: () => void;
+  /** Tanpa kotak alasan (pengaturan, owner 2026-12-07). */
+  noReason?: boolean;
 }) {
   const [reason, setReason] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -371,9 +373,9 @@ export function ReasonDialog({ title, confirm, onClose, onSubmit, done }: {
   }
   return (
     <Dialog open onClose={onClose} title={title}
-      footer={<><Button variant="secondary" onClick={onClose}>Kembali</Button><HoldButton loading={busy} disabled={!reason.trim()} onClick={save}>{confirm}</HoldButton></>}>
+      footer={<><Button variant="secondary" onClick={onClose}>Kembali</Button><HoldButton loading={busy} disabled={!noReason && !reason.trim()} onClick={save}>{confirm}</HoldButton></>}>
       <div className="space-y-3">
-        <Field id="bonus-reason" label="Alasan"><Textarea id="bonus-reason" value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
+        {!noReason && <Field id="bonus-reason" label="Alasan"><Textarea id="bonus-reason" value={reason} onChange={(e) => setReason(e.target.value)} /></Field>}
         {error && <Alert tone="danger">{error}</Alert>}
       </div>
     </Dialog>

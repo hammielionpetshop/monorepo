@@ -42,6 +42,32 @@ Back Office Inventory/PO/Master Data → Back Office Keuangan/Laporan → Financ
 Tiap layar: tambah `required`/`minLength` di kotak, `data-check-required` di tombol simpan,
 hapus syarat "kotak kosong" dari `disabled` (syarat lain seperti `busy` tetap).
 
+## Tahap 2 — HRIS Gaji & Kasbon (2026-12-07, `feat/hris-required-payroll`)
+
+27 berkas di `apps/hris/modules/payroll/ui` dan `apps/hris/modules/advances/ui` dipindahkan: kotak diberi
+`required`/`minLength` sesuai pemeriksaan layar & server, tombol Lanjut/Simpan diberi `data-check-required`,
+dan syarat "kotak kosong" dihapus dari `disabled` (syarat lain seperti `busy`, hitungan tahan, tarif belum ada,
+belum memilih orang di tabel Uang Mingguan tetap). Pemeriksaan `setError` lama dipertahankan sebagai cadangan.
+Sengaja tidak ditandai: kotak foto (berkas hilang saat kembali ke langkah sebelumnya), "Sebab selisih" di
+Banding Gaji (boleh "Belum dijelaskan"), tombol "Tambah komponen" (bukan tombol simpan).
+Dilewati karena dipegang `fix/hris-pengaturan-tanpa-alasan`: `bonus-approval-screen`, `bonus-types-screen`,
+`loss-settings-screen`, `pay-rules-screen` — ikut tahap Pengaturan.
+
+## Tahap 3 — HRIS Absen, Pengajuan & Karyawan (2026-12-07, `feat/hris-required-attendance`)
+
+26 berkas di `apps/hris/modules/attendance/ui`, `requests/ui`, `employees/ui`. Sama dengan Tahap 2: kotak diberi
+`required`/`minLength` sesuai pemeriksaan layar & server, tombol Lanjut/Simpan/Kirim diberi `data-check-required`, syarat
+"kotak kosong" dihapus dari `disabled`. Pilihan berupa tombol (shift lain, cabang perbantuan, teman tukar, penerima
+Laporan Pulang) dan foto wajib (surat dokter, kertas lembur) memakai `data-required` + `data-filled` dari state layar,
+supaya foto yang sudah dipilih tidak dianggap kosong saat kembali ke langkah sebelumnya. Kotak yang berdampingan dengan
+isian lain di halaman yang sama diberi `data-required-scope` (langkah Absen, Laporan Pulang, alasan telat, Lapor
+Masalah, tambah keterangan, catatan pola absen, libur pengganti). Pemeriksaan `setError` lama tetap sebagai cadangan
+(mis. jumlah huruf setelah spasi ganda dirapikan).
+Sengaja tidak ditandai: saringan/pencarian, kotak opsional ("tidak wajib", jam pulang yang boleh kosong, Keterangan
+singkat koreksi, tanggapan laporan masalah), Ubah data karyawan & Ubah kontak (nilai lama boleh kosong).
+Dilewati karena layar Pengaturan: `location-screen` (dipegang `fix/hris-pengaturan-tanpa-alasan`) dan
+`work-hours-screen` (Jam Kerja, menu Pengaturan) — ikut tahap Pengaturan.
+
 ## Aturan untuk fitur baru
 
 Dicatat di `AGENTS.md` (bagian "Kotak wajib") lewat branch `docs/aturan-kotak-wajib`.

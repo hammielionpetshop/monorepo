@@ -178,16 +178,16 @@ export function AbsenceFormScreen(props: Props) {
             )}
             <p className="text-xs text-ink-muted">{kind.deadline}</p>
             <div className="grid gap-3 sm:grid-cols-2">
-              <Field id="ab-start" label="Dari tanggal">
-                <Input id="ab-start" type="date" value={form.startDate} onChange={(e) => setForm({ ...form, startDate: e.target.value })} />
+              <Field id="ab-start" label="Dari tanggal" required>
+                <Input id="ab-start" type="date" value={form.startDate} onChange={(e) => setForm({ ...form, startDate: e.target.value })} required />
               </Field>
               <Field id="ab-end" label="Sampai tanggal" hint="Kosongkan bila hanya satu hari.">
                 <Input id="ab-end" type="date" min={form.startDate || undefined} value={form.endDate} onChange={(e) => setForm({ ...form, endDate: e.target.value })} />
               </Field>
             </div>
             {form.kind === 'BEREAVEMENT' && (
-              <Field id="ab-rel" label="Hubungan dengan yang meninggal">
-                <Select id="ab-rel" value={form.relation} onChange={(e) => setForm({ ...form, relation: e.target.value })}>
+              <Field id="ab-rel" label="Hubungan dengan yang meninggal" required>
+                <Select id="ab-rel" value={form.relation} onChange={(e) => setForm({ ...form, relation: e.target.value })} required>
                   <option value="">—</option>
                   {props.relations.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
                 </Select>
@@ -204,7 +204,7 @@ export function AbsenceFormScreen(props: Props) {
             {preview && !error && <Alert tone="info">{preview.workdays} hari kerja{preview.skippedText ? ` (${preview.skippedText})` : ''}.</Alert>}
             <div className="flex flex-wrap justify-between gap-2">
               <Button variant="secondary" onClick={() => { setStep(0); setError(null); }}>Kembali</Button>
-              <Button loading={busy} disabled={!form.startDate} onClick={() => runPreview(2)}>Lanjut</Button>
+              <Button loading={busy} data-check-required onClick={() => runPreview(2)}>Lanjut</Button>
             </div>
           </div>
         </Card>
@@ -215,8 +215,8 @@ export function AbsenceFormScreen(props: Props) {
           <div className="space-y-3">
             <p className="text-sm">{preview.kindLabel}: {preview.range}, <strong>{preview.workdays} hari kerja</strong>{preview.skippedText ? ` (${preview.skippedText})` : ''}.</p>
             {(form.kind === 'PERMIT' || form.kind === 'SICK' || form.kind === 'ANNUAL_LEAVE' || form.kind === 'BEREAVEMENT') && (
-              <Field id="ab-reason" label={form.kind === 'PERMIT' || form.kind === 'SICK' ? 'Alasan' : 'Catatan (tidak wajib)'}>
-                <Textarea id="ab-reason" value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })} />
+              <Field id="ab-reason" label={form.kind === 'PERMIT' || form.kind === 'SICK' ? 'Alasan' : 'Catatan (tidak wajib)'} required={form.kind === 'PERMIT' || form.kind === 'SICK'}>
+                <Textarea id="ab-reason" value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })} required={form.kind === 'PERMIT' || form.kind === 'SICK'} />
               </Field>
             )}
             {form.kind === 'SICK_LETTER' && (
@@ -226,8 +226,10 @@ export function AbsenceFormScreen(props: Props) {
                   Surat menyusul (paling lambat {props.rules.letterGraceDays} hari sesudah Anda selesai istirahat)
                 </label>
                 {!form.letterPending && (
-                  <Field id="ab-photo" label="Foto surat dokter" hint="Kamera atau galeri. JPG, PNG, atau WebP, paling besar 10 MB.">
-                    <input id="ab-photo" type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setPhoto(e.target.files?.[0] ?? null)} className="block w-full text-sm" />
+                  <Field id="ab-photo" label="Foto surat dokter" hint="Kamera atau galeri. JPG, PNG, atau WebP, paling besar 10 MB." required>
+                    <div data-required data-filled={photo ? 'true' : 'false'} data-required-message="Lampirkan foto surat dokter atau pilih Surat menyusul.">
+                      <input id="ab-photo" type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setPhoto(e.target.files?.[0] ?? null)} className="block w-full text-sm" />
+                    </div>
                   </Field>
                 )}
                 {form.letterPending && <p className="text-xs text-ink-muted">Selama surat belum masuk, hari itu dihitung sakit tanpa surat.</p>}
@@ -237,14 +239,14 @@ export function AbsenceFormScreen(props: Props) {
               <Alert tone="info">Sisa cuti {preview.leave.before} → {preview.leave.after} hari.</Alert>
             )}
             {props.onBehalf && (
-              <Field id="ab-why" label="Alasan kenapa diisikan" hint="Wajib. Misalnya: tidak punya HP, sedang dirawat.">
-                <Textarea id="ab-why" value={onBehalfReason} onChange={(e) => setOnBehalfReason(e.target.value)} />
+              <Field id="ab-why" label="Alasan kenapa diisikan" hint="Wajib. Misalnya: tidak punya HP, sedang dirawat." required>
+                <Textarea id="ab-why" value={onBehalfReason} onChange={(e) => setOnBehalfReason(e.target.value)} required minLength={5} />
               </Field>
             )}
             {error && <Alert tone="danger">{error}</Alert>}
             <div className="flex flex-wrap justify-between gap-2">
               <Button variant="secondary" onClick={() => { setStep(1); setError(null); }}>Kembali</Button>
-              <Button loading={busy} onClick={nextFromDetails}>Lanjut</Button>
+              <Button loading={busy} data-check-required onClick={nextFromDetails}>Lanjut</Button>
             </div>
           </div>
         </Card>

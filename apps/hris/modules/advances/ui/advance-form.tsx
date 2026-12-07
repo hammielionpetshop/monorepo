@@ -84,8 +84,8 @@ export function AdvanceForm({ mode, rules, quick, blocked, people, initial, resu
     <Card className="max-w-xl space-y-4">
       <p className="text-sm text-ink-muted">Langkah {step} dari {total}</p>
       {mode === 'other' && step === 1 && (
-        <Field id="adv-person" label="Untuk siapa" hint="Diri Anda sendiri tidak bisa dipilih; kasbon Anda lewat Kasbon Saya.">
-          <Select id="adv-person" value={personId} onChange={(e) => setPersonId(e.target.value)}>
+        <Field id="adv-person" label="Untuk siapa" hint="Diri Anda sendiri tidak bisa dipilih; kasbon Anda lewat Kasbon Saya." required>
+          <Select id="adv-person" value={personId} onChange={(e) => setPersonId(e.target.value)} required>
             <option value="">Pilih karyawan</option>
             {people.map((p) => <option key={p.id} value={p.id}>{p.name} · {p.branchName}{p.tenureOk ? '' : ' (belum 6 bulan)'}</option>)}
           </Select>
@@ -93,8 +93,8 @@ export function AdvanceForm({ mode, rules, quick, blocked, people, initial, resu
       )}
       {at === 1 && (
         <div className="space-y-3">
-          <Field id="adv-amount" label="Berapa" hint={`Kelipatan ${rupiah(rules.amountStep)}, paling sedikit ${rupiah(rules.amountMin)}.`}>
-            <Input id="adv-amount" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, ''))} />
+          <Field id="adv-amount" label="Berapa" hint={`Kelipatan ${rupiah(rules.amountStep)}, paling sedikit ${rupiah(rules.amountMin)}.`} required>
+            <Input id="adv-amount" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, ''))} required />
           </Field>
           <div className="flex flex-wrap gap-2">
             {quick.map((q) => (
@@ -115,8 +115,8 @@ export function AdvanceForm({ mode, rules, quick, blocked, people, initial, resu
         </div>
       )}
       {at === 2 && (
-        <Field id="adv-reason" label="Alasan" hint={`Paling sedikit ${rules.reasonMin} huruf · ${reason.trim().length} huruf`}>
-          <Textarea id="adv-reason" value={reason} onChange={(e) => setReason(e.target.value)} />
+        <Field id="adv-reason" label="Alasan" hint={`Paling sedikit ${rules.reasonMin} huruf · ${reason.trim().length} huruf`} required>
+          <Textarea id="adv-reason" value={reason} onChange={(e) => setReason(e.target.value)} required minLength={rules.reasonMin} />
         </Field>
       )}
       {at === 3 && (
@@ -134,7 +134,7 @@ export function AdvanceForm({ mode, rules, quick, blocked, people, initial, resu
         {step > 1
           ? <Button variant="secondary" onClick={() => { setError(null); setStep(step - 1); }}>Kembali</Button>
           : <Link className={buttonClass({ variant: 'secondary' })} href={back}>Batal</Link>}
-        {step < total ? <Button onClick={next}>Lanjut</Button> : <HoldButton loading={busy} onClick={send}>Kirim</HoldButton>}
+        {step < total ? <Button data-check-required onClick={next}>Lanjut</Button> : <HoldButton loading={busy} onClick={send}>Kirim</HoldButton>}
       </div>
       <Dialog open={refused !== null} onClose={() => setRefused(null)} title="Kasbon belum bisa diajukan">
         <div className="space-y-3">

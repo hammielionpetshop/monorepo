@@ -102,8 +102,8 @@ export function OtherDeductionForm({ people, types, maxInstallments, firstPeriod
             Kurang serah <b>{short.store}</b> · trip {short.tripNumber}: <b className="tabular-nums">{rupiah(short.total)}</b>
             {short.left !== short.total ? <>, sisa <b className="tabular-nums">{rupiah(short.left)}</b></> : null}. Boleh diturunkan, tidak bisa dinaikkan.
           </Alert>
-          <Field id="of-short-amount" label="Nominal dipotong (rupiah)">
-            <Input id="of-short-amount" inputMode="numeric" value={amount} onChange={(e) => { setAmount(e.target.value.replace(/\D/g, '')); setParts({}); }} />
+          <Field id="of-short-amount" label="Nominal dipotong (rupiah)" required>
+            <Input id="of-short-amount" inputMode="numeric" value={amount} onChange={(e) => { setAmount(e.target.value.replace(/\D/g, '')); setParts({}); }} required />
           </Field>
           {!splitOn ? (
             <p className="text-sm">Dipotong dari <b>{shortCrew[0]?.name ?? '-'}</b> ({shortCrew[0]?.role}) penuh: <b className="tabular-nums">{rupiah(value)}</b>.</p>
@@ -129,20 +129,20 @@ export function OtherDeductionForm({ people, types, maxInstallments, firstPeriod
         </div>
       )}
       {step === 1 && !short && (
-        <Field id="of-person" label="Orang" hint="Pemilik, GM, dan diri sendiri tidak bisa dipilih.">
-          <Select id="of-person" value={employeeId} onChange={(e) => setEmployeeId(e.target.value)}>
+        <Field id="of-person" label="Orang" hint="Pemilik, GM, dan diri sendiri tidak bisa dipilih." required>
+          <Select id="of-person" value={employeeId} onChange={(e) => setEmployeeId(e.target.value)} required>
             <option value="">Pilih orang</option>{people.map((p) => <option key={p.id} value={p.id}>{p.name} · {p.branchName}</option>)}
           </Select>
         </Field>
       )}
       {step === 2 && (
         <div className="space-y-3">
-          <Field id="of-type" label="Jenis">
-            <Select id="of-type" value={typeId} onChange={(e) => setTypeId(e.target.value)}><option value="">Pilih jenis</option>{types.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</Select>
+          <Field id="of-type" label="Jenis" required>
+            <Select id="of-type" value={typeId} onChange={(e) => setTypeId(e.target.value)} required><option value="">Pilih jenis</option>{types.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</Select>
           </Field>
-          {!short && <Field id="of-amount" label="Nominal (rupiah)"><Input id="of-amount" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, ''))} /></Field>}
+          {!short && <Field id="of-amount" label="Nominal (rupiah)" required><Input id="of-amount" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, ''))} required /></Field>}
           {value > 0 && <p className="text-sm tabular-nums">{rupiah(value)}</p>}
-          <Field id="of-reason" label="Alasan" hint="Paling sedikit 15 huruf."><Textarea id="of-reason" value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
+          <Field id="of-reason" label="Alasan" hint="Paling sedikit 15 huruf." required><Textarea id="of-reason" value={reason} onChange={(e) => setReason(e.target.value)} required minLength={15} /></Field>
           <Field id="of-photo" label="Foto (bila ada)"><Input id="of-photo" type="file" accept="image/*" onChange={(e) => setPhoto(e.target.files?.[0] ?? null)} /></Field>
         </div>
       )}
@@ -170,7 +170,7 @@ export function OtherDeductionForm({ people, types, maxInstallments, firstPeriod
       {error && <Alert tone="danger">{error}</Alert>}
       <div className="flex flex-wrap gap-2">
         {step > 1 ? <Button variant="secondary" onClick={() => { setError(null); setStep(step - 1); }}>Kembali</Button> : <Link className={buttonClass({ variant: 'secondary' })} href={short ? '/logistics/money-checks?tab=DIFF' : '/deductions/other'}>Batal</Link>}
-        {step < 4 ? <Button onClick={next}>Lanjut</Button> : <HoldButton loading={busy} onClick={save}>{direct ? 'Simpan' : 'Kirim usulan'}</HoldButton>}
+        {step < 4 ? <Button data-check-required onClick={next}>Lanjut</Button> : <HoldButton loading={busy} onClick={save}>{direct ? 'Simpan' : 'Kirim usulan'}</HoldButton>}
       </div>
     </Card>
   );

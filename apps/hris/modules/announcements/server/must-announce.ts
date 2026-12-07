@@ -4,7 +4,7 @@ import { announcementDrafts } from '@petshop/hris-db/schema/announcements';
 import { db } from '@/lib/db';
 import { getOrgLookup, recordAudit, type Tx } from '@/modules/access';
 import {
-  MUST_ANNOUNCE_MISSING, checkReason, type AnnounceChoice, type AnnounceFail, type AnnounceSubject, type MustAnnounceHook,
+  MUST_ANNOUNCE_MISSING, optionalReason, type AnnounceChoice, type AnnounceFail, type AnnounceSubject, type MustAnnounceHook,
   type MustAnnounceInfo, type ProposalAnnouncer,
 } from '@/modules/settings';
 import type { EmergencyTarget } from '../rules/emergency';
@@ -145,8 +145,8 @@ export function proposalAnnouncer(): ProposalAnnouncer {
       const parsed = parseChoice(raw);
       if (!parsed) return fail(400, MUST_ANNOUNCE_MISSING);
       if (parsed.mode === 'skip') {
-        const reason = await checkReason(parsed.reason, 'Alasan tidak perlu diumumkan');
-        return reason.ok ? { ok: true, skipReason: reason.reason } : fail(400, reason.error);
+        // Alasan "tidak perlu diumumkan" boleh kosong (owner 2026-12-07).
+        return { ok: true, skipReason: optionalReason(parsed.reason) };
       }
       const checked = await checkFields(parsed, info, new Date());
       return checked.ok ? { ok: true, skipReason: null } : checked;

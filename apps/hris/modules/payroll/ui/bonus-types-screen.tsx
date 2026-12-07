@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
-import { Field, Input, Select, Textarea } from '@/components/ui/field';
+import { Field, Input, Select } from '@/components/ui/field';
 import { HoldButton } from '@/components/ui/hold-button';
 import { NewBadge } from '@/components/ui/new-badge';
 import { Alert, Badge, Card } from '@/components/ui/surface';
@@ -88,14 +88,13 @@ export function BonusTypesScreen({ types, typed, nextStart, canEdit, canEditType
   const [editing, setEditing] = useState<BonusType | null>(null);
   const [cancelling, setCancelling] = useState<{ id: number; value: number; effectiveFrom: string } | null>(null);
   const [value, setValue] = useState('');
-  const [reason, setReason] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const router = useRouter();
   const toast = useToast();
 
   const announce = useMustAnnounce();
-  function close() { setEditing(null); setValue(''); setReason(''); setError(null); announce.reset(); }
+  function close() { setEditing(null); setValue(''); setError(null); announce.reset(); }
   // Persen bonus wajib diumumkan (spec F3-3 §4.1): Simpan pertama menyiapkan langkah Pengumuman.
   async function save() {
     if (!editing) return;
@@ -109,7 +108,7 @@ export function BonusTypesScreen({ types, typed, nextStart, canEdit, canEditType
     const extra = announce.payload();
     if (extra.error) return setError(extra.error);
     setBusy(true);
-    const result = await postJson('/api/payroll', { kind: 'bonus_percent_save', values, effectiveFrom: nextStart, reason, ...extra });
+    const result = await postJson('/api/payroll', { kind: 'bonus_percent_save', values, effectiveFrom: nextStart, ...extra });
     setBusy(false);
     if (!result.ok) return setError(result.error ?? 'Gagal.');
     toast(`Persen bonus ${editing.label.toLowerCase()} terjadwal mulai ${longDate(nextStart)}.`, 'ok');
@@ -151,7 +150,7 @@ export function BonusTypesScreen({ types, typed, nextStart, canEdit, canEditType
         <Dialog open onClose={close} title={`Ubah persen bonus ${editing.label.toLowerCase()}`}
           footer={<>
             <Button variant="secondary" onClick={announce.active ? announce.reset : close}>Kembali</Button>
-            <HoldButton loading={busy || announce.loading} disabled={!reason.trim() || value === ''} onClick={save}>Simpan</HoldButton>
+            <HoldButton loading={busy || announce.loading} disabled={value === ''} onClick={save}>Simpan</HoldButton>
           </>}>
           <div className="space-y-3">
             {announce.active && announce.data && announce.value ? (
@@ -160,7 +159,6 @@ export function BonusTypesScreen({ types, typed, nextStart, canEdit, canEditType
               <>
                 <p className="text-sm">Berlaku mulai <b>{longDate(nextStart)}</b> (pengaturan gaji hanya berubah tanggal 26). Penerimanya diberi tahu.</p>
                 <Field id="bt-value" label="Persen"><Input id="bt-value" inputMode="numeric" value={value} onChange={(e) => setValue(e.target.value.replace(/\D/g, ''))} /></Field>
-                <Field id="bt-reason" label="Alasan"><Textarea id="bt-reason" value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
               </>
             )}
             {error && <Alert tone="danger">{error}</Alert>}
@@ -170,8 +168,9 @@ export function BonusTypesScreen({ types, typed, nextStart, canEdit, canEditType
       {cancelling && <ReasonDialog
         title={`Batalkan jadwal ${cancelling.value}% mulai ${longDate(cancelling.effectiveFrom)}`}
         confirm="Batalkan jadwal"
+        noReason
         onClose={() => setCancelling(null)}
-        onSubmit={(r) => postJson('/api/payroll', { kind: 'bonus_percent_cancel', id: cancelling.id, reason: r })}
+        onSubmit={() => postJson('/api/payroll', { kind: 'bonus_percent_cancel', id: cancelling.id })}
         done={() => { toast('Jadwal dibatalkan.', 'ok'); setCancelling(null); router.refresh(); }}
       />}
     </div>

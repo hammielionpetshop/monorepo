@@ -89,7 +89,8 @@ function fromLocalWib(value: string): string | null {
 
 /** Pemeriksaan ringan sebelum dikirim; aturan lengkap (jarak tanggal, penerima) diperiksa server. */
 export function announceProblem(value: MustAnnounceValue): string | null {
-  if (value.mode === 'skip') return value.reason.trim() ? null : 'Alasan tidak perlu diumumkan wajib diisi.';
+  // Tanpa alasan (owner 2026-12-07: alasan di pengaturan tidak wajib).
+  if (value.mode === 'skip') return null;
   if (!value.title.trim() || !value.beforeText.trim() || !value.afterText.trim() || !value.askWhom.trim()) {
     return 'Judul, Sebelumnya, Sekarang, dan Tanya ke wajib diisi.';
   }
@@ -100,7 +101,7 @@ export function announceProblem(value: MustAnnounceValue): string | null {
 
 /**
  * Langkah Pengumuman (spec F3-3 §4.1): perubahan pengaturan bertanda wajib umumkan atau tarif ritase tersimpan
- * bersama pengumumannya di Papan Perubahan Aturan, atau ditandai "Tidak perlu diumumkan" dengan alasan.
+ * bersama pengumumannya di Papan Perubahan Aturan, atau ditandai "Tidak perlu diumumkan" (tanpa alasan, owner 2026-12-07).
  * Tanggal berlaku terkunci = tanggal berlaku perubahannya.
  */
 export function MustAnnounceStep({ data, value, onChange, approval = false }: {
@@ -130,13 +131,9 @@ export function MustAnnounceStep({ data, value, onChange, approval = false }: {
       <label className="flex items-start gap-2 text-sm">
         <input type="checkbox" className="mt-1" checked={value.mode === 'skip'}
           onChange={(e) => onChange(e.target.checked ? { mode: 'skip', reason: '' } : draft)} />
-        <span>Tidak perlu diumumkan<span className="block text-xs text-ink-muted">Alasan wajib dan tercatat di riwayat perubahan.</span></span>
+        <span>Tidak perlu diumumkan<span className="block text-xs text-ink-muted">Perubahan tetap tercatat di riwayat perubahan.</span></span>
       </label>
-      {value.mode === 'skip' ? (
-        <Field id="ma-skip" label="Alasan tidak perlu diumumkan">
-          <Textarea id="ma-skip" value={value.reason} onChange={(e) => onChange({ mode: 'skip', reason: e.target.value })} />
-        </Field>
-      ) : (
+      {value.mode === 'skip' ? null : (
         <>
           <Field id="ma-title" label="Judul" hint={`${letterCount(draft.title.trim())}/${RULE_TITLE_MAX} huruf`}>
             <Input id="ma-title" value={draft.title} onChange={(e) => set({ title: e.target.value })} />

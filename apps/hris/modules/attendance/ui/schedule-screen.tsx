@@ -142,17 +142,17 @@ export function ScheduleScreen(props: {
         open={target != null}
         onClose={() => setTarget(null)}
         title={target ? `${target.row.name} · ${unset ? `minggu ${week}` : target.cell.date}` : ''}
-        footer={<><Button variant="secondary" onClick={() => setTarget(null)}>Kembali</Button><Button loading={busy} onClick={save}>Simpan</Button></>}
+        footer={<><Button variant="secondary" onClick={() => setTarget(null)}>Kembali</Button><Button loading={busy} data-check-required onClick={save}>Simpan</Button></>}
       >
         <div className="space-y-3">
           {unset && <p className="text-sm text-ink-muted">Shift ini berlaku untuk minggu itu. Di cabang berkelompok, orangnya ikut kelompok yang memakai shift ini.</p>}
-          <Field id="sch-shift" label="Shift">
-            <Select id="sch-shift" value={shiftId} onChange={(e) => setShiftId(e.target.value)}>
+          <Field id="sch-shift" label="Shift" required>
+            <Select id="sch-shift" value={shiftId} onChange={(e) => setShiftId(e.target.value)} required>
               <option value="">Pilih shift</option>
               {shifts.map((shift) => <option key={shift.id} value={shift.id}>{shift.name}</option>)}
             </Select>
           </Field>
-          {!unset && <Field id="sch-reason" label="Alasan"><Textarea id="sch-reason" value={reason} onChange={(e) => setReason(e.target.value)} /></Field>}
+          {!unset && <Field id="sch-reason" label="Alasan" required><Textarea id="sch-reason" value={reason} onChange={(e) => setReason(e.target.value)} required /></Field>}
           {error && <Alert tone="danger">{error}</Alert>}
         </div>
       </Dialog>

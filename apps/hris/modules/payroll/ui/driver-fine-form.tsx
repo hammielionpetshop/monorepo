@@ -78,8 +78,8 @@ export function DriverFineForm({ today, date, minDate, direct, note, minDescript
             </Field>
             <Button type="submit" variant="secondary">Ganti tanggal</Button>
           </form>
-          <Field id="df-person" label="Orang" hint="Orang bergaji Mingguan atau awak trip pada tanggal itu. Pemilik, GM, dan diri sendiri tidak bisa dipilih.">
-            <Select id="df-person" value={employeeId} onChange={(e) => { setEmployeeId(e.target.value); setTripId(''); }}>
+          <Field id="df-person" label="Orang" hint="Orang bergaji Mingguan atau awak trip pada tanggal itu. Pemilik, GM, dan diri sendiri tidak bisa dipilih." required>
+            <Select id="df-person" value={employeeId} onChange={(e) => { setEmployeeId(e.target.value); setTripId(''); }} required>
               <option value="">Pilih orang</option>
               {people.map((p) => <option key={p.id} value={p.id}>{p.name} · {p.branchName}{p.trips.length ? ` · ${p.trips.length} trip` : ''}</option>)}
             </Select>
@@ -97,8 +97,8 @@ export function DriverFineForm({ today, date, minDate, direct, note, minDescript
       )}
       {step === 2 && (
         <div className="space-y-3">
-          <Field id="df-kind" label="Jenis denda" hint="Nominal mengikuti Jenis Denda pada tanggal kejadian; tidak diketik.">
-            <Select id="df-kind" value={kindId} onChange={(e) => setKindId(e.target.value)}>
+          <Field id="df-kind" label="Jenis denda" hint="Nominal mengikuti Jenis Denda pada tanggal kejadian; tidak diketik." required>
+            <Select id="df-kind" value={kindId} onChange={(e) => setKindId(e.target.value)} required>
               <option value="">Pilih jenis</option>{kinds.map((k) => <option key={k.id} value={k.id}>{k.name} · {rupiah(k.amount)}</option>)}
             </Select>
           </Field>
@@ -108,8 +108,8 @@ export function DriverFineForm({ today, date, minDate, direct, note, minDescript
       )}
       {step === 3 && (
         <div className="space-y-3">
-          <Field id="df-desc" label="Uraian kejadian" hint={`Paling sedikit ${minDescription} huruf.`}>
-            <Textarea id="df-desc" value={description} onChange={(e) => setDescription(e.target.value)} />
+          <Field id="df-desc" label="Uraian kejadian" hint={`Paling sedikit ${minDescription} huruf.`} required>
+            <Textarea id="df-desc" value={description} onChange={(e) => setDescription(e.target.value)} required minLength={minDescription} />
           </Field>
           <Field id="df-photo" label="Foto (bila ada)"><Input id="df-photo" type="file" accept="image/*" capture="environment" onChange={(e) => setPhoto(e.target.files?.[0] ?? null)} /></Field>
         </div>
@@ -128,7 +128,7 @@ export function DriverFineForm({ today, date, minDate, direct, note, minDescript
       {error && <Alert tone="danger">{error}</Alert>}
       <div className="flex flex-wrap gap-2">
         {step > 1 ? <Button variant="secondary" onClick={() => { setError(null); setStep(step - 1); }}>Kembali</Button> : <Link className={buttonClass({ variant: 'secondary' })} href="/payroll/driver-fines">Batal</Link>}
-        {step < 4 ? <Button onClick={next}>Lanjut</Button> : <HoldButton loading={busy} onClick={save}>{direct ? 'Simpan' : 'Kirim usulan'}</HoldButton>}
+        {step < 4 ? <Button data-check-required onClick={next}>Lanjut</Button> : <HoldButton loading={busy} onClick={save}>{direct ? 'Simpan' : 'Kirim usulan'}</HoldButton>}
       </div>
     </Card>
   );

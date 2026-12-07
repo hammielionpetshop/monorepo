@@ -73,11 +73,11 @@ function EditDialog({ row, onClose }: { row: Row | null; onClose: () => void }) 
   }
   return (
     <Dialog open onClose={onClose} title={row ? 'Ubah pekerja lepas' : 'Tambah pekerja lepas'}
-      footer={<><Button variant="secondary" onClick={onClose}>Batal</Button><Button loading={busy} onClick={save}>Simpan</Button></>}>
+      footer={<><Button variant="secondary" onClick={onClose}>Batal</Button><Button loading={busy} data-check-required onClick={save}>Simpan</Button></>}>
       <div className="space-y-3">
-        <Field id="cw-name" label="Nama"><Input id="cw-name" value={name} onChange={(e) => setName(e.target.value)} /></Field>
-        <Field id="cw-phone" label="Nomor HP" hint="Tidak boleh sama dengan nomor karyawan atau pekerja lepas lain.">
-          <Input id="cw-phone" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
+        <Field id="cw-name" label="Nama" required><Input id="cw-name" value={name} onChange={(e) => setName(e.target.value)} required minLength={2} /></Field>
+        <Field id="cw-phone" label="Nomor HP" hint="Tidak boleh sama dengan nomor karyawan atau pekerja lepas lain." required>
+          <Input id="cw-phone" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} required />
         </Field>
         {error && <Alert tone="danger">{error}</Alert>}
       </div>

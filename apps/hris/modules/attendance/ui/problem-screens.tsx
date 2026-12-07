@@ -48,12 +48,13 @@ export function MyProblemsScreen({ allowed, rows }: { allowed: boolean; rows: My
     <div className="space-y-4">
       {allowed && (
         <Card className="max-w-lg space-y-3">
+          <div className="space-y-3" data-required-scope>
           <h2 className="font-semibold">Laporan baru</h2>
           <p className="text-sm text-ink-muted">Hanya Pemilik dan GM yang membaca, termasuk nama Anda. Laporan ini tidak berakibat apa pun bagi Anda.</p>
           {error && <Alert tone="danger">{error}</Alert>}
           {message && <Alert tone="ok">{message}</Alert>}
-          <Field id="problem-body" label="Ceritakan masalahnya" hint="Paling sedikit 10 huruf.">
-            <Textarea id="problem-body" rows={4} value={body} maxLength={2000} onChange={(event) => setBody(event.target.value)} />
+          <Field id="problem-body" label="Ceritakan masalahnya" hint="Paling sedikit 10 huruf." required>
+            <Textarea id="problem-body" rows={4} value={body} maxLength={2000} onChange={(event) => setBody(event.target.value)} required minLength={10} />
           </Field>
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={concernsGm} onChange={(event) => setConcernsGm(event.target.checked)} />
@@ -62,7 +63,13 @@ export function MyProblemsScreen({ allowed, rows }: { allowed: boolean; rows: My
           <Field id="problem-photo" label="Foto" hint="Boleh kosong. Dari kamera atau galeri.">
             <Input id="problem-photo" type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => setPhoto(event.target.files?.[0] ?? null)} />
           </Field>
-          <Button loading={busy} disabled={cleanText(body).length < 10} onClick={() => void send()}>Kirim</Button>
+          <Button
+            loading={busy} data-check-required
+            onClick={() => (cleanText(body).length < 10 ? setError('Ceritakan masalahnya paling sedikit 10 huruf.') : void send())}
+          >
+            Kirim
+          </Button>
+          </div>
         </Card>
       )}
       <h2 className="font-semibold">Laporan saya</h2>

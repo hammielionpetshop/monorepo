@@ -1488,3 +1488,6 @@ export function settingDefinition(key: SettingKey): SettingDefinition {
 
 /** Pengaturan berbentuk tabel per jabatan tampil di layar Pengaturan Jabatan (KAR-L31), bukan di daftar umum. */
 export const POSITION_SETTING_KEYS = SETTING_KEYS.filter((key) => SETTINGS[key].module === 'position');
+
+/** Alasan tersimpan bila pengaturan diubah tanpa alasan (owner 2026-12-07: alasan di layar pengaturan tidak wajib). */
+export const SETTING_NO_REASON = 'Tanpa alasan';

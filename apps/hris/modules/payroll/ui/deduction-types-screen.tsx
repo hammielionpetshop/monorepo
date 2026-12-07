@@ -54,9 +54,9 @@ export function DeductionTypesScreen({ types, canEdit }: { types: { id: number; 
         ))}
       </Card>
       {canEdit && (
-        <div className="flex flex-wrap items-end gap-2">
-          <Field id="dt-name" label="Jenis baru"><Input id="dt-name" value={name} onChange={(e) => setName(e.target.value)} /></Field>
-          <Button loading={busy} disabled={name.trim().length < 3} onClick={() => send({ name }, 'Jenis ditambahkan.')}>Tambah</Button>
+        <div className="flex flex-wrap items-end gap-2" data-required-scope>
+          <Field id="dt-name" label="Jenis baru" required><Input id="dt-name" value={name} onChange={(e) => setName(e.target.value)} required minLength={3} /></Field>
+          <Button loading={busy} data-check-required onClick={() => send({ name }, 'Jenis ditambahkan.')}>Tambah</Button>
         </div>
       )}
     </div>
