@@ -2,6 +2,11 @@
 
 # Changelog
 
+## [1.107.156] - 2026-12-07
+
+### Changed
+- Satu aturan kotak wajib untuk semua aplikasi (Back Office, POS Kasir, Finance, Portal Pesan): bila tombol simpan ditekan padahal ada kotak wajib yang kosong, layar menggulir sendiri ke kotak itu, kursor masuk ke kotak, bingkainya merah (bila di dalam tabel, baris tabelnya juga merah), dan pesan muncul di dekat kotak. Tanda merah hilang sendiri setelah kotak diisi. Berlaku langsung untuk isian yang sudah bertanda wajib; layar lain menyusul bertahap.
+
 ## [1.107.155] - 2026-12-06
 
 ### Changed
