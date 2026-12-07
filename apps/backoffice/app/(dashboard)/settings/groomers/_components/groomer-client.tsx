@@ -13,7 +13,12 @@ interface Groomer {
 
 function RoleBoxes({ isGroomer, isCourier, onChange }: { isGroomer: boolean; isCourier: boolean; onChange: (next: { isGroomer: boolean; isCourier: boolean }) => void }) {
   return (
-    <div className="flex flex-wrap gap-4 text-sm">
+    <div
+      className="flex flex-wrap gap-4 text-sm"
+      data-required
+      data-filled={isGroomer || isCourier ? 'true' : 'false'}
+      data-required-message="Pilih minimal satu tugas: Groomer atau Pengantar."
+    >
       <label className="inline-flex items-center gap-2">
         <input type="checkbox" checked={isGroomer} onChange={(e) => onChange({ isGroomer: e.target.checked, isCourier })} />
         Groomer (memandikan)
@@ -130,7 +135,7 @@ export default function GroomerClient({ groomers: initial }: { groomers: Groomer
           title={`Ubah nama / tugas ${renaming.groomer.name}`}
           actions={[
             { label: 'Batal', onClick: () => setRenaming(null), variant: 'secondary', disabled: busy },
-            { label: busy ? 'Menyimpan...' : 'Simpan', onClick: () => { void handleRename() }, variant: 'primary', disabled: busy },
+            { label: busy ? 'Menyimpan...' : 'Simpan', onClick: () => { void handleRename() }, variant: 'primary', disabled: busy, checkRequired: true },
           ]}
         >
           <p className="mb-3">
@@ -141,6 +146,8 @@ export default function GroomerClient({ groomers: initial }: { groomers: Groomer
             type="text"
             value={renaming.name}
             onChange={(e) => setRenaming({ ...renaming, name: e.target.value })}
+            required
+            data-required-message="Isi nama."
             maxLength={100}
             className={inputClass}
           />
@@ -161,6 +168,8 @@ export default function GroomerClient({ groomers: initial }: { groomers: Groomer
             value={newName}
             onChange={(e) => setNewName(e.target.value)}
             placeholder="Nama"
+            required
+            data-required-message="Isi nama groomer / pengantar."
             maxLength={100}
             className={inputClass}
           />

@@ -236,7 +236,7 @@ export default function PromoFormDialog({
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <label className={labelClass}>Nama promo (tampil di kasir & struk)</label>
-              <input className={inputClass} value={form.name} maxLength={100} onChange={(e) => set('name', e.target.value)} placeholder="mis. Promo Gajian" />
+              <input className={inputClass} value={form.name} maxLength={100} onChange={(e) => set('name', e.target.value)} placeholder="mis. Promo Gajian" required data-required-message="Isi nama promo." />
             </div>
             <div>
               <label className={labelClass}>Catatan (opsional)</label>
@@ -247,7 +247,12 @@ export default function PromoFormDialog({
           {branches.length > 1 && (
             <fieldset>
               <legend className={labelClass}>Berlaku di cabang</legend>
-              <div className="flex flex-wrap gap-3 text-sm">
+              <div
+                className="flex flex-wrap gap-3 text-sm"
+                data-required
+                data-filled={form.branchIds.length > 0 ? 'true' : 'false'}
+                data-required-message="Pilih sekurangnya satu cabang."
+              >
                 {branches.map((b) => (
                   <label key={b.id} className="flex items-center gap-1.5">
                     <input
@@ -266,12 +271,12 @@ export default function PromoFormDialog({
             <legend className={labelClass}>Masa berlaku (WIB)</legend>
             <div className="grid gap-2 sm:grid-cols-2">
               <div className="flex gap-2">
-                <input type="date" className={inputClass} value={form.startDate} onChange={(e) => set('startDate', e.target.value)} aria-label="Tanggal mulai" />
-                <input type="time" className={`${inputClass} w-32`} value={form.startTime} onChange={(e) => set('startTime', e.target.value)} aria-label="Jam mulai" />
+                <input type="date" className={inputClass} value={form.startDate} onChange={(e) => set('startDate', e.target.value)} aria-label="Tanggal mulai" required data-required-message="Isi tanggal mulai." />
+                <input type="time" className={`${inputClass} w-32`} value={form.startTime} onChange={(e) => set('startTime', e.target.value)} aria-label="Jam mulai" required data-required-message="Isi jam mulai." />
               </div>
               <div className="flex gap-2">
-                <input type="date" className={inputClass} value={form.endDate} onChange={(e) => set('endDate', e.target.value)} aria-label="Tanggal selesai" />
-                <input type="time" className={`${inputClass} w-32`} value={form.endTime} onChange={(e) => set('endTime', e.target.value)} aria-label="Jam selesai" />
+                <input type="date" className={inputClass} value={form.endDate} onChange={(e) => set('endDate', e.target.value)} aria-label="Tanggal selesai" required data-required-message="Isi tanggal selesai." />
+                <input type="time" className={`${inputClass} w-32`} value={form.endTime} onChange={(e) => set('endTime', e.target.value)} aria-label="Jam selesai" required data-required-message="Isi jam selesai." />
               </div>
             </div>
             <label className="flex items-center gap-2 text-sm">
@@ -280,9 +285,9 @@ export default function PromoFormDialog({
             </label>
             {form.useDailyHours && (
               <div className="flex flex-wrap items-center gap-2 text-sm">
-                <input type="time" className={`${inputClass} w-32`} value={form.dailyFrom} onChange={(e) => set('dailyFrom', e.target.value)} aria-label="Jam mulai tiap hari" />
+                <input type="time" className={`${inputClass} w-32`} value={form.dailyFrom} onChange={(e) => set('dailyFrom', e.target.value)} aria-label="Jam mulai tiap hari" required data-required-message="Isi jam mulai tiap hari." />
                 sampai
-                <input type="time" className={`${inputClass} w-32`} value={form.dailyTo} onChange={(e) => set('dailyTo', e.target.value)} aria-label="Jam selesai tiap hari" />
+                <input type="time" className={`${inputClass} w-32`} value={form.dailyTo} onChange={(e) => set('dailyTo', e.target.value)} aria-label="Jam selesai tiap hari" required data-required-message="Isi jam selesai tiap hari." />
                 <span className="text-xs text-muted-foreground">Boleh melewati tengah malam (mis. 22.00 sampai 02.00).</span>
               </div>
             )}
@@ -369,6 +374,8 @@ export default function PromoFormDialog({
                     value={form.quotaPerBranch}
                     onChange={(e) => set('quotaPerBranch', e.target.value)}
                     aria-label="Jatah kuota per cabang"
+                    required
+                    data-required-message="Isi jatah kuota per cabang, atau pilih Tanpa kuota."
                   />
                   {form.quotaKind === 'PCS' ? 'pcs hadiah' : 'nota'} per cabang
                 </label>
@@ -393,7 +400,7 @@ export default function PromoFormDialog({
             <button type="button" disabled={busy} onClick={onClose} className="rounded-md border border-border px-4 py-2 text-sm hover:bg-muted disabled:opacity-50">
               Batal
             </button>
-            <button type="button" disabled={busy} onClick={submit} className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50">
+            <button type="button" disabled={busy} onClick={submit} data-check-required className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50">
               {busy ? 'Menyimpan…' : 'Simpan promo'}
             </button>
           </div>

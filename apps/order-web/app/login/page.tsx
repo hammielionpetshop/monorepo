@@ -76,6 +76,7 @@ export default function LoginPage() {
             id="phone"
             type="tel"
             required
+            data-required-message="Isi nomor HP (WhatsApp)."
             placeholder="08123456789"
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
@@ -111,7 +112,9 @@ export default function LoginPage() {
             type="text"
             inputMode="numeric"
             required
+            minLength={6}
             maxLength={6}
+            data-required-message="Isi kode OTP 6 digit."
             placeholder="123456"
             value={code}
             onChange={(e) => setCode(e.target.value)}

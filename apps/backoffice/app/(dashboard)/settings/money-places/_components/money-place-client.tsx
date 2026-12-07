@@ -510,7 +510,7 @@ export default function MoneyPlaceClient({
             <form onSubmit={submit} className="px-6 py-4 space-y-4">
               <div>
                 <label htmlFor="mp-name" className="block text-sm font-medium mb-1">Nama <span className="text-destructive">*</span></label>
-                <input id="mp-name" className={inputClass} maxLength={100} value={form.name}
+                <input id="mp-name" className={inputClass} maxLength={100} value={form.name} required data-required-message="Isi nama Tempat Uang."
                   placeholder="Contoh: Rekening BCA Toko B, Kas Tunai Finance, Brankas"
                   onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} />
               </div>
@@ -536,12 +536,12 @@ export default function MoneyPlaceClient({
                   <div className="grid grid-cols-2 gap-3">
                     <div>
                       <label htmlFor="mp-bank" className="block text-sm font-medium mb-1">Bank <span className="text-destructive">*</span></label>
-                      <input id="mp-bank" className={inputClass} maxLength={50} value={form.bankName} placeholder="BCA, BRI, …"
+                      <input id="mp-bank" className={inputClass} maxLength={50} value={form.bankName} placeholder="BCA, BRI, …" required data-required-message="Isi nama bank."
                         onChange={(e) => setForm((f) => ({ ...f, bankName: e.target.value }))} />
                     </div>
                     <div>
                       <label htmlFor="mp-acc" className="block text-sm font-medium mb-1">Nomor rekening <span className="text-destructive">*</span></label>
-                      <input id="mp-acc" className={inputClass} maxLength={50} value={form.accountNumber} inputMode="numeric"
+                      <input id="mp-acc" className={inputClass} maxLength={50} value={form.accountNumber} inputMode="numeric" required data-required-message="Isi nomor rekening."
                         onChange={(e) => setForm((f) => ({ ...f, accountNumber: e.target.value }))} />
                     </div>
                   </div>

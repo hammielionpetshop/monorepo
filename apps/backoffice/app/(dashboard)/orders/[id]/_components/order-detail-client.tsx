@@ -161,13 +161,15 @@ export function OrderDetailClient({ order }: Props) {
       )}
 
       {isPending && showRejectForm && (
-        <div className="rounded-lg border border-red-200 bg-red-50 p-4">
+        <div data-required-scope className="rounded-lg border border-red-200 bg-red-50 p-4">
           <p className="mb-2 text-sm font-medium text-red-900">Alasan penolakan (akan ditampilkan ke customer)</p>
           <textarea
             value={rejectReason}
             onChange={(e) => setRejectReason(e.target.value)}
             maxLength={500}
             rows={3}
+            required
+            data-required-message="Tulis alasan penolakan."
             placeholder="mis. Stok tidak tersedia, alamat di luar jangkauan, dll."
             className="w-full rounded-md border border-red-300 bg-white px-3 py-2 text-sm"
           />
@@ -177,6 +179,7 @@ export function OrderDetailClient({ order }: Props) {
               type="button"
               onClick={handleReject}
               disabled={submitting}
+              data-check-required
               className="rounded-md bg-red-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-red-700 disabled:opacity-50"
             >
               {submitting ? 'Memproses...' : 'Konfirmasi Tolak'}

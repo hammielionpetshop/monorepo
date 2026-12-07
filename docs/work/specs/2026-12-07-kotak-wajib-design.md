@@ -75,3 +75,18 @@ Dicatat di `AGENTS.md` (bagian "Kotak wajib") lewat branch `docs/aturan-kotak-wa
 ## Uji owner
 
 Tidak ada Panduan menu yang berubah: Panduan menjelaskan isian, bukan cara peringatan tampil.
+
+## Tahap 8 — Back Office Pengaturan, Order Masuk & Promo + Finance + Portal Pesan (2026-12-07, `feat/bo-required-settings`)
+
+Inventaris: Finance hanya punya satu formulir isian (Tutup Bulan, sudah `required` sejak Tahap 1; ditambah pesan khusus),
+sisanya saringan laporan. Portal Pesan: kotak nomor HP & OTP sudah `required`; OTP ditambah `minLength` 6 (server menolak
+selain 6 digit). Keranjang/checkout Portal tidak punya isian wajib (catatan opsional; satuan barang selalu terpilih).
+Back Office: `settings/{branches,groomers,money-places,pin,users}`, `orders/[id]` (alasan Tolak Order, `data-required-scope`),
+`promos` (formulir promo, Ubah tanggal, slot). Pilihan buatan sendiri dengan `data-required` + `data-filled`: tugas groomer
+(minimal satu centang), cabang promo, barang di slot promo. Nilai Gratis Ongkir diberi `data-required-scope` (berbagi
+halaman dengan formulir Tambah groomer) dan tombolnya hanya mati bila isiannya terisi tapi bukan angka > 0.
+`components/ui/required-choice-dialog.tsx` mendapat prop `checkRequired` yang sama persis dengan Tahap 5–7.
+Sengaja tidak ditandai: saringan, kotak opsional (alamat/telepon cabang, email/nomor staf, password/PIN awal — kosong =
+bawaan, nama laci, catatan), tombol yang mati karena belum ada perubahan (Roles, Penanggung jawab, Cara kirim), validasi
+"terisi tapi salah" pada promo (urutan tanggal, MULAI_N ≥ 2) yang tetap memakai pesan lama.
+Sisa sesudah Tahap 8: layar Pengaturan HRIS (dilewati Tahap 2–4).

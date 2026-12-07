@@ -64,23 +64,23 @@ export default function PromoDatesDialog({
       tone="warning"
       actions={[
         { label: 'Batal', variant: 'secondary', disabled: busy, onClick: onClose },
-        { label: busy ? 'Menyimpan…' : 'Simpan tanggal', variant: 'primary', disabled: busy, onClick: () => { void save() } },
+        { label: busy ? 'Menyimpan…' : 'Simpan tanggal', variant: 'primary', disabled: busy, onClick: () => { void save() }, checkRequired: true },
       ]}
     >
       <div className="space-y-3">
         <div>
           <p className="mb-1 text-xs font-medium text-muted-foreground">Mulai (WIB)</p>
           <div className="flex gap-2">
-            <input type="date" className={inputClass} value={startDate} disabled={started} onChange={(e) => setStartDate(e.target.value)} aria-label="Tanggal mulai" />
-            <input type="time" className={`${inputClass} w-32`} value={startTime} disabled={started} onChange={(e) => setStartTime(e.target.value)} aria-label="Jam mulai" />
+            <input type="date" className={inputClass} value={startDate} disabled={started} onChange={(e) => setStartDate(e.target.value)} aria-label="Tanggal mulai" required data-required-message="Isi tanggal mulai." />
+            <input type="time" className={`${inputClass} w-32`} value={startTime} disabled={started} onChange={(e) => setStartTime(e.target.value)} aria-label="Jam mulai" required data-required-message="Isi jam mulai." />
           </div>
           {started && <p className="mt-1 text-xs text-muted-foreground">Promo sudah mulai, jadi waktu mulainya tidak bisa diubah.</p>}
         </div>
         <div>
           <p className="mb-1 text-xs font-medium text-muted-foreground">Berakhir (WIB)</p>
           <div className="flex gap-2">
-            <input type="date" className={inputClass} value={endDate} onChange={(e) => setEndDate(e.target.value)} aria-label="Tanggal berakhir" />
-            <input type="time" className={`${inputClass} w-32`} value={endTime} onChange={(e) => setEndTime(e.target.value)} aria-label="Jam berakhir" />
+            <input type="date" className={inputClass} value={endDate} onChange={(e) => setEndDate(e.target.value)} aria-label="Tanggal berakhir" required data-required-message="Isi tanggal berakhir." />
+            <input type="time" className={`${inputClass} w-32`} value={endTime} onChange={(e) => setEndTime(e.target.value)} aria-label="Jam berakhir" required data-required-message="Isi jam berakhir." />
           </div>
         </div>
         {ended && (

@@ -136,6 +136,9 @@ export default function ResetPinDialog({ staff, defaultPin, onClose, onSuccess, 
                 inputMode="numeric"
                 value={newPin}
                 onChange={(e) => setNewPin(e.target.value.replace(/\D/g, ''))}
+                required
+                minLength={4}
+                data-required-message="Isi PIN 4–6 digit angka."
                 maxLength={6}
                 autoComplete="off"
                 autoFocus

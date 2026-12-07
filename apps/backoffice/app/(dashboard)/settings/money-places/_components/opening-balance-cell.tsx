@@ -155,7 +155,7 @@ export function OpeningBalanceDialog({
               <form onSubmit={cancel} className="mt-3 space-y-2">
                 <label className="block text-xs font-medium text-foreground">
                   Alasan pembatalan
-                  <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={255} className={`mt-1 ${inputClass}`} autoFocus />
+                  <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={255} className={`mt-1 ${inputClass}`} autoFocus required data-required-message="Tulis alasan pembatalan." />
                 </label>
                 <div className="flex justify-end gap-2">
                   <button type="button" onClick={() => setCancelling(false)} disabled={busy} className="px-3 py-1.5 text-xs border border-border rounded-md">
@@ -178,6 +178,8 @@ export function OpeningBalanceDialog({
                 value={formatRupiahInput(amount)}
                 onChange={(e) => setAmount(digitsOnly(e.target.value))}
                 placeholder="0"
+                required
+                data-required-message="Isi jumlah (isi 0 bila kosong)."
                 className={`mt-1 ${inputClass}`}
                 autoFocus
               />
