@@ -75,7 +75,7 @@ function RowDialog({ row, open, onClose, locked }: { row: Row | null; open: bool
       footer={locked ? <Button variant="secondary" onClick={onClose}>Tutup</Button> : (
         <>
           <Button variant="secondary" onClick={onClose}>Batal</Button>
-          <Button onClick={save} disabled={busy}>{busy ? 'Menyimpan…' : 'Simpan sebab'}</Button>
+          <Button data-check-required onClick={save} disabled={busy}>{busy ? 'Menyimpan…' : 'Simpan sebab'}</Button>
         </>
       )}
     >
@@ -98,8 +98,8 @@ function RowDialog({ row, open, onClose, locked }: { row: Row | null; open: bool
           </Select>
         </Field>
         {cause === 'INTENDED' && (
-          <Field id="cmp-rule" label="Nomor aturan" hint="Aturan baru yang membuat angkanya memang berbeda, mis. GAJ-54.">
-            <Input id="cmp-rule" value={ruleRef} maxLength={40} disabled={locked} onChange={(e) => setRuleRef(e.target.value)} />
+          <Field id="cmp-rule" label="Nomor aturan" hint="Aturan baru yang membuat angkanya memang berbeda, mis. GAJ-54." required>
+            <Input id="cmp-rule" value={ruleRef} maxLength={40} disabled={locked} onChange={(e) => setRuleRef(e.target.value)} required />
           </Field>
         )}
         <Field id="cmp-note" label="Catatan (boleh kosong)">

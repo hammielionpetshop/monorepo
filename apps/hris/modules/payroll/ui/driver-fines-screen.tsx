@@ -101,11 +101,11 @@ function EndDialog({ target, onClose }: { target: Row | null; onClose: () => voi
   }
   return (
     <Dialog open onClose={close} title={waive ? 'Tiadakan denda' : 'Batalkan denda'}
-      footer={<><Button variant="secondary" onClick={close}>Kembali</Button><HoldButton variant="danger" loading={busy} disabled={!reason.trim()} onClick={save}>{waive ? 'Tiadakan' : 'Batalkan'}</HoldButton></>}>
+      footer={<><Button variant="secondary" onClick={close}>Kembali</Button><HoldButton variant="danger" loading={busy} data-check-required onClick={save}>{waive ? 'Tiadakan' : 'Batalkan'}</HoldButton></>}>
       <div className="space-y-3">
         <p>{target.kindName} {target.name} {rupiah(target.amount)} ({longDate(target.occurredOn)}).</p>
         <p className="text-ink-muted">{waive ? 'Denda ini sudah terpotong. Ditiadakan = dikembalikan sebagai tambahan di slip utama berikutnya dan keluar dari Dana Disiplin.' : 'Denda ini belum terpotong dan tidak akan dipotong.'}</p>
-        <Field id="df-reason" label="Alasan"><Textarea id="df-reason" value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
+        <Field id="df-reason" label="Alasan" required><Textarea id="df-reason" value={reason} onChange={(e) => setReason(e.target.value)} required /></Field>
         {error && <Alert tone="danger">{error}</Alert>}
       </div>
     </Dialog>

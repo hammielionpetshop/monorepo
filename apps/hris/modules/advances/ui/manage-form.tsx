@@ -91,9 +91,9 @@ export function ManageForm(props: Props) {
 
       {(mode === 'repay' || mode === 'write_off') && (
         <>
-          <Field id="mg-amount" label="Nominal" hint={`Paling banyak ${rupiah(remaining)}.`}>
+          <Field id="mg-amount" label="Nominal" hint={`Paling banyak ${rupiah(remaining)}.`} required>
             <div className="flex gap-2">
-              <Input id="mg-amount" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d]/g, ''))} />
+              <Input id="mg-amount" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d]/g, ''))} required />
               <Button variant="secondary" size="sm" onClick={() => setAmount(String(remaining))}>{mode === 'repay' ? 'Lunasi semua' : 'Hapus semua'}</Button>
             </div>
           </Field>
@@ -107,17 +107,17 @@ export function ManageForm(props: Props) {
 
       {mode === 'repay' && (
         <>
-          <Field id="mg-source" label="Masuk ke (sumber uang)">
-            <Select id="mg-source" value={sourceId} onChange={(e) => setSourceId(e.target.value)}>
+          <Field id="mg-source" label="Masuk ke (sumber uang)" required>
+            <Select id="mg-source" value={sourceId} onChange={(e) => setSourceId(e.target.value)} required>
               <option value="">Pilih sumber uang</option>
               {sources.map((s) => <option key={s.id} value={s.id}>{s.name} · {s.method === 'TRANSFER' ? 'transfer' : 'tunai'}</option>)}
             </Select>
           </Field>
-          <Field id="mg-date" label="Tanggal uang" hint={`Tidak sebelum diberikan (${longDate(handedOn)}); mundur lebih dari ${MONEY_DATE_FREE_DAYS} hari wajib alasan.`}>
-            <Input id="mg-date" type="date" value={moneyDate} min={handedOn} max={today} onChange={(e) => setMoneyDate(e.target.value)} />
+          <Field id="mg-date" label="Tanggal uang" hint={`Tidak sebelum diberikan (${longDate(handedOn)}); mundur lebih dari ${MONEY_DATE_FREE_DAYS} hari wajib alasan.`} required>
+            <Input id="mg-date" type="date" value={moneyDate} min={handedOn} max={today} onChange={(e) => setMoneyDate(e.target.value)} required />
           </Field>
           {needsDateReason && (
-            <Field id="mg-date-reason" label="Alasan tanggal uang"><Textarea id="mg-date-reason" value={dateReason} onChange={(e) => setDateReason(e.target.value)} /></Field>
+            <Field id="mg-date-reason" label="Alasan tanggal uang" required><Textarea id="mg-date-reason" value={dateReason} onChange={(e) => setDateReason(e.target.value)} required minLength={15} /></Field>
           )}
           <Field id="mg-photo" label="Foto bukti (dianjurkan)"><Input id="mg-photo" type="file" accept="image/*" onChange={(e) => setPhoto(e.target.files?.[0] ?? null)} /></Field>
         </>
@@ -150,13 +150,13 @@ export function ManageForm(props: Props) {
       )}
 
       {mode !== 'repay' && (
-        <Field id="mg-reason" label="Alasan" hint="Paling sedikit 15 huruf."><Textarea id="mg-reason" value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
+        <Field id="mg-reason" label="Alasan" hint="Paling sedikit 15 huruf." required><Textarea id="mg-reason" value={reason} onChange={(e) => setReason(e.target.value)} required minLength={15} /></Field>
       )}
 
       {error && <Alert tone="danger">{error}</Alert>}
       <div className="flex flex-wrap gap-2">
         <Link className={buttonClass({ variant: 'secondary' })} href={`/payroll/advances/${id}`}>Batal</Link>
-        <HoldButton loading={busy} onClick={save}>{TITLES[mode]}</HoldButton>
+        <HoldButton loading={busy} data-check-required onClick={save}>{TITLES[mode]}</HoldButton>
       </div>
     </Card>
   );

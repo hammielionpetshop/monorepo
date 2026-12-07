@@ -61,8 +61,8 @@ export function SalaryCorrectionForm({ data }: { data: Data }) {
         Slip lama tidak diubah. Gaji yang dibetulkan berlaku mulai periode yang dipilih sampai perubahan gaji berikutnya; selisih gaji tetap tiap periode
         yang sudah ditutup masuk slip berikutnya sebagai &quot;Koreksi gaji tetap periode …&quot; (dua arah).
       </Alert>
-      <Field id="sc-period" label="Periode yang dibetulkan">
-        <Select id="sc-period" value={period} onChange={(e) => choosePeriod(e.target.value)}>
+      <Field id="sc-period" label="Periode yang dibetulkan" required>
+        <Select id="sc-period" value={period} onChange={(e) => choosePeriod(e.target.value)} required>
           {data.periods.map((p) => <option key={p.start} value={p.start}>{p.label}</option>)}
         </Select>
       </Field>
@@ -90,20 +90,20 @@ export function SalaryCorrectionForm({ data }: { data: Data }) {
         <p>Jumlah: <b className="tabular-nums">{rupiah(monthlyTotal(parsed.filter((l) => l.amount > 0)))}</b>/bulan</p>
       </div>
 
-      <Field id="sc-objection" label="Dasar pembetulan">
-        <Select id="sc-objection" value={objection} onChange={(e) => setObjection(e.target.value)}>
+      <Field id="sc-objection" label="Dasar pembetulan" required>
+        <Select id="sc-objection" value={objection} onChange={(e) => setObjection(e.target.value)} required>
           <option value="">Pilih…</option>
           {data.objections.map((o) => <option key={o.id} value={o.id}>{o.text}</option>)}
           <option value={OFFICE}>Ditemukan kantor sendiri (tanpa keberatan)</option>
         </Select>
       </Field>
-      <Field id="sc-reason" label="Alasan" hint="Wajib. Dibaca orangnya dan para pemilik.">
-        <Textarea id="sc-reason" value={reason} onChange={(e) => setReason(e.target.value)} />
+      <Field id="sc-reason" label="Alasan" hint="Wajib. Dibaca orangnya dan para pemilik." required>
+        <Textarea id="sc-reason" value={reason} onChange={(e) => setReason(e.target.value)} required />
       </Field>
       {error && <Alert tone="danger">{error}</Alert>}
       <div className="flex flex-wrap gap-2">
         <Link className={buttonClass({ variant: 'secondary' })} href={back}>Batal</Link>
-        <HoldButton loading={busy} onClick={save}>Simpan pembetulan</HoldButton>
+        <HoldButton loading={busy} data-check-required onClick={save}>Simpan pembetulan</HoldButton>
       </div>
     </Card>
   );

@@ -82,18 +82,18 @@ export function HandoverFlow({ id, number, name, amount, installments, approvedO
       )}
       {step === 2 && (
         <div className="space-y-3">
-          <Field id="ho-source" label="Dari mana (sumber uang)">
-            <Select id="ho-source" value={sourceId} onChange={(e) => setSourceId(e.target.value)}>
+          <Field id="ho-source" label="Dari mana (sumber uang)" required>
+            <Select id="ho-source" value={sourceId} onChange={(e) => setSourceId(e.target.value)} required>
               <option value="">Pilih sumber uang</option>
               {sources.map((s) => <option key={s.id} value={s.id}>{s.name} · {s.method === 'TRANSFER' ? 'transfer' : 'tunai'}</option>)}
             </Select>
           </Field>
-          <Field id="ho-date" label="Tanggal uang" hint={`Boleh mundur sampai ${MONEY_DATE_FREE_DAYS} hari; lebih jauh, atau sebelum tanggal disetujui, wajib alasan.`}>
-            <Input id="ho-date" type="date" value={moneyDate} max={today} onChange={(e) => setMoneyDate(e.target.value)} />
+          <Field id="ho-date" label="Tanggal uang" hint={`Boleh mundur sampai ${MONEY_DATE_FREE_DAYS} hari; lebih jauh, atau sebelum tanggal disetujui, wajib alasan.`} required>
+            <Input id="ho-date" type="date" value={moneyDate} max={today} onChange={(e) => setMoneyDate(e.target.value)} required />
           </Field>
           {needsReason && (
-            <Field id="ho-reason" label="Alasan tanggal uang" hint={moneyDate < approvedOn ? 'Uang keluar sebelum kasbon disetujui; ditandai untuk Pemilik dan GM.' : undefined}>
-              <Textarea id="ho-reason" value={dateReason} onChange={(e) => setDateReason(e.target.value)} />
+            <Field id="ho-reason" label="Alasan tanggal uang" hint={moneyDate < approvedOn ? 'Uang keluar sebelum kasbon disetujui; ditandai untuk Pemilik dan GM.' : undefined} required>
+              <Textarea id="ho-reason" value={dateReason} onChange={(e) => setDateReason(e.target.value)} required minLength={15} />
             </Field>
           )}
           <Field id="ho-via" label="Diserahkan kepada">
@@ -117,7 +117,7 @@ export function HandoverFlow({ id, number, name, amount, installments, approvedO
       {error && <Alert tone="danger">{error}</Alert>}
       <div className="flex flex-wrap gap-2">
         {step > 1 ? <Button variant="secondary" onClick={() => setStep(step - 1)}>Kembali</Button> : <Link className={buttonClass({ variant: 'secondary' })} href={`/payroll/advances/${id}`}>Batal</Link>}
-        {step < 3 ? <Button onClick={next}>Lanjut</Button> : <HoldButton loading={busy} onClick={save}>Serahkan</HoldButton>}
+        {step < 3 ? <Button data-check-required onClick={next}>Lanjut</Button> : <HoldButton loading={busy} onClick={save}>Serahkan</HoldButton>}
       </div>
     </Card>
   );

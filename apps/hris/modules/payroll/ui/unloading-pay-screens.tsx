@@ -36,10 +36,10 @@ function TextDialog({ title, intro, label, min, body, field, danger, done, onClo
   }
   return (
     <Dialog open onClose={onClose} title={title}
-      footer={<><Button variant="secondary" onClick={onClose}>Kembali</Button><HoldButton variant={danger ? 'danger' : 'primary'} loading={busy} disabled={text.trim().length < min} onClick={save}>{title}</HoldButton></>}>
+      footer={<><Button variant="secondary" onClick={onClose}>Kembali</Button><HoldButton variant={danger ? 'danger' : 'primary'} loading={busy} data-check-required onClick={save}>{title}</HoldButton></>}>
       <div className="space-y-3">
         <p>{intro}</p>
-        <Field id="td-text" label={label} hint={min > 1 ? `Paling sedikit ${min} huruf.` : undefined}><Textarea id="td-text" value={text} onChange={(e) => setText(e.target.value)} /></Field>
+        <Field id="td-text" label={label} hint={min > 1 ? `Paling sedikit ${min} huruf.` : undefined} required><Textarea id="td-text" value={text} onChange={(e) => setText(e.target.value)} required minLength={min} /></Field>
         {error && <Alert tone="danger">{error}</Alert>}
       </div>
     </Dialog>
@@ -191,16 +191,16 @@ export function UnloadingPayForm({ today, freeDays, ready, blocked, sources }: {
       {step === 2 && (
         <div className="space-y-3">
           {total > 0 ? (
-            <Field id="up-source" label="Sumber uang">
-              <Select id="up-source" value={sourceId} onChange={(e) => setSourceId(e.target.value)}>
+            <Field id="up-source" label="Sumber uang" required>
+              <Select id="up-source" value={sourceId} onChange={(e) => setSourceId(e.target.value)} required>
                 <option value="">Pilih sumber uang</option>{sources.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
               </Select>
             </Field>
           ) : <Alert tone="info">Semua bagian habis diperhitungkan lebih bayar: dibayar tanpa uang.</Alert>}
-          <Field id="up-date" label="Tanggal uang" hint={`Boleh mundur sampai ${freeDays} hari tanpa alasan; tidak sebelum tanggal kerja.`}>
-            <Input id="up-date" type="date" max={today} value={moneyDate} onChange={(e) => setMoneyDate(e.target.value)} />
+          <Field id="up-date" label="Tanggal uang" hint={`Boleh mundur sampai ${freeDays} hari tanpa alasan; tidak sebelum tanggal kerja.`} required>
+            <Input id="up-date" type="date" max={today} value={moneyDate} onChange={(e) => setMoneyDate(e.target.value)} required />
           </Field>
-          {old && <Field id="up-reason" label="Alasan tanggal mundur"><Textarea id="up-reason" value={dateReason} onChange={(e) => setDateReason(e.target.value)} /></Field>}
+          {old && <Field id="up-reason" label="Alasan tanggal mundur" required><Textarea id="up-reason" value={dateReason} onChange={(e) => setDateReason(e.target.value)} required minLength={15} /></Field>}
           {ready.map((r) => (
             <Field key={r.key} id={`up-h-${r.key}`} label={`Diserahkan kepada (${r.label})`}>
               <Select id={`up-h-${r.key}`} value={handed[r.key] ?? ''} onChange={(e) => setHanded((h) => ({ ...h, [r.key]: e.target.value }))}>
@@ -219,7 +219,7 @@ export function UnloadingPayForm({ today, freeDays, ready, blocked, sources }: {
       {error && <Alert tone="danger">{error}</Alert>}
       <div className="flex flex-wrap gap-2">
         {step > 1 ? <Button variant="secondary" onClick={() => setStep(step - 1)}>Kembali</Button> : <Link className={buttonClass({ variant: 'secondary' })} href="/payroll/unloading">Batal</Link>}
-        {step < 3 ? <Button onClick={next}>Lanjut</Button> : <HoldButton loading={busy} onClick={pay}>Bayar {rupiah(total)}</HoldButton>}
+        {step < 3 ? <Button data-check-required onClick={next}>Lanjut</Button> : <HoldButton loading={busy} onClick={pay}>Bayar {rupiah(total)}</HoldButton>}
       </div>
     </Card>
   );
@@ -311,12 +311,12 @@ function RefundDialog({ row, today, sources, onClose }: { row: OverRow; today: s
   }
   return (
     <Dialog open onClose={onClose} title="Terima pengembalian"
-      footer={<><Button variant="secondary" onClick={onClose}>Kembali</Button><HoldButton loading={busy} disabled={!sourceId} onClick={save}>Simpan</HoldButton></>}>
+      footer={<><Button variant="secondary" onClick={onClose}>Kembali</Button><HoldButton loading={busy} data-check-required onClick={save}>Simpan</HoldButton></>}>
       <div className="space-y-3">
         <p>{row.name}: sisa {rupiah(row.remaining)}.</p>
-        <Field id="rf-amount" label="Nominal diterima"><Input id="rf-amount" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, ''))} /></Field>
-        <Field id="rf-source" label="Masuk ke sumber uang"><Select id="rf-source" value={sourceId} onChange={(e) => setSourceId(e.target.value)}><option value="">Pilih</option>{sources.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select></Field>
-        <Field id="rf-date" label="Tanggal uang"><Input id="rf-date" type="date" max={today} value={moneyDate} onChange={(e) => setMoneyDate(e.target.value)} /></Field>
+        <Field id="rf-amount" label="Nominal diterima" required><Input id="rf-amount" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, ''))} required /></Field>
+        <Field id="rf-source" label="Masuk ke sumber uang" required><Select id="rf-source" value={sourceId} onChange={(e) => setSourceId(e.target.value)} required><option value="">Pilih</option>{sources.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select></Field>
+        <Field id="rf-date" label="Tanggal uang" required><Input id="rf-date" type="date" max={today} value={moneyDate} onChange={(e) => setMoneyDate(e.target.value)} required /></Field>
         {error && <Alert tone="danger">{error}</Alert>}
       </div>
     </Dialog>
@@ -397,10 +397,10 @@ export function MyUnloadingCard({ rows, overpay }: { rows: MyRow[]; overpay: num
       </ul>
       {target != null && (
         <Dialog open onClose={() => setTarget(null)} title="Uang belum saya terima"
-          footer={<><Button variant="secondary" onClick={() => setTarget(null)}>Kembali</Button><Button loading={busy} disabled={note.trim().length < 15} onClick={send}>Kirim</Button></>}>
+          footer={<><Button variant="secondary" onClick={() => setTarget(null)}>Kembali</Button><Button loading={busy} data-check-required onClick={send}>Kirim</Button></>}>
           <div className="space-y-3">
             <p>Pemilik atau GM memeriksa dan memutuskan. Yang membayar ikut diberi tahu.</p>
-            <Field id="mu-note" label="Keterangan" hint="Paling sedikit 15 huruf."><Textarea id="mu-note" value={note} onChange={(e) => setNote(e.target.value)} /></Field>
+            <Field id="mu-note" label="Keterangan" hint="Paling sedikit 15 huruf." required><Textarea id="mu-note" value={note} onChange={(e) => setNote(e.target.value)} required minLength={15} /></Field>
             {error && <Alert tone="danger">{error}</Alert>}
           </div>
         </Dialog>
