@@ -7,6 +7,8 @@ export interface RequiredChoiceAction {
   onClick: () => void
   variant?: 'primary' | 'secondary' | 'destructive'
   disabled?: boolean
+  /** Tombol simpan: periksa kotak wajib di jendela ini dulu (penjaga kotak wajib). */
+  checkRequired?: boolean
 }
 
 /**
@@ -73,6 +75,7 @@ export function RequiredChoiceDialog({
                 type="button"
                 onClick={a.onClick}
                 disabled={a.disabled}
+                data-check-required={a.checkRequired ? '' : undefined}
                 className={`px-4 py-2 text-sm rounded-md transition-colors disabled:opacity-50 ${
                   a.variant === 'primary'
                     ? 'bg-primary text-primary-foreground hover:bg-primary/90'

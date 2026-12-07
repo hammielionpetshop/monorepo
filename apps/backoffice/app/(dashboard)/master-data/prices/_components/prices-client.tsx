@@ -834,6 +834,7 @@ export default function PricesClient({ branches, categories, defaultBranchId, in
           </button>
           <button
             onClick={handleSave}
+            data-check-required
             disabled={dirtyCount === 0 || isSaving || !filter.branchId}
             className="px-4 py-2 text-sm font-medium bg-primary text-primary-foreground rounded-md disabled:opacity-50 disabled:cursor-not-allowed hover:bg-primary/90 transition-colors"
           >

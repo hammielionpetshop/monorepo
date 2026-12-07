@@ -118,6 +118,8 @@ export default function CustomerForm({ customer, onSuccess, onCancel, onSubmitti
           id="customer-name"
           type="text"
           value={form.name}
+          required
+          data-required-message="Isi nama customer."
           onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
           maxLength={100}
           placeholder="Contoh: Budi Santoso"

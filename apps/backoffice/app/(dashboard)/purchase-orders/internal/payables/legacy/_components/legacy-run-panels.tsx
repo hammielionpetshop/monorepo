@@ -36,6 +36,7 @@ export function RunDialog({ fromDate, cutoffDate, includeNoncash, subtractManual
   const matches = confirmTotal === totals.settled
 
   async function submit() {
+    if (!matches || notes.trim().length < 5) return
     setBusy(true)
     setError(null)
     const err = await postJson('/api/bo/inter-branch-payables/legacy-run', {
@@ -51,7 +52,7 @@ export function RunDialog({ fromDate, cutoffDate, includeNoncash, subtractManual
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" data-required-scope>
       <div className="w-full max-w-lg space-y-3 rounded-lg border border-border bg-card p-5 text-sm shadow-lg">
         <h2 className="text-base font-semibold text-foreground">Jalankan pelunasan susulan utang lama</h2>
         <ul className="space-y-0.5 text-foreground">
@@ -75,6 +76,8 @@ export function RunDialog({ fromDate, cutoffDate, includeNoncash, subtractManual
             value={confirmDigits ? Number(confirmDigits).toLocaleString('id-ID') : ''}
             onChange={(e) => setConfirmDigits(e.target.value.replace(/\D/g, '').slice(0, 13))}
             placeholder="ketik angkanya"
+            required
+            data-required-message="Ketik ulang total dilunasi."
             className={inputClass}
           />
           {confirmDigits && !matches && (
@@ -89,6 +92,9 @@ export function RunDialog({ fromDate, cutoffDate, includeNoncash, subtractManual
             rows={3}
             maxLength={500}
             placeholder="mis. sudah dicocokkan dengan catatan setoran Oktober"
+            required
+            minLength={5}
+            data-required-message="Tulis catatan (minimal 5 huruf)."
             className={inputClass}
           />
         </label>
@@ -100,7 +106,8 @@ export function RunDialog({ fromDate, cutoffDate, includeNoncash, subtractManual
           <button
             type="button"
             onClick={submit}
-            disabled={busy || !matches || notes.trim().length < 5}
+            data-check-required
+            disabled={busy || (confirmDigits !== '' && !matches)}
             className="rounded-md bg-primary px-3 py-1.5 font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
           >
             {busy ? 'Menjalankan…' : 'Jalankan'}
@@ -121,6 +128,7 @@ export function ActiveRunCard({ run, canRun }: { run: LegacyRunInfo; canRun: boo
   const paidCount = lines.filter((l) => l.creditorBranchName != null).length
 
   async function cancel() {
+    if (reason.trim().length < 5) return
     setBusy(true)
     setError(null)
     const err = await postJson(`/api/bo/inter-branch-payables/legacy-run/${run.id}/cancel`, { reason })
@@ -161,7 +169,7 @@ export function ActiveRunCard({ run, canRun }: { run: LegacyRunInfo; canRun: boo
         <Stat label="Sisa utang lama" value="Lihat Utang Internal" note="penyaring Utang lama · bayar manual / hapus" />
       </div>
       {cancelOpen && (
-        <div className="space-y-2 rounded-md border border-border bg-muted/30 p-3">
+        <div className="space-y-2 rounded-md border border-border bg-muted/30 p-3" data-required-scope>
           <p className="text-foreground">
             Semua pelunasan SUSULAN-{run.id} dibalik (Riwayat bertanda BATAL SUSULAN, tidak ada yang dihapus) dan nota kembali
             terbuka. Sesudah itu pratinjau bisa dibuka lagi dan dijalankan ulang dengan pilihan lain.
@@ -172,6 +180,9 @@ export function ActiveRunCard({ run, canRun }: { run: LegacyRunInfo; canRun: boo
             rows={2}
             maxLength={500}
             placeholder="Alasan pembatalan (wajib)"
+            required
+            minLength={5}
+            data-required-message="Tulis alasan pembatalan (minimal 5 huruf)."
             className={inputClass}
           />
           {error && <p className="text-red-700 dark:text-red-400">{error}</p>}
@@ -182,7 +193,8 @@ export function ActiveRunCard({ run, canRun }: { run: LegacyRunInfo; canRun: boo
             <button
               type="button"
               onClick={cancel}
-              disabled={busy || reason.trim().length < 5}
+              data-check-required
+              disabled={busy}
               className="rounded-md bg-red-600 px-3 py-1 font-medium text-white hover:bg-red-700 disabled:opacity-50"
             >
               {busy ? 'Membatalkan…' : 'Batalkan seluruhnya'}

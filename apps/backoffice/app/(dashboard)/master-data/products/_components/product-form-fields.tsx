@@ -30,6 +30,8 @@ export default function ProductFormFields({ form, setForm, categories, brands, b
         <input
           type="text"
           value={form.name}
+          required
+          data-required-message="Isi nama produk."
           onChange={(e) => setForm({ ...form, name: e.target.value })}
           placeholder="Masukkan nama produk"
           className="w-full border border-input rounded-md px-3 py-2 text-sm bg-background focus:outline-none focus:ring-2 focus:ring-ring"
@@ -115,6 +117,8 @@ export default function ProductFormFields({ form, setForm, categories, brands, b
           </label>
           <select
             value={form.baseUomId}
+            required
+            data-required-message="Pilih UOM dasar."
             onChange={(e) => setForm({ ...form, baseUomId: e.target.value })}
             className="w-full border border-input rounded-md px-3 py-2 text-sm bg-background focus:outline-none focus:ring-2 focus:ring-ring"
           >

@@ -1206,13 +1206,16 @@ export function InternalTransferDetailClient({
             </div>
           )}
           {deliveryRequired && (
-            <div className="mb-3 max-w-md">
-              <TransferDeliveryPicker value={shipMethod} onChange={setShipMethod} />
+            <div className="mb-3 max-w-md" id="ship-delivery-box">
+              <div data-required data-filled={shipMethod ? 'true' : 'false'} data-required-message="Pilih cara kirim dulu.">
+                <TransferDeliveryPicker value={shipMethod} onChange={setShipMethod} />
+              </div>
             </div>
           )}
           <div className="flex gap-3">
             <button
               onClick={handleShipClick}
+              data-check-required={deliveryRequired ? '#ship-delivery-box' : undefined}
               disabled={loading !== null}
               className={`px-4 py-2 text-white text-sm font-medium rounded-md disabled:opacity-50 transition-colors ${
                 shortageNeedsAuth ? 'bg-red-600 hover:bg-red-700' : 'bg-orange-600 hover:bg-orange-700'
@@ -1425,6 +1428,9 @@ export function InternalTransferDetailClient({
                 inputMode="numeric"
                 maxLength={6}
                 value={ownerPin}
+                required
+                minLength={4}
+                data-required-message="Masukkan PIN Owner (minimal 4 angka)."
                 onChange={(e) => {
                   setOwnerPin(e.target.value.replace(/\D/g, ''))
                   setPinError('')
@@ -1454,7 +1460,7 @@ export function InternalTransferDetailClient({
                 </button>
                 <button
                   type="submit"
-                  disabled={ownerPin.length < 4 || loading !== null}
+                  disabled={loading !== null}
                   className="flex-1 min-h-[44px] bg-red-600 text-white font-semibold rounded-xl hover:bg-red-700 disabled:opacity-40 transition-colors"
                 >
                   {loading === 'ship' ? 'Memproses...' : 'Konfirmasi Kirim'}
@@ -1517,6 +1523,9 @@ export function InternalTransferDetailClient({
                   rows={3}
                   maxLength={500}
                   placeholder="Contoh: salah input item, barang ternyata batal dipesan"
+                  required
+                  minLength={3}
+                  data-required-message="Tulis alasan (minimal 3 huruf)."
                   className="w-full bg-muted border border-border rounded-md px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/50 disabled:opacity-50"
                 />
               </div>
@@ -1538,7 +1547,7 @@ export function InternalTransferDetailClient({
                 </button>
                 <button
                   type="submit"
-                  disabled={cancelReason.trim().length < 3 || loading !== null}
+                  disabled={loading !== null}
                   className="flex-1 min-h-[44px] bg-red-600 text-white font-semibold rounded-xl hover:bg-red-700 disabled:opacity-40 transition-colors"
                 >
                   {loading === cancelMode

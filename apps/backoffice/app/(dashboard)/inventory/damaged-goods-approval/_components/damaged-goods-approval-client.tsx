@@ -379,7 +379,7 @@ export default function DamagedGoodsApprovalClient({ initialRows }: Props) {
       {rejectTarget && (
         <>
           <div className="fixed inset-0 z-40 bg-black/50" role="presentation" onClick={() => setRejectTarget(null)} />
-          <div className="fixed inset-x-4 top-8 z-50 mx-auto max-w-lg rounded-2xl bg-background shadow-xl p-6">
+          <div className="fixed inset-x-4 top-8 z-50 mx-auto max-w-lg rounded-2xl bg-background shadow-xl p-6" data-required-scope>
             <div className="flex items-center justify-between mb-1">
               <h2 className="text-lg font-semibold text-foreground">Tolak Laporan #{rejectTarget.id}</h2>
               <button type="button" onClick={() => setRejectTarget(null)} className="text-muted-foreground hover:text-foreground">✕</button>
@@ -402,6 +402,8 @@ export default function DamagedGoodsApprovalClient({ initialRows }: Props) {
                 rows={3}
                 maxLength={500}
                 placeholder="Kenapa laporan ini ditolak..."
+                required
+                data-required-message="Tulis alasan penolakan."
                 className="w-full border border-input rounded-md px-3 py-2 text-sm bg-background resize-none"
               />
             </div>
@@ -410,6 +412,7 @@ export default function DamagedGoodsApprovalClient({ initialRows }: Props) {
               <button
                 type="button"
                 onClick={submitReject}
+                data-check-required
                 disabled={submitting}
                 className="px-4 py-2 text-sm font-medium bg-destructive text-destructive-foreground rounded-md hover:bg-destructive/90 disabled:opacity-50 transition-colors"
               >

@@ -179,7 +179,7 @@ export default function PetForm({ pet, onSuccess, onCancel }: Props) {
           )}
 
           {ownerMode === 'cari' && !owner && (
-            <>
+            <div data-required data-filled="false" data-required-message='Pilih pemilik dari hasil pencarian, atau tekan "Pemilik baru".'>
               <input
                 type="text"
                 value={ownerQuery}
@@ -209,18 +209,18 @@ export default function PetForm({ pet, onSuccess, onCancel }: Props) {
               {ownerQuery.trim().length >= 2 && ownerResults.length === 0 && (
                 <p className="mt-2 text-xs text-muted-foreground">Tidak ditemukan. Tekan &quot;Pemilik baru&quot; untuk mendaftarkannya.</p>
               )}
-            </>
+            </div>
           )}
 
           {ownerMode === 'baru' && (
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className={labelClass}>Nama pemilik <span className="text-destructive">*</span></label>
-                <input type="text" value={newOwnerName} onChange={(e) => setNewOwnerName(e.target.value)} maxLength={100} className={inputClass} />
+                <input type="text" value={newOwnerName} onChange={(e) => setNewOwnerName(e.target.value)} maxLength={100} required data-required-message="Isi nama pemilik." className={inputClass} />
               </div>
               <div>
                 <label className={labelClass}>Nomor HP <span className="text-destructive">*</span></label>
-                <input type="tel" inputMode="numeric" value={newOwnerPhone} onChange={(e) => setNewOwnerPhone(e.target.value)} maxLength={20} className={inputClass} />
+                <input type="tel" inputMode="numeric" value={newOwnerPhone} onChange={(e) => setNewOwnerPhone(e.target.value)} maxLength={20} required data-required-message="Isi nomor HP pemilik." className={inputClass} />
               </div>
               <p className="col-span-2 text-xs text-muted-foreground">Pemilik baru otomatis menjadi pelanggan (golongan Retail).</p>
             </div>
@@ -230,23 +230,28 @@ export default function PetForm({ pet, onSuccess, onCancel }: Props) {
 
       <div>
         <label className={labelClass}>Nama kucing <span className="text-destructive">*</span></label>
-        <input type="text" value={name} onChange={(e) => setName(e.target.value)} maxLength={100} className={inputClass} />
+        <input type="text" value={name} onChange={(e) => setName(e.target.value)} maxLength={100} required data-required-message="Isi nama kucing." className={inputClass} />
       </div>
 
       <div className="grid grid-cols-2 gap-3">
         <div>
           <label className={labelClass}>Jenis <span className="text-destructive">*</span></label>
-          <input type="text" value={species} onChange={(e) => setSpecies(e.target.value)} placeholder="mis. Persia, Domestik" maxLength={60} className={inputClass} />
+          <input type="text" value={species} onChange={(e) => setSpecies(e.target.value)} placeholder="mis. Persia, Domestik" maxLength={60} required data-required-message="Isi jenis kucing." className={inputClass} />
         </div>
         <div>
           <label className={labelClass}>Warna <span className="text-destructive">*</span></label>
-          <input type="text" value={color} onChange={(e) => setColor(e.target.value)} placeholder="mis. putih, oranye" maxLength={60} className={inputClass} />
+          <input type="text" value={color} onChange={(e) => setColor(e.target.value)} placeholder="mis. putih, oranye" maxLength={60} required data-required-message="Isi warna kucing." className={inputClass} />
         </div>
       </div>
 
       <div>
         <label className={labelClass}>Umur <span className="text-destructive">*</span></label>
-        <div className="grid grid-cols-2 gap-3">
+        <div
+          className="grid grid-cols-2 gap-3"
+          data-required
+          data-filled={Number(ageYears || 0) > 0 || Number(ageMonths || 0) > 0 ? 'true' : 'false'}
+          data-required-message="Isi umur kucing (tahun atau bulan)."
+        >
           <div className="flex items-center gap-2">
             <input type="number" min="0" max="40" value={ageYears} onChange={(e) => setAgeYears(e.target.value)} className={inputClass} />
             <span className="text-sm text-muted-foreground">tahun</span>

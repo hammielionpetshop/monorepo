@@ -767,7 +767,7 @@ export default function CostReviewClient({ initialReviews, initialPriceReviews, 
             role="presentation"
             onClick={() => { setApproveTarget(null); setRejectTarget(null) }}
           />
-          <div className="fixed inset-x-4 top-8 z-50 mx-auto max-w-lg rounded-2xl bg-background shadow-xl p-6">
+          <div className="fixed inset-x-4 top-8 z-50 mx-auto max-w-lg rounded-2xl bg-background shadow-xl p-6" data-required-scope>
             <div className="flex items-center justify-between mb-1">
               <h2 className="text-lg font-semibold text-foreground">
                 {approveTarget ? 'Setujui Perubahan Modal' : 'Tolak Perubahan Modal'}
@@ -806,6 +806,8 @@ export default function CostReviewClient({ initialReviews, initialPriceReviews, 
               rows={3}
               maxLength={500}
               placeholder={approveTarget ? 'Mis. harga supplier memang naik' : 'Kenapa perubahan ini ditolak...'}
+              required={!approveTarget}
+              data-required-message="Tulis alasan penolakan."
               className="w-full border border-input rounded-md px-3 py-2 text-sm bg-background resize-none"
             />
 
@@ -813,6 +815,7 @@ export default function CostReviewClient({ initialReviews, initialPriceReviews, 
               <button
                 type="button"
                 onClick={() => submitDecision(approveTarget ? 'approve' : 'reject')}
+                data-check-required
                 disabled={submitting}
                 className={`px-4 py-2 text-sm font-medium rounded-md disabled:opacity-50 transition-colors ${
                   approveTarget

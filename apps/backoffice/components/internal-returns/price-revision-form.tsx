@@ -122,7 +122,7 @@ export function PriceRevisionForm({
   }
 
   return (
-    <div className="rounded-xl border border-border bg-card p-4 space-y-4">
+    <div className="rounded-xl border border-border bg-card p-4 space-y-4" data-required-scope>
       <div>
         <label htmlFor="revisi-harga-kode" className="mb-1 block text-xs font-semibold text-muted-foreground">
           Kode transaksi asal * (nomor transfer IBT atau nomor nota Bulk Sale)
@@ -248,6 +248,9 @@ export function PriceRevisionForm({
               id="revisi-harga-penjelasan"
               value={notes}
               onChange={e => setNotes(e.target.value)}
+              required
+              minLength={5}
+              data-required-message="Tulis penjelasan (minimal 5 huruf)."
               maxLength={500}
               rows={2}
               placeholder="Contoh: Gudang memakai harga retail, seharusnya harga grosir"
@@ -282,6 +285,7 @@ export function PriceRevisionForm({
         <button
           type="button"
           onClick={openConfirm}
+          data-check-required
           disabled={submitting}
           className="w-full rounded-lg bg-primary py-3 text-sm font-bold text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-40 min-h-[48px]"
         >

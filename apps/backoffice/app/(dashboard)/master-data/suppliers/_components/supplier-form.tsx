@@ -104,6 +104,8 @@ export default function SupplierForm({ supplier, onSuccess, onCancel, onSubmitti
           id="supplier-name"
           type="text"
           value={form.name}
+          required
+          data-required-message="Isi nama supplier."
           onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
           maxLength={100}
           placeholder="Contoh: PT Maju Jaya"

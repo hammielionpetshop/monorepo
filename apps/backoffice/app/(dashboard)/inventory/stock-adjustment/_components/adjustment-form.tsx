@@ -65,6 +65,10 @@ export default function AdjustmentForm({ products: initialProducts, branches, de
     setErrorMsg(null)
     setSuccessMsg(null)
 
+    if (!selectedProductId) {
+      setErrorMsg('Pilih produk dulu')
+      return
+    }
     if (!reason.trim()) {
       setErrorMsg('Alasan penyesuaian wajib diisi')
       return
@@ -147,6 +151,7 @@ export default function AdjustmentForm({ products: initialProducts, branches, de
 
       <div>
         <label className="block text-sm font-medium text-foreground mb-1">Produk</label>
+        <div data-required data-filled={selectedProductId ? 'true' : 'false'} data-required-message="Pilih produk dulu.">
         <ProductSelect
           products={products.map((p) => ({
             id: p.productId,
@@ -164,6 +169,7 @@ export default function AdjustmentForm({ products: initialProducts, branches, de
           loading={loadingProducts}
           showStock
         />
+        </div>
       </div>
 
       {selectedProduct && (
@@ -284,7 +290,7 @@ export default function AdjustmentForm({ products: initialProducts, branches, de
 
       <button
         type="submit"
-        disabled={isSubmitting || !selectedProductId || isInsufficient}
+        disabled={isSubmitting || isInsufficient}
         className="w-full py-2 px-4 bg-primary text-primary-foreground text-sm font-medium rounded-md hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
       >
         {isSubmitting ? 'Menyimpan...' : 'Simpan Penyesuaian'}

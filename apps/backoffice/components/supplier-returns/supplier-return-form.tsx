@@ -279,13 +279,15 @@ export function SupplierReturnForm({
   const selectedPo = poOptions.find(p => String(p.id) === poChoice)
 
   return (
-    <div className="rounded-xl border border-border bg-card p-4 space-y-4">
+    <div className="rounded-xl border border-border bg-card p-4 space-y-4" data-required-scope>
       <div className="grid gap-3 sm:grid-cols-2">
         <div>
           <label className="mb-1 block text-xs font-semibold text-muted-foreground">Supplier *</label>
           <select
             value={supplierId ?? ''}
             onChange={e => setSupplierId(e.target.value ? Number(e.target.value) : null)}
+            required
+            data-required-message="Pilih supplier dulu."
             className={selectClass}
           >
             <option value="">— Pilih supplier —</option>
@@ -297,6 +299,8 @@ export function SupplierReturnForm({
           <select
             value={poChoice}
             onChange={e => setPoChoice(e.target.value)}
+            required
+            data-required-message='Pilih PO asal, atau pilih "Tanpa PO asal".'
             disabled={!supplierId || loadingPos}
             className={selectClass}
           >
@@ -489,6 +493,9 @@ export function SupplierReturnForm({
           maxLength={500}
           rows={2}
           placeholder="Contoh: 5 sak expired Okt 2026, ketahuan saat dibuka; supplier setuju diambil sopir Senin"
+          required
+          minLength={5}
+          data-required-message="Tulis penjelasan alasan retur (minimal 5 huruf)."
           className="w-full resize-none rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
         />
       </div>
@@ -509,6 +516,7 @@ export function SupplierReturnForm({
       <button
         type="button"
         onClick={openConfirm}
+        data-check-required
         disabled={submitting}
         className="w-full rounded-lg bg-primary py-3 text-sm font-bold text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-40 min-h-[48px]"
       >

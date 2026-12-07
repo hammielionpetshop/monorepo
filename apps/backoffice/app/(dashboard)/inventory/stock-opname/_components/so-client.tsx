@@ -608,9 +608,11 @@ export default function SOClient({ initialData, canEditItems }: Props) {
                 </>
               )}
               {meta.rejectingId === so.id && (
-                <div className="mt-2 space-y-2">
+                <div className="mt-2 space-y-2" data-required-scope>
                   <textarea
                     value={meta.rejectReason}
+                    required
+                    data-required-message={isCancelAction(so) ? 'Tulis alasan pembatalan.' : 'Tulis alasan penolakan.'}
                     onChange={(e) => meta.onChangeRejectReason(e.target.value)}
                     placeholder={isCancelAction(so) ? 'Alasan pembatalan (wajib)' : 'Alasan penolakan (wajib)'}
                     rows={2}
@@ -619,7 +621,8 @@ export default function SOClient({ initialData, canEditItems }: Props) {
                   <div className="flex gap-2">
                     <button
                       onClick={() => meta.onSubmitReject(so.id)}
-                      disabled={meta.processingId !== null || !meta.rejectReason.trim()}
+                      data-check-required
+                      disabled={meta.processingId !== null}
                       className="px-3 py-1 text-xs font-medium bg-destructive text-destructive-foreground rounded-md hover:bg-destructive/90 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                     >
                       {meta.processingId === so.id
@@ -1038,9 +1041,11 @@ export default function SOClient({ initialData, canEditItems }: Props) {
                                           {item.decisionNote?.trim() || '-'}
                                         </span>
                                       ) : rejectingItemId === item.id ? (
-                                        <div className="min-w-48 space-y-1">
+                                        <div className="min-w-48 space-y-1" data-required-scope>
                                           <textarea
                                             value={itemRejectNote}
+                                            required
+                                            data-required-message="Tulis alasan tolak."
                                             onChange={(e) => setItemRejectNote(e.target.value)}
                                             placeholder="Alasan tolak (wajib)"
                                             rows={2}
@@ -1052,7 +1057,8 @@ export default function SOClient({ initialData, canEditItems }: Props) {
                                             <button
                                               type="button"
                                               onClick={() => handleDecideItem(item.id, 'REJECT', itemRejectNote)}
-                                              disabled={decideProcessingId !== null || !itemRejectNote.trim()}
+                                              data-check-required
+                                              disabled={decideProcessingId !== null}
                                               className="px-2 py-1 text-xs font-medium bg-destructive text-destructive-foreground rounded-md hover:bg-destructive/90 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                                             >
                                               {decideProcessingId === item.id ? 'Memproses...' : 'Kirim'}

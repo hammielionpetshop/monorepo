@@ -80,6 +80,8 @@ export default function PaymentMethodForm({ paymentMethod, onSuccess, onCancel, 
           id="pm-name"
           type="text"
           value={form.name}
+          required
+          data-required-message="Isi nama metode pembayaran."
           onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
           maxLength={50}
           placeholder="Contoh: Tunai, GoPay, BCA Transfer"

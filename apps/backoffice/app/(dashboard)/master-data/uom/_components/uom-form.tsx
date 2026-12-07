@@ -82,6 +82,8 @@ export default function UomForm({ uom, onSuccess, onCancel, onSubmittingChange }
           id="uom-code"
           type="text"
           value={form.code}
+          required
+          data-required-message="Isi kode satuan ukur."
           onChange={(e) => setForm((f) => ({ ...f, code: e.target.value.toUpperCase() }))}
           maxLength={10}
           placeholder="Contoh: KG"
@@ -97,6 +99,8 @@ export default function UomForm({ uom, onSuccess, onCancel, onSubmittingChange }
           id="uom-name"
           type="text"
           value={form.name}
+          required
+          data-required-message="Isi nama satuan ukur."
           onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
           maxLength={50}
           placeholder="Contoh: Kilogram"

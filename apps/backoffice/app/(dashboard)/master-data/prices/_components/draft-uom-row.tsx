@@ -61,6 +61,8 @@ export default function DraftUomRowView({
           <select
             value={draft.uomId ?? ''}
             onChange={(e) => handleSelectUom(e.target.value)}
+            required
+            data-required-message="Pilih satuan untuk baris baru."
             disabled={disabled}
             className="w-full border border-border rounded px-1.5 py-1 text-xs bg-background text-foreground"
           >
@@ -86,6 +88,8 @@ export default function DraftUomRowView({
               onChange={(e) => onChange({ ...draft, newUom: { ...draft.newUom!, code: e.target.value.toUpperCase() } })}
               maxLength={10}
               placeholder="KODE"
+              required
+              data-required-message="Isi kode satuan baru."
               disabled={disabled}
               className="w-14 border border-border rounded px-1.5 py-1 text-xs bg-background text-foreground uppercase"
             />
@@ -95,6 +99,8 @@ export default function DraftUomRowView({
               onChange={(e) => onChange({ ...draft, newUom: { ...draft.newUom!, name: e.target.value } })}
               maxLength={50}
               placeholder="Nama"
+              required
+              data-required-message="Isi nama satuan baru."
               disabled={disabled}
               className="w-20 border border-border rounded px-1.5 py-1 text-xs bg-background text-foreground"
             />
@@ -124,6 +130,8 @@ export default function DraftUomRowView({
               value={draft.ratio}
               onChange={(e) => onChange({ ...draft, ratio: e.target.value.replace(/[^\d]/g, '') })}
               placeholder="ratio"
+              required
+              data-required-message="Isi ratio satuan ini."
               disabled={disabled}
               className={[
                 'w-16 text-right border rounded px-1.5 py-1 text-xs bg-background text-foreground',

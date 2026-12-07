@@ -822,9 +822,11 @@ export default function SOFullInputTable({ soId, onItemsChanged }: Props) {
 
           if (meta.rejectingItemId === c.soItemId) {
             return (
-              <div className="min-w-48 space-y-1">
+              <div className="min-w-48 space-y-1" data-required-scope>
                 <textarea
                   value={meta.itemRejectNote}
+                  required
+                  data-required-message="Tulis alasan tolak."
                   onChange={(e) => meta.onChangeRejectNote(e.target.value)}
                   placeholder="Alasan tolak (wajib)"
                   rows={2}
@@ -836,7 +838,8 @@ export default function SOFullInputTable({ soId, onItemsChanged }: Props) {
                   <button
                     type="button"
                     onClick={() => meta.onSubmitReject(c.soItemId!, meta.itemRejectNote)}
-                    disabled={meta.decideProcessingId !== null || !meta.itemRejectNote.trim()}
+                    data-check-required
+                    disabled={meta.decideProcessingId !== null}
                     className="px-2 py-1 text-xs font-medium bg-destructive text-destructive-foreground rounded-md hover:bg-destructive/90 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                   >
                     {meta.decideProcessingId === c.soItemId ? 'Memproses...' : 'Kirim'}

@@ -412,7 +412,7 @@ export default function PriceReviewPanel({
       {decision && (
         <>
           <div className="fixed inset-0 z-40 bg-black/50" role="presentation" onClick={() => setDecision(null)} />
-          <div className="fixed inset-x-4 top-8 z-50 mx-auto max-w-lg rounded-2xl bg-background shadow-xl p-6">
+          <div className="fixed inset-x-4 top-8 z-50 mx-auto max-w-lg rounded-2xl bg-background shadow-xl p-6" data-required-scope>
             <h2 className="text-lg font-semibold text-foreground mb-1">
               {decision.kind === 'keep' ? 'Tetap Pakai Harga Lama' : 'Tolak Kenaikan Modal'}
             </h2>
@@ -427,6 +427,8 @@ export default function PriceReviewPanel({
             <textarea
               value={reason}
               onChange={e => setReason(e.target.value)}
+              required
+              data-required-message="Tulis alasannya."
               rows={3}
               maxLength={500}
               className="w-full border border-input rounded-md px-3 py-2 text-sm bg-background resize-none"
@@ -436,6 +438,7 @@ export default function PriceReviewPanel({
               <button
                 type="button"
                 onClick={submitDecision}
+                data-check-required
                 disabled={busyId !== null}
                 className="px-4 py-2 text-sm font-medium rounded-md bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
               >

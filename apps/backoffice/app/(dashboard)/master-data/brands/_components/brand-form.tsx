@@ -74,6 +74,8 @@ export default function BrandForm({ brand, onSuccess, onCancel, onSubmittingChan
           id="brand-name"
           type="text"
           value={form.name}
+          required
+          data-required-message="Isi nama brand."
           onChange={(e) => setForm({ name: e.target.value })}
           maxLength={50}
           placeholder="Contoh: Royal Canin"

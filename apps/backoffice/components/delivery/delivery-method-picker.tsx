@@ -174,7 +174,7 @@ export function ChangeDeliveryDialog({
       : `/api/bo/internal-transfers/${documentKey}/delivery-method`
 
   async function save() {
-    if (!next) return
+    if (!next || next === current || !reason.trim()) return
     setBusy(true)
     setError('')
     try {
@@ -204,7 +204,8 @@ export function ChangeDeliveryDialog({
         {
           label: busy ? 'Menyimpan…' : 'Simpan',
           variant: 'primary',
-          disabled: busy || !next || next === current || !reason.trim(),
+          disabled: busy,
+          checkRequired: true,
           onClick: () => { void save() },
         },
       ]}
@@ -212,7 +213,12 @@ export function ChangeDeliveryDialog({
       <p className="text-sm">
         Sekarang: <b>{current ? labels[current] ?? current : 'Belum dipilih'}</b>
       </p>
-      <div className="mt-2 flex flex-wrap gap-2">
+      <div
+        className="mt-2 flex flex-wrap gap-2"
+        data-required
+        data-filled={next && next !== current ? 'true' : 'false'}
+        data-required-message="Pilih cara kirim yang baru."
+      >
         {options.filter((m) => m !== current).map((m) => (
           <button key={m} type="button" onClick={() => setNext(m)} className={choiceClass(next === m, false)}>
             <span className="text-sm font-semibold">{labels[m]}</span>
@@ -223,6 +229,8 @@ export function ChangeDeliveryDialog({
       <textarea
         value={reason}
         maxLength={DELIVERY_REASON_MAX}
+        required
+        data-required-message="Tulis alasan perubahan."
         onChange={(e) => setReason(e.target.value)}
         rows={2}
         className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"

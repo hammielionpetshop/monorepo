@@ -132,7 +132,7 @@ export default function ImportDialog({ branches, defaultBranchId, onClose, onSuc
     : []
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" data-required-scope>
       <div className="bg-background border border-border rounded-lg shadow-xl w-full max-w-5xl mx-4 max-h-[90vh] flex flex-col">
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-border">
@@ -177,6 +177,8 @@ export default function ImportDialog({ branches, defaultBranchId, onClose, onSuc
                   ref={fileInputRef}
                   type="file"
                   accept=".csv,.xlsx,.xls"
+                  required
+                  data-required-message="Pilih file .csv atau .xlsx dulu."
                   onChange={e => setFile(e.target.files?.[0] ?? null)}
                   className="w-full text-sm border border-border rounded-md px-3 py-2 bg-background text-foreground file:mr-3 file:py-1 file:px-3 file:border-0 file:rounded file:text-xs file:font-medium file:bg-muted file:text-foreground"
                 />
@@ -317,7 +319,8 @@ export default function ImportDialog({ branches, defaultBranchId, onClose, onSuc
             {step === 'upload' && (
               <button
                 onClick={handleUpload}
-                disabled={!file || isBusy}
+                data-check-required
+                disabled={isBusy}
                 className="flex items-center gap-1.5 px-4 py-2 text-sm font-medium bg-primary text-primary-foreground rounded-md hover:bg-primary/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <Upload className="w-3.5 h-3.5" />

@@ -803,16 +803,19 @@ export function PODetailClient({
               )}
             </div>
             {showRejectForm && (
-              <div className="space-y-2 pt-2">
+              <div className="space-y-2 pt-2" data-required-scope>
                 <textarea
                   value={rejectNote}
                   onChange={e => setRejectNote(e.target.value)}
+                  required
+                  data-required-message="Tulis alasan penolakan."
                   placeholder="Alasan penolakan..."
                   rows={3}
                   className="w-full border border-border rounded-md px-3 py-2 text-sm bg-background focus:outline-none focus:ring-1 focus:ring-primary"
                 />
                 <button
                   onClick={handleReject}
+                  data-check-required
                   disabled={loading !== null}
                   className="px-4 py-2 bg-destructive text-destructive-foreground text-sm font-medium rounded-md hover:bg-destructive/90 disabled:opacity-50 transition-colors"
                 >
@@ -1031,6 +1034,7 @@ export function PODetailClient({
               onClick: handleCancelReceiving,
               variant: 'destructive',
               disabled: loading === 'cancel-receiving',
+              checkRequired: true,
             },
           ]}
         >
@@ -1043,6 +1047,9 @@ export function PODetailClient({
               rows={2}
               maxLength={500}
               placeholder="Contoh: salah ketik qty, barang dihitung ulang"
+              required
+              minLength={5}
+              data-required-message="Tulis alasan pembatalan (minimal 5 huruf)."
               className="mt-1 w-full border border-border rounded-md px-3 py-2 text-sm bg-background focus:outline-none focus:ring-2 focus:ring-primary/30"
             />
           </label>

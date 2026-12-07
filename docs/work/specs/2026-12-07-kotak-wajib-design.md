@@ -75,3 +75,20 @@ Dicatat di `AGENTS.md` (bagian "Kotak wajib") lewat branch `docs/aturan-kotak-wa
 ## Uji owner
 
 Tidak ada Panduan menu yang berubah: Panduan menjelaskan isian, bukan cara peringatan tampil.
+
+## Tahap 6 — Back Office Inventory, PO, Retur & Master Data (2026-12-07, `feat/bo-required-inventory`)
+
+Berkas di `app/(dashboard)/{inventory,purchase-orders,retur,master-data}` dan `components/{internal-returns,supplier-returns,delivery}`.
+Pola sama dengan Tahap 5. Banyak kotak di Back Office sudah `required` sejak Tahap 1 (Bayar Supplier, Utang Internal,
+pembayaran piutang pelanggan, alasan retur penjualan); di sana hanya pesan khusus / `minLength` yang ditambahkan.
+Tombol tetap mati untuk isian terisi-tapi-salah: total ketik ulang pelunasan utang lama belum sama, nama barang Ganti Satuan
+Dasar belum cocok, rasio < 2, PO dibatalkan terhalang syarat, belum ada barang/baris dipilih. Pilihan buatan sendiri memakai
+`data-required` + `data-filled`: produk Penyesuaian Stok & Ganti Satuan Dasar, cara kirim PO Internal & Ubah cara kirim,
+pemilik kucing hasil cari, umur kucing, produk sumber Salin Harga. Handler yang sebelumnya hanya mengandalkan tombol mati
+diberi pemeriksaan cadangan (Penyesuaian Stok, minta hitung ulang SO Bulanan, pelunasan utang lama, catatan bongkaran,
+Ganti Satuan Dasar `execute`, Ubah cara kirim).
+`components/ui/required-choice-dialog.tsx` mendapat prop `checkRequired` yang sama persis dengan Tahap 5 (perubahan identik
+di dua branch supaya rilis mana pun lebih dulu tidak bentrok).
+Sengaja tidak ditandai: saringan/pencarian, qty baris PO/IBT/retur (diperiksa jumlahnya, bukan kotak kosong), pilih baris
+tabel (Terapkan kategori/brand massal, Simpan Koreksi SO, cetak barcode), foto bukti opsional, catatan opsional, Edit PO
+Internal & editor barang PO (minimal satu barang), alasan batal pembayaran piutang pelanggan (opsional).

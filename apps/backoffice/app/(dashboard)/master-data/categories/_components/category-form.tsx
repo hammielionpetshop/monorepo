@@ -76,6 +76,8 @@ export default function CategoryForm({ category, onSuccess, onCancel, onSubmitti
           id="category-name"
           type="text"
           value={form.name}
+          required
+          data-required-message="Isi nama kategori."
           onChange={(e) => setForm({ name: e.target.value })}
           maxLength={50}
           placeholder="Contoh: Makanan Hewan"

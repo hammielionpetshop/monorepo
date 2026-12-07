@@ -144,6 +144,8 @@ export default function PoInvoiceMatch({
         <input
           value={number}
           onChange={(e) => setNumber(e.target.value)}
+          required
+          data-required-message="Isi nomor faktur."
           className="mt-1 w-full max-w-xs border border-border rounded-md px-3 py-2 text-sm bg-background"
         />
       </label>
@@ -217,6 +219,7 @@ export default function PoInvoiceMatch({
           <button
             type="button"
             onClick={() => void save()}
+            data-check-required
             disabled={saving}
             className="px-4 py-2 text-sm bg-primary text-primary-foreground rounded-md font-medium hover:opacity-90 disabled:opacity-50"
           >
