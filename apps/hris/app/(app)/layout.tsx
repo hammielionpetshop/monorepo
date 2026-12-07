@@ -14,6 +14,7 @@ import { onboardingAccountId, reopenHrisAccess, sessionAccountId } from '@/lib/o
 import { hasMyPay } from '@/modules/payroll';
 import { openClarificationCount, openOvertimeCount, overtimeMenuVisible, tracksAttendance } from '@/modules/attendance';
 import { myTripMenuVisible } from '@/modules/logistics';
+import { newApplicationCount } from '@/modules/recruitment';
 import { unreadCount } from '@/modules/notifications';
 import { waitingSummary } from '@/modules/requests';
 import { shellSettingsToday } from '@/modules/settings';
@@ -118,9 +119,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       </main>
     );
   }
-  const [unread, waiting, switchUrl, onboardingWaiting, emailNotice] = await Promise.all([
+  const [unread, waiting, switchUrl, onboardingWaiting, emailNotice, applicants] = await Promise.all([
     unreadCount(session.accountId), waitingSummary(actor), webSwitchUrl(session.accountId, web, web === 'hris' && logisticsWeb),
-    pendingOnboardingCount(actor), approvedEmailNotice(session.accountId),
+    pendingOnboardingCount(actor), approvedEmailNotice(session.accountId), newApplicationCount(actor),
   ]);
   const checksIn = actor ? await tracksAttendance(actor, shell.today) : false;
   const clarify = checksIn ? await openClarificationCount(actor) : 0;
@@ -134,7 +135,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   return (
     <HoldSecondsProvider seconds={shell.holdSeconds}>
       <NewFeaturesProvider keys={activeNewFeatures(NEW_FEATURES, shell.today, shell.newBadgeDays)}>
-        <AppShell groups={groups} counts={{ notifications: unread, approvals: waiting.count, clarifications: clarify, overtime, onboarding: onboardingWaiting }} switchUrl={switchUrl} title={web === 'logistik' ? 'Logistik' : 'HRIS'} queueHoldSeconds={shell.reminderHoldSeconds}>
+        <AppShell groups={groups} counts={{ notifications: unread, approvals: waiting.count, clarifications: clarify, overtime, onboarding: onboardingWaiting, recruitment: applicants }} switchUrl={switchUrl} title={web === 'logistik' ? 'Logistik' : 'HRIS'} queueHoldSeconds={shell.reminderHoldSeconds}>
           {emailNotice && <EmailNoticeDialog email={emailNotice} stage="approved" />}
           {children}
         </AppShell>

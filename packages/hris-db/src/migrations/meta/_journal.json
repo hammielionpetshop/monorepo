@@ -617,6 +617,13 @@
       "when": 1796578613785,
       "tag": "0087_so_barcodes",
       "breakpoints": true
+    },
+    {
+      "idx": 88,
+      "version": "7",
+      "when": 1796612477076,
+      "tag": "0088_job_applicants",
+      "breakpoints": true
     }
   ]
 }
