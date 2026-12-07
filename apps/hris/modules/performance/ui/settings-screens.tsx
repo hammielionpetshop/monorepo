@@ -145,7 +145,7 @@ export function CriteriaView({ screen }: { screen: CriteriaScreen }) {
         footer={(
           <>
             <Button variant="ghost" onClick={() => setEditing(null)}>Batal</Button>
-            {editing && <HoldButton key={`${editing.positionId}-${total}-${editing.fromPeriod}`} loading={busy} disabled={!!problem || editing.positionId == null || !editing.fromPeriod} onClick={save}>Simpan</HoldButton>}
+            {editing && <HoldButton key={`${editing.positionId}-${total}-${editing.fromPeriod}`} loading={busy} disabled={!!problem && editing.positionId != null} data-check-required onClick={save}>Simpan</HoldButton>}
           </>
         )}
       >
@@ -153,8 +153,8 @@ export function CriteriaView({ screen }: { screen: CriteriaScreen }) {
           <div className="space-y-4">
             <div className="text-sm font-medium">1. Jabatan dan cabang</div>
             <div className="grid gap-3 sm:grid-cols-2">
-              <Field id="c-pos" label="Jabatan">
-                <Select id="c-pos" value={editing.positionId ?? ''} onChange={(e) => {
+              <Field id="c-pos" label="Jabatan" required>
+                <Select id="c-pos" required value={editing.positionId ?? ''} onChange={(e) => {
                   const d = { ...editing, positionId: e.target.value ? Number(e.target.value) : null };
                   setEditing({ ...d, fromPeriod: scopeUsed(d) ? screen.nextPeriod : screen.currentPeriod });
                 }}>
@@ -191,14 +191,14 @@ export function CriteriaView({ screen }: { screen: CriteriaScreen }) {
               </div>
             </div>
             <div className="text-sm font-medium">3. Berlaku mulai</div>
-            <Field id="c-from" label="Periode">
-              <Select id="c-from" value={editing.fromPeriod} onChange={(e) => setEditing({ ...editing, fromPeriod: e.target.value })}>
+            <Field id="c-from" label="Periode" required>
+              <Select id="c-from" required value={editing.fromPeriod} onChange={(e) => setEditing({ ...editing, fromPeriod: e.target.value })}>
                 {periodOptions.map((p) => <option key={p.start} value={p.start}>{p.label}</option>)}
               </Select>
             </Field>
             {scopeUsed(editing) && <p className="text-xs text-ink-muted">Jabatan + cabang ini sudah punya kriteria, jadi perubahan paling cepat berlaku periode berikutnya.</p>}
-            <Field id="c-reason" label={scopeUsed(editing) ? 'Alasan perubahan' : 'Catatan (boleh kosong)'}>
-              <Textarea id="c-reason" maxLength={REASON_MAX} value={editing.reason} onChange={(e) => setEditing({ ...editing, reason: e.target.value })} />
+            <Field id="c-reason" label={scopeUsed(editing) ? 'Alasan perubahan' : 'Catatan (boleh kosong)'} required={scopeUsed(editing)}>
+              <Textarea id="c-reason" maxLength={REASON_MAX} value={editing.reason} onChange={(e) => setEditing({ ...editing, reason: e.target.value })} required={scopeUsed(editing)} />
             </Field>
             {problem && editing.positionId != null && <Alert tone="warn">{problem}</Alert>}
             <p className="text-xs text-ink-muted">Sesudah disimpan, draf pengumuman Papan Perubahan Aturan disiapkan untuk jabatan + cabang ini.</p>
@@ -213,21 +213,21 @@ export function CriteriaView({ screen }: { screen: CriteriaScreen }) {
         footer={(
           <>
             <Button variant="ghost" onClick={() => setStopping(null)}>Batal</Button>
-            <HoldButton variant="danger" loading={busy} disabled={!stopReason.trim() || !stopPeriod} onClick={stop}>Nonaktifkan</HoldButton>
+            <HoldButton variant="danger" loading={busy} data-check-required onClick={stop}>Nonaktifkan</HoldButton>
           </>
         )}
       >
         {stopping && (
           <div className="space-y-3">
             <p className="text-sm">{stopping.position} · {stopping.branch}. Mulai periode yang dipilih jabatan ini tidak punya rapor (kecuali ada kriteria semua cabang).</p>
-            <Field id="s-from" label="Nonaktif mulai periode">
-              <Select id="s-from" value={stopPeriod} onChange={(e) => setStopPeriod(e.target.value)}>
+            <Field id="s-from" label="Nonaktif mulai periode" required>
+              <Select id="s-from" required value={stopPeriod} onChange={(e) => setStopPeriod(e.target.value)}>
                 <option value="">Pilih periode</option>
                 {screen.periods.filter((p) => p.start >= screen.nextPeriod && p.start > stopping.fromPeriod).map((p) => <option key={p.start} value={p.start}>{p.label}</option>)}
               </Select>
             </Field>
-            <Field id="s-reason" label="Alasan">
-              <Textarea id="s-reason" maxLength={REASON_MAX} value={stopReason} onChange={(e) => setStopReason(e.target.value)} />
+            <Field id="s-reason" label="Alasan" required>
+              <Textarea id="s-reason" maxLength={REASON_MAX} value={stopReason} onChange={(e) => setStopReason(e.target.value)} required />
             </Field>
           </div>
         )}
@@ -319,20 +319,20 @@ export function TargetsView({ screen }: { screen: TargetsScreen }) {
         footer={(
           <>
             <Button variant="ghost" onClick={() => setEditing(null)}>Batal</Button>
-            <HoldButton loading={busy} disabled={!value || (editing?.target != null && !reason.trim())} onClick={save}>Simpan</HoldButton>
+            <HoldButton loading={busy} disabled={amount !== '' && !value} data-check-required onClick={save}>Simpan</HoldButton>
           </>
         )}
       >
         {editing && (
           <div className="space-y-3">
             <p className="text-sm">Periode {periodLabel(screen.period.start)}</p>
-            <Field id="t-amount" label="Target (rupiah)">
-              <Input id="t-amount" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^0-9]/g, ''))} />
+            <Field id="t-amount" label="Target (rupiah)" required>
+              <Input id="t-amount" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^0-9]/g, ''))} required />
             </Field>
             {value > 0 && <p className="text-sm text-ink-muted">{rp(value)}</p>}
             {editing.target != null && (
-              <Field id="t-reason" label="Alasan perubahan">
-                <Textarea id="t-reason" maxLength={REASON_MAX} value={reason} onChange={(e) => setReason(e.target.value)} />
+              <Field id="t-reason" label="Alasan perubahan" required>
+                <Textarea id="t-reason" maxLength={REASON_MAX} value={reason} onChange={(e) => setReason(e.target.value)} required />
               </Field>
             )}
           </div>

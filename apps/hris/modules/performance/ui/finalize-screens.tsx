@@ -219,7 +219,6 @@ export function CorrectionView({ screen, reports }: { screen: CorrectionScreen; 
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const reasonOk = reason.trim().length >= CORRECTION_REASON_MIN;
   const changed = useMemo(() => preview.diff.some((d) => d.changed) || preview.overallBefore !== preview.overallAfter, [preview]);
   async function save() {
     setBusy(true);
@@ -239,19 +238,21 @@ export function CorrectionView({ screen, reports }: { screen: CorrectionScreen; 
       {step === 1 && (
         <>
           <Card>
-            <Field id="cor-cause" label="Sebab koreksi">
-              <Select id="cor-cause" value={cause} onChange={(e) => setCause(e.target.value)}>
+            <div data-required-scope>
+            <Field id="cor-cause" label="Sebab koreksi" required>
+              <Select id="cor-cause" required value={cause} onChange={(e) => setCause(e.target.value)}>
                 <option value="">Pilih sebab</option>
                 {screen.causes.map((c) => <option key={c.code} value={c.code}>{c.label}</option>)}
               </Select>
             </Field>
             <div className="mt-3">
-              <Field id="cor-reason" label={`Alasan (paling sedikit ${CORRECTION_REASON_MIN} huruf)`}>
-                <Textarea id="cor-reason" value={reason} maxLength={CORRECTION_REASON_MAX} rows={3} onChange={(e) => setReason(e.target.value)} />
+              <Field id="cor-reason" label={`Alasan (paling sedikit ${CORRECTION_REASON_MIN} huruf)`} required>
+                <Textarea id="cor-reason" value={reason} maxLength={CORRECTION_REASON_MAX} rows={3} onChange={(e) => setReason(e.target.value)} required minLength={CORRECTION_REASON_MIN} />
               </Field>
             </div>
             <p className="mt-2 text-sm text-ink-muted">Betulkan dulu data sumbernya (absen, minus kas, atau Tidak sah di bawah); langkah 2 menghitung ulang dengan data sekarang.</p>
-            <div className="mt-3"><Button disabled={!cause || !reasonOk} onClick={() => setStep(2)}>Hitung ulang</Button></div>
+            <div className="mt-3"><Button data-check-required onClick={() => setStep(2)}>Hitung ulang</Button></div>
+            </div>
           </Card>
           {screen.canSetInvalid && (
             <Card>

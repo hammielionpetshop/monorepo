@@ -169,27 +169,27 @@ export function VehicleRentalScreen(data: VehicleRentalScreenData) {
       <Dialog
         open={!!pay} onClose={() => setPay(null)}
         title={pay ? `${pay.kind === 'PAYMENT' ? 'Bayar sewa' : 'Bayar susulan'} ${pay.row.name} · ${data.monthLabel}` : ''}
-        footer={<><Button variant="secondary" disabled={busy} onClick={() => setPay(null)}>Batal</Button><Button loading={busy} onClick={submitPay}>Simpan pembayaran</Button></>}
+        footer={<><Button variant="secondary" disabled={busy} onClick={() => setPay(null)}>Batal</Button><Button loading={busy} data-check-required onClick={submitPay}>Simpan pembayaran</Button></>}
       >
         {pay && (
           <div className="space-y-3">
             {error && <Alert tone="danger">{error}</Alert>}
             <p className="text-sm">Tagihan: <b>{rp(pay.due)}</b>{pay.kind === 'PAYMENT' ? ` (${pay.row.tripCount} ritase)` : ' (kekurangan sesudah dibayar)'}.</p>
-            <Field id="rent-date" label="Tanggal uang">
-              <Input id="rent-date" type="date" max={data.today} value={pay.occurredOn} onChange={(e) => setPay({ ...pay, occurredOn: e.target.value })} />
+            <Field id="rent-date" label="Tanggal uang" required>
+              <Input id="rent-date" type="date" max={data.today} value={pay.occurredOn} onChange={(e) => setPay({ ...pay, occurredOn: e.target.value })} required />
             </Field>
-            <Field id="rent-place" label="Dibayar dari" hint="Tempat Uang Back Office jenis Tunai atau Rekening (bukan Laci kasir).">
-              <Select id="rent-place" value={pay.placeId} onChange={(e) => setPay({ ...pay, placeId: e.target.value })}>
+            <Field id="rent-place" label="Dibayar dari" required hint="Tempat Uang Back Office jenis Tunai atau Rekening (bukan Laci kasir).">
+              <Select id="rent-place" required value={pay.placeId} onChange={(e) => setPay({ ...pay, placeId: e.target.value })}>
                 <option value="">Pilih Tempat Uang</option>
                 {data.places.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
               </Select>
             </Field>
-            <Field id="rent-amount" label="Jumlah dibayar">
-              <Input id="rent-amount" type="number" min={1} value={pay.amount} onChange={(e) => setPay({ ...pay, amount: e.target.value })} />
+            <Field id="rent-amount" label="Jumlah dibayar" required>
+              <Input id="rent-amount" type="number" min={1} value={pay.amount} onChange={(e) => setPay({ ...pay, amount: e.target.value })} required />
             </Field>
             {amountDiffers && (
-              <Field id="rent-reason" label="Alasan jumlah beda (wajib)">
-                <Textarea id="rent-reason" value={pay.reason} onChange={(e) => setPay({ ...pay, reason: e.target.value })} />
+              <Field id="rent-reason" label="Alasan jumlah beda (wajib)" required>
+                <Textarea id="rent-reason" value={pay.reason} onChange={(e) => setPay({ ...pay, reason: e.target.value })} required />
               </Field>
             )}
             <Field id="rent-photo" label="Foto bukti (dianjurkan)">
@@ -201,13 +201,13 @@ export function VehicleRentalScreen(data: VehicleRentalScreenData) {
 
       <Dialog
         open={!!cancel} onClose={() => setCancel(null)} title="Batalkan pembayaran sewa"
-        footer={<><Button variant="secondary" disabled={busy} onClick={() => setCancel(null)}>Tutup</Button><Button variant="danger" loading={busy} onClick={submitCancel}>Batalkan pembayaran</Button></>}
+        footer={<><Button variant="secondary" disabled={busy} onClick={() => setCancel(null)}>Tutup</Button><Button variant="danger" loading={busy} data-check-required onClick={submitCancel}>Batalkan pembayaran</Button></>}
       >
         {cancel && (
           <div className="space-y-3">
             {error && <Alert tone="danger">{error}</Alert>}
-            <Field id="rent-cancel" label="Alasan (wajib)">
-              <Textarea id="rent-cancel" value={cancel.reason} onChange={(e) => setCancel({ ...cancel, reason: e.target.value })} />
+            <Field id="rent-cancel" label="Alasan (wajib)" required>
+              <Textarea id="rent-cancel" value={cancel.reason} onChange={(e) => setCancel({ ...cancel, reason: e.target.value })} required minLength={5} />
             </Field>
           </div>
         )}

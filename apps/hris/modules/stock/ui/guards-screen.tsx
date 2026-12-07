@@ -39,7 +39,7 @@ function SplitDialog({ screen, onClose }: { screen: GuardScreen; onClose: () => 
       <div className="flex justify-end gap-2">
         <Button variant="secondary" onClick={onClose}>Batal</Button>
         {preview
-          ? <Button loading={busy} disabled={resplit && reason.trim().length < 5} onClick={() => run(true)}>Ya, simpan pembagian</Button>
+          ? <Button loading={busy} data-check-required onClick={() => run(true)}>Ya, simpan pembagian</Button>
           : <Button loading={busy} onClick={() => run(false)}>Lihat pratinjau</Button>}
       </div>
     }>
@@ -63,8 +63,8 @@ function SplitDialog({ screen, onClose }: { screen: GuardScreen; onClose: () => 
           </div>
         )}
         {preview && resplit && (
-          <Field id="split-reason" label="Alasan bagi ulang (wajib)">
-            <Textarea id="split-reason" rows={2} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
+          <Field id="split-reason" label="Alasan bagi ulang (wajib)" required>
+            <Textarea id="split-reason" rows={2} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} required minLength={5} />
           </Field>
         )}
       </div>
@@ -91,18 +91,18 @@ function MoveDialog({ screen, productIds, onClose }: { screen: GuardScreen; prod
     <Dialog open dismissible={false} onClose={onClose} title={`Pindahkan ${productIds.length} barang`} footer={
       <div className="flex justify-end gap-2">
         <Button variant="secondary" onClick={onClose}>Batal</Button>
-        <Button loading={busy} disabled={!to || reason.trim().length < 5} onClick={save}>Pindahkan</Button>
+        <Button loading={busy} data-check-required onClick={save}>Pindahkan</Button>
       </div>
     }>
       <div className="space-y-3">
-        <Field id="move-to" label="Penjaga baru">
-          <Select id="move-to" value={to} onChange={(e) => setTo(e.target.value)}>
+        <Field id="move-to" label="Penjaga baru" required>
+          <Select id="move-to" required value={to} onChange={(e) => setTo(e.target.value)}>
             <option value="">— pilih —</option>
             {screen.keepers.map((k) => <option key={k.employeeId} value={k.employeeId}>{k.name} ({k.count} barang)</option>)}
           </Select>
         </Field>
-        <Field id="move-reason" label="Alasan (wajib)">
-          <Textarea id="move-reason" rows={2} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
+        <Field id="move-reason" label="Alasan (wajib)" required>
+          <Textarea id="move-reason" rows={2} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} required minLength={5} />
         </Field>
       </div>
     </Dialog>
@@ -129,7 +129,7 @@ function ModeDialog({ screen, onClose }: { screen: GuardScreen; onClose: () => v
     <Dialog open dismissible={false} onClose={onClose} title="Mode cabang" footer={
       <div className="flex justify-end gap-2">
         <Button variant="secondary" onClick={onClose}>Batal</Button>
-        <Button loading={busy} disabled={reason.trim().length < 5 || (mode === 'SINGLE' && !employeeId)} onClick={save}>Simpan</Button>
+        <Button loading={busy} data-check-required onClick={save}>Simpan</Button>
       </div>
     }>
       <div className="space-y-3 text-sm">
@@ -140,15 +140,15 @@ function ModeDialog({ screen, onClose }: { screen: GuardScreen; onClose: () => v
           </Select>
         </Field>
         {mode === 'SINGLE' && (
-          <Field id="mode-person" label="Penanggung" hint="Semua barang cabang langsung dipindah ke orang ini.">
-            <Select id="mode-person" value={employeeId} onChange={(e) => setEmployeeId(e.target.value)}>
+          <Field id="mode-person" label="Penanggung" required hint="Semua barang cabang langsung dipindah ke orang ini.">
+            <Select id="mode-person" required value={employeeId} onChange={(e) => setEmployeeId(e.target.value)}>
               <option value="">— pilih —</option>
               {screen.candidates.map((c) => <option key={c.id} value={c.id}>{c.name} · {c.branch}</option>)}
             </Select>
           </Field>
         )}
-        <Field id="mode-reason" label="Alasan (wajib)">
-          <Textarea id="mode-reason" rows={2} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
+        <Field id="mode-reason" label="Alasan (wajib)" required>
+          <Textarea id="mode-reason" rows={2} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} required minLength={5} />
         </Field>
       </div>
     </Dialog>

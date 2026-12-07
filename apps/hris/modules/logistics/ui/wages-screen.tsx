@@ -98,26 +98,26 @@ export function WagesScreen({ start, end, prev, next, today, rows, people, canMa
       <Dialog
         open={manual} onClose={() => setManual(false)} title="Ritase tangan"
         footer={<><Button variant="secondary" disabled={busy} onClick={() => setManual(false)}>Batal</Button>
-          <Button loading={busy} onClick={async () => {
+          <Button loading={busy} data-check-required onClick={async () => {
             if (await send({ action: 'manual_wage', ...form, employeeId: Number(form.employeeId), vehicleId: Number(form.vehicleId), routeId: Number(form.routeId) }, 'Ritase tangan tercatat.')) setManual(false);
           }}>Simpan</Button></>}
       >
         <div className="space-y-3">
           <p className="text-ink-muted">Hanya untuk darurat (misalnya salah awak atau HP rusak). Paling jauh {manualDays} hari ke belakang. Jenis mengikuti rute: rute kirim = ritase, rute belanja = upah belanja.</p>
           {error && <Alert tone="danger">{error}</Alert>}
-          <Field id="mw-person" label="Karyawan">
-            <Select id="mw-person" value={form.employeeId} onChange={(e) => setForm({ ...form, employeeId: e.target.value })}>
+          <Field id="mw-person" label="Karyawan" required>
+            <Select id="mw-person" required value={form.employeeId} onChange={(e) => setForm({ ...form, employeeId: e.target.value })}>
               <option value="">Pilih</option>{options.people.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
             </Select>
           </Field>
-          <Field id="mw-date" label="Tanggal trip"><Input id="mw-date" type="date" min={earliest} max={today} value={form.tripDate} onChange={(e) => setForm({ ...form, tripDate: e.target.value })} /></Field>
-          <Field id="mw-vehicle" label="Mobil">
-            <Select id="mw-vehicle" value={form.vehicleId} onChange={(e) => setForm({ ...form, vehicleId: e.target.value })}>
+          <Field id="mw-date" label="Tanggal trip" required><Input id="mw-date" type="date" min={earliest} max={today} value={form.tripDate} onChange={(e) => setForm({ ...form, tripDate: e.target.value })} required /></Field>
+          <Field id="mw-vehicle" label="Mobil" required>
+            <Select id="mw-vehicle" required value={form.vehicleId} onChange={(e) => setForm({ ...form, vehicleId: e.target.value })}>
               <option value="">Pilih</option>{options.vehicles.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
             </Select>
           </Field>
-          <Field id="mw-route" label="Rute">
-            <Select id="mw-route" value={form.routeId} onChange={(e) => setForm({ ...form, routeId: e.target.value })}>
+          <Field id="mw-route" label="Rute" required>
+            <Select id="mw-route" required value={form.routeId} onChange={(e) => setForm({ ...form, routeId: e.target.value })}>
               <option value="">Pilih</option>{options.routes.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
             </Select>
           </Field>
@@ -127,7 +127,7 @@ export function WagesScreen({ start, end, prev, next, today, rows, people, canMa
             </Select>
           </Field>
           <label className="flex items-center gap-2"><input type="checkbox" checked={form.withAssistant} onChange={(e) => setForm({ ...form, withAssistant: e.target.checked })} /> Trip itu berkenek</label>
-          <Field id="mw-reason" label="Alasan"><Textarea id="mw-reason" value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })} /></Field>
+          <Field id="mw-reason" label="Alasan" required><Textarea id="mw-reason" value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })} required minLength={5} /></Field>
           <label className="flex items-center gap-2"><input type="checkbox" checked={form.confirmTwice} onChange={(e) => setForm({ ...form, confirmTwice: e.target.checked })} /> Memang dua kali jalan (bila sudah ada catatan yang sama)</label>
         </div>
       </Dialog>
@@ -135,14 +135,14 @@ export function WagesScreen({ start, end, prev, next, today, rows, people, canMa
       <Dialog
         open={!!cancel} onClose={() => setCancel(null)} title="Batalkan ritase"
         footer={<><Button variant="secondary" disabled={busy} onClick={() => setCancel(null)}>Batal</Button>
-          <Button variant="danger" loading={busy} onClick={async () => { if (cancel && await send({ action: 'cancel_wage', wageId: cancel.id, reason }, 'Ritase dibatalkan.')) setCancel(null); }}>Batalkan ritase</Button></>}
+          <Button variant="danger" loading={busy} data-check-required onClick={async () => { if (cancel && await send({ action: 'cancel_wage', wageId: cancel.id, reason }, 'Ritase dibatalkan.')) setCancel(null); }}>Batalkan ritase</Button></>}
       >
         {cancel && (
           <div className="space-y-3">
             <p>{cancel.name} · {cancel.kindLabel} {cancel.route} · {cancel.date}</p>
             <p className="text-ink-muted">Tidak dihapus: tetap tampil bertanda dibatalkan beserta alasannya.</p>
             {error && <Alert tone="danger">{error}</Alert>}
-            <Field id="cw-reason" label="Alasan"><Textarea id="cw-reason" value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
+            <Field id="cw-reason" label="Alasan" required><Textarea id="cw-reason" value={reason} onChange={(e) => setReason(e.target.value)} required minLength={5} /></Field>
           </div>
         )}
       </Dialog>

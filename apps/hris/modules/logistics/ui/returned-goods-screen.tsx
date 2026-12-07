@@ -89,7 +89,6 @@ export function ReturnedGoodsScreen({ warehouse, owner, done, canReceive, from }
   }
 
   const receive = canReceive ? open : undefined;
-  const ready = !!result && !!photo && (result === 'MATCH' || note.trim().length >= 5);
   return (
     <div className="space-y-4">
       <p className="text-sm text-ink-muted">
@@ -114,7 +113,7 @@ export function ReturnedGoodsScreen({ warehouse, owner, done, canReceive, from }
       <Dialog
         open={!!target} onClose={() => setTarget(null)}
         title={target ? `${target.next === 'OWNER' ? `Terima di ${target.owner}` : 'Terima di Gudang'}: ${target.destination}` : ''}
-        footer={<><Button variant="secondary" disabled={busy} onClick={() => setTarget(null)}>Batal</Button><Button loading={busy} disabled={!ready} onClick={save}>Simpan</Button></>}
+        footer={<><Button variant="secondary" disabled={busy} onClick={() => setTarget(null)}>Batal</Button><Button loading={busy} data-check-required onClick={save}>Simpan</Button></>}
       >
         {target && (
           <div className="space-y-3">
@@ -123,12 +122,12 @@ export function ReturnedGoodsScreen({ warehouse, owner, done, canReceive, from }
             {target.items.length > 0 && (
               <ul className="list-disc pl-5 text-sm">{target.items.map((i, n) => <li key={n}>{i.name}: {i.quantity} {i.unit}</li>)}</ul>
             )}
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-2 gap-2" data-required data-filled={result ? 'true' : 'false'} data-required-message="Pilih Sesuai atau Tidak sesuai.">
               <Button variant={result === 'MATCH' ? 'primary' : 'secondary'} onClick={() => setResult('MATCH')}>Sesuai</Button>
               <Button variant={result === 'MISMATCH' ? 'danger' : 'secondary'} onClick={() => setResult('MISMATCH')}>Tidak sesuai</Button>
             </div>
-            <Field id="receive-note" label={result === 'MISMATCH' ? 'Apa yang tidak sesuai? (wajib)' : 'Catatan (boleh kosong)'}>
-              <Textarea id="receive-note" value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} placeholder="Contoh: kurang 1 dus" />
+            <Field id="receive-note" label={result === 'MISMATCH' ? 'Apa yang tidak sesuai? (wajib)' : 'Catatan (boleh kosong)'} required={result === 'MISMATCH'}>
+              <Textarea id="receive-note" value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} required={result === 'MISMATCH'} minLength={5} placeholder="Contoh: kurang 1 dus" />
             </Field>
             {photo ? (
               <>
@@ -136,7 +135,11 @@ export function ReturnedGoodsScreen({ warehouse, owner, done, canReceive, from }
                 <img src={URL.createObjectURL(photo)} alt="Foto barang diterima" className="w-full rounded-lg" />
                 <Button variant="secondary" size="sm" disabled={busy} onClick={() => setPhoto(null)}>Ulangi foto</Button>
               </>
-            ) : <LiveCamera onPhoto={setPhoto} onError={setError} label="Foto barang yang diterima" />}
+            ) : (
+              <div data-required data-filled="false" data-required-message="Ambil foto barang yang diterima dulu.">
+                <LiveCamera onPhoto={setPhoto} onError={setError} label="Foto barang yang diterima" />
+              </div>
+            )}
           </div>
         )}
       </Dialog>

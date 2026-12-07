@@ -8,7 +8,7 @@ import { Field, Input, Textarea } from '@/components/ui/field';
 import { Badge, Card, EmptyState } from '@/components/ui/surface';
 import { useToast } from '@/components/ui/toast';
 import { postJson } from '@/lib/post-json';
-import { REASON_MAX } from '../rules/promo';
+import { REASON_MAX, REASON_MIN } from '../rules/promo';
 import type { PromoReviewCard, PromoReviewScreen } from '../server/review';
 
 function DecideDialog({ card, mode, onClose }: { card: PromoReviewCard; mode: 'CORRECT' | 'REJECT'; onClose: () => void }) {
@@ -30,17 +30,17 @@ function DecideDialog({ card, mode, onClose }: { card: PromoReviewCard; mode: 'C
     <Dialog open onClose={onClose} title={mode === 'REJECT' ? 'Tolak laporan promo' : 'Koreksi jumlah'} footer={
       <div className="flex justify-end gap-2">
         <Button variant="secondary" onClick={onClose}>Batal</Button>
-        <Button variant={mode === 'REJECT' ? 'danger' : 'primary'} loading={busy} disabled={reason.trim().length < 10} onClick={save}>{mode === 'REJECT' ? 'Tolak' : 'Setujui dengan koreksi'}</Button>
+        <Button variant={mode === 'REJECT' ? 'danger' : 'primary'} loading={busy} data-check-required onClick={save}>{mode === 'REJECT' ? 'Tolak' : 'Setujui dengan koreksi'}</Button>
       </div>
     }>
       <p className="text-sm">{card.reporter} · {card.product} · nota {card.receiptNo} · klaim {card.qtyClaimed} {card.unit}</p>
       {mode === 'CORRECT' && (
-        <Field id="promo-fix" label={`Jumlah disetujui (${card.unit})`} hint="Klaim awal tetap tersimpan.">
-          <Input id="promo-fix" type="number" min={1} value={qty} onChange={(e) => setQty(e.target.value)} />
+        <Field id="promo-fix" label={`Jumlah disetujui (${card.unit})`} required hint="Klaim awal tetap tersimpan.">
+          <Input id="promo-fix" type="number" min={1} value={qty} onChange={(e) => setQty(e.target.value)} required />
         </Field>
       )}
-      <Field id="promo-why" label="Alasan (dibaca pelapor, paling sedikit 10 huruf)">
-        <Textarea id="promo-why" rows={2} maxLength={REASON_MAX} value={reason} onChange={(e) => setReason(e.target.value)} />
+      <Field id="promo-why" label="Alasan (dibaca pelapor, paling sedikit 10 huruf)" required>
+        <Textarea id="promo-why" rows={2} maxLength={REASON_MAX} value={reason} onChange={(e) => setReason(e.target.value)} required minLength={REASON_MIN} />
       </Field>
     </Dialog>
   );

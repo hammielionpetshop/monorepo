@@ -114,14 +114,14 @@ export function FleetScreen({ vehicles, routes, canEdit, canOwner, garage, branc
           </p>
           {garage.name && !garage.hasPoint && <Alert tone="warn">Titik cabang {garage.name} belum diisi di Lokasi & QR Cabang, jadi Sampai Garasi ditolak.</Alert>}
           {canOwner && (
-            <div className="flex flex-wrap items-end gap-2">
-              <Field id="garage-branch" label="Cabang titik garasi">
-                <Select id="garage-branch" value={garageId} onChange={(e) => setGarageId(e.target.value)}>
+            <div data-required-scope className="flex flex-wrap items-end gap-2">
+              <Field id="garage-branch" label="Cabang titik garasi" required>
+                <Select id="garage-branch" required value={garageId} onChange={(e) => setGarageId(e.target.value)}>
                   <option value="">Pilih cabang</option>
                   {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
                 </Select>
               </Field>
-              <Button size="sm" disabled={busy || !garageId} onClick={() => send({ action: 'set_garage', branchId: Number(garageId) }, 'Titik garasi tersimpan.')}>Simpan</Button>
+              <Button size="sm" disabled={busy} data-check-required onClick={() => send({ action: 'set_garage', branchId: Number(garageId) }, 'Titik garasi tersimpan.')}>Simpan</Button>
             </div>
           )}
         </Card>
@@ -134,12 +134,12 @@ export function FleetScreen({ vehicles, routes, canEdit, canOwner, garage, branc
                 <Button size="sm" disabled={busy} onClick={() => send({ action: 'fence_on' }, 'Pemeriksaan titik garasi menyala lagi.')}>Nyalakan lagi sekarang</Button>
               </>
             ) : (
-              <>
+              <div data-required-scope className="space-y-3">
                 <p className="text-sm text-ink-muted">Untuk uji coba dari luar gudang. Paling lama 24 jam, menyala lagi sendiri; Sampai Garasi selama mati bertanda.</p>
-                <Field id="fence-hours" label="Lama mati (jam)"><Input id="fence-hours" type="number" min={1} max={24} value={fenceHours} onChange={(e) => setFenceHours(e.target.value)} /></Field>
-                <Field id="fence-reason" label="Alasan"><Textarea id="fence-reason" value={fenceReason} onChange={(e) => setFenceReason(e.target.value)} /></Field>
-                <Button size="sm" variant="danger" disabled={busy} onClick={() => send({ action: 'fence_off', hours: Number(fenceHours), reason: fenceReason }, 'Pemeriksaan titik garasi dimatikan.')}>Matikan sementara</Button>
-              </>
+                <Field id="fence-hours" label="Lama mati (jam)" required><Input id="fence-hours" type="number" min={1} max={24} value={fenceHours} onChange={(e) => setFenceHours(e.target.value)} required /></Field>
+                <Field id="fence-reason" label="Alasan" required><Textarea id="fence-reason" value={fenceReason} onChange={(e) => setFenceReason(e.target.value)} required minLength={5} /></Field>
+                <Button size="sm" variant="danger" disabled={busy} data-check-required onClick={() => send({ action: 'fence_off', hours: Number(fenceHours), reason: fenceReason }, 'Pemeriksaan titik garasi dimatikan.')}>Matikan sementara</Button>
+              </div>
             )}
           </Card>
         )}
@@ -147,16 +147,16 @@ export function FleetScreen({ vehicles, routes, canEdit, canOwner, garage, branc
 
       <Dialog
         open={!!edit} onClose={() => setEdit(null)} title={edit?.kind === 'vehicle' ? (edit.id ? 'Ubah mobil' : 'Tambah mobil') : edit?.id ? 'Ubah rute' : 'Tambah rute'}
-        footer={<><Button variant="secondary" disabled={busy} onClick={() => setEdit(null)}>Batal</Button><Button loading={busy} onClick={saveEdit}>Simpan</Button></>}
+        footer={<><Button variant="secondary" disabled={busy} onClick={() => setEdit(null)}>Batal</Button><Button loading={busy} data-check-required onClick={saveEdit}>Simpan</Button></>}
       >
         {edit && (
           <div className="space-y-3">
             {error && <Alert tone="danger">{error}</Alert>}
-            <Field id="edit-name" label={edit.kind === 'vehicle' ? 'Nama mobil' : edit.routeKind === 'SHOPPING' ? 'Nama supplier' : 'Nama rute'}>
-              <Input id="edit-name" value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} />
+            <Field id="edit-name" label={edit.kind === 'vehicle' ? 'Nama mobil' : edit.routeKind === 'SHOPPING' ? 'Nama supplier' : 'Nama rute'} required>
+              <Input id="edit-name" value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} required />
             </Field>
             {edit.kind === 'vehicle' ? (
-              <Field id="edit-plate" label="Plat nomor"><Input id="edit-plate" value={edit.plate} onChange={(e) => setEdit({ ...edit, plate: e.target.value })} /></Field>
+              <Field id="edit-plate" label="Plat nomor" required><Input id="edit-plate" value={edit.plate} onChange={(e) => setEdit({ ...edit, plate: e.target.value })} required /></Field>
             ) : (
               <Field id="edit-kind" label="Jenis" hint="Tidak bisa diubah sesudah rute pernah dipakai trip.">
                 <Select id="edit-kind" value={edit.routeKind} onChange={(e) => setEdit({ ...edit, routeKind: e.target.value as 'DELIVERY' | 'SHOPPING' })}>

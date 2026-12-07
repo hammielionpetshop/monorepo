@@ -165,7 +165,7 @@ export function LoadReportsScreen({ rows, branches, filter }: { rows: LoadReport
 
       <Dialog
         open={open} onClose={() => setOpen(false)} title="Buat laporan muat toko"
-        footer={<><Button variant="secondary" disabled={busy} onClick={() => setOpen(false)}>Batal</Button><Button loading={busy} disabled={!chosen.length || !branchId} onClick={create}>Lanjut foto</Button></>}
+        footer={<><Button variant="secondary" disabled={busy} onClick={() => setOpen(false)}>Batal</Button><Button loading={busy} data-check-required onClick={create}>Lanjut foto</Button></>}
       >
         <div className="space-y-3">
           {error && <Alert tone="danger">{error}</Alert>}
@@ -176,7 +176,9 @@ export function LoadReportsScreen({ rows, branches, filter }: { rows: LoadReport
               </Select>
             </Field>
           )}
-          {branchId && <NotePicker branchId={branchId} chosen={chosen} onChange={setChosen} />}
+          <div data-required data-filled={chosen.length > 0 ? 'true' : 'false'} data-required-message="Pilih nota kasirnya dulu.">
+            {branchId && <NotePicker branchId={branchId} chosen={chosen} onChange={setChosen} />}
+          </div>
           {chosen.length > 0 && <p className="text-sm">Dipilih {chosen.length} nota untuk <b>{chosen[0].store}</b>.</p>}
         </div>
       </Dialog>
@@ -315,16 +317,18 @@ export function LoadReportDetailScreen({ report }: { report: Detail }) {
 
       <Dialog
         open={addNotes} onClose={() => setAddNotes(false)} title={`Tambah nota ${report.store}`}
-        footer={<><Button variant="secondary" disabled={busy} onClick={() => setAddNotes(false)}>Batal</Button><Button loading={busy} disabled={!extra.length} onClick={async () => { if (await send({ action: 'add_notes', reportId: report.id, transactionIds: extra.map((n) => n.transactionId) }, 'Nota ditambahkan.')) setAddNotes(false); }}>Tambah</Button></>}
+        footer={<><Button variant="secondary" disabled={busy} onClick={() => setAddNotes(false)}>Batal</Button><Button loading={busy} data-check-required onClick={async () => { if (await send({ action: 'add_notes', reportId: report.id, transactionIds: extra.map((n) => n.transactionId) }, 'Nota ditambahkan.')) setAddNotes(false); }}>Tambah</Button></>}
       >
-        <NotePicker branchId={report.branchId} customerId={report.customerId} chosen={extra} onChange={setExtra} />
+        <div data-required data-filled={extra.length > 0 ? 'true' : 'false'} data-required-message="Pilih nota yang mau ditambahkan.">
+          <NotePicker branchId={report.branchId} customerId={report.customerId} chosen={extra} onChange={setExtra} />
+        </div>
       </Dialog>
       <Dialog
         open={cancelOpen} onClose={() => setCancelOpen(false)} title="Batalkan laporan muat toko"
-        footer={<><Button variant="secondary" disabled={busy} onClick={() => setCancelOpen(false)}>Kembali</Button><Button variant="danger" loading={busy} disabled={reason.trim().length < 5} onClick={async () => { if (await send({ action: 'cancel', reportId: report.id, reason }, 'Laporan muat dibatalkan.')) setCancelOpen(false); }}>Batalkan</Button></>}
+        footer={<><Button variant="secondary" disabled={busy} onClick={() => setCancelOpen(false)}>Kembali</Button><Button variant="danger" loading={busy} data-check-required onClick={async () => { if (await send({ action: 'cancel', reportId: report.id, reason }, 'Laporan muat dibatalkan.')) setCancelOpen(false); }}>Batalkan</Button></>}
       >
-        <Field id="load-cancel-reason" label="Alasan (wajib)">
-          <Textarea id="load-cancel-reason" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} placeholder="Contoh: salah pilih nota" />
+        <Field id="load-cancel-reason" label="Alasan (wajib)" required>
+          <Textarea id="load-cancel-reason" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} required minLength={5} placeholder="Contoh: salah pilih nota" />
         </Field>
         <p className="mt-2 text-sm text-ink-muted">Nota dilepas dan bisa dipakai laporan lain. Riwayat dan fotonya tetap tersimpan.</p>
       </Dialog>

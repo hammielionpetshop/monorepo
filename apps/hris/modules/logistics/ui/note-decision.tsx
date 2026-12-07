@@ -53,7 +53,7 @@ export function NoteDecision({ noteId, number, mode, link }: { noteId: number; n
       </div>
       <Dialog
         open={!!ask} onClose={() => setAsk(null)} title={ask ? `${titles[ask]} ${number}` : ''}
-        footer={<><Button variant="secondary" disabled={busy} onClick={() => setAsk(null)}>Batal</Button><Button loading={busy} onClick={run}>Simpan</Button></>}
+        footer={<><Button variant="secondary" disabled={busy} onClick={() => setAsk(null)}>Batal</Button><Button loading={busy} data-check-required onClick={run}>Simpan</Button></>}
       >
         <div className="space-y-3">
           {error && <Alert tone="danger">{error}</Alert>}
@@ -64,8 +64,8 @@ export function NoteDecision({ noteId, number, mode, link }: { noteId: number; n
                 HRIS tidak mengubah nota. Batalkan atau koreksi notanya di Back Office
                 {link && <> (<a href={link} target="_blank" rel="noreferrer" className="underline">buka nota</a>)</>}.
               </Alert>
-              <Field id="drop-reason" label="Alasan">
-                <Textarea id="drop-reason" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} />
+              <Field id="drop-reason" label="Alasan" required>
+                <Textarea id="drop-reason" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} required />
               </Field>
             </>
           )}

@@ -134,15 +134,17 @@ export function SelfDeliveryScreen({ data }: { data: SelfDeliveryScreenData }) {
           <h2 className="font-semibold">Nota kurir yang perlu diantar{data.branch ? ` · ${data.branch}` : ''}</h2>
           {!data.onDuty && <Alert tone="warn">Absen masuk dulu. Mulai antar hanya bisa sesudah absen masuk dan sebelum absen pulang.</Alert>}
           {!all.length ? <EmptyState title="Tidak ada nota kurir yang menunggu diantar." /> : (
-            <>
+            <div data-required-scope className="space-y-3">
+              <div data-required data-filled={picked.length > 0 ? 'true' : 'false'} data-required-message="Pilih nota yang akan diantar." className="space-y-3">
               <TaskList title="Untuk Anda" tasks={data.tasks.mine} picked={picked} toggle={toggle} />
               <TaskList title="Nota kurir lain di cabang ini" hint="Pengantar di kasir orang lain atau belum dipasangkan. Bila Anda yang mengantar, nota ditandai pengantar beda dengan kasir; bonus ongkir tetap mengikuti kasir."
                 tasks={data.tasks.others} picked={picked} toggle={toggle} />
-              <Button block className="min-h-12" disabled={!picked.length || !data.onDuty || picked.length > SELF_MAX_STOPS}
+              </div>
+              <Button block className="min-h-12" disabled={!data.onDuty || picked.length > SELF_MAX_STOPS} data-check-required
                 onClick={() => setStep({ kind: 'start', tasks: all.filter((t) => picked.includes(t.transactionId)) })}>
                 Mulai antar ({picked.length} nota) · Foto 1
               </Button>
-            </>
+            </div>
           )}
         </Card>
       )}
@@ -365,6 +367,8 @@ function DeliverFlow({ tripId, stop, onDone }: { tripId: number; stop: SelfStopV
   const [error, setError] = useState<string | null>(null);
   const clean = cleanPayment(bill, method, partial ? Number(partial) : null);
   const promiseCheck = clean.ok ? cleanPromise(clean.method, promise, wibDate(new Date())) : null;
+  // Kotak kosong ditunjuk penjaga kotak wajib; tombol Lanjut hanya mati untuk angka/tanggal yang salah.
+  const payEmpty = !method || (method === 'PARTIAL' && !partial) || (needsPromise(method) && !promise);
 
   async function send() {
     if (!photo || !clean.ok) return;
@@ -399,15 +403,15 @@ function DeliverFlow({ tripId, stop, onDone }: { tripId: number; stop: SelfStopV
       ) : <LiveCamera onPhoto={setPhoto} onError={setError} />)}
       {page === 'PAY' && (
         <>
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-2 gap-2" data-required data-filled={method ? 'true' : 'false'} data-required-message="Pilih cara bayar.">
             {CHOSEN_METHODS.map((m) => (
               <Button key={m} className="min-h-12" variant={method === m ? 'primary' : 'secondary'} onClick={() => { setMethod(m); setError(null); }}>{PAYMENT_LABELS[m]}</Button>
             ))}
           </div>
           {method && <p className="text-sm text-ink-muted">{PAYMENT_HINTS[method]}</p>}
           {method === 'PARTIAL' && (
-            <Field id="self-partial" label="Uang cash yang diterima (Rp)" hint={`Kurang dari tagihan ${rupiah(bill)}.`}>
-              <Input id="self-partial" inputMode="numeric" value={partial} onChange={(e) => setPartial(e.target.value.replace(/\D/g, '').slice(0, 12))} />
+            <Field id="self-partial" label="Uang cash yang diterima (Rp)" required hint={`Kurang dari tagihan ${rupiah(bill)}.`}>
+              <Input id="self-partial" inputMode="numeric" value={partial} onChange={(e) => setPartial(e.target.value.replace(/\D/g, '').slice(0, 12))} required />
             </Field>
           )}
           {method === 'PARTIAL' && partial && !clean.ok && <p className="text-xs text-danger-fg">{clean.error}</p>}
@@ -415,7 +419,7 @@ function DeliverFlow({ tripId, stop, onDone }: { tripId: number; stop: SelfStopV
           {promiseCheck && !promiseCheck.ok && <p className="text-xs text-danger-fg">{promiseCheck.error}</p>}
           <div className="flex gap-2">
             <Button variant="secondary" className="min-h-12" onClick={() => setPage('PHOTO')}>Kembali</Button>
-            <Button block className="min-h-12" disabled={!clean.ok || !promiseCheck?.ok} onClick={() => setPage(method === 'TRANSFER' ? 'PROOF' : 'SUMMARY')}>Lanjut</Button>
+            <Button block className="min-h-12" disabled={!payEmpty && (!clean.ok || !promiseCheck?.ok)} data-check-required onClick={() => setPage(method === 'TRANSFER' ? 'PROOF' : 'SUMMARY')}>Lanjut</Button>
           </div>
         </>
       )}
@@ -463,7 +467,6 @@ function OutcomeFlow({ tripId, stop, outcome, reasons, onDone }: {
   const [photo, setPhoto] = useState<Blob | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const ready = !!code && (code !== OTHER || note.trim().length >= 5);
   const label = outcome === 'TOMORROW' ? 'Kirim Besok' : 'Gagal';
   async function send() {
     if (!photo || !code) return;
@@ -482,17 +485,17 @@ function OutcomeFlow({ tripId, stop, outcome, reasons, onDone }: {
   return (
     <FlowCard title={`${label}: ${stop.destination}`} sub={outcome === 'TOMORROW' ? 'Nota kembali ke daftar tugas.' : 'Barang dibawa kembali; cabang memutuskan kirim ulang atau batal.'}
       error={error} busy={busy} onCancel={() => onDone(false)}>
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-2 gap-2" data-required data-filled={code ? 'true' : 'false'} data-required-message="Pilih alasannya dulu.">
         {reasons.map((r) => <Button key={r.code} className="min-h-11" variant={code === r.code ? 'primary' : 'secondary'} onClick={() => setCode(r.code)}>{r.label}</Button>)}
       </div>
-      <Field id="self-outcome-note" label={code === OTHER ? 'Keterangan (wajib)' : 'Keterangan (boleh kosong)'}>
-        <Textarea id="self-outcome-note" value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} />
+      <Field id="self-outcome-note" label={code === OTHER ? 'Keterangan (wajib)' : 'Keterangan (boleh kosong)'} required={code === OTHER}>
+        <Textarea id="self-outcome-note" value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} required={code === OTHER} minLength={5} />
       </Field>
       {photo ? (
         <>
           <Photo blob={photo} alt="Foto di tujuan" />
           <div className="flex gap-2">
-            <Button block className="min-h-12" loading={busy} disabled={!ready} onClick={send}>Simpan {label}</Button>
+            <Button block className="min-h-12" loading={busy} data-check-required onClick={send}>Simpan {label}</Button>
             <Button variant="secondary" className="min-h-12" disabled={busy} onClick={() => setPhoto(null)}>Ulangi</Button>
           </div>
         </>
@@ -516,7 +519,6 @@ function FinishFlow({ data, onDone }: { data: SelfDeliveryScreenData; onDone: (s
     ? gapMinutes(new Date(data.startedAtIso), toDate(times[0]), toDate(times[times.length - 1]), new Date()) : 0;
   const needReason = gap >= data.gapLimit;
   const cash = trip.stops.reduce((sum, s) => sum + (s.payment && (s.payment.method === 'CASH' || s.payment.method === 'PARTIAL') ? s.payment.received : 0), 0);
-  const ready = !needReason || (!!code && (code !== OTHER || note.trim().length >= 5));
   async function send() {
     if (!photo) return;
     setBusy(true);
@@ -540,11 +542,11 @@ function FinishFlow({ data, onDone }: { data: SelfDeliveryScreenData; onDone: (s
       {needReason && (
         <>
           <p className="text-sm">Lama berangkat dan lama kembali berselisih ± {gap} menit. Pilih alasannya.</p>
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-2 gap-2" data-required data-filled={code ? 'true' : 'false'} data-required-message="Pilih alasan selisihnya.">
             {data.gapReasons.map((r) => <Button key={r.code} className="min-h-11" variant={code === r.code ? 'primary' : 'secondary'} onClick={() => setCode(r.code)}>{r.label}</Button>)}
           </div>
-          <Field id="self-gap-note" label={code === OTHER ? 'Keterangan (wajib)' : 'Keterangan (boleh kosong)'}>
-            <Textarea id="self-gap-note" value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} />
+          <Field id="self-gap-note" label={code === OTHER ? 'Keterangan (wajib)' : 'Keterangan (boleh kosong)'} required={code === OTHER}>
+            <Textarea id="self-gap-note" value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} required={code === OTHER} minLength={5} />
           </Field>
         </>
       )}
@@ -552,7 +554,7 @@ function FinishFlow({ data, onDone }: { data: SelfDeliveryScreenData; onDone: (s
         <>
           <Photo blob={photo} alt="Foto kembali di cabang" />
           <div className="flex gap-2">
-            <Button block className="min-h-12" loading={busy} disabled={!ready} onClick={send}>Simpan kembali</Button>
+            <Button block className="min-h-12" loading={busy} data-check-required onClick={send}>Simpan kembali</Button>
             <Button variant="secondary" className="min-h-12" disabled={busy} onClick={() => setPhoto(null)}>Ulangi</Button>
           </div>
         </>
@@ -595,22 +597,21 @@ function PointFlow({ tripId, stop, pointKind, limitM, onDone }: { tripId: number
     onDone(true);
   }
   const accurate = !!where && where.accuracy <= limitM;
-  const reasonReady = !correction || reason.trim().length >= 5;
   return (
     <FlowCard title={`${correction ? 'Laporkan titik salah' : 'Pasang titik toko'}: ${stop.destination}`} error={error} busy={busy} onCancel={() => onDone(false)}>
       <p className="text-sm text-ink-muted">Berdiri di depan pintu toko. 1) Baca lokasi HP (akurasi {limitM} m atau kurang). 2) Foto depan toko.</p>
       <Button block variant={where ? 'secondary' : 'primary'} className="min-h-12" loading={reading} onClick={locate}>{where ? 'Baca lokasi lagi' : 'Baca lokasi HP'}</Button>
       {where && <p className={`text-sm ${accurate ? 'text-ink' : 'text-danger-fg'}`}>Akurasi {Math.round(where.accuracy)} m{accurate ? ' — cukup.' : ` — belum cukup (harus ≤ ${limitM} m).`}</p>}
       {correction && (
-        <Field id="self-point-reason" label="Kenapa titik lama salah? (wajib)">
-          <Textarea id="self-point-reason" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} />
+        <Field id="self-point-reason" label="Kenapa titik lama salah? (wajib)" required>
+          <Textarea id="self-point-reason" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} required minLength={5} />
         </Field>
       )}
       {accurate && (photo ? (
         <>
           <Photo blob={photo} alt="Foto depan toko" />
           <div className="flex gap-2">
-            <Button block loading={busy} disabled={!reasonReady} onClick={send} className="min-h-12">Simpan titik</Button>
+            <Button block loading={busy} data-check-required onClick={send} className="min-h-12">Simpan titik</Button>
             <Button variant="secondary" disabled={busy} onClick={() => setPhoto(null)} className="min-h-12">Ulangi</Button>
           </div>
         </>

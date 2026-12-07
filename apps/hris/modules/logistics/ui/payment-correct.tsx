@@ -22,8 +22,8 @@ export const defaultPromise = () => addDays(wibDate(new Date()), PROMISE_DEFAULT
 export function PromiseField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
   const today = wibDate(new Date());
   return (
-    <Field id="promise-date" label="Janji bayar sisa" hint={`Tanggal toko berjanji melunasi sisa. Bawaan ${PROMISE_DEFAULT_DAYS} hari, paling lama ${PROMISE_MAX_DAYS} hari.`}>
-      <Input id="promise-date" type="date" value={value} min={addDays(today, 1)} max={addDays(today, PROMISE_MAX_DAYS)} onChange={(e) => onChange(e.target.value)} />
+    <Field id="promise-date" label="Janji bayar sisa" required hint={`Tanggal toko berjanji melunasi sisa. Bawaan ${PROMISE_DEFAULT_DAYS} hari, paling lama ${PROMISE_MAX_DAYS} hari.`}>
+      <Input id="promise-date" type="date" value={value} min={addDays(today, 1)} max={addDays(today, PROMISE_MAX_DAYS)} onChange={(e) => onChange(e.target.value)} required />
     </Field>
   );
 }
@@ -54,6 +54,9 @@ export function PaymentCorrectForm({ target, onDone }: { target: CorrectTarget; 
   const keepsProof = target.method === 'TRANSFER' && target.hasProof;
   const proofMissing = clean.ok && clean.method === 'TRANSFER' && !proof && !keepsProof;
   const ready = clean.ok && !!promiseCheck?.ok && !proofMissing && reason.trim().length >= 5;
+  // Kotak kosong ditunjuk penjaga kotak wajib; tombol hanya mati untuk angka/tanggal yang salah.
+  const empty = !method || (method === 'PARTIAL' && !partial) || (needsPromise(method) && !promise)
+    || (method === 'TRANSFER' && !proof && !keepsProof) || reason.trim().length < 5;
 
   async function send() {
     if (!clean.ok) return;
@@ -78,31 +81,31 @@ export function PaymentCorrectForm({ target, onDone }: { target: CorrectTarget; 
         Tagihan saat Terkirim: <b className="tabular-nums">{rupiah(target.bill)}</b> · sekarang <b>{PAYMENT_LABELS[target.method]}</b>
         {target.received > 0 ? <> ({rupiah(target.received)})</> : null}
       </p>
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-2 gap-2" data-required data-filled={method ? 'true' : 'false'} data-required-message="Pilih cara bayar yang benar.">
         {CHOSEN_METHODS.map((m) => (
           <Button key={m} className="min-h-11" variant={method === m ? 'primary' : 'secondary'} onClick={() => { setMethod(m); setError(null); }}>{PAYMENT_LABELS[m]}</Button>
         ))}
       </div>
       {method && <p className="text-sm text-ink-muted">{PAYMENT_HINTS[method]}</p>}
       {method === 'PARTIAL' && (
-        <Field id="correct-partial" label="Uang cash yang diterima (Rp)" hint={`Kurang dari tagihan ${rupiah(target.bill)}.`}>
-          <Input id="correct-partial" inputMode="numeric" value={partial} onChange={(e) => setPartial(e.target.value.replace(/\D/g, '').slice(0, 12))} />
+        <Field id="correct-partial" label="Uang cash yang diterima (Rp)" required hint={`Kurang dari tagihan ${rupiah(target.bill)}.`}>
+          <Input id="correct-partial" inputMode="numeric" value={partial} onChange={(e) => setPartial(e.target.value.replace(/\D/g, '').slice(0, 12))} required />
         </Field>
       )}
       {method === 'PARTIAL' && partial && !clean.ok && <p className="text-xs text-danger-fg">{clean.error}</p>}
       {method && needsPromise(method) && <PromiseField value={promise} onChange={setPromise} />}
       {promiseCheck && !promiseCheck.ok && <p className="text-xs text-danger-fg">{promiseCheck.error}</p>}
       {method === 'TRANSFER' && (
-        <Field id="correct-proof" label="Foto bukti transfer" hint={keepsProof ? 'Kosongkan untuk memakai bukti transfer yang sudah ada.' : 'Wajib. Foto layar HP toko atau struk transfer.'}>
-          <input id="correct-proof" type="file" accept="image/*" className="block w-full text-sm" onChange={(e) => setProof(e.target.files?.[0] ?? null)} />
+        <Field id="correct-proof" label="Foto bukti transfer" required={!keepsProof} hint={keepsProof ? 'Kosongkan untuk memakai bukti transfer yang sudah ada.' : 'Wajib. Foto layar HP toko atau struk transfer.'}>
+          <input id="correct-proof" type="file" accept="image/*" className="block w-full text-sm" onChange={(e) => setProof(e.target.files?.[0] ?? null)} required={!keepsProof} />
         </Field>
       )}
-      <Field id="correct-reason" label="Alasan koreksi (wajib)" hint="Contoh: salah tekan, toko ternyata bayar cash penuh.">
-        <Textarea id="correct-reason" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} />
+      <Field id="correct-reason" label="Alasan koreksi (wajib)" required hint="Contoh: salah tekan, toko ternyata bayar cash penuh.">
+        <Textarea id="correct-reason" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} required minLength={5} />
       </Field>
       <div className="flex gap-2">
         <Button variant="secondary" disabled={busy} onClick={() => onDone(false)}>Batal</Button>
-        <Button block loading={busy} disabled={!ready} onClick={send}>Simpan koreksi</Button>
+        <Button block loading={busy} disabled={!ready && !empty} data-check-required onClick={send}>Simpan koreksi</Button>
       </div>
     </div>
   );

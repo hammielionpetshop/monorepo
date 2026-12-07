@@ -176,7 +176,7 @@ export function FuelPanel({ requests, canRecord, vehicles, drivers, fills, perio
       <Dialog
         open={!!mode} onClose={() => setMode(null)} title={title}
         footer={<><Button variant="secondary" disabled={busy} onClick={() => setMode(null)}>Tutup</Button>
-          <Button loading={busy} onClick={submit}>{mode?.kind === 'void' ? 'Batalkan catatan' : 'Simpan'}</Button></>}
+          <Button loading={busy} data-check-required onClick={submit}>{mode?.kind === 'void' ? 'Batalkan catatan' : 'Simpan'}</Button></>}
       >
         <div className="space-y-3">
           {error && <Alert tone="danger">{error}</Alert>}
@@ -185,14 +185,14 @@ export function FuelPanel({ requests, canRecord, vehicles, drivers, fills, perio
           )}
           {(mode?.kind === 'record' || (mode?.kind === 'correct' && !fromRequest)) && (
             <>
-              <Field id="fuel-vehicle" label="Mobil">
-                <Select id="fuel-vehicle" value={vehicleId} onChange={(e) => pickVehicle(e.target.value)}>
+              <Field id="fuel-vehicle" label="Mobil" required>
+                <Select id="fuel-vehicle" required value={vehicleId} onChange={(e) => pickVehicle(e.target.value)}>
                   <option value="">Pilih mobil</option>
                   {vehicles.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}
                 </Select>
               </Field>
-              <Field id="fuel-driver" label="Driver" hint="Terisi otomatis dari trip terakhir mobil ini; ganti bila bukan dia.">
-                <Select id="fuel-driver" value={driverId} onChange={(e) => setDriverId(e.target.value)}>
+              <Field id="fuel-driver" label="Driver" required hint="Terisi otomatis dari trip terakhir mobil ini; ganti bila bukan dia.">
+                <Select id="fuel-driver" required value={driverId} onChange={(e) => setDriverId(e.target.value)}>
                   <option value="">Pilih driver</option>
                   {drivers.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
                 </Select>
@@ -201,29 +201,29 @@ export function FuelPanel({ requests, canRecord, vehicles, drivers, fills, perio
           )}
           {mode && mode.kind !== 'void' && (
             <>
-              <Field id="fuel-amount" label="Nominal sesuai struk (Rp)">
-                <Input id="fuel-amount" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="Contoh: 300000" />
+              <Field id="fuel-amount" label="Nominal sesuai struk (Rp)" required>
+                <Input id="fuel-amount" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="Contoh: 300000" required />
               </Field>
-              <Field id="fuel-photo" label={mode.kind === 'correct' ? 'Foto struk baru (kosongkan bila tidak diganti)' : 'Foto struk'}>
-                <input id="fuel-photo" type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setPhoto(e.target.files?.[0] ?? null)} className="block w-full text-sm" />
+              <Field id="fuel-photo" label={mode.kind === 'correct' ? 'Foto struk baru (kosongkan bila tidak diganti)' : 'Foto struk'} required={mode.kind !== 'correct'}>
+                <input id="fuel-photo" type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setPhoto(e.target.files?.[0] ?? null)} className="block w-full text-sm" required={mode.kind !== 'correct'} />
               </Field>
             </>
           )}
           {mode?.kind === 'record' && (
-            <Field id="fuel-reason" label="Alasan tanpa permintaan" hint="Driver akan diberi tahu.">
+            <Field id="fuel-reason" label="Alasan tanpa permintaan" required hint="Driver akan diberi tahu.">
               <div className="space-y-2 text-sm">
                 {(['FORGOT', 'OTHER'] as const).map((code) => (
                   <label key={code} className="flex items-center gap-2">
-                    <input type="radio" name="fuel-reason" checked={reasonCode === code} onChange={() => setReasonCode(code)} /> {NO_REQUEST_REASONS[code]}
+                    <input type="radio" name="fuel-reason" checked={reasonCode === code} onChange={() => setReasonCode(code)} required /> {NO_REQUEST_REASONS[code]}
                   </label>
                 ))}
-                {reasonCode === 'OTHER' && <Textarea id="fuel-reason" value={reasonText} onChange={(e) => setReasonText(e.target.value)} maxLength={300} />}
+                {reasonCode === 'OTHER' && <Textarea id="fuel-reason" value={reasonText} onChange={(e) => setReasonText(e.target.value)} maxLength={300} required minLength={5} />}
               </div>
             </Field>
           )}
           {(mode?.kind === 'correct' || mode?.kind === 'void') && (
-            <Field id="fuel-change-reason" label={mode.kind === 'void' ? 'Alasan batal' : 'Alasan ubah'} hint="Paling sedikit 5 huruf. Catatan lama tetap tersimpan di riwayat.">
-              <Textarea id="fuel-change-reason" value={reasonText} onChange={(e) => setReasonText(e.target.value)} maxLength={500} />
+            <Field id="fuel-change-reason" label={mode.kind === 'void' ? 'Alasan batal' : 'Alasan ubah'} required hint="Paling sedikit 5 huruf. Catatan lama tetap tersimpan di riwayat.">
+              <Textarea id="fuel-change-reason" value={reasonText} onChange={(e) => setReasonText(e.target.value)} maxLength={500} required minLength={5} />
             </Field>
           )}
         </div>

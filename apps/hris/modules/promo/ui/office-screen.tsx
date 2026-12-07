@@ -11,7 +11,7 @@ import { NewBadge } from '@/components/ui/new-badge';
 import { Alert, Badge, Card, EmptyState } from '@/components/ui/surface';
 import { useToast } from '@/components/ui/toast';
 import { postJson } from '@/lib/post-json';
-import { REASON_MAX, periodLabel } from '../rules/promo';
+import { REASON_MAX, REASON_MIN, periodLabel } from '../rules/promo';
 import type { OfficeScreen, ProductView } from '../server/office';
 import type { PosProduct } from '../server/data';
 import { rupiah } from './format';
@@ -60,12 +60,13 @@ function ProductDialog({ screen, product, onClose }: { screen: OfficeScreen; pro
     <Dialog open onClose={onClose} title={product ? `Ubah ${product.name}` : 'Produk promo baru'} footer={
       <div className="flex justify-end gap-2">
         <Button variant="secondary" onClick={onClose}>Batal</Button>
-        <Button loading={busy} disabled={(!product && !pos) || reason.trim().length < 10} onClick={save}>Simpan</Button>
+        <Button loading={busy} data-check-required onClick={save}>Simpan</Button>
       </div>
     }>
       <div className="space-y-4">
         {!product && (
-          pos ? (
+          <div data-required data-filled={pos ? 'true' : 'false'} data-required-message="Cari lalu pilih produknya dulu.">
+          {pos ? (
             <div className="flex items-center justify-between gap-2 rounded-lg border border-line p-2">
               <span><b>{pos.name}</b> <span className="text-sm text-ink-muted">{pos.sku ?? ''} · satuan dasar {pos.unit ?? 'pcs'}</span></span>
               <Button size="sm" variant="ghost" onClick={() => setPos(null)}>Ganti</Button>
@@ -81,7 +82,8 @@ function ProductDialog({ screen, product, onClose }: { screen: OfficeScreen; pro
                 ))}
               </div>
             </Field>
-          )
+          )}
+          </div>
         )}
         <div className="space-y-2">
           <p className="text-sm font-medium">2. Cabang dan target ({unit}, satuan dasar)</p>
@@ -104,13 +106,13 @@ function ProductDialog({ screen, product, onClose }: { screen: OfficeScreen; pro
             ))}
           </div>
         </div>
-        <Field id="promo-from" label="3. Berlaku mulai periode" hint={product ? 'Perubahan berlaku periode berikutnya; periode berjalan tidak diubah.' : undefined}>
-          <Select id="promo-from" value={fromPeriod} onChange={(e) => setFromPeriod(e.target.value)}>
+        <Field id="promo-from" label="3. Berlaku mulai periode" required hint={product ? 'Perubahan berlaku periode berikutnya; periode berjalan tidak diubah.' : undefined}>
+          <Select id="promo-from" required value={fromPeriod} onChange={(e) => setFromPeriod(e.target.value)}>
             {periods.map((p) => <option key={p} value={p}>{periodLabel(p)}</option>)}
           </Select>
         </Field>
-        <Field id="promo-reason" label="Alasan (paling sedikit 10 huruf)">
-          <Textarea id="promo-reason" rows={2} maxLength={REASON_MAX} value={reason} onChange={(e) => setReason(e.target.value)} />
+        <Field id="promo-reason" label="Alasan (paling sedikit 10 huruf)" required>
+          <Textarea id="promo-reason" rows={2} maxLength={REASON_MAX} value={reason} onChange={(e) => setReason(e.target.value)} required minLength={REASON_MIN} />
         </Field>
       </div>
     </Dialog>
@@ -135,12 +137,12 @@ function StopDialog({ screen, product, onClose }: { screen: OfficeScreen; produc
     <Dialog open onClose={onClose} title={`Nonaktifkan ${product.name}`} footer={
       <div className="flex justify-end gap-2">
         <Button variant="secondary" onClick={onClose}>Batal</Button>
-        <Button variant="danger" loading={busy} disabled={reason.trim().length < 10} onClick={save}>Nonaktifkan</Button>
+        <Button variant="danger" loading={busy} data-check-required onClick={save}>Nonaktifkan</Button>
       </div>
     }>
       <p className="text-sm text-ink-muted">Produk tetap tersimpan; mulai {periodLabel(screen.next)} tidak bisa dilapori. Periode berjalan tidak berubah.</p>
-      <Field id="stop-reason" label="Alasan (paling sedikit 10 huruf)">
-        <Textarea id="stop-reason" rows={2} maxLength={REASON_MAX} value={reason} onChange={(e) => setReason(e.target.value)} />
+      <Field id="stop-reason" label="Alasan (paling sedikit 10 huruf)" required>
+        <Textarea id="stop-reason" rows={2} maxLength={REASON_MAX} value={reason} onChange={(e) => setReason(e.target.value)} required minLength={REASON_MIN} />
       </Field>
     </Dialog>
   );
@@ -171,25 +173,25 @@ function RateDialog({ screen, product, onClose }: { screen: OfficeScreen; produc
       <div className="flex justify-end gap-2">
         <Button variant="secondary" onClick={step === 1 ? onClose : () => setStep(1)}>{step === 1 ? 'Batal' : 'Kembali'}</Button>
         {step === 1
-          ? <Button disabled={!met || unmet === '' || reason.trim().length < 10} onClick={() => setStep(2)}>Lanjut</Button>
+          ? <Button data-check-required onClick={() => setStep(2)}>Lanjut</Button>
           : <HoldButton loading={busy} onClick={save}>Simpan tarif</HoldButton>}
       </div>
     }>
       {step === 1 ? (
         <div className="space-y-3">
-          <Field id="rate-met" label={`Tarif per ${product.unit} bila target cabang tercapai (Rp)`}>
-            <Input id="rate-met" type="number" min={1} inputMode="numeric" value={met} onChange={(e) => setMet(e.target.value)} />
+          <Field id="rate-met" label={`Tarif per ${product.unit} bila target cabang tercapai (Rp)`} required>
+            <Input id="rate-met" type="number" min={1} inputMode="numeric" value={met} onChange={(e) => setMet(e.target.value)} required />
           </Field>
-          <Field id="rate-unmet" label={`Tarif per ${product.unit} bila belum tercapai (Rp, boleh 0)`}>
-            <Input id="rate-unmet" type="number" min={0} inputMode="numeric" value={unmet} onChange={(e) => setUnmet(e.target.value)} />
+          <Field id="rate-unmet" label={`Tarif per ${product.unit} bila belum tercapai (Rp, boleh 0)`} required>
+            <Input id="rate-unmet" type="number" min={0} inputMode="numeric" value={unmet} onChange={(e) => setUnmet(e.target.value)} required />
           </Field>
           <Field id="rate-from" label="Berlaku mulai periode">
             <Select id="rate-from" value={fromPeriod} onChange={(e) => setFromPeriod(e.target.value)}>
               {periods.map((p) => <option key={p} value={p}>{periodLabel(p)}</option>)}
             </Select>
           </Field>
-          <Field id="rate-reason" label="Alasan (paling sedikit 10 huruf)">
-            <Textarea id="rate-reason" rows={2} maxLength={REASON_MAX} value={reason} onChange={(e) => setReason(e.target.value)} />
+          <Field id="rate-reason" label="Alasan (paling sedikit 10 huruf)" required>
+            <Textarea id="rate-reason" rows={2} maxLength={REASON_MAX} value={reason} onChange={(e) => setReason(e.target.value)} required minLength={REASON_MIN} />
           </Field>
           {met && totalTarget > 0 && <p className="text-sm text-ink-muted">Perkiraan biaya bila semua target tercapai: {rupiah(Number(met) * totalTarget)} ({totalTarget} {product.unit}).</p>}
         </div>

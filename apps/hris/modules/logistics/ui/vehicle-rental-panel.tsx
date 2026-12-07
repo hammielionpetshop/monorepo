@@ -124,7 +124,7 @@ export function VehicleRentalPanel({ vehicles, rental, canManageRental, today }:
 
       <Dialog
         open={!!edit} onClose={() => setEdit(null)} title={title}
-        footer={<><Button variant="secondary" disabled={busy} onClick={() => setEdit(null)}>Batal</Button><Button loading={busy} onClick={save}>Simpan</Button></>}
+        footer={<><Button variant="secondary" disabled={busy} onClick={() => setEdit(null)}>Batal</Button><Button loading={busy} data-check-required onClick={save}>Simpan</Button></>}
       >
         {edit && (
           <div className="space-y-3">
@@ -139,7 +139,7 @@ export function VehicleRentalPanel({ vehicles, rental, canManageRental, today }:
                 </Field>
                 {edit.ownership === 'RENTED' && (
                   <>
-                    <Field id="own-name" label="Nama pemilik sewa"><Input id="own-name" value={edit.ownerName} onChange={(e) => setEdit({ ...edit, ownerName: e.target.value })} /></Field>
+                    <Field id="own-name" label="Nama pemilik sewa" required><Input id="own-name" value={edit.ownerName} onChange={(e) => setEdit({ ...edit, ownerName: e.target.value })} required /></Field>
                     <Field id="own-note" label="Catatan pemilik" hint="Mis. nomor rekening atau nomor HP.">
                       <Textarea id="own-note" value={edit.ownerNote} onChange={(e) => setEdit({ ...edit, ownerNote: e.target.value })} />
                     </Field>
@@ -149,21 +149,21 @@ export function VehicleRentalPanel({ vehicles, rental, canManageRental, today }:
             )}
             {edit.kind === 'rate' && (
               <>
-                <Field id="rate-from" label="Berlaku mulai" hint="Boleh tanggal lalu. Trip sebelum tanggal ini tetap memakai tarif lama.">
-                  <Input id="rate-from" type="date" value={edit.effectiveFrom} onChange={(e) => setEdit({ ...edit, effectiveFrom: e.target.value })} />
+                <Field id="rate-from" label="Berlaku mulai" required hint="Boleh tanggal lalu. Trip sebelum tanggal ini tetap memakai tarif lama.">
+                  <Input id="rate-from" type="date" value={edit.effectiveFrom} onChange={(e) => setEdit({ ...edit, effectiveFrom: e.target.value })} required />
                 </Field>
-                <Field id="rate-amount" label="Tarif sewa per ritase (Rp)"><Input id="rate-amount" type="number" min={0} value={edit.amount} onChange={(e) => setEdit({ ...edit, amount: e.target.value })} /></Field>
+                <Field id="rate-amount" label="Tarif sewa per ritase (Rp)" required><Input id="rate-amount" type="number" min={0} value={edit.amount} onChange={(e) => setEdit({ ...edit, amount: e.target.value })} required /></Field>
               </>
             )}
             {edit.kind === 'fix' && (
               <>
                 <Alert tone="info">Untuk salah ketik saja. Kenaikan tarif = Tarif baru mulai tanggal berikutnya.</Alert>
-                <Field id="fix-amount" label="Tarif yang benar (Rp)"><Input id="fix-amount" type="number" min={0} value={edit.amount} onChange={(e) => setEdit({ ...edit, amount: e.target.value })} /></Field>
-                <Field id="fix-reason" label="Alasan (wajib)"><Textarea id="fix-reason" value={edit.reason} onChange={(e) => setEdit({ ...edit, reason: e.target.value })} /></Field>
+                <Field id="fix-amount" label="Tarif yang benar (Rp)" required><Input id="fix-amount" type="number" min={0} value={edit.amount} onChange={(e) => setEdit({ ...edit, amount: e.target.value })} required /></Field>
+                <Field id="fix-reason" label="Alasan (wajib)" required><Textarea id="fix-reason" value={edit.reason} onChange={(e) => setEdit({ ...edit, reason: e.target.value })} required minLength={5} /></Field>
               </>
             )}
             {edit.kind === 'cancel' && (
-              <Field id="cancel-reason" label="Alasan (wajib)"><Textarea id="cancel-reason" value={edit.reason} onChange={(e) => setEdit({ ...edit, reason: e.target.value })} /></Field>
+              <Field id="cancel-reason" label="Alasan (wajib)" required><Textarea id="cancel-reason" value={edit.reason} onChange={(e) => setEdit({ ...edit, reason: e.target.value })} required minLength={5} /></Field>
             )}
           </div>
         )}

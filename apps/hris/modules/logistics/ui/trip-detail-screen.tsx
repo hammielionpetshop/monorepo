@@ -252,7 +252,7 @@ export function TripDetailScreen(props: Props) {
 
       <Dialog
         open={!!ask} onClose={() => setAsk(null)} title={ask ? titles[ask.kind] : ''}
-        footer={<><Button variant="secondary" disabled={busy} onClick={() => setAsk(null)}>Batal</Button><Button loading={busy} onClick={run} disabled={ask?.kind === 'close' && !photo}>Simpan</Button></>}
+        footer={<><Button variant="secondary" disabled={busy} onClick={() => setAsk(null)}>Batal</Button><Button loading={busy} data-check-required onClick={run}>Simpan</Button></>}
       >
         <div className="space-y-3">
           {error && <Alert tone="danger">{error}</Alert>}
@@ -272,16 +272,16 @@ export function TripDetailScreen(props: Props) {
             </Field>
           )}
           {(ask?.kind === 'add_crew' || ask?.kind === 'add_shopping') && (
-            <Field id="add-pick" label={ask.kind === 'add_crew' ? 'Orang' : 'Supplier'} hint={ask.kind === 'add_crew' ? 'Absen masuknya tercatat saat ini, bertanda "ditambahkan kantor".' : undefined}>
-              <Select id="add-pick" value={pick} onChange={(e) => setPick(e.target.value)}>
+            <Field id="add-pick" label={ask.kind === 'add_crew' ? 'Orang' : 'Supplier'} required hint={ask.kind === 'add_crew' ? 'Absen masuknya tercatat saat ini, bertanda "ditambahkan kantor".' : undefined}>
+              <Select id="add-pick" required value={pick} onChange={(e) => setPick(e.target.value)}>
                 <option value="">Pilih</option>
                 {addList.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
               </Select>
             </Field>
           )}
           {needsReason && (
-            <Field id="ask-reason" label="Alasan">
-              <Textarea id="ask-reason" value={reason} onChange={(e) => setReason(e.target.value)} />
+            <Field id="ask-reason" label="Alasan" required>
+              <Textarea id="ask-reason" value={reason} onChange={(e) => setReason(e.target.value)} required minLength={5} />
             </Field>
           )}
           {ask?.kind === 'close' && (photo ? (
@@ -290,7 +290,11 @@ export function TripDetailScreen(props: Props) {
               <img src={URL.createObjectURL(photo)} alt="Pratinjau foto" className="max-h-48 rounded-lg" />
               <Button size="sm" variant="secondary" onClick={() => setPhoto(null)}>Ulangi foto</Button>
             </div>
-          ) : <LiveCamera onPhoto={setPhoto} onError={setError} label="Ambil foto bukti" />)}
+          ) : (
+            <div data-required data-filled="false" data-required-message="Ambil foto bukti dulu.">
+              <LiveCamera onPhoto={setPhoto} onError={setError} label="Ambil foto bukti" />
+            </div>
+          ))}
         </div>
       </Dialog>
     </div>

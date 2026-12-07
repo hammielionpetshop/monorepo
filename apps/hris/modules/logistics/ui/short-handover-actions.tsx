@@ -62,21 +62,21 @@ export function ShortSettleButton({ target, kind }: { target: Target; kind: 'CAS
             </p>
             {cash && (
               <>
-                <Field id="sh-amount" label="Nominal diterima (Rp)">
-                  <Input id="sh-amount" inputMode="numeric" value={amount} onChange={(e) => { setAmount(e.target.value.replace(/\D/g, '').slice(0, 12)); setError(null); }} />
+                <Field id="sh-amount" label="Nominal diterima (Rp)" required>
+                  <Input id="sh-amount" inputMode="numeric" value={amount} onChange={(e) => { setAmount(e.target.value.replace(/\D/g, '').slice(0, 12)); setError(null); }} required />
                 </Field>
-                {amountProblem && <p className="text-xs text-danger-fg">{amountProblem}</p>}
+                {amountProblem && amount !== '' && <p className="text-xs text-danger-fg">{amountProblem}</p>}
                 <Field id="sh-photo" label="Foto bukti (boleh dilewati)">
                   <Input id="sh-photo" type="file" accept="image/*" onChange={(e) => setPhoto(e.target.files?.[0] ?? null)} />
                 </Field>
               </>
             )}
-            <Field id="sh-note" label={cash ? 'Catatan (wajib)' : 'Alasan (wajib)'}>
-              <Textarea id="sh-note" value={note} maxLength={500} onChange={(e) => { setNote(e.target.value); setError(null); }} />
+            <Field id="sh-note" label={cash ? 'Catatan (wajib)' : 'Alasan (wajib)'} required>
+              <Textarea id="sh-note" value={note} maxLength={500} required minLength={5} onChange={(e) => { setNote(e.target.value); setError(null); }} />
             </Field>
             <div className="flex gap-2">
               <Button variant="secondary" disabled={busy} onClick={() => setOpen(false)}>Tutup</Button>
-              <Button block loading={busy} disabled={note.trim().length < 5 || !!amountProblem} onClick={send}>Simpan</Button>
+              <Button block loading={busy} disabled={!!amountProblem && amount !== ''} data-check-required onClick={send}>Simpan</Button>
             </div>
           </div>
         )}
@@ -110,12 +110,12 @@ export function ShortSettlementVoidButton({ id, label }: { id: number; label: st
           <div className="space-y-3">
             {error && <Alert tone="danger">{error}</Alert>}
             <p className="text-sm text-ink-muted">Catatan ditandai Dibatalkan (tetap tersimpan); kurang serahnya kembali bersisa.</p>
-            <Field id="shv-reason" label="Alasan (wajib)">
-              <Textarea id="shv-reason" value={reason} maxLength={500} onChange={(e) => { setReason(e.target.value); setError(null); }} />
+            <Field id="shv-reason" label="Alasan (wajib)" required>
+              <Textarea id="shv-reason" value={reason} maxLength={500} required minLength={5} onChange={(e) => { setReason(e.target.value); setError(null); }} />
             </Field>
             <div className="flex gap-2">
               <Button variant="secondary" disabled={busy} onClick={() => setOpen(false)}>Tutup</Button>
-              <Button block variant="danger" loading={busy} disabled={reason.trim().length < 5} onClick={send}>Batalkan</Button>
+              <Button block variant="danger" loading={busy} data-check-required onClick={send}>Batalkan</Button>
             </div>
           </div>
         )}

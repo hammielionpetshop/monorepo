@@ -135,9 +135,9 @@ export function PickupFlow({ tripId, pickup, outcome, onDone }: {
           <p className="text-sm font-medium">Barang retur yang diambil (milik {pickup.owner})</p>
           {items.map((item, n) => (
             <div key={n} className="grid grid-cols-[1fr_4.5rem_4.5rem] gap-1">
-              <Input aria-label={`Nama barang ${n + 1}`} placeholder="Nama barang" value={item.name} maxLength={120} onChange={(e) => setItem(n, 'name', e.target.value)} />
-              <Input aria-label={`Jumlah ${n + 1}`} placeholder="Jml" inputMode="decimal" value={item.quantity} maxLength={10} onChange={(e) => setItem(n, 'quantity', e.target.value)} />
-              <Input aria-label={`Satuan ${n + 1}`} placeholder="pcs" value={item.unit} maxLength={20} onChange={(e) => setItem(n, 'unit', e.target.value)} />
+              <Input aria-label={`Nama barang ${n + 1}`} placeholder="Nama barang" value={item.name} maxLength={120} onChange={(e) => setItem(n, 'name', e.target.value)} required minLength={2} />
+              <Input aria-label={`Jumlah ${n + 1}`} placeholder="Jml" inputMode="decimal" value={item.quantity} maxLength={10} onChange={(e) => setItem(n, 'quantity', e.target.value)} required />
+              <Input aria-label={`Satuan ${n + 1}`} placeholder="pcs" value={item.unit} maxLength={20} onChange={(e) => setItem(n, 'unit', e.target.value)} required />
             </div>
           ))}
           <div className="flex gap-2">
@@ -148,8 +148,8 @@ export function PickupFlow({ tripId, pickup, outcome, onDone }: {
           </div>
         </div>
       )}
-      <Field id="pickup-note" label={picked ? 'Catatan (boleh kosong)' : outcome === 'TOMORROW' ? 'Kenapa belum bisa diambil? (wajib)' : 'Kenapa tidak ada barang? (wajib)'}>
-        <Textarea id="pickup-note" value={note} onChange={(e) => setNote(e.target.value)} maxLength={300}
+      <Field id="pickup-note" label={picked ? 'Catatan (boleh kosong)' : outcome === 'TOMORROW' ? 'Kenapa belum bisa diambil? (wajib)' : 'Kenapa tidak ada barang? (wajib)'} required={!picked}>
+        <Textarea id="pickup-note" value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} required={!picked} minLength={5}
           placeholder={picked ? 'Contoh: 1 dus basah' : outcome === 'TOMORROW' ? 'Contoh: toko tutup, pemilik tidak ada' : 'Contoh: toko batal retur, barang sudah dibuang'} />
       </Field>
       {photo ? (
@@ -157,7 +157,7 @@ export function PickupFlow({ tripId, pickup, outcome, onDone }: {
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={URL.createObjectURL(photo)} alt="Foto jemput retur" className="w-full rounded-lg" />
           <div className="flex gap-2">
-            <Button block className="min-h-12" loading={busy} disabled={!ready} onClick={send}>Simpan</Button>
+            <Button block className="min-h-12" loading={busy} data-check-required onClick={send}>Simpan</Button>
             <Button variant="secondary" className="min-h-12" disabled={busy} onClick={() => setPhoto(null)}>Ulangi</Button>
           </div>
           {!ready && <p className="text-xs text-ink-muted">{picked ? 'Isi nama, jumlah, dan satuan barang.' : 'Tulis alasannya, paling sedikit 5 huruf.'}</p>}
@@ -177,11 +177,11 @@ export function ReasonDialog({ open, title, busy, onClose, onSubmit }: {
     <Dialog open={open} onClose={() => { setReason(''); onClose(); }} title={title} footer={(
       <>
         <Button variant="secondary" disabled={busy} onClick={() => { setReason(''); onClose(); }}>Batal</Button>
-        <Button loading={busy} disabled={reason.trim().length < 5} onClick={() => { onSubmit(reason); setReason(''); }}>Simpan</Button>
+        <Button loading={busy} data-check-required onClick={() => { onSubmit(reason); setReason(''); }}>Simpan</Button>
       </>
     )}>
-      <Field id="reason-dialog" label="Alasan (wajib, paling sedikit 5 huruf)">
-        <Textarea id="reason-dialog" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} />
+      <Field id="reason-dialog" label="Alasan (wajib, paling sedikit 5 huruf)" required>
+        <Textarea id="reason-dialog" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} required minLength={5} />
       </Field>
     </Dialog>
   );
@@ -226,9 +226,11 @@ function CreatePickup({ branches, homeBranchId }: { branches: { id: number; name
   }
 
   return (
+    <div data-required-scope>
     <Card className="space-y-3">
       <h2 className="font-semibold">Buat tugas jemput retur</h2>
       {error && <Alert tone="danger">{error}</Alert>}
+      <div data-required data-filled={store ? 'true' : 'false'} data-required-message="Cari lalu pilih tokonya dulu.">
       {store ? (
         <div className="flex items-center justify-between gap-2 rounded-lg border border-line p-2 text-sm">
           <span><b>{store.name}</b>{store.address ? <span className="block text-xs text-ink-muted">{store.address}</span> : null}</span>
@@ -256,20 +258,22 @@ function CreatePickup({ branches, homeBranchId }: { branches: { id: number; name
           )}
         </div>
       )}
-      <Field id="pickup-reason" label="Alasan retur (wajib)" hint="Contoh: toko lapor 3 sak pakan kedaluwarsa, minta ditukar.">
-        <Textarea id="pickup-reason" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} />
+      </div>
+      <Field id="pickup-reason" label="Alasan retur (wajib)" required hint="Contoh: toko lapor 3 sak pakan kedaluwarsa, minta ditukar.">
+        <Textarea id="pickup-reason" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} required minLength={5} />
       </Field>
       <Field id="pickup-estimate" label="Perkiraan barang (boleh kosong)">
         <Input id="pickup-estimate" value={estimate} onChange={(e) => setEstimate(e.target.value)} maxLength={300} placeholder="Contoh: ± 3 sak Royal 10 kg" />
       </Field>
-      <Field id="pickup-owner" label="Barang milik cabang" hint="Bawaan Gudang. Barang milik cabang lain diterima Gudang dulu, lalu diantar ke pemiliknya.">
-        <Select id="pickup-owner" value={owner} onChange={(e) => setOwner(e.target.value)}>
+      <Field id="pickup-owner" label="Barang milik cabang" required hint="Bawaan Gudang. Barang milik cabang lain diterima Gudang dulu, lalu diantar ke pemiliknya.">
+        <Select id="pickup-owner" required value={owner} onChange={(e) => setOwner(e.target.value)}>
           <option value="">Pilih cabang</option>
           {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
         </Select>
       </Field>
-      <Button loading={busy} disabled={!store || reason.trim().length < 5 || !owner} onClick={save}>Simpan tugas</Button>
+      <Button loading={busy} data-check-required onClick={save}>Simpan tugas</Button>
     </Card>
+    </div>
   );
 }
 
@@ -310,7 +314,7 @@ export function ReturnPickupsScreen({ waiting, onTrip, done, trips, branches, ho
         {!waiting.length && <EmptyState title="Tidak ada tugas menunggu">Tugas baru muncul di sini sampai dimasukkan ke trip.</EmptyState>}
         <ul className="space-y-2">
           {waiting.map((p) => (
-            <li key={p.id} className={`space-y-2 rounded-lg border p-2 ${p.red ? 'border-danger-fg' : 'border-line'}`}>
+            <li key={p.id} data-required-scope className={`space-y-2 rounded-lg border p-2 ${p.red ? 'border-danger-fg' : 'border-line'}`}>
               <div className="flex items-start justify-between gap-2">
                 <p className="font-medium">{p.store}</p>
                 <Badge tone={p.red ? 'danger' : 'warn'}>{p.age ? `${p.age} hari` : 'Hari ini'}</Badge>
@@ -319,11 +323,11 @@ export function ReturnPickupsScreen({ waiting, onTrip, done, trips, branches, ho
               <div className="flex flex-wrap items-center gap-2">
                 {canAssign && (
                   <>
-                    <Select aria-label="Pilih trip" value={target[p.id] ?? ''} onChange={(e) => setTarget({ ...target, [p.id]: e.target.value })} className="max-w-xs">
+                    <Select aria-label="Pilih trip" required value={target[p.id] ?? ''} onChange={(e) => setTarget({ ...target, [p.id]: e.target.value })} className="max-w-xs">
                       <option value="">Pilih trip</option>
                       {trips.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
                     </Select>
-                    <Button size="sm" loading={busy === p.id} disabled={!target[p.id]}
+                    <Button size="sm" loading={busy === p.id} data-check-required
                       onClick={() => act(p.id, { action: 'assign_return_pickup', id: p.id, tripId: Number(target[p.id]) }, `${p.store} masuk trip.`)}>
                       Masukkan ke trip
                     </Button>

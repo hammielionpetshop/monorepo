@@ -229,7 +229,7 @@ export function MyTripsScreen({ headline, trips, weekCount, weekStart, delivery,
           </div>
         )}
         {reasons && (
-          <fieldset className="grid grid-cols-2 gap-2">
+          <fieldset className="grid grid-cols-2 gap-2" data-required data-filled={reasonCode ? 'true' : 'false'} data-required-message="Pilih alasannya dulu.">
             <legend className="mb-1 text-sm font-medium">Alasan</legend>
             {reasons.map((r) => (
               <Button key={r.code} variant={reasonCode === r.code ? 'primary' : 'secondary'} className="min-h-11" onClick={() => setReasonCode(r.code)}>{r.label}</Button>
@@ -237,8 +237,8 @@ export function MyTripsScreen({ headline, trips, weekCount, weekStart, delivery,
           </fieldset>
         )}
         {(reasons || early) && (
-          <Field id="step-note" label={early ? 'Alasan pulang lebih awal' : reasonCode === 'OTHER' ? 'Keterangan (wajib)' : 'Keterangan (boleh kosong)'}>
-            <Textarea id="step-note" value={note} onChange={(e) => setNote(e.target.value)} maxLength={early ? 500 : 300} />
+          <Field id="step-note" label={early ? 'Alasan pulang lebih awal' : reasonCode === 'OTHER' ? 'Keterangan (wajib)' : 'Keterangan (boleh kosong)'} required={early || reasonCode === 'OTHER'}>
+            <Textarea id="step-note" value={note} onChange={(e) => setNote(e.target.value)} maxLength={early ? 500 : 300} required={early || reasonCode === 'OTHER'} minLength={5} />
           </Field>
         )}
         {photo ? (
@@ -246,7 +246,7 @@ export function MyTripsScreen({ headline, trips, weekCount, weekStart, delivery,
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={URL.createObjectURL(photo)} alt="Pratinjau foto" className="w-full rounded-lg" />
             <div className="flex gap-2">
-              <Button block loading={busy} disabled={!reasonReady} onClick={sendPhoto} className="min-h-12">{label}</Button>
+              <Button block loading={busy} data-check-required onClick={sendPhoto} className="min-h-12">{label}</Button>
               <Button variant="secondary" disabled={busy} onClick={() => setPhoto(null)} className="min-h-12">Ulangi</Button>
             </div>
             {!reasonReady && <p className="text-xs text-ink-muted">{reasons ? 'Pilih alasan dulu (Lainnya wajib keterangan).' : 'Tulis alasannya, paling sedikit 5 huruf.'}</p>}
@@ -373,6 +373,8 @@ function DeliverFlow({ step, onDone }: { step: Extract<Step, { kind: 'deliver' }
     : bill === 0 && titip && deposit <= 0 ? 'Isi uang yang dititipkan toko.' : null;
   // Janji bayar sisa wajib untuk Bayar sebagian / Tempo (spec LT1 §14.2 butir 5).
   const promiseCheck = clean.ok ? cleanPromise(clean.method, promise, wibDate(new Date())) : null;
+  // Kotak kosong ditunjuk penjaga kotak wajib; tombol Lanjut hanya mati untuk angka yang salah.
+  const payEmpty = !method || (plus && !total) || (method === 'PARTIAL' && !partial) || (needsPromise(method) && !promise);
 
   async function send() {
     if (!photo || !clean.ok) return;
@@ -415,7 +417,7 @@ function DeliverFlow({ step, onDone }: { step: Extract<Step, { kind: 'deliver' }
       ) : <LiveCamera onPhoto={setPhoto} onError={setError} />)}
       {page === 'PAY' && (
         <>
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-2 gap-2" data-required data-filled={method ? 'true' : 'false'} data-required-message="Pilih cara bayar toko.">
             {CHOSEN_METHODS.map((m) => (
               <Button key={m} className="min-h-12" variant={method === m && !plus ? 'primary' : 'secondary'} onClick={() => { setMethod(m); setPlus(false); setError(null); }}>{PAYMENT_LABELS[m]}</Button>
             ))}
@@ -423,14 +425,14 @@ function DeliverFlow({ step, onDone }: { step: Extract<Step, { kind: 'deliver' }
           </div>
           {method && !plus && <p className="text-sm text-ink-muted">{PAYMENT_HINTS[method]}</p>}
           {plus && (
-            <Field id="plus-total" label="Seluruh uang tunai yang diterima (Rp)" hint={`Lebih dari tagihan ${rupiah(bill)}; kelebihannya jadi titipan toko.`}>
-              <Input id="plus-total" inputMode="numeric" value={total} onChange={(e) => { setTotal(e.target.value.replace(/D/g, '').slice(0, 12)); setSure(false); }} />
+            <Field id="plus-total" label="Seluruh uang tunai yang diterima (Rp)" required hint={`Lebih dari tagihan ${rupiah(bill)}; kelebihannya jadi titipan toko.`}>
+              <Input id="plus-total" inputMode="numeric" value={total} onChange={(e) => { setTotal(e.target.value.replace(/D/g, '').slice(0, 12)); setSure(false); }} required />
             </Field>
           )}
           {plus && total && depositProblem && <p className="text-xs text-danger-fg">{depositProblem}</p>}
           {method === 'PARTIAL' && (
-            <Field id="partial-amount" label="Uang cash yang diterima (Rp)" hint={`Kurang dari tagihan ${rupiah(bill)}.`}>
-              <Input id="partial-amount" inputMode="numeric" value={partial} onChange={(e) => setPartial(e.target.value.replace(/\D/g, '').slice(0, 12))} />
+            <Field id="partial-amount" label="Uang cash yang diterima (Rp)" required hint={`Kurang dari tagihan ${rupiah(bill)}.`}>
+              <Input id="partial-amount" inputMode="numeric" value={partial} onChange={(e) => setPartial(e.target.value.replace(/\D/g, '').slice(0, 12))} required />
             </Field>
           )}
           {method && !clean.ok && method === 'PARTIAL' && partial && <p className="text-xs text-danger-fg">{clean.error}</p>}
@@ -438,7 +440,7 @@ function DeliverFlow({ step, onDone }: { step: Extract<Step, { kind: 'deliver' }
           {promiseCheck && !promiseCheck.ok && <p className="text-xs text-danger-fg">{promiseCheck.error}</p>}
           <div className="flex gap-2">
             <Button variant="secondary" className="min-h-12" onClick={() => setPage('PHOTO')}>Kembali</Button>
-            <Button block className="min-h-12" disabled={!clean.ok || !promiseCheck?.ok || !!depositProblem} onClick={() => setPage(method === 'TRANSFER' ? 'PROOF' : 'SUMMARY')}>Lanjut</Button>
+            <Button block className="min-h-12" disabled={!payEmpty && (!clean.ok || !promiseCheck?.ok || !!depositProblem)} data-check-required onClick={() => setPage(method === 'TRANSFER' ? 'PROOF' : 'SUMMARY')}>Lanjut</Button>
           </div>
         </>
       )}
@@ -479,22 +481,22 @@ function DeliverFlow({ step, onDone }: { step: Extract<Step, { kind: 'deliver' }
                 <input type="checkbox" checked={titip} onChange={(e) => { setTitip(e.target.checked); setSure(false); }} /> Toko menitipkan uang (Titip saja)
               </label>
               {titip && (
-                <Field id="titip-amount" label="Uang tunai yang dititipkan (Rp)">
-                  <Input id="titip-amount" inputMode="numeric" value={titipAmount} onChange={(e) => { setTitipAmount(e.target.value.replace(/D/g, '').slice(0, 12)); setSure(false); }} />
+                <Field id="titip-amount" label="Uang tunai yang dititipkan (Rp)" required>
+                  <Input id="titip-amount" inputMode="numeric" value={titipAmount} onChange={(e) => { setTitipAmount(e.target.value.replace(/D/g, '').slice(0, 12)); setSure(false); }} required />
                 </Field>
               )}
             </div>
           )}
           {deposit > 0 && (
             <Alert tone="warn" title={`Uang ${rupiah(deposit)} lebih dari tagihan`}>
-              <label className="mt-1 flex items-center gap-2"><input type="checkbox" checked={sure} onChange={(e) => setSure(e.target.checked)} /> Benar, toko menitipkan kelebihannya</label>
+              <label className="mt-1 flex items-center gap-2"><input type="checkbox" checked={sure} onChange={(e) => setSure(e.target.checked)} required data-required-message="Centang bila toko memang menitipkan kelebihannya." /> Benar, toko menitipkan kelebihannya</label>
               <span className="block text-xs">Bila salah ketik, tekan Kembali dan betulkan angkanya.</span>
             </Alert>
           )}
           <p className="text-xs text-ink-muted">Salah tekan cara bayar bisa dikoreksi (alasan wajib) selama trip belum Menuju Garasi. Bila ada barang salah, kurang, rusak, atau retur, tekan Lapor masalah di kartu toko.</p>
           <div className="flex gap-2">
             <Button variant="secondary" className="min-h-12" disabled={busy} onClick={() => setPage(bill > 0 ? (method === 'TRANSFER' ? 'PROOF' : 'PAY') : 'PHOTO')}>Kembali</Button>
-            <Button block className="min-h-12" loading={busy} disabled={!!depositProblem || (deposit > 0 && !sure)} onClick={send}>Simpan Terkirim</Button>
+            <Button block className="min-h-12" loading={busy} disabled={!!depositProblem && !(titip && !titipAmount)} data-check-required onClick={send}>Simpan Terkirim</Button>
           </div>
         </>
       )}
@@ -577,8 +579,8 @@ function PointFlow({ step, limitM, onDone }: { step: Extract<Step, { kind: 'poin
         )}
       </div>
       {correction && (
-        <Field id="point-reason" label="Kenapa titik lama salah? (wajib)">
-          <Textarea id="point-reason" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} placeholder="Contoh: titik lama di rumah sebelah, toko pindah" />
+        <Field id="point-reason" label="Kenapa titik lama salah? (wajib)" required>
+          <Textarea id="point-reason" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} required minLength={5} placeholder="Contoh: titik lama di rumah sebelah, toko pindah" />
         </Field>
       )}
       {accurate && (photo ? (
@@ -586,7 +588,7 @@ function PointFlow({ step, limitM, onDone }: { step: Extract<Step, { kind: 'poin
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={URL.createObjectURL(photo)} alt="Foto depan toko" className="w-full rounded-lg" />
           <div className="flex gap-2">
-            <Button block loading={busy} disabled={!reasonReady} onClick={send} className="min-h-12">Simpan titik</Button>
+            <Button block loading={busy} data-check-required onClick={send} className="min-h-12">Simpan titik</Button>
             <Button variant="secondary" disabled={busy} onClick={() => setPhoto(null)} className="min-h-12">Ulangi</Button>
           </div>
           {!reasonReady && <p className="text-xs text-ink-muted">Tulis alasannya, paling sedikit 5 huruf.</p>}
@@ -626,7 +628,6 @@ function EndReportFlow({ report, onDone }: { report: EndReportPending; onDone: (
     onDone();
   }
 
-  const conditionReady = condition === 'GOOD' || (condition === 'ATTENTION' && conditionNote.trim().length >= 5);
   const fuelReady = needsFuel === false || (needsFuel === true && fuelNumber >= 1000 && fuelNumber % 1000 === 0);
   return (
     <Card className="mx-auto max-w-md space-y-3">
@@ -637,15 +638,15 @@ function EndReportFlow({ report, onDone }: { report: EndReportPending; onDone: (
       {error && <Alert tone="danger">{error}</Alert>}
       {page === 'CONDITION' && (
         <>
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-2 gap-2" data-required data-filled={condition ? 'true' : 'false'} data-required-message="Pilih keadaan mobil.">
             {(['GOOD', 'ATTENTION'] as const).map((c) => (
               <Button key={c} className="min-h-12" variant={condition === c ? 'primary' : 'secondary'} onClick={() => setCondition(c)}>{CONDITION_LABELS[c]}</Button>
             ))}
           </div>
           {condition === 'ATTENTION' && (
             <>
-              <Field id="eod-condition" label="Apa masalahnya?" hint="Contoh: rem bunyi, ban depan kiri kempes, lampu sein mati.">
-                <Textarea id="eod-condition" value={conditionNote} onChange={(e) => setConditionNote(e.target.value)} maxLength={500} />
+              <Field id="eod-condition" label="Apa masalahnya?" required hint="Contoh: rem bunyi, ban depan kiri kempes, lampu sein mati.">
+                <Textarea id="eod-condition" value={conditionNote} onChange={(e) => setConditionNote(e.target.value)} maxLength={500} required minLength={5} />
               </Field>
               {photo ? (
                 <div className="space-y-2">
@@ -657,23 +658,23 @@ function EndReportFlow({ report, onDone }: { report: EndReportPending; onDone: (
                 : <Button size="sm" variant="secondary" onClick={() => setCamera(true)}>Tambah foto (boleh)</Button>}
             </>
           )}
-          <Button block className="min-h-12" disabled={!conditionReady} onClick={() => setPage('FUEL')}>Lanjut</Button>
+          <Button block className="min-h-12" data-check-required onClick={() => setPage('FUEL')}>Lanjut</Button>
         </>
       )}
       {page === 'FUEL' && (
         <>
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-2 gap-2" data-required data-filled={needsFuel != null ? 'true' : 'false'} data-required-message="Pilih Ya atau Tidak.">
             <Button className="min-h-12" variant={needsFuel === true ? 'primary' : 'secondary'} onClick={() => setNeedsFuel(true)}>Ya</Button>
             <Button className="min-h-12" variant={needsFuel === false ? 'primary' : 'secondary'} onClick={() => setNeedsFuel(false)}>Tidak</Button>
           </div>
           {needsFuel && (
-            <Field id="eod-fuel" label="Perkiraan uang bensin (Rp)" hint="Kelipatan Rp 1.000. Admin menyiapkan uangnya dari pagi.">
-              <Input id="eod-fuel" inputMode="numeric" value={fuel} onChange={(e) => setFuel(e.target.value.replace(/\D/g, ''))} />
+            <Field id="eod-fuel" label="Perkiraan uang bensin (Rp)" required hint="Kelipatan Rp 1.000. Admin menyiapkan uangnya dari pagi.">
+              <Input id="eod-fuel" inputMode="numeric" value={fuel} onChange={(e) => setFuel(e.target.value.replace(/\D/g, ''))} required />
             </Field>
           )}
           <div className="flex gap-2">
             <Button variant="secondary" className="min-h-12" onClick={() => setPage('CONDITION')}>Kembali</Button>
-            <Button block className="min-h-12" disabled={!fuelReady} onClick={() => setPage('PROBLEM')}>Lanjut</Button>
+            <Button block className="min-h-12" disabled={needsFuel === true && fuel !== '' && !fuelReady} data-check-required onClick={() => setPage('PROBLEM')}>Lanjut</Button>
           </div>
         </>
       )}

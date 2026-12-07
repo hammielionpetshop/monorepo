@@ -172,15 +172,17 @@ function WithdrawDialog({ note, busy, onClose, onWithdraw }: { note: NoteDetail;
     <Dialog open onClose={onClose} title={`Tarik catatan (${step}/2)`} footer={(
       <>
         <Button variant="ghost" onClick={step === 1 ? onClose : () => setStep(1)}>{step === 1 ? 'Batal' : 'Kembali'}</Button>
-        {step === 1 ? <Button disabled={withdrawProblem(reason) != null} onClick={() => setStep(2)}>Lanjut</Button>
+        {step === 1 ? <Button disabled={reason.trim().length >= 5 && withdrawProblem(reason) != null} data-check-required="#withdraw-reason-box" onClick={() => setStep(2)}>Lanjut</Button>
           : <HoldButton loading={busy} onClick={() => onWithdraw(reason)}>Tarik catatan</HoldButton>}
       </>
     )}>
       {step === 1 ? (
         <div className="space-y-4">
-          <Field id="withdraw-reason" label="Alasan" hint={`5–${WITHDRAW_MAX} huruf, dibaca sasaran.`}>
-            <Textarea id="withdraw-reason" rows={3} maxLength={WITHDRAW_MAX} value={reason} onChange={(e) => setReason(e.target.value)} />
-          </Field>
+          <div id="withdraw-reason-box">
+            <Field id="withdraw-reason" label="Alasan" required hint={`5–${WITHDRAW_MAX} huruf, dibaca sasaran.`}>
+              <Textarea id="withdraw-reason" rows={3} maxLength={WITHDRAW_MAX} value={reason} onChange={(e) => setReason(e.target.value)} required minLength={5} />
+            </Field>
+          </div>
           {running.length > 0 && (
             <div className="space-y-2 text-sm">
               <p className="font-medium">Tugas yang tetap berjalan</p>
@@ -192,10 +194,10 @@ function WithdrawDialog({ note, busy, onClose, onWithdraw }: { note: NoteDetail;
                       {t.canStop && stopping !== t.taskId && <Button size="sm" variant="secondary" onClick={() => { setStopping(t.taskId); setStopReason(''); }}>Hentikan</Button>}
                     </div>
                     {stopping === t.taskId && (
-                      <div className="space-y-2">
-                        <Field id="stop-reason" label="Alasan menghentikan tugas"><Textarea id="stop-reason" rows={2} value={stopReason} onChange={(e) => setStopReason(e.target.value)} /></Field>
+                      <div data-required-scope className="space-y-2">
+                        <Field id="stop-reason" label="Alasan menghentikan tugas" required><Textarea id="stop-reason" rows={2} value={stopReason} onChange={(e) => setStopReason(e.target.value)} required minLength={3} /></Field>
                         <div className="flex gap-2">
-                          <Button size="sm" loading={stopBusy} disabled={stopReason.trim().length < 3} onClick={() => stop(t.taskId)}>Hentikan tugas</Button>
+                          <Button size="sm" loading={stopBusy} data-check-required onClick={() => stop(t.taskId)}>Hentikan tugas</Button>
                           <Button size="sm" variant="ghost" onClick={() => setStopping(null)}>Batal</Button>
                         </div>
                       </div>
