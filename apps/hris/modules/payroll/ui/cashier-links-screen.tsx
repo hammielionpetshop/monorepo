@@ -58,10 +58,10 @@ export function CashierLinksScreen({ rows, people, canManage }: { rows: Row[]; p
       />
       {linking && (
         <Dialog open onClose={close} title={`Tautkan akun ${linking.name}`}
-          footer={<><Button variant="secondary" onClick={close}>Kembali</Button><Button loading={busy} disabled={!choice} onClick={() => send({ kind: 'cashier_link', posUserId: linking.posUserId, employeeId: Number(choice) }, 'Akun kasir ditautkan.')}>Tautkan</Button></>}>
+          footer={<><Button variant="secondary" onClick={close}>Kembali</Button><Button loading={busy} data-check-required onClick={() => send({ kind: 'cashier_link', posUserId: linking.posUserId, employeeId: Number(choice) }, 'Akun kasir ditautkan.')}>Tautkan</Button></>}>
           <div className="space-y-3">
-            <Field id="cl-person" label="Karyawan">
-              <Select id="cl-person" value={choice} onChange={(e) => setChoice(e.target.value)}>
+            <Field id="cl-person" label="Karyawan" required>
+              <Select id="cl-person" value={choice} onChange={(e) => setChoice(e.target.value)} required>
                 <option value="">Pilih karyawan</option>{people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
               </Select>
             </Field>
@@ -71,10 +71,10 @@ export function CashierLinksScreen({ rows, people, canManage }: { rows: Row[]; p
       )}
       {unlinking && (
         <Dialog open onClose={close} title={`Lepas tautan ${unlinking.name}`}
-          footer={<><Button variant="secondary" onClick={close}>Kembali</Button><Button variant="danger" loading={busy} disabled={!reason.trim()} onClick={() => send({ kind: 'cashier_unlink', posUserId: unlinking.posUserId, reason }, 'Tautan dilepas.')}>Lepas</Button></>}>
+          footer={<><Button variant="secondary" onClick={close}>Kembali</Button><Button variant="danger" loading={busy} data-check-required onClick={() => send({ kind: 'cashier_unlink', posUserId: unlinking.posUserId, reason }, 'Tautan dilepas.')}>Lepas</Button></>}>
           <div className="space-y-3">
             <p>Minus yang sudah masuk usulan tetap atas nama {unlinking.linkedTo?.name}. Baris baru menunggu tautan baru.</p>
-            <Field id="cl-reason" label="Alasan"><Textarea id="cl-reason" value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
+            <Field id="cl-reason" label="Alasan" required><Textarea id="cl-reason" value={reason} onChange={(e) => setReason(e.target.value)} required /></Field>
             {error && <Alert tone="danger">{error}</Alert>}
           </div>
         </Dialog>

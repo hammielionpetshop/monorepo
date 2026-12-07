@@ -138,19 +138,19 @@ export function StandardsScreen({ groups, types, choices, canManage }: {
           <>
             {step > 1 ? <Button variant="secondary" onClick={() => setStep(step - 1)}>Kembali</Button> : <Button variant="secondary" onClick={() => setEditing(null)}>Batal</Button>}
             {step < 3 ? (
-              <Button onClick={() => {
+              <Button data-check-required onClick={() => {
                 setError(null);
                 if (step === 1 && (!from || !lines.length)) return setError('Pilih mulai berlaku dan isi paling sedikit satu komponen.');
                 setStep(step + 1);
               }}>Lanjut</Button>
-            ) : <HoldButton loading={busy} onClick={save}>Simpan</HoldButton>}
+            ) : <HoldButton loading={busy} data-check-required onClick={save}>Simpan</HoldButton>}
           </>
         )}
       >
         {step === 1 && (
           <div className="space-y-3">
-            <Field id="st-from" label="Mulai berlaku">
-              <Select id="st-from" value={from} onChange={(e) => setFrom(e.target.value)}>
+            <Field id="st-from" label="Mulai berlaku" required>
+              <Select id="st-from" value={from} onChange={(e) => setFrom(e.target.value)} required>
                 <option value="">Pilih periode</option>
                 {choices.map((c) => <option key={c.from} value={c.from}>{c.label}</option>)}
               </Select>
@@ -163,7 +163,7 @@ export function StandardsScreen({ groups, types, choices, canManage }: {
             <p className="text-sm">Jumlah <b className="tabular-nums">{rupiah(monthlyTotal(lines))}</b></p>
           </div>
         )}
-        {step === 2 && <Field id="st-reason" label="Alasan"><Textarea id="st-reason" value={reason} onChange={(e) => setReason(e.target.value)} /></Field>}
+        {step === 2 && <Field id="st-reason" label="Alasan" required><Textarea id="st-reason" value={reason} onChange={(e) => setReason(e.target.value)} required /></Field>}
         {step === 3 && (
           <div className="space-y-2 text-sm">
             <p><b>{label}</b> mulai <b>{from ? longDate(from) : '-'}</b> menjadi <b className="tabular-nums">{rupiah(monthlyTotal(lines))}</b>.</p>

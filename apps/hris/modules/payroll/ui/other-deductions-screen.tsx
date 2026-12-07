@@ -112,7 +112,7 @@ function ChangeDialog({ target, onClose, maxInstallments }: { target: { mode: Mo
   }
   return (
     <Dialog open onClose={close} title={DIALOG[mode].title}
-      footer={<><Button variant="secondary" onClick={close}>Kembali</Button><HoldButton variant={mode === 'reschedule' ? 'primary' : 'danger'} loading={busy} disabled={!reason.trim()} onClick={save}>{DIALOG[mode].button}</HoldButton></>}>
+      footer={<><Button variant="secondary" onClick={close}>Kembali</Button><HoldButton variant={mode === 'reschedule' ? 'primary' : 'danger'} loading={busy} data-check-required onClick={save}>{DIALOG[mode].button}</HoldButton></>}>
       <div className="space-y-3">
         <p>{row.typeName} {row.name} {rupiah(row.amount)} (sisa {rupiah(row.left)}).</p>
         {mode === 'writeoff' && <p className="text-ink-muted">Cicilan yang belum terpotong ({rupiah(row.left)}) dibatalkan dan tidak dipotong lagi. Yang sudah terpotong tetap.</p>}
@@ -123,7 +123,7 @@ function ChangeDialog({ target, onClose, maxInstallments }: { target: { mode: Mo
             </Select>
           </Field>
         )}
-        <Field id="od-reason" label="Alasan"><Textarea id="od-reason" value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
+        <Field id="od-reason" label="Alasan" required><Textarea id="od-reason" value={reason} onChange={(e) => setReason(e.target.value)} required /></Field>
         {error && <Alert tone="danger">{error}</Alert>}
       </div>
     </Dialog>

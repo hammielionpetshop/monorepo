@@ -210,7 +210,7 @@ function ApproveDialog({ target, onClose }: { target: { group: Group; approval: 
   }
   return (
     <Dialog open onClose={close} title={`Sahkan minus kas ${target.group.name}`}
-      footer={<><Button variant="secondary" onClick={close}>Kembali</Button><HoldButton loading={busy} onClick={save}>Sahkan {rupiah(net)}</HoldButton></>}>
+      footer={<><Button variant="secondary" onClick={close}>Kembali</Button><HoldButton loading={busy} data-check-required onClick={save}>Sahkan {rupiah(net)}</HoldButton></>}>
       <div className="space-y-3 text-sm">
         <p>Centang shift yang <b>ditiadakan</b> (mis. salah input) dan isi alasannya. Sisanya disahkan.</p>
         {rows.map((r) => (
@@ -223,7 +223,7 @@ function ApproveDialog({ target, onClose }: { target: { group: Group; approval: 
               }} />
               {longDate(r.closedOn)} · {r.branchName} #{r.shiftNumber} · {signed(r.amount)}
             </label>
-            {r.id in waived && <Input aria-label="Alasan meniadakan" placeholder="Alasan meniadakan shift ini" value={waived[r.id]} onChange={(e) => setWaived({ ...waived, [r.id]: e.target.value })} />}
+            {r.id in waived && <Input aria-label="Alasan meniadakan" placeholder="Alasan meniadakan shift ini" required value={waived[r.id]} onChange={(e) => setWaived({ ...waived, [r.id]: e.target.value })} />}
           </div>
         ))}
         <p>Minus {rupiah(minus)} − lebih {rupiah(plus)} = dipotong <b className="tabular-nums">{rupiah(net)}</b></p>

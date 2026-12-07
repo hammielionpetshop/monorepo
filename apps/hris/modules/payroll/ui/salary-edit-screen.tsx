@@ -72,8 +72,8 @@ export function SalaryEditScreen({ person, choices, types, startLines, standard,
       {usedStandard && standard && step <= 2 && <Alert tone="info">Isian awal dari {standard.label}. Masih bisa diubah.</Alert>}
 
       {step === 1 && (
-        <Field id="se-from" label="Mulai berlaku" hint="Perubahan gaji selalu mulai tanggal 26 (awal periode). Penurunan hanya periode depan.">
-          <Select id="se-from" value={from} onChange={(e) => setFrom(e.target.value)}>
+        <Field id="se-from" label="Mulai berlaku" hint="Perubahan gaji selalu mulai tanggal 26 (awal periode). Penurunan hanya periode depan." required>
+          <Select id="se-from" value={from} onChange={(e) => setFrom(e.target.value)} required>
             <option value="">Pilih periode</option>
             {choices.map((c) => <option key={c.from} value={c.from}>{c.label}</option>)}
           </Select>
@@ -84,8 +84,8 @@ export function SalaryEditScreen({ person, choices, types, startLines, standard,
         <div className="space-y-3">
           {lines.map((line, index) => (
             <div key={line.componentTypeId} className="flex items-end gap-2">
-              <Field id={`se-l${line.componentTypeId}`} label={typeName.get(line.componentTypeId) ?? `Komponen #${line.componentTypeId}`}>
-                <Input id={`se-l${line.componentTypeId}`} inputMode="numeric" value={line.amount}
+              <Field id={`se-l${line.componentTypeId}`} label={typeName.get(line.componentTypeId) ?? `Komponen #${line.componentTypeId}`} required>
+                <Input id={`se-l${line.componentTypeId}`} required inputMode="numeric" value={line.amount}
                   onChange={(e) => setLines(lines.map((l, i) => (i === index ? { ...l, amount: e.target.value.replace(/\D/g, '') } : l)))} />
               </Field>
               <Button variant="ghost" aria-label="Hentikan komponen" onClick={() => setLines(lines.filter((_, i) => i !== index))}>×</Button>
@@ -107,8 +107,8 @@ export function SalaryEditScreen({ person, choices, types, startLines, standard,
       )}
 
       {step === 3 && (
-        <Field id="se-reason" label="Alasan" hint='Misalnya "kenaikan tahunan" atau "promosi kepala toko".'>
-          <Textarea id="se-reason" value={reason} onChange={(e) => setReason(e.target.value)} />
+        <Field id="se-reason" label="Alasan" hint='Misalnya "kenaikan tahunan" atau "promosi kepala toko".' required>
+          <Textarea id="se-reason" value={reason} onChange={(e) => setReason(e.target.value)} required />
         </Field>
       )}
 
@@ -144,7 +144,7 @@ export function SalaryEditScreen({ person, choices, types, startLines, standard,
         {step > 1
           ? <Button variant="secondary" onClick={() => { setError(null); setStep(step - 1); }}>Kembali</Button>
           : <Link className={buttonClass({ variant: 'secondary' })} href={`/payroll/${person.id}`}>Batal</Link>}
-        {step < 4 ? <Button onClick={next}>Lanjut</Button> : <HoldButton loading={busy} onClick={save}>{canChange ? 'Simpan' : 'Kirim usulan'}</HoldButton>}
+        {step < 4 ? <Button data-check-required onClick={next}>Lanjut</Button> : <HoldButton loading={busy} onClick={save}>{canChange ? 'Simpan' : 'Kirim usulan'}</HoldButton>}
       </div>
     </Card>
   );

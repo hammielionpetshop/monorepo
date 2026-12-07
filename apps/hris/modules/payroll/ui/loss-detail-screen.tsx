@@ -64,10 +64,10 @@ export function LossDetailScreen({ loss, split, canCancel }: {
         {canCancel && <Button variant="danger" size="sm" onClick={() => setOpen(true)}>Batalkan</Button>}
       </div>
       <Dialog open={open} onClose={() => setOpen(false)} title="Batalkan kehilangan barang"
-        footer={<><Button variant="secondary" onClick={() => setOpen(false)}>Kembali</Button><HoldButton variant="danger" loading={busy} disabled={!reason.trim()} onClick={cancel}>Batalkan</HoldButton></>}>
+        footer={<><Button variant="secondary" onClick={() => setOpen(false)}>Kembali</Button><HoldButton variant="danger" loading={busy} data-check-required onClick={cancel}>Batalkan</HoldButton></>}>
         <div className="space-y-3">
           <p>Kehilangan {rupiah(loss.amount)} di {loss.branchName} tidak jadi dipotong. Catatannya tetap ada.</p>
-          <Field id="ld-reason" label="Alasan membatalkan"><Textarea id="ld-reason" value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
+          <Field id="ld-reason" label="Alasan membatalkan" required><Textarea id="ld-reason" value={reason} onChange={(e) => setReason(e.target.value)} required /></Field>
           {error && <Alert tone="danger">{error}</Alert>}
         </div>
       </Dialog>

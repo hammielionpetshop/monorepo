@@ -93,11 +93,11 @@ function WriteOffDialog({ row, onClose }: { row: Row; onClose: () => void }) {
   }
   return (
     <Dialog open onClose={onClose} title="Hapuskan Piutang Lain"
-      footer={<><Button variant="secondary" onClick={onClose}>Kembali</Button><HoldButton variant="danger" loading={busy} disabled={reason.trim().length < 15} onClick={save}>Hapuskan</HoldButton></>}>
+      footer={<><Button variant="secondary" onClick={onClose}>Kembali</Button><HoldButton variant="danger" loading={busy} data-check-required onClick={save}>Hapuskan</HoldButton></>}>
       <div className="space-y-3 text-sm">
         <p>{row.name} · {row.group} · <b className="tabular-nums">{rupiah(row.amount)}</b> (slip {row.number}).</p>
         <p className="text-ink-muted">Sesudah dihapuskan, slip asalnya tidak bisa dibuka kembali.</p>
-        <Field id="rc-reason" label="Alasan" hint="Paling sedikit 15 huruf."><Textarea id="rc-reason" value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
+        <Field id="rc-reason" label="Alasan" hint="Paling sedikit 15 huruf." required><Textarea id="rc-reason" value={reason} onChange={(e) => setReason(e.target.value)} required minLength={15} /></Field>
         {error && <Alert tone="danger">{error}</Alert>}
       </div>
     </Dialog>

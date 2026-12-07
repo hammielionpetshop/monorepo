@@ -61,8 +61,8 @@ export function SpecialAdvanceForm({ people, kinds, amountStep, reasonMin, maxIn
     <Card className="max-w-xl space-y-4">
       <p className="text-sm text-ink-muted">Langkah {step} dari 4</p>
       {step === 1 && (
-        <Field id="sp-person" label="Untuk siapa" hint="Karyawan aktif berslip bulanan; bukan untuk Anda sendiri.">
-          <Select id="sp-person" value={employeeId} onChange={(e) => setEmployeeId(e.target.value)}>
+        <Field id="sp-person" label="Untuk siapa" hint="Karyawan aktif berslip bulanan; bukan untuk Anda sendiri." required>
+          <Select id="sp-person" value={employeeId} onChange={(e) => setEmployeeId(e.target.value)} required>
             <option value="">Pilih karyawan</option>
             {people.map((p) => <option key={p.id} value={p.id}>{p.name} · {p.branchName}</option>)}
           </Select>
@@ -70,19 +70,19 @@ export function SpecialAdvanceForm({ people, kinds, amountStep, reasonMin, maxIn
       )}
       {step === 2 && (
         <>
-          <Field id="sp-kind" label="Jenis kejadian">
-            <Select id="sp-kind" value={eventKind} onChange={(e) => setEventKind(e.target.value)}>
+          <Field id="sp-kind" label="Jenis kejadian" required>
+            <Select id="sp-kind" value={eventKind} onChange={(e) => setEventKind(e.target.value)} required>
               <option value="">Pilih</option>
               {kinds.map((k) => <option key={k} value={k}>{k}</option>)}
             </Select>
           </Field>
-          <Field id="sp-reason" label="Alasan" hint={`Paling sedikit ${reasonMin} huruf.`}><Textarea id="sp-reason" value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
+          <Field id="sp-reason" label="Alasan" hint={`Paling sedikit ${reasonMin} huruf.`} required><Textarea id="sp-reason" value={reason} onChange={(e) => setReason(e.target.value)} required minLength={reasonMin} /></Field>
         </>
       )}
       {step === 3 && (
         <>
-          <Field id="sp-amount" label="Nominal" hint={`Kelipatan ${rupiah(amountStep)}; tanpa batas atas.`}>
-            <Input id="sp-amount" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d]/g, ''))} />
+          <Field id="sp-amount" label="Nominal" hint={`Kelipatan ${rupiah(amountStep)}; tanpa batas atas.`} required>
+            <Input id="sp-amount" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d]/g, ''))} required />
           </Field>
           <Field id="sp-count" label="Kali potong">
             <Select id="sp-count" value={installments} onChange={(e) => setInstallments(e.target.value)}>
@@ -101,7 +101,7 @@ export function SpecialAdvanceForm({ people, kinds, amountStep, reasonMin, maxIn
       {error && <Alert tone="danger">{error}</Alert>}
       <div className="flex flex-wrap gap-2">
         {step > 1 ? <Button variant="secondary" onClick={() => setStep(step - 1)}>Kembali</Button> : <Link className={buttonClass({ variant: 'secondary' })} href="/payroll/advances">Batal</Link>}
-        {step < 4 ? <Button onClick={next}>Lanjut</Button> : (
+        {step < 4 ? <Button data-check-required onClick={next}>Lanjut</Button> : (
           <>
             <HoldButton loading={busy} onClick={() => save(true)}>Buat dan serahkan sekarang</HoldButton>
             <Button variant="secondary" loading={busy} onClick={() => save(false)}>Buat saja</Button>

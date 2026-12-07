@@ -43,7 +43,6 @@ export function WeeklyPayScreen({ week, choices, rows, sources, today, totals }:
   const source = sources.find((s) => String(s.id) === sourceId);
   const back7 = daysBetween(moneyDate || today, today) > MONEY_DATE_FREE_DAYS;
   const dateBad = !moneyDate || moneyDate > today || moneyDate < week.payDay;
-  const ready = chosen.length > 0 && Boolean(source) && !dateBad && (!back7 || dateReason.trim().length >= 15);
   const toggle = (id: number) => setPicked((list) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]));
 
   async function pay() {
@@ -177,19 +176,19 @@ export function WeeklyPayScreen({ week, choices, rows, sources, today, totals }:
               {sources.map((s) => <option key={s.id} value={s.id}>{s.name} ({s.methodLabel})</option>)}
             </Select>
           </Field>
-          <Field id="wp-date" label="Tanggal uang" hint={`Hari uangnya keluar. Tidak sebelum ${week.payDayText}; mundur lebih dari ${MONEY_DATE_FREE_DAYS} hari tulis alasan.`}>
-            <Input id="wp-date" type="date" value={moneyDate} max={today} min={week.payDay} onChange={(e) => setMoneyDate(e.target.value)} />
+          <Field id="wp-date" label="Tanggal uang" hint={`Hari uangnya keluar. Tidak sebelum ${week.payDayText}; mundur lebih dari ${MONEY_DATE_FREE_DAYS} hari tulis alasan.`} required>
+            <Input id="wp-date" type="date" value={moneyDate} max={today} min={week.payDay} onChange={(e) => setMoneyDate(e.target.value)} required />
           </Field>
           {back7 && (
-            <Field id="wp-reason" label="Alasan tanggal mundur" hint="Paling sedikit 15 huruf.">
-              <Textarea id="wp-reason" value={dateReason} onChange={(e) => setDateReason(e.target.value)} />
+            <Field id="wp-reason" label="Alasan tanggal mundur" hint="Paling sedikit 15 huruf." required>
+              <Textarea id="wp-reason" value={dateReason} onChange={(e) => setDateReason(e.target.value)} required minLength={15} />
             </Field>
           )}
           <Field id="wp-proof" label="Foto bukti (dianjurkan)" hint="Satu foto untuk semua orang yang dibayar sekarang.">
             <Input id="wp-proof" type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setPhoto(e.target.files?.[0] ?? null)} />
           </Field>
           {dateBad && moneyDate && <Alert tone="warn">Tanggal uang tidak boleh sesudah hari ini atau sebelum {week.payDayText}.</Alert>}
-          <Button disabled={!ready} onClick={() => { setError(null); setConfirming(true); }}>Lanjut</Button>
+          <Button disabled={chosen.length === 0 || !source || dateBad} data-check-required onClick={() => { setError(null); setConfirming(true); }}>Lanjut</Button>
         </Card>
       )}
 
@@ -222,13 +221,13 @@ export function WeeklyPayScreen({ week, choices, rows, sources, today, totals }:
         footer={(
           <>
             <Button variant="secondary" onClick={() => setCancelling(null)} disabled={busy}>Kembali</Button>
-            <HoldButton loading={busy} disabled={busy || cancelReason.trim().length < 15} onClick={cancel}>Batalkan pembayaran</HoldButton>
+            <HoldButton loading={busy} disabled={busy} data-check-required onClick={cancel}>Batalkan pembayaran</HoldButton>
           </>
         )}
       >
         <div className="space-y-3 text-sm">
           <p>Pembayaran {cancelling?.paid ? rupiah(cancelling.paid.amount) : ''} ditandai Dibatalkan (catatannya tetap ada), dan uang keluarnya tidak dihitung lagi di Keuangan. Orangnya bisa dibayar ulang.</p>
-          <Field id="wp-cancel" label="Alasan" hint="Paling sedikit 15 huruf."><Textarea id="wp-cancel" value={cancelReason} onChange={(e) => setCancelReason(e.target.value)} /></Field>
+          <Field id="wp-cancel" label="Alasan" hint="Paling sedikit 15 huruf." required><Textarea id="wp-cancel" value={cancelReason} onChange={(e) => setCancelReason(e.target.value)} required minLength={15} /></Field>
           {error && <Alert tone="danger">{error}</Alert>}
         </div>
       </Dialog>
