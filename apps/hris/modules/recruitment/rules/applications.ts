@@ -296,3 +296,39 @@ export function formatWibDateTime(at: Date): string {
 export function formatRupiah(value: number): string {
   return `Rp${new Intl.NumberFormat('id-ID').format(value)}`;
 }
+
+/** Jadwal bawaan saat beberapa pelamar dipanggil interview sekaligus (owner 2026-12-07): besok jam 10.00 WIB. */
+export const DEFAULT_INTERVIEW_TIME = '10:00';
+/** Paling banyak lamaran yang diubah sekaligus lewat kotak centang. */
+export const MAX_BULK_APPLICATIONS = 200;
+
+/** Tanggal sesudahnya (YYYY-MM-DD), untuk jadwal bawaan "besok". */
+export function nextDay(date: IsoDate): IsoDate {
+  const at = new Date(`${date}T00:00:00Z`);
+  at.setUTCDate(at.getUTCDate() + 1);
+  return at.toISOString().slice(0, 10);
+}
+
+/** Sapaan menurut jam WIB saat pesan dikirim: pagi 04–10, siang 11–14, sore 15–17, malam 18–03. */
+export function greetingFor(at: Date): 'pagi' | 'siang' | 'sore' | 'malam' {
+  const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jakarta', hour: '2-digit', hour12: false }).format(at)) % 24;
+  if (hour >= 4 && hour < 11) return 'pagi';
+  if (hour >= 11 && hour < 15) return 'siang';
+  if (hour >= 15 && hour < 18) return 'sore';
+  return 'malam';
+}
+
+/** Isi pesan WA undangan interview (format owner 2026-12-07). */
+export function interviewInvitationText(input: { name: string; position: string; interviewAt: Date; place: string; now: Date }): string {
+  return `Selamat ${greetingFor(input.now)} ${input.name}, Anda diundang interview untuk posisi ${input.position} `
+    + `pada ${formatWibDateTime(input.interviewAt)} di ${input.place}. Mohon balas pesan ini untuk konfirmasi kehadiran. Terima kasih.`;
+}
+
+/**
+ * Nilai tes matematika = total jawaban benar dari semua bagian yang sudah selesai (keputusan owner 2026-12-07).
+ * null = belum ada bagian yang selesai.
+ */
+export function testScore(tests: readonly { finished: boolean; correct: number }[]): number | null {
+  const done = tests.filter((t) => t.finished);
+  return done.length ? done.reduce((sum, t) => sum + t.correct, 0) : null;
+}

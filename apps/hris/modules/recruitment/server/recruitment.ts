@@ -6,7 +6,8 @@ import { hireSubmissionStates, todayWib, type HireSubmissionState } from '@/modu
 import { saveRegistrationPhoto } from '@/modules/files';
 import {
   APPLICANT_STATUS_TEXT, APPLICATION_STATUSES, cleanApplication, cleanPosting, cleanText, interviewInstant, isIsoDate,
-  genderMismatch, genderNotice, normalizeWhatsapp, postingOpen, type ApplicationStatus, type Experience, type GenderPreference, type Posting,
+  genderMismatch, genderNotice, MAX_BULK_APPLICATIONS, normalizeWhatsapp, postingOpen,
+  type ApplicationStatus, type Experience, type GenderPreference, type Posting,
 } from '../rules/applications';
 import { newTestToken, reissueTestToken, testIncomplete, testResultsByApplication, type TestResult } from './math-test';
 
@@ -279,6 +280,56 @@ export async function updateApplication(actor: Actor | null, input: {
       after: { status, interviewAt: next.interviewAt?.toISOString() ?? null, interviewPlace: next.interviewPlace, applicantNote, internalNote },
     });
     return { ok: true as const, data: { id: input.id } };
+  });
+}
+
+/**
+ * Kotak centang (owner 2026-12-07): beberapa lamaran sekaligus dipanggil interview (satu jadwal untuk semua) atau ditolak.
+ * Panggil interview hanya dari Baru; Tolak dari Baru atau Dipanggil interview. Catatan tiap lamaran tidak diubah.
+ * Semua atau tidak sama sekali: bila satu lamaran statusnya sudah berubah, tidak ada yang disimpan.
+ */
+export async function bulkUpdateApplications(actor: Actor | null, input: {
+  ids: unknown; status: unknown; interviewDate?: unknown; interviewTime?: unknown; interviewPlace?: unknown;
+}): Promise<ServiceResult<{ ids: number[] }>> {
+  if (!mayManage(actor)) return fail(403, NO_ACCESS);
+  const ids = Array.isArray(input.ids) ? [...new Set(input.ids.filter((id): id is number => Number.isInteger(id) && id > 0))] : [];
+  if (!ids.length) return fail(400, 'Belum ada pelamar yang dicentang.');
+  if (ids.length > MAX_BULK_APPLICATIONS) return fail(400, `Paling banyak ${MAX_BULK_APPLICATIONS} pelamar sekaligus.`);
+  if (input.status !== 'INTERVIEW' && input.status !== 'REJECTED') return fail(400, 'Status tidak dikenal.');
+  const status: ApplicationStatus = input.status;
+  const allowedFrom: ApplicationStatus[] = status === 'INTERVIEW' ? ['NEW'] : ['NEW', 'INTERVIEW'];
+  let interviewAt: Date | null = null;
+  let interviewPlace: string | null = null;
+  if (status === 'INTERVIEW') {
+    interviewAt = interviewInstant(input.interviewDate, input.interviewTime);
+    if (!interviewAt) return fail(400, 'Tanggal dan jam interview wajib diisi.');
+    interviewPlace = cleanText(input.interviewPlace, 200);
+    if (!interviewPlace) return fail(400, 'Tempat interview wajib diisi.');
+  }
+
+  return db.transaction(async (tx) => {
+    const before = await tx.select().from(jobApplications).where(inArray(jobApplications.id, ids)).for('update');
+    if (before.length !== ids.length) return fail(404, 'Ada lamaran yang tidak ditemukan. Muat ulang halaman.');
+    const wrong = before.filter((row) => !allowedFrom.includes(row.status));
+    if (wrong.length) {
+      return fail(409, `Status ${wrong.map((row) => row.name).join(', ')} sudah berubah. Muat ulang halaman lalu centang lagi.`);
+    }
+    const now = new Date();
+    for (const row of before) {
+      const next = {
+        status,
+        interviewAt: status === 'INTERVIEW' ? interviewAt : row.interviewAt,
+        interviewPlace: status === 'INTERVIEW' ? interviewPlace : row.interviewPlace,
+        updatedAt: now, statusChangedAt: now, statusChangedByAccountId: actor.accountId,
+      };
+      await tx.update(jobApplications).set(next).where(eq(jobApplications.id, row.id));
+      await recordAudit(tx, {
+        actorAccountId: actor.accountId, entity: 'job_application', entityId: row.id, action: 'status',
+        before: { status: row.status, interviewAt: row.interviewAt?.toISOString() ?? null, interviewPlace: row.interviewPlace, bulk: true },
+        after: { status, interviewAt: next.interviewAt?.toISOString() ?? null, interviewPlace: next.interviewPlace, bulk: true },
+      });
+    }
+    return { ok: true as const, data: { ids } };
   });
 }
 
