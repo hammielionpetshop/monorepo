@@ -52,7 +52,30 @@ export type Posting = {
   trainingWages: number[];
   trainingBonus: number;
   notes: string;
+  /** Dibuka untuk siapa; lamaran lain tetap diterima (owner 2026-12-07). Salinan lama tanpa isian = ALL. */
+  genderPreference: GenderPreference;
 };
+
+export const GENDER_PREFERENCES = ['ALL', 'FEMALE', 'MALE'] as const;
+export type GenderPreference = (typeof GENDER_PREFERENCES)[number];
+export const GENDER_PREFERENCE_LABELS: Record<GenderPreference, string> = {
+  ALL: 'Laki-laki & perempuan',
+  FEMALE: 'Perempuan saja',
+  MALE: 'Laki-laki saja',
+};
+
+/** Jenis kelamin pelamar tidak sesuai lowongan (salinan lama tanpa isian dianggap terbuka untuk semua). */
+export function genderMismatch(preference: GenderPreference | undefined, gender: Gender): boolean {
+  return !!preference && preference !== 'ALL' && preference !== gender;
+}
+
+/** Pemberitahuan di akhir untuk pelamar yang jenis kelaminnya tidak sesuai (kalimat owner 2026-12-07). */
+export function genderNotice(preference: GenderPreference | undefined, gender: Gender): string | null {
+  if (!genderMismatch(preference, gender)) return null;
+  const wanted = preference === 'FEMALE' ? 'perempuan' : 'laki-laki';
+  const own = gender === 'FEMALE' ? 'perempuan' : 'laki-laki';
+  return `Lowongan ini hanya untuk ${wanted}. Karena Anda ${own}, lamaran Anda tetap diterima, tetapi kemungkinan akan ditolak.`;
+}
 
 export type ApplicationValues = {
   name: string;
@@ -152,6 +175,8 @@ export function cleanPosting(input: Record<string, unknown>): Result<Posting> {
     if (wage === null) return { ok: false, error: `Gaji bulan ke-${i + 1} harus angka rupiah utuh.` };
     trainingWages.push(wage);
   }
+  const genderPreference = input.genderPreference ?? 'ALL';
+  if (!GENDER_PREFERENCES.includes(genderPreference as GenderPreference)) return { ok: false, error: 'Pilihan jenis kelamin lowongan tidak dikenal.' };
   const trainingBonus = wholeRupiah(input.trainingBonus ?? 0);
   if (trainingBonus === null) return { ok: false, error: 'Bonus lulus training harus angka rupiah utuh.' };
 
@@ -162,6 +187,7 @@ export function cleanPosting(input: Record<string, unknown>): Result<Posting> {
       operatingHours: cleanText(input.operatingHours, 200) ?? '',
       trainingMonths, trainingWages, trainingBonus,
       notes: typeof input.notes === 'string' ? input.notes.trim().slice(0, 2000) : '',
+      genderPreference: genderPreference as GenderPreference,
     },
   };
 }

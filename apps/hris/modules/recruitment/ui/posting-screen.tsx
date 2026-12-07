@@ -3,10 +3,12 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button, buttonClass } from '@/components/ui/button';
-import { Field, Input, Textarea } from '@/components/ui/field';
+import { Field, Input, Select, Textarea } from '@/components/ui/field';
 import { Alert, Badge, Card } from '@/components/ui/surface';
 import { postJson } from '@/lib/post-json';
-import { MAX_POSITIONS, MAX_TRAINING_MONTHS, cleanPosting, type Posting } from '../rules/applications';
+import {
+  GENDER_PREFERENCES, GENDER_PREFERENCE_LABELS, MAX_POSITIONS, MAX_TRAINING_MONTHS, cleanPosting, type GenderPreference, type Posting,
+} from '../rules/applications';
 import { PostingDetails } from './apply-screen';
 
 /**
@@ -23,6 +25,7 @@ export function PostingScreen({ posting, open, applyUrl, qrSvg }: { posting: Pos
   const [wages, setWages] = useState<string[]>(posting.trainingWages.map(String));
   const [bonus, setBonus] = useState(posting.trainingBonus ? String(posting.trainingBonus) : '');
   const [notes, setNotes] = useState(posting.notes);
+  const [genderPreference, setGenderPreference] = useState<GenderPreference>(posting.genderPreference ?? 'ALL');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
@@ -39,7 +42,7 @@ export function PostingScreen({ posting, open, applyUrl, qrSvg }: { posting: Pos
 
   const payload = {
     opensOn, closesOn, positions: positions.filter((p) => p.trim()), operatingHours,
-    trainingMonths: Number(months), trainingWages: wages, trainingBonus: bonus === '' ? 0 : bonus, notes,
+    trainingMonths: Number(months), trainingWages: wages, trainingBonus: bonus === '' ? 0 : bonus, notes, genderPreference,
   };
   const preview = cleanPosting(payload);
 
@@ -110,6 +113,18 @@ export function PostingScreen({ posting, open, applyUrl, qrSvg }: { posting: Pos
             {positions.length < MAX_POSITIONS && (
               <Button type="button" variant="secondary" size="sm" onClick={() => setPositions([...positions, ''])}>+ Tambah posisi</Button>
             )}
+          </section>
+
+          <section className="space-y-3">
+            <h2 className="font-semibold">Jenis kelamin</h2>
+            <Field
+              id="ps-gender" label="Lowongan dibuka untuk"
+              hint="Bila hanya satu, pelamar lain tetap boleh melamar; di akhir mereka diberi tahu lamarannya diterima tetapi kemungkinan ditolak."
+            >
+              <Select id="ps-gender" value={genderPreference} onChange={(e) => setGenderPreference(e.target.value as GenderPreference)}>
+                {GENDER_PREFERENCES.map((g) => <option key={g} value={g}>{GENDER_PREFERENCE_LABELS[g]}</option>)}
+              </Select>
+            </Field>
           </section>
 
           <section className="space-y-3">

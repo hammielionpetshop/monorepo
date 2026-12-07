@@ -40,6 +40,18 @@ QR lowongan, masa terima, isi data diri, sampai wawancara. Pertanyaan tambahan d
 - Owner/GM melihat per bagian: dijawab, benar, salah, dan rincian tiap soal (detik ke berapa).
 - Tabel `hris.job_application_tests` (satu baris per bagian; unik per lamaran+bagian).
 
+## Jenis kelamin lowongan & tes terputus (keputusan owner 7 Des 2026, lanjutan kedua; migrasi hris `0089`)
+
+- Pengaturan Lowongan: **Dibuka untuk** Laki-laki & perempuan / Perempuan saja / Laki-laki saja (`job_posting.gender_preference`).
+  Bila satu saja, pelamar lain tetap boleh melamar; di akhir diberi tahu: "Lowongan ini hanya untuk …. Karena Anda …,
+  lamaran Anda tetap diterima, tetapi kemungkinan akan ditolak." Daftar pelamar memberi tanda "Jenis kelamin tidak sesuai lowongan".
+- Tes terputus (owner memilih "lanjut otomatis"): jawaban disimpan ke server tiap 10 detik; kunci tes disimpan di HP
+  (memuat ulang = langsung ditawari "Lanjutkan tes"); dari HP lain lewat **Cek status lamaran** (nomor WA + tanggal lahir)
+  selama lamaran masih Baru dan tes belum lengkap — kunci baru diberikan (`test_token_issued_at`, berlaku 2 jam), kunci lama gugur.
+  Bagian yang masih dalam waktu dilanjutkan dengan sisa waktunya; yang waktunya sudah habis ditutup sistem
+  (`job_application_tests.interrupted`), dinilai dari jawaban tersimpan, lalu lanjut ke bagian berikutnya.
+  Kiriman yang terlambat tidak menimpa jawaban tersimpan. Pengiriman akhir dicoba ulang 3 kali bila sinyal putus.
+
 ## Data
 
 - `hris.job_posting` (satu baris, id 1): `opens_on`, `closes_on`, `positions text[]`, `operating_hours`,

@@ -43,7 +43,8 @@ function TestSummary({ tests }: { tests: TestResult[] }) {
   if (!tests.length) return <p className="text-sm text-ink-muted">Tes matematika: belum dikerjakan.</p>;
   return (
     <p className="text-sm">
-      Tes: {tests.map((t) => `${SECTION_RULES[t.section].label} ${t.finished ? `${t.correct} benar dari ${t.answered}` : 'tidak selesai'}`).join(' · ')}
+      Tes: {tests.map((t) => `${SECTION_RULES[t.section].label} ${t.finished ? `${t.correct} benar dari ${t.answered}${t.interrupted ? ' (terputus)' : ''}` : 'sedang dikerjakan'}`).join(' · ')}
+      {tests.length < 3 && ' · belum lengkap'}
     </p>
   );
 }
@@ -62,7 +63,7 @@ function TestDetail({ tests }: { tests: TestResult[] }) {
             <tr key={t.section} className="border-t border-line">
               <td>{SECTION_RULES[t.section].label}</td>
               <td>{t.seconds} dtk</td>
-              <td>{t.finished ? t.answered : 'tidak selesai'}</td>
+              <td>{t.finished ? `${t.answered}${t.interrupted ? ' (terputus)' : ''}` : 'sedang dikerjakan'}</td>
               <td>{t.finished ? t.correct : '—'}</td>
               <td>{t.finished ? t.answered - t.correct : '—'}</td>
             </tr>
@@ -165,6 +166,7 @@ function ApplicationCard({ row, today, onSaved }: { row: ApplicationRow; today: 
           </div>
           <div className="flex flex-col items-end gap-1">
             <Badge tone={STATUS_TONE[row.status]}>{STATUS_LABELS[row.status]}</Badge>
+            {row.genderMismatch && <Badge tone="warn">Jenis kelamin tidak sesuai lowongan</Badge>}
             {row.otherApplications > 0 && <Badge tone="warn">Nomor ini sudah melamar {row.otherApplications}× sebelumnya</Badge>}
           </div>
         </div>

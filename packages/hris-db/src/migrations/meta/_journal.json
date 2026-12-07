@@ -624,6 +624,13 @@
       "when": 1796615202384,
       "tag": "0088_job_applicants",
       "breakpoints": true
+    },
+    {
+      "idx": 89,
+      "version": "7",
+      "when": 1796616892252,
+      "tag": "0089_job_applicants_resume",
+      "breakpoints": true
     }
   ]
 }

@@ -1,21 +1,21 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Field, Input, Select, Textarea } from '@/components/ui/field';
 import { Alert, Badge, Card } from '@/components/ui/surface';
 import { postJson } from '@/lib/post-json';
 import {
-  EDUCATIONS, GENDERS, GENDER_LABELS, MARITAL_STATUSES, MAX_EXPERIENCES, RELIGIONS, formatRupiah, formatWibDateTime,
+  EDUCATIONS, GENDERS, GENDER_LABELS, GENDER_PREFERENCE_LABELS, MARITAL_STATUSES, MAX_EXPERIENCES, RELIGIONS, formatRupiah, formatWibDateTime,
   type ApplicationStatus, type Posting,
 } from '../rules/applications';
-import { MathTestScreen } from './math-test-screen';
+import { MathTestScreen, TEST_TOKEN_STORAGE } from './math-test-screen';
 
 type Step = 'choose' | 'info' | 'form' | 'test' | 'sent' | 'status';
 type ExperienceInput = { company: string; role: string; years: string; months: string; leaveReason: string };
 type StatusView = {
   name: string; position: string; status: ApplicationStatus; statusText: string; submittedAt: string;
-  interviewAt: string | null; interviewPlace: string | null; applicantNote: string | null;
+  interviewAt: string | null; interviewPlace: string | null; applicantNote: string | null; testToken: string | null;
 };
 
 const emptyExperience = (): ExperienceInput => ({ company: '', role: '', years: '', months: '', leaveReason: '' });
@@ -40,6 +40,12 @@ export function PostingDetails({ posting }: { posting: Posting }) {
         <section className="space-y-1">
           <h2 className="font-semibold">Posisi yang dibutuhkan</h2>
           <ul className="list-inside list-disc">{posting.positions.map((p) => <li key={p}>{p}</li>)}</ul>
+        </section>
+      )}
+      {posting.genderPreference && posting.genderPreference !== 'ALL' && (
+        <section className="space-y-1">
+          <h2 className="font-semibold">Dibuka untuk</h2>
+          <p>{GENDER_PREFERENCE_LABELS[posting.genderPreference]}</p>
         </section>
       )}
       {posting.operatingHours && (
@@ -91,6 +97,19 @@ export function ApplyScreen({ posting, open }: { posting: Posting; open: boolean
   const [error, setError] = useState<string | null>(null);
   const [sentName, setSentName] = useState('');
   const [testToken, setTestToken] = useState('');
+  const [notice, setNotice] = useState<string | null>(null);
+  const [pendingToken, setPendingToken] = useState<string | null>(null);
+
+  // Tes yang terputus di HP ini (halaman dimuat ulang/ditutup): tawarkan untuk dilanjutkan.
+  useEffect(() => {
+    setPendingToken(window.localStorage.getItem(TEST_TOKEN_STORAGE));
+  }, []);
+
+  const openTest = (token: string) => {
+    setTestToken(token);
+    setStep('test');
+    window.scrollTo({ top: 0 });
+  };
   const [check, setCheck] = useState({ phone: '', birthDate: '' });
   const [statusView, setStatusView] = useState<StatusView | null>(null);
 
@@ -115,8 +134,9 @@ export function ApplyScreen({ posting, open }: { posting: Posting; open: boolean
     setBusy(false);
     if (!result.ok) return setError(result.error ?? 'Lamaran gagal dikirim.');
     setSentName(String(result.data?.name ?? form.name));
-    setTestToken(String(result.data?.testToken ?? ''));
-    go(result.data?.testToken ? 'test' : 'sent');
+    setNotice(typeof result.data?.genderNotice === 'string' ? result.data.genderNotice : null);
+    if (result.data?.testToken) openTest(String(result.data.testToken));
+    else go('sent');
   }
 
   async function checkStatus(event: React.SyntheticEvent) {
@@ -141,6 +161,14 @@ export function ApplyScreen({ posting, open }: { posting: Posting; open: boolean
           <h1 className="text-xl font-semibold">Lowongan Kerja Hammielion Petshop</h1>
           <p className="text-sm text-ink-muted">Pilih salah satu.</p>
         </div>
+        {pendingToken && (
+          <Alert tone="warn" title="Tes Anda belum selesai">
+            <div className="space-y-2">
+              <p>Lamaran sudah tersimpan. Lanjutkan tes matematika dari bagian yang terputus.</p>
+              <Button type="button" onClick={() => openTest(pendingToken)}>Lanjutkan tes</Button>
+            </div>
+          </Alert>
+        )}
         <button
           type="button" onClick={() => go('info')}
           className="block w-full rounded-xl border-2 border-brand-600 bg-surface p-5 text-left hover:bg-canvas"
@@ -195,6 +223,14 @@ export function ApplyScreen({ posting, open }: { posting: Posting; open: boolean
                 </div>
               )}
               {statusView.applicantNote && <p className="whitespace-pre-line">{statusView.applicantNote}</p>}
+              {statusView.testToken && (
+                <Alert tone="warn" title="Tes matematika Anda belum selesai">
+                  <div className="space-y-2">
+                    <p>Lanjutkan dari bagian yang terputus. Jawaban yang sudah tersimpan tetap dihitung.</p>
+                    <Button type="button" onClick={() => { setSentName(statusView.name); openTest(statusView.testToken!); }}>Lanjutkan tes</Button>
+                  </div>
+                </Alert>
+              )}
             </div>
           </Card>
         )}
@@ -202,7 +238,9 @@ export function ApplyScreen({ posting, open }: { posting: Posting; open: boolean
     );
   }
 
-  if (step === 'test') return <MathTestScreen token={testToken} onDone={() => go('sent')} />;
+  if (step === 'test') {
+    return <MathTestScreen token={testToken} onDone={() => { setPendingToken(null); go('sent'); }} />;
+  }
 
   if (step === 'sent') {
     return (
@@ -210,7 +248,8 @@ export function ApplyScreen({ posting, open }: { posting: Posting; open: boolean
         <h1 className="text-xl font-semibold">Lamaran dan tes terkirim</h1>
         <Card>
           <div className="space-y-2">
-            <p>Terima kasih, {sentName}. Lamaran dan tes Anda sudah kami terima.</p>
+            <p>Terima kasih{sentName ? `, ${sentName}` : ''}. Lamaran dan tes Anda sudah kami terima.</p>
+            {notice && <Alert tone="warn">{notice}</Alert>}
             <p>
               Cek status lamaran kapan saja lewat link/QR yang sama: pilih <span className="font-semibold">Cek status lamaran</span>, lalu masukkan
               nomor WhatsApp dan tanggal lahir Anda.
