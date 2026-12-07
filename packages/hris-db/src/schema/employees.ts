@@ -251,11 +251,17 @@ export const onboardingSubmissions = hrisSchema.table(
     decidedByAccountId: integer('decided_by_account_id'),
     decidedAt: timestamp('decided_at', { withTimezone: true }),
     employeeId: integer('employee_id').references(() => employees.id),
+    // Dari pelamar kerja yang Diterima (owner 2026-12-07): id lamaran (tanpa FK; tabel modul Pelamar Kerja) dan
+    // salinan data lamaran saat link dibuka, supaya isian yang diubah karyawan bisa ditandai untuk penyetuju.
+    jobApplicationId: integer('job_application_id'),
+    applicantSnapshot: jsonb('applicant_snapshot'),
     updatedByAccountId: integer('updated_by_account_id'),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
     uniqueIndex('onboarding_submissions_account_unique').on(t.accountId),
+    uniqueIndex('onboarding_submissions_job_application_unique').on(t.jobApplicationId).where(sql`${t.jobApplicationId} is not null`),
+    check('onboarding_submissions_applicant_pair', sql`(${t.jobApplicationId} is null) = (${t.applicantSnapshot} is null)`),
     uniqueIndex('onboarding_submissions_national_id_unique').on(t.nationalId),
     uniqueIndex('onboarding_submissions_phone_unique').on(t.phone),
     uniqueIndex('onboarding_submissions_login_email_unique').on(t.proposedLoginEmail),

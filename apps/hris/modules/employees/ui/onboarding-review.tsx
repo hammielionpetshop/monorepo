@@ -20,6 +20,8 @@ export type ReviewRow = {
   id: number; status: OnboardingStatus; values: Record<string, string>; branchId: number; branchName: string; photoFileId: string;
   proposedLoginEmail: string; oldLogin: string; fixNote: string | null; submittedAt: string; decidedAt: string | null;
   needsCompletion: boolean; viaRegistration: boolean;
+  /** Dari pelamar kerja Diterima: posisi lamaran, jabatan yang cocok, dan isian yang diubah dari lamaran (beserta isi lamarannya). */
+  applicant: { position: string; positionId: number | null; changed: { field: string; before: string }[] } | null;
 };
 type PositionOption = { id: number; name: string };
 
@@ -69,9 +71,12 @@ function ReviewCard({ row, branches, positions, today, canDecide, canCorrect }: 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Tanggal mulai bekerja diisi karyawan di formulir; penyetuju boleh membetulkan.
+  // Pelamar Diterima: jabatan sesuai posisi lamaran + status Training sudah terpilih (owner 2026-12-07); boleh diganti.
   const [approval, setApproval] = useState({
-    branchId: String(row.branchId), positionId: '', workStatus: '' as WorkStatus | '', joinedOn: row.values.joinedOn ?? '',
+    branchId: String(row.branchId), positionId: row.applicant?.positionId ? String(row.applicant.positionId) : '',
+    workStatus: (row.applicant ? 'TRAINING' : '') as WorkStatus | '', joinedOn: row.values.joinedOn ?? '',
   });
+  const changed = new Map((row.applicant?.changed ?? []).map((c) => [c.field, c.before]));
   const [note, setNote] = useState('');
   const [form, setForm] = useState<OnboardingValues>({ ...(row.values as OnboardingValues), branchId: String(row.branchId) });
   const [photo, setPhoto] = useState<File | null>(null);
@@ -125,7 +130,9 @@ function ReviewCard({ row, branches, positions, today, canDecide, canCorrect }: 
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-lg font-semibold">{row.values.name}</h2>
               <Badge tone={TONE[row.status]}>{ONBOARDING_STATUS_LABELS[row.status]}</Badge>
-              {row.viaRegistration && <Badge tone="warn">{REGISTRATION_BADGE}</Badge>}
+              {row.applicant
+                ? <Badge tone="info">Dari pelamar kerja · {row.applicant.position}</Badge>
+                : row.viaRegistration && <Badge tone="warn">{REGISTRATION_BADGE}</Badge>}
             </div>
             <p className="text-sm text-ink-muted">Login lama: {row.oldLogin}</p>
             <p className="text-sm">
@@ -133,17 +140,35 @@ function ReviewCard({ row, branches, positions, today, canDecide, canCorrect }: 
             </p>
             <p className="text-sm text-ink-muted">Cabang pilihan: {row.branchName} · dikirim {formatLongDate(row.submittedAt.slice(0, 10))}</p>
             {row.fixNote && row.status === 'NEEDS_FIX' && <Alert tone="warn" title="Yang perlu diperbaiki">{row.fixNote}</Alert>}
+            {row.applicant && row.status !== 'APPROVED' && changed.size > 0 && (
+              <Alert tone="warn" title={`${changed.size} isian berbeda dari lamaran`}>
+                Ditandai kuning di bawah, beserta isi lamarannya. Pastikan perubahannya benar.
+              </Alert>
+            )}
           </div>
         </div>
 
         {mode !== 'correct' && (
           <dl className="grid gap-x-4 gap-y-2 text-sm sm:grid-cols-2">
-            {ONBOARDING_REQUIRED_FIELDS.filter((f) => f !== 'name').map((field) => (
-              <div key={field} className="flex justify-between gap-3 border-b border-line/60 pb-1">
-                <dt className="text-ink-muted">{ONBOARDING_FIELD_LABELS[field]}</dt>
-                <dd className="text-right font-medium">{shown(field, row.values[field] ?? '')}</dd>
-              </div>
-            ))}
+            {ONBOARDING_REQUIRED_FIELDS.map((field) => {
+              // Nama sudah tampil di judul; baris nama hanya muncul bila berbeda dari lamaran.
+              if (field === 'name' && !changed.has('name')) return null;
+              const before = changed.get(field);
+              return (
+                <div
+                  key={field}
+                  className={`flex justify-between gap-3 border-b border-line/60 pb-1 ${before !== undefined ? 'rounded bg-warn-bg px-1' : ''}`}
+                >
+                  <dt className="text-ink-muted">{ONBOARDING_FIELD_LABELS[field]}</dt>
+                  <dd className="text-right font-medium">
+                    {shown(field, row.values[field] ?? '')}
+                    {before !== undefined && (
+                      <span className="block text-xs font-normal text-ink-muted">di lamaran: {shown(field, before)}</span>
+                    )}
+                  </dd>
+                </div>
+              );
+            })}
           </dl>
         )}
 
@@ -203,7 +228,14 @@ function ReviewCard({ row, branches, positions, today, canDecide, canCorrect }: 
               {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
             </Select>
           </Field>
-          <Field id={`ap-position-${row.id}`} label="Jabatan" required>
+          <Field
+            id={`ap-position-${row.id}`}
+            label="Jabatan"
+            required
+            hint={row.applicant ? (row.applicant.positionId
+              ? `Terpilih sesuai posisi lamaran (${row.applicant.position}). Ganti bila perlu.`
+              : `Melamar sebagai ${row.applicant.position}; belum ada jabatan bernama sama, pilih sendiri.`) : undefined}
+          >
             <Select id={`ap-position-${row.id}`} value={approval.positionId} onChange={(e) => setApproval({ ...approval, positionId: e.target.value })} required>
               <option value="">— pilih jabatan —</option>
               {positions.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
