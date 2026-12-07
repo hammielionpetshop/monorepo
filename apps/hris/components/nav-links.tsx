@@ -6,6 +6,8 @@ import { usePathname } from 'next/navigation';
 import { cn } from '@/lib/cn';
 import { groupCount, isActivePath, mobileBar, searchNav, type NavCounts, type NavGroup, type NavItem } from '@/lib/nav';
 import { Dialog } from './ui/dialog';
+import { useHub } from './menu-hub';
+import type { MenuHub } from '@/lib/menu-hubs';
 import { NewBadge, useIsNew, useNewKeys } from './ui/new-badge';
 
 /**
@@ -160,12 +162,37 @@ function saveOpen(ids: string[]) {
   }
 }
 
+/** Menu bertab menyala selama halaman salah satu tabnya dibuka; menu lain menurut alamat. */
+function useItemActive() {
+  const { place } = useHub();
+  return (pathname: string, item: NavItem) => (item.hub ? place?.hub.id === item.hub : isActivePath(pathname, item.href));
+}
+
+/** Untuk Cari menu: halaman di dalam tab ikut dicari ("Kasbon" menemukan Penggajian › Gajian Staf › Kasbon). */
+function hubSearchGroups(hubs: MenuHub[]): NavGroup[] {
+  return hubs.map((hub) => {
+    const items = new Map<string, NavItem>();
+    for (const tab of [...hub.tabs, ...hub.settings]) {
+      for (const link of tab.links) {
+        if (!items.has(link.href)) items.set(link.href, { href: link.href, label: link.label, icon: 'list', hub: hub.id });
+      }
+    }
+    return { id: `hub-${hub.id}`, label: `Penggajian › ${hub.label}`, items: [...items.values()] };
+  });
+}
+
 function NavLink({ item, pathname, onNavigate, counts }: { item: NavItem; pathname: string; onNavigate?: () => void; counts?: NavCounts }) {
-  const active = isActivePath(pathname, item.href);
+  const itemActive = useItemActive();
+  const { remember } = useHub();
+  // Hasil Cari menu dari dalam tab (alamat halaman lama) tidak ikut menyala; menu bertab menyala menurut menunya.
+  const active = item.hub && !item.href.startsWith('/penggajian/') ? false : itemActive(pathname, item);
   return (
     <Link
       href={item.href}
-      onClick={onNavigate}
+      onClick={() => {
+        if (item.hub) remember(item.hub);
+        onNavigate?.();
+      }}
       aria-current={active ? 'page' : undefined}
       className={cn(
         'flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium transition-colors',
@@ -205,15 +232,17 @@ function NavTree({ groups, counts, idPrefix, onNavigate, autoFocus }: {
   const pathname = usePathname();
   const [opened, setOpened] = useState<string[]>([]);
   const [query, setQuery] = useState('');
+  const itemActive = useItemActive();
+  const { hubs } = useHub();
 
   // Baca kelompok yang dibuka; kelompok berisi halaman aktif selalu ikut dibuka.
+  const activeGroup = groups.find((group) => group.label && group.items.some((item) => itemActive(pathname, item)))?.id;
   useEffect(() => {
     const stored = readOpen();
-    const active = groups.find((group) => group.label && group.items.some((item) => isActivePath(pathname, item.href)));
-    const next = active && !stored.includes(active.id) ? [...stored, active.id] : stored;
+    const next = activeGroup && !stored.includes(activeGroup) ? [...stored, activeGroup] : stored;
     if (next !== stored) saveOpen(next);
     setOpened(next);
-  }, [pathname, groups]);
+  }, [activeGroup]);
 
   function toggle(id: string) {
     const next = opened.includes(id) ? opened.filter((x) => x !== id) : [...opened, id];
@@ -222,7 +251,7 @@ function NavTree({ groups, counts, idPrefix, onNavigate, autoFocus }: {
   }
 
   const searching = query.trim() !== '';
-  const shown = searchNav(groups, query);
+  const shown = searchNav(searching ? [...groups, ...hubSearchGroups(hubs)] : groups, query);
   const done = () => {
     setQuery('');
     onNavigate?.();

@@ -7,19 +7,21 @@ import { BottomNav, HeaderBell, SideNav } from './nav-links';
 import { ToastProvider } from './ui/toast';
 import { NewBadge } from './ui/new-badge';
 import { QueueProvider } from './queue';
+import { HubBar, HubProvider } from './menu-hub';
 
 /**
  * Kerangka halaman masuk: header, menu samping berkelompok (lebar) / bilah bawah + Menu (HP), isi.
  * Di layar lebar kerangka setinggi layar; menu samping dan header diam, hanya <main> yang digulir.
  */
-export function AppShell({ groups, counts, switchUrl, title = 'HRIS', queueHoldSeconds = null, children }: {
-  groups: NavGroup[]; counts?: NavCounts; /** Gateway untuk tombol Pindah web (spec F2-7a §4); null = tidak tampil. */ switchUrl?: string | null;
+export function AppShell({ groups, hubHrefs = [], counts, switchUrl, title = 'HRIS', queueHoldSeconds = null, children }: {
+  groups: NavGroup[]; /** Halaman menu bertab yang boleh dibuka (lib/menu-hubs.ts). */ hubHrefs?: string[]; counts?: NavCounts; /** Gateway untuk tombol Pindah web (spec F2-7a §4); null = tidak tampil. */ switchUrl?: string | null;
   /** Nama web yang sedang dibuka: HRIS atau Logistik (spec F2-7b §3). */ title?: string;
   /** Jeda tombol OK jendela antrean (spec F3-1 §3.5); null = tanpa antrean (akses terbatas). */ queueHoldSeconds?: number | null;
   children: ReactNode;
 }) {
   return (
     <ToastProvider>
+      <HubProvider hrefs={hubHrefs}>
       <div className="min-h-screen md:grid md:h-dvh md:min-h-0 md:grid-cols-[14rem_minmax(0,1fr)] md:grid-rows-[minmax(0,1fr)] md:overflow-hidden print:block print:h-auto print:overflow-visible">
         <aside className="hidden print:hidden border-r border-line bg-surface p-3 md:block md:overflow-y-auto">
           <p className="mb-4 px-3 pt-2 text-base font-semibold text-brand-700">{title} Hammielion</p>
@@ -44,11 +46,13 @@ export function AppShell({ groups, counts, switchUrl, title = 'HRIS', queueHoldS
             </div>
           </header>
           <main className="w-full min-w-0 flex-1 p-4 pb-24 sm:p-6 md:min-h-0 md:overflow-y-auto md:pb-6 print:overflow-visible print:p-0">
+            <HubBar />
             {queueHoldSeconds == null ? children : <QueueProvider holdSeconds={queueHoldSeconds}>{children}</QueueProvider>}
           </main>
         </div>
         <div className="print:hidden"><BottomNav groups={groups} counts={counts} /></div>
       </div>
+      </HubProvider>
     </ToastProvider>
   );
 }

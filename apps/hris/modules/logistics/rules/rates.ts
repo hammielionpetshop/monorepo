@@ -79,5 +79,5 @@ export function pairLabel(vehicle: string, route: string): string {
 /** Pesan baku pasangan belum bertarif (LOG-21, 36). */
 export function unratedMessage(pairs: string[], date: IsoDate): string {
   const list = pairs.length > 1 ? `${pairs.slice(0, -1).join(', ')} dan ${pairs[pairs.length - 1]}` : pairs[0];
-  return `${list} belum punya tarif pada ${dayLabel(date)}. Minta Pemilik atau GM mengisinya di Pengaturan › Tarif Ritase.`;
+  return `${list} belum punya tarif pada ${dayLabel(date)}. Minta Pemilik atau GM mengisinya di Penggajian › Gajian Driver & Kenek › Pengaturan › Tarif Ritase.`;
 }
