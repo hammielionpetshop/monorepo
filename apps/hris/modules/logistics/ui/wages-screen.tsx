@@ -54,7 +54,7 @@ export function WagesScreen({ start, end, prev, next, today, rows, people, canMa
         </div>
         {canManage && <Button size="sm" onClick={() => { setError(null); setManual(true); }}>Ritase tangan</Button>}
       </div>
-          <p className="text-sm text-ink-muted">Di sini jumlah ritase kirim dan belanja supplier per orang. Rupiahnya ada di Gaji › Upah Ritase, dihitung dari Pengaturan › Tarif Ritase.</p>
+          <p className="text-sm text-ink-muted">Di sini jumlah ritase kirim dan belanja supplier per orang. Rupiahnya ada di Penggajian › Gajian Driver & Kenek › Upah Ritase, dihitung dari tombol Pengaturan › Tarif Ritase di menu itu.</p>
       {!rows.length ? <EmptyState title="Belum ada ritase di minggu ini" /> : (
         <>
           <Card className="overflow-x-auto">

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { fragmentPublishedAt, fragmentsNewestFirst, mergeFragments, parseChangelog, parseInline } from './changelog';
 import { NEW_FEATURES, activeNewFeatures } from './new-features';
 import { NAV_GROUPS } from './nav';
+import { PAYROLL_HUBS } from './menu-hubs';
 
 describe('changelog HRIS', () => {
   it('memecah versi, bagian, butir, butir anak, dan baris sambungan', () => {
@@ -72,7 +73,9 @@ describe('tanda Baru', () => {
   });
 
   it('daftar: tanggal sah, dan kunci berawalan "/" adalah menu yang ada', () => {
-    const hrefs = new Set(NAV_GROUPS.flatMap((g) => g.items.map((i) => i.href)));
+    // Halaman di dalam tab Penggajian (lib/menu-hubs.ts) tetap menu: muncul di Cari menu dan bilah tab.
+    const hubHrefs = PAYROLL_HUBS.flatMap((h) => [...h.tabs, ...h.settings]).flatMap((t) => t.links.map((l) => l.href));
+    const hrefs = new Set([...NAV_GROUPS.flatMap((g) => g.items.map((i) => i.href)), ...hubHrefs]);
     for (const [key, date] of Object.entries(NEW_FEATURES)) {
       expect(date, key).toMatch(/^\d{4}-\d{2}-\d{2}$/);
       expect(key.startsWith('/') ? hrefs.has(key) : key.startsWith('fitur/'), key).toBe(true);

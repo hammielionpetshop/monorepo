@@ -55,7 +55,7 @@ async function checkLoss(executor: Tx, actor: Actor, input: LossInput, today: Is
   const attachmentId = String(input.attachmentId ?? '');
   if (!(await filesUploadedBy(executor, actor.accountId, [attachmentId])).length) return fail(400, 'Foto hasil opname wajib dilampirkan.');
   if ((await officePercentOn(branch.id, periodStartOf(foundOn))) == null) {
-    return fail(409, `${branch.name} belum punya persen kantor untuk periode itu. Isi dulu di Pengaturan › Tanggungan Kehilangan.`);
+    return fail(409, `${branch.name} belum punya persen kantor untuk periode itu. Isi dulu di Penggajian › Gajian Staf › Pengaturan › Potongan & Lembur › Tanggungan Kehilangan.`);
   }
   return { branchId: branch.id, branchName: branch.name, foundOn, amount, description, attachmentId };
 }
@@ -249,7 +249,7 @@ export async function previewLoss(actor: Actor | null, input: { branchId: unknow
   const branchId = Number(input.branchId);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(foundOn) || foundOn > todayWib(now) || !Number.isInteger(amount) || amount <= 0) return fail(400, 'Lengkapi cabang, tanggal, dan nilai.');
   const split = await lossSplitOf(branchId, foundOn, amount);
-  if (!split) return fail(409, 'Cabang ini belum punya persen kantor untuk periode itu. Isi dulu di Pengaturan › Tanggungan Kehilangan.');
+  if (!split) return fail(409, 'Cabang ini belum punya persen kantor untuk periode itu. Isi dulu di Penggajian › Gajian Staf › Pengaturan › Potongan & Lembur › Tanggungan Kehilangan.');
   return { ok: true as const, data: { split } };
 }
 
