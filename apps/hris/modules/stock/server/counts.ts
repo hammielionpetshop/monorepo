@@ -4,7 +4,7 @@ import { db } from '@/lib/db';
 import { can, recordAudit, type Actor, type ServiceResult } from '@/modules/access';
 import { callBackofficeInternal } from '@/modules/accounts';
 import { listPeopleForModules, todayWib } from '@/modules/employees';
-import { isSoBaseline, periodStartOf } from '@/modules/payroll';
+import { periodStartOf } from '@/modules/payroll';
 import { baseQtyOf, countDeadline, type CountLine } from '../rules/counts';
 import { counterAllowed, helperAssignments, liveTaskItems } from './help';
 
@@ -76,8 +76,6 @@ export type CountBranch = {
 };
 export type CountScreen = {
   periodStart: string; deadline: string; today: string;
-  /** SO Dasar (keputusan owner 2026-12-07): angka disepakati jadi stok awal, tanpa potongan. */
-  baseline: boolean;
   branches: CountBranch[];
 };
 
@@ -178,7 +176,7 @@ export async function myCountScreen(actor: Actor | null): Promise<CountScreen | 
       }),
     });
   }
-  return { periodStart, deadline: countDeadline(periodStart), today: todayWib(), baseline: isSoBaseline(periodStart), branches };
+  return { periodStart, deadline: countDeadline(periodStart), today: todayWib(), branches };
 }
 
 /**

@@ -327,12 +327,6 @@ export function CountView({ screen }: { screen: CountScreen }) {
 
   return (
     <div className="space-y-4">
-      {screen.baseline && (
-        <Alert tone="info" title="SO Dasar">
-          SO bulan ini adalah SO pertama sesudah barang dibagi ke penjaga. Angka yang disetujui kantor menjadi stok awal yang
-          disepakati — <b>tidak ada potongan</b>. Tetap hitung dengan teliti: mulai bulan depan selisih ditanggung penjaga.
-        </Alert>
-      )}
       <Alert tone="info">
         Periode mulai {longDate(screen.periodStart)} · batas hitung <b>{longDate(screen.deadline)}</b>. Urutan bebas, kirim satu per satu
         segera sesudah barang dihitung. Angka stok sistem sengaja tidak ditampilkan.

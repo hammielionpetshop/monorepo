@@ -7,16 +7,6 @@ export type SoLossMode = 'PER_GUARD' | 'SHARED';
 
 export const SO_MODE_LABELS: Record<SoLossMode, string> = { PER_GUARD: 'Per penjaga', SHARED: 'Dibagi rata' };
 
-/**
- * Periode SO Dasar (keputusan owner 2026-12-07): angka yang disetujui menjadi stok yang disepakati, TANPA potongan
- * kehilangan dan tanpa denda terlambat, walau disetujui sesudah tanggal 25. Periode 26 Nov–25 Des 2026 adalah SO
- * pertama sesudah penjaga dibagi (4–6 Des), jadi minus lama sebelum ada penjaga ikut terbawa. Potongan mulai 26 Des 2026.
- */
-export const SO_BASELINE_PERIODS: readonly string[] = ['2026-11-26'];
-
-/** Periode SO (tanggal mulai, 26) yang berstatus SO Dasar. */
-export const isSoBaseline = (periodStart: string) => SO_BASELINE_PERIODS.includes(periodStart);
-
 /** Satu barang SO Bulanan yang sudah disetujui, dengan penjaganya pada saat disetujui (U1). */
 export type SoRow = {
   itemId: number;

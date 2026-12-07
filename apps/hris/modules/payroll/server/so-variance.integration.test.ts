@@ -5,7 +5,6 @@ import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 // SO-4 Selisih SO Bulanan ke slip (spec Penjaga Produk §10, U1–U7) pada DB sintetis. Jalan bila ROLES_TEST_ADMIN_URL diisi.
-// Periode tes memakai 2027 karena periode 26 Nov 2026 adalah SO Dasar (tanpa potongan, diuji di akhir berkas).
 const ADMIN_URL = process.env.ROLES_TEST_ADMIN_URL;
 const databaseName = `hris_so4_payroll_${process.pid}_${Date.now()}`;
 const root = new URL('../../../../../packages/', import.meta.url);
@@ -18,10 +17,10 @@ let ids: Record<'hr' | 'owner' | 'ani' | 'budi' | 'tari', number>;
 let branchId: number;
 let ownerActor: import('@/modules/access').Actor;
 
-const P = '2027-11-26';
-const NEXT = '2027-12-26';
-const AFTER_END = new Date('2027-12-27T03:00:00Z');
-const BEFORE_END = new Date('2027-12-20T03:00:00Z');
+const P = '2026-11-26';
+const NEXT = '2026-12-26';
+const AFTER_END = new Date('2026-12-27T03:00:00Z');
+const BEFORE_END = new Date('2026-12-20T03:00:00Z');
 
 describe.skipIf(!ADMIN_URL)('SO-4: selisih SO Bulanan ke slip', () => {
   beforeAll(async () => {
@@ -77,35 +76,35 @@ describe.skipIf(!ADMIN_URL)('SO-4: selisih SO Bulanan ke slip', () => {
       ('payroll.loss_office_percent', 'BRANCH', ${branchId}, '20'::jsonb, ${P}, 'ACTIVE', 'tes'),
       ('position.loss_sharing', 'POSITION', ${kasir}, '"YES"'::jsonb, ${P}, 'ACTIVE', 'tes'),
       ('position.loss_weight', 'POSITION', ${kasir}, '1'::jsonb, ${P}, 'ACTIVE', 'tes')`;
-    // Barang 1–7 di kasir cabang 3 dan penjaganya sejak 1 Des 2026 (juga dipakai tes SO Dasar di akhir berkas).
+    // Barang 1–7 di kasir cabang 3 dan penjaganya sejak 27 Nov.
     await sql`insert into petshop.units_of_measure (id, code, name, is_base) values (1, 'PCS', 'Pcs', true)`;
     for (let i = 1; i <= 7; i++) await sql`insert into petshop.products (id, sku, name, base_uom_id) values (${i}, ${`SKU${i}`}, ${`Barang ${i}`}, 1)`;
     const [batch] = await sql`insert into hris.product_guard_batches (branch_id, kind, reason, product_count) values (${branchId}, 'AUTO_SPLIT', 'tes', 7) returning id`;
     const guards: [number, number][] = [[1, ids.ani], [2, ids.ani], [3, ids.ani], [7, ids.ani], [4, ids.budi], [6, ids.budi], [5, ids.tari]];
     for (const [product, employee] of guards) {
       await sql`insert into hris.product_guards (branch_id, pos_product_id, employee_id, batch_id, started_at)
-        values (${branchId}, ${product}, ${employee}, ${batch.id}, '2026-12-01T01:00:00Z')`;
+        values (${branchId}, ${product}, ${employee}, ${batch.id}, '2026-11-27T01:00:00Z')`;
     }
     // SO Bulanan periode 26 Nov (waktu kasir UTC tanpa zona; teks di-cast supaya zona waktu mesin tes tidak menggeser).
     await sql`insert into petshop.stock_opnames (id, so_number, branch_id, period_start) values (1, 'SOB-TES', 3, ${P})`;
     const item = (product: number, variance: number, cost: number, status: string, decidedAt: string | null, extra: Partial<{ recount: number; requested: string; recounted: string }> = {}) => sql`
       insert into petshop.stock_opname_items (so_id, product_id, variance_qty, variance_cost_value, is_recounted, recount_variance_qty, item_status, decided_at, recount_requested_at, recounted_at)
       values (1, ${product}, ${variance}, ${cost}, ${extra.recount != null}, ${extra.recount ?? null}, ${status}, ${decidedAt}::text::timestamp, ${extra.requested ?? null}::text::timestamp, ${extra.recounted ?? null}::text::timestamp)`;
-    await item(1, -2, 30_000, 'APPROVED', '2027-12-10 03:00:00');
-    await item(2, 1, 12_000, 'APPROVED', '2027-12-10 03:00:00');
-    await item(3, -1, 5_000, 'APPROVED', '2027-12-24 03:00:00', { recount: -1, requested: '2027-12-15 03:00:00', recounted: '2027-12-20 03:00:00' });
+    await item(1, -2, 30_000, 'APPROVED', '2026-12-10 03:00:00');
+    await item(2, 1, 12_000, 'APPROVED', '2026-12-10 03:00:00');
+    await item(3, -1, 5_000, 'APPROVED', '2026-12-24 03:00:00', { recount: -1, requested: '2026-12-15 03:00:00', recounted: '2026-12-20 03:00:00' });
     // Hitung ulang mengubah selisih -5 → -1; nilai modal mengikuti hitungan terakhir.
-    await item(4, -5, 4_000, 'APPROVED', '2027-12-12 03:00:00', { recount: -1, requested: '2027-12-11 03:00:00', recounted: '2027-12-12 01:00:00' });
-    await item(5, -1, 50_000, 'APPROVED', '2027-12-10 03:00:00');
+    await item(4, -5, 4_000, 'APPROVED', '2026-12-12 03:00:00', { recount: -1, requested: '2026-12-11 03:00:00', recounted: '2026-12-12 01:00:00' });
+    await item(5, -1, 50_000, 'APPROVED', '2026-12-10 03:00:00');
     await item(6, -3, 9_000, 'PENDING', null);
-    // 25 Des 2027 17.30 UTC = 26 Des 00.30 WIB → periode berikutnya (K9).
-    await item(7, -1, 1_000, 'APPROVED', '2027-12-25 17:30:00');
+    // 25 Des 17.30 UTC = 26 Des 00.30 WIB → periode berikutnya (K9).
+    await item(7, -1, 1_000, 'APPROVED', '2026-12-25 17:30:00');
     // Hitungan HRIS: semua terkirim sebelum akhir periode kecuali barang 6 (Budi).
     const [period] = await sql`insert into hris.stock_count_periods (branch_id, period_start, kasir_so_id, so_number, opened_by_account_id)
       values (${branchId}, ${P}, 1, 'SOB-TES', 1) returning id`;
     for (const [product, employee] of guards.filter(([p]) => p !== 6)) {
       await sql`insert into hris.stock_counts (period_id, pos_product_id, employee_id, lines, qty_base, status, sent_at)
-        values (${period.id}, ${product}, ${employee}, '[]'::jsonb, 1, 'SENT', '2027-12-05T03:00:00Z')`;
+        values (${period.id}, ${product}, ${employee}, '[]'::jsonb, 1, 'SENT', '2026-12-05T03:00:00Z')`;
     }
     svc = await import('./so-variance');
     const { loadActor } = await import('@/modules/access');
@@ -150,7 +149,7 @@ describe.skipIf(!ADMIN_URL)('SO-4: selisih SO Bulanan ke slip', () => {
   });
 
   it('hitung ulang yang belum dikirim sampai akhir periode = terlambat', async () => {
-    await sql`update petshop.stock_opname_items set recount_requested_at = '2027-12-21 03:00:00'::text::timestamp, recounted_at = null where product_id = 2`;
+    await sql`update petshop.stock_opname_items set recount_requested_at = '2026-12-21 03:00:00'::text::timestamp, recounted_at = null where product_id = 2`;
     expect((await svc.soSlipItems(ids.ani, [P], P, AFTER_END)).some((l) => l.lineKind === 'SO_LATE_FINE')).toBe(true);
     await sql`update petshop.stock_opname_items set recount_requested_at = null where product_id = 2`;
   });
@@ -173,27 +172,5 @@ describe.skipIf(!ADMIN_URL)('SO-4: selisih SO Bulanan ke slip', () => {
     expect(branch).toMatchObject({ mode: 'Dibagi rata', officePercent: 20, rowCount: 5, lateFine: 25_000 });
     expect(branch.officeRows.map((r) => r.why)).toEqual(['Penjaga training (Tari)']);
     expect(branch.late.map((l) => l.name)).toEqual(['Budi']);
-  });
-
-  it('SO Dasar (periode 26 Nov 2026): tidak pernah dipotong walau disetujui sesudah 25 Des; tanpa denda terlambat', async () => {
-    const BASE = '2026-11-26';
-    const AFTER_BASE = '2026-12-26';
-    await sql`insert into petshop.stock_opnames (id, so_number, branch_id, period_start) values (2, 'SOB-DASAR', 3, ${BASE})`;
-    await sql`insert into petshop.stock_opname_items (so_id, product_id, variance_qty, variance_cost_value, item_status, decided_at) values
-      (2, 1, -4, 40000, 'APPROVED', '2026-12-10 03:00:00'::text::timestamp),
-      (2, 2, -2, 20000, 'APPROVED', '2026-12-27 03:00:00'::text::timestamp)`;
-    await sql`insert into hris.setting_values (key, target_kind, target_id, value, effective_from, status, reason)
-      values ('payroll.so_late_fine', 'BRANCH', ${branchId}, '25000'::jsonb, ${BASE}, 'ACTIVE', 'tes')`;
-    const now = new Date('2027-01-10T03:00:00Z');
-    for (const q of [BASE, AFTER_BASE]) {
-      const lines = await svc.soSlipItems(ids.ani, [q], q, now);
-      expect(lines.filter((l) => l.lineKind === 'SO_VARIANCE' || l.lineKind === 'SO_LATE_FINE')).toEqual([]);
-    }
-    const screen = await svc.soVarianceScreen(ownerActor, { period: BASE }, now);
-    expect(screen!.baseline).toBe(true);
-    expect(screen!.branches.find((b) => b.branchId === branchId)).toMatchObject({ rowCount: 0, lateFine: 0 });
-    const after = await svc.soVarianceScreen(ownerActor, { period: AFTER_BASE }, now);
-    expect(after!.baseline).toBe(false);
-    expect(after!.branches.find((b) => b.branchId === branchId)!.rowCount).toBe(0);
   });
 });

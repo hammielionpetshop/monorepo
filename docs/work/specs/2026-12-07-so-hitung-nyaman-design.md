@@ -1,5 +1,8 @@
 # SO verifikasi kantor — Tahap 1: Hitung SO nyaman + SO Dasar
 
+> **Ralat owner 7 Des (sesudah uji staging): aturan SO Dasar DIBATALKAN.** Sistem berjalan seperti biasa, tanpa tanda "SO Dasar" dan tanpa pengecualian potongan; potongan SO diatur owner sendiri di slip gaji. Bagian SO Dasar di bawah (§2.2, tanda di layar, tes) tidak dikoding/dihapus. Yang tayang hanya layar Hitung SO lebih nyaman + view barcode (hris 0087).
+
+
 Tanggal: 2026-12-07. Lanjutan [Penjaga Produk + SO Bulanan](2026-12-03-penjaga-produk-so-bulanan-design.md).
 Status: dikoding di branch `feat/hris-so-hitung-nyaman` (HRIS), belum tayang staging.
 
