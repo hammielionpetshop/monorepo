@@ -20,7 +20,7 @@ biasa di POS, yang tidak masuk tanggungan penjaga.
 | 3 | Simpan angka kantor | Langsung **Disetujui** (stok berubah saat itu), dengan jendela konfirmasi wajib |
 | 4 | Saksi | Wajib minimal 1; pilih karyawan cabang; penghitung barang otomatis tercantum |
 | 5 | Pengakuan penjaga (Tahap 2b) | 3 hari tidak ditekan = dianggap mengakui; tombol **Keberatan** (alasan wajib) hanya catatan, potongan tetap diatur owner di slip |
-| 6 | Pembagian | 2a (Back Office) dulu, 2b (pengakuan di HRIS) di sesi berikutnya; keduanya tayang sebelum 26 Des |
+| 6 | Pembagian | 2a (Back Office) tayang sebelum 26 Des; 2b (pengakuan di HRIS) **dibatalkan 8 Des** (rancangan disimpan di bawah) |
 
 Tidak ada "Setujui semua yang cocok": barang yang cocok sudah otomatis berstatus **Cocok** (`MATCHED`).
 
@@ -76,7 +76,9 @@ rilis yang sama — nomor migrasi tidak boleh melompat dan `0091` dibuat sesudah
 
 ## 5. Tahap berikutnya
 
-- **2b** (kata kunci "lanjut SO verifikasi kantor tahap 2b"): di HRIS › Hitung SO penjaga melihat hasil hitung kantor
+- **2b — DIBATALKAN owner 8 Des 2026 (rancangan disimpan, tidak dikoding):** selisih SO cabang tertentu akan
+  memakai cara menanggung *Dibagi rata*, sehingga pengakuan per penjaga tidak diperlukan. Rancangan semula:
+  **2b** (kata kunci "lanjut SO verifikasi kantor tahap 2b"): di HRIS › Hitung SO penjaga melihat hasil hitung kantor
   (barang, selisih, tanggal, saksi) → **Saya mengakui** / **Keberatan** (alasan wajib, hanya catatan); 3 hari tanpa
   jawaban = dianggap mengakui. Memakai kolom view `0091`.
 - **3**: bonus pool per cabang + denda 1,5× tarif barang tidak dihitung (memakai `guard_variance_qty` vs selisih kantor).
