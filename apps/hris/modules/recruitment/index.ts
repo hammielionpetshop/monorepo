@@ -4,7 +4,7 @@ export {
   applicationPhotoAllowed, checkApplicationStatus, listApplications, newApplicationCount, postingSettings, publicPosting,
   savePosting, submitApplication, updateApplication, type ApplicantStatusView, type ApplicationRow,
 } from './server/recruitment';
-export { finishTestSection, startTestSection, type TestResult } from './server/math-test';
+export { nextTestStep, saveTestAnswers, startTestSection, type TestResult } from './server/math-test';
 export { ApplyScreen } from './ui/apply-screen';
 export { ApplicationsScreen } from './ui/applications-screen';
 export { PostingScreen } from './ui/posting-screen';

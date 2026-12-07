@@ -26,6 +26,8 @@ export const jobPosting = hrisSchema.table(
     trainingWages: integer('training_wages').array().notNull().default(sql`'{}'::integer[]`),
     trainingBonus: integer('training_bonus').notNull().default(0),
     notes: text('notes').notNull().default(''),
+    /** Lowongan dibuka untuk: ALL, FEMALE, atau MALE. Pelamar lain tetap boleh melamar dan diberi tahu di akhir. */
+    genderPreference: text('gender_preference').notNull().default('ALL'),
     updatedByAccountId: integer('updated_by_account_id'),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
@@ -35,6 +37,7 @@ export const jobPosting = hrisSchema.table(
     check('job_posting_training_months_range', sql`${t.trainingMonths} between 0 and 24`),
     check('job_posting_wages_match_months', sql`coalesce(array_length(${t.trainingWages}, 1), 0) = ${t.trainingMonths}`),
     check('job_posting_bonus_not_negative', sql`${t.trainingBonus} >= 0`),
+    check('job_posting_gender_preference', sql`${t.genderPreference} in ('ALL', 'FEMALE', 'MALE')`),
   ],
 );
 
@@ -62,6 +65,8 @@ export const jobApplications = hrisSchema.table(
     photoFileId: uuid('photo_file_id').notNull().references(() => files.id),
     /** Hash kunci tes matematika yang diberikan saat lamaran terkirim (pelamar tidak punya akun). */
     testTokenHash: text('test_token_hash'),
+    /** Kapan kunci tes terakhir diberikan (saat melamar, atau saat Cek status untuk melanjutkan tes). */
+    testTokenIssuedAt: timestamp('test_token_issued_at', { withTimezone: true }),
     noExperience: boolean('no_experience').notNull().default(false),
     experiences: jsonb('experiences').notNull().default(sql`'[]'::jsonb`),
     postingSnapshot: jsonb('posting_snapshot').notNull(),
@@ -104,6 +109,8 @@ export const jobApplicationTests = hrisSchema.table(
     answers: jsonb('answers').notNull().default(sql`'[]'::jsonb`),
     answered: smallint('answered').notNull().default(0),
     correct: smallint('correct').notNull().default(0),
+    /** Bagian ditutup sistem karena pelamar terputus; dinilai dari jawaban yang sempat tersimpan. */
+    interrupted: boolean('interrupted').notNull().default(false),
   },
   (t) => [
     uniqueIndex('job_application_tests_section_unique').on(t.applicationId, t.section),

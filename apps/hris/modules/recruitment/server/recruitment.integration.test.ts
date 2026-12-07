@@ -93,7 +93,7 @@ describe.skipIf(!ADMIN_URL)('pelamar kerja', () => {
     const t = today();
     const saved = await recruitment.savePosting(gm, {
       opensOn: t, closesOn: t, positions: ['Kasir', 'Pramuniaga', 'Helper Gudang'], operatingHours: '08.00 – 21.00',
-      trainingMonths: 2, trainingWages: ['100', '100'], trainingBonus: '50', notes: '',
+      trainingMonths: 2, trainingWages: ['100', '100'], trainingBonus: '50', notes: '', genderPreference: 'FEMALE',
     });
     expect(saved.ok).toBe(true);
     expect((await recruitment.publicPosting()).open).toBe(true);
@@ -102,7 +102,7 @@ describe.skipIf(!ADMIN_URL)('pelamar kerja', () => {
   it('kirim lamaran: foto wajib, salinan penjelasan disimpan, lamaran berjalan dengan nomor sama ditolak', async () => {
     expect(await recruitment.submitApplication({ data: form(), photo: null, clientKey: 'b' })).toMatchObject({ ok: false, status: 400 });
     const sent = await recruitment.submitApplication({ data: form(), photo: photo(), clientKey: 'b' });
-    expect(sent).toMatchObject({ ok: true, data: { name: 'Sari Wulandari', testToken: expect.any(String) } });
+    expect(sent).toMatchObject({ ok: true, data: { name: 'Sari Wulandari', testToken: expect.any(String), genderNotice: null } });
     firstToken = sent.ok ? sent.data.testToken : '';
     expect(await recruitment.submitApplication({ data: form({ phone: '+62 812-0000-0101' }), photo: photo(), clientKey: 'c' }))
       .toMatchObject({ ok: false, status: 409, error: expect.stringContaining('Cek status') });
@@ -116,7 +116,7 @@ describe.skipIf(!ADMIN_URL)('pelamar kerja', () => {
     expect(await mathTest.startTestSection({ token: firstToken, section: 'SUBTRACT' })).toMatchObject({ ok: false, status: 409 });
     const started = await mathTest.startTestSection({ token: firstToken, section: 'ADD' });
     expect(started).toMatchObject({ ok: true, data: { seconds: 70, tierUntil: [20, 45, 70] } });
-    expect(await mathTest.startTestSection({ token: firstToken, section: 'ADD' })).toMatchObject({ ok: false, status: 409 });
+    expect(await mathTest.startTestSection({ token: firstToken, section: 'ADD' })).toMatchObject({ ok: true, data: { saved: [] } }); // dimuat ulang = dilanjutkan
     const pool = started.ok ? started.data.pool : [];
     const q0 = pool[0][0];
     const q1 = pool[0][1];
@@ -125,12 +125,42 @@ describe.skipIf(!ADMIN_URL)('pelamar kerja', () => {
       { tier: 0, index: 1, value: q1.a + q1.b + 1, ms: 2500 },
       { tier: 0, index: 2, value: 1, ms: 90_000 },
     ];
-    expect(await mathTest.finishTestSection({ token: firstToken, section: 'ADD', answers })).toMatchObject({ ok: true });
-    expect(await mathTest.finishTestSection({ token: firstToken, section: 'ADD', answers })).toMatchObject({ ok: false, status: 409 });
-    expect(await mathTest.startTestSection({ token: firstToken, section: 'SUBTRACT' })).toMatchObject({ ok: true, data: { seconds: 70 } });
+    // Simpan berkala lalu muat ulang: bagian dilanjutkan dengan soal & jawaban tersimpan yang sama.
+    expect(await mathTest.saveTestAnswers({ token: firstToken, section: 'ADD', answers: answers.slice(0, 1), finish: false })).toMatchObject({ ok: true });
+    expect(await mathTest.nextTestStep({ token: firstToken })).toMatchObject({ ok: true, data: { done: false, section: 'ADD', resumeLeftSeconds: expect.any(Number) } });
+    const resumed = await mathTest.startTestSection({ token: firstToken, section: 'ADD' });
+    expect(resumed.ok && [resumed.data.pool[0][0], resumed.data.saved.length]).toEqual([q0, 1]);
+    expect(await mathTest.saveTestAnswers({ token: firstToken, section: 'ADD', answers, finish: true })).toMatchObject({ ok: true });
+    expect(await mathTest.startTestSection({ token: firstToken, section: 'ADD' })).toMatchObject({ ok: false, status: 409 });
+
+    // Pengurangan terputus: jawaban tersimpan berkala, lalu waktunya habis tanpa "selesai".
+    const sub = await mathTest.startTestSection({ token: firstToken, section: 'SUBTRACT' });
+    const s0 = sub.ok ? sub.data.pool[0][0] : { a: 0, b: 0 };
+    await mathTest.saveTestAnswers({ token: firstToken, section: 'SUBTRACT', answers: [{ tier: 0, index: 0, value: s0.a - s0.b, ms: 1000 }], finish: false });
+    await sql`update hris.job_application_tests set started_at = now() - interval '5 minutes' where section = 'SUBTRACT'`;
+    // Kiriman terlambat tidak menimpa jawaban tersimpan.
+    await mathTest.saveTestAnswers({ token: firstToken, section: 'SUBTRACT', answers: [], finish: true });
+
+    // Lewat Cek status: kunci baru untuk melanjutkan ke Perkalian; kunci lama tidak berlaku.
+    const status = await recruitment.checkApplicationStatus({ phone: '081200000101', birthDate: '2001-03-04', clientKey: 'r' });
+    const fresh = status.ok ? status.data.testToken : null;
+    expect(fresh).toEqual(expect.any(String));
+    expect(await mathTest.nextTestStep({ token: firstToken })).toMatchObject({ ok: false, status: 403 });
+    expect(await mathTest.nextTestStep({ token: fresh })).toMatchObject({ ok: true, data: { done: false, section: 'MULTIPLY', resumeLeftSeconds: null } });
+    firstToken = fresh!;
+
     const list = await recruitment.listApplications(gm);
     const tests = list.ok ? list.data[0].tests : [];
-    expect(tests.map((t) => [t.section, t.finished, t.answered, t.correct])).toEqual([['ADD', true, 2, 1], ['SUBTRACT', false, 0, 0]]);
+    expect(tests.map((t) => [t.section, t.finished, t.interrupted, t.answered, t.correct]))
+      .toEqual([['ADD', true, false, 2, 1], ['SUBTRACT', true, true, 1, 1]]);
+  });
+
+  it('tes lengkap: Cek status tidak lagi memberi kunci tes', async () => {
+    expect(await mathTest.startTestSection({ token: firstToken, section: 'MULTIPLY' })).toMatchObject({ ok: true, data: { seconds: 40 } });
+    expect(await mathTest.saveTestAnswers({ token: firstToken, section: 'MULTIPLY', answers: [], finish: true })).toMatchObject({ ok: true });
+    expect(await mathTest.nextTestStep({ token: firstToken })).toMatchObject({ ok: true, data: { done: true } });
+    expect(await recruitment.checkApplicationStatus({ phone: '081200000101', birthDate: '2001-03-04', clientKey: 'r2' }))
+      .toMatchObject({ ok: true, data: { testToken: null } });
   });
 
   it('cek status: nomor WA + tanggal lahir harus cocok; pesan gagal sama', async () => {
@@ -164,9 +194,11 @@ describe.skipIf(!ADMIN_URL)('pelamar kerja', () => {
     expect(await recruitment.updateApplication(gm, { id, status: 'REJECTED' })).toMatchObject({ ok: true });
     expect(await recruitment.checkApplicationStatus({ phone: '081200000101', birthDate: '2001-03-04', clientKey: 's3' }))
       .toMatchObject({ ok: true, data: { status: 'REJECTED', statusText: 'Mohon maaf, Anda belum lolos untuk saat ini.' } });
-    expect(await recruitment.submitApplication({ data: form({ position: 'Pramuniaga' }), photo: photo(), clientKey: 'd' })).toMatchObject({ ok: true });
+    // Lowongan khusus perempuan: pelamar laki-laki tetap diterima, diberi tahu, dan ditandai di daftar.
+    expect(await recruitment.submitApplication({ data: form({ position: 'Pramuniaga', gender: 'MALE' }), photo: photo(), clientKey: 'd' }))
+      .toMatchObject({ ok: true, data: { genderNotice: expect.stringContaining('hanya untuk perempuan') } });
     const list = await recruitment.listApplications(gm);
-    expect(list.ok && list.data.map((r) => [r.position, r.otherApplications])).toEqual([['Pramuniaga', 1], ['Kasir', 1]]);
+    expect(list.ok && list.data.map((r) => [r.position, r.otherApplications, r.genderMismatch])).toEqual([['Pramuniaga', 1, true], ['Kasir', 1, false]]);
     expect(await recruitment.listApplications(hr)).toMatchObject({ ok: false, status: 403 });
     expect(await recruitment.newApplicationCount(gm)).toBe(1);
     const photoId = list.ok ? list.data[0].photoFileId : '';

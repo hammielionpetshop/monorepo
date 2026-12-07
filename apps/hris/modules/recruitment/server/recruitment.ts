@@ -6,9 +6,9 @@ import { todayWib } from '@/modules/employees';
 import { saveRegistrationPhoto } from '@/modules/files';
 import {
   APPLICANT_STATUS_TEXT, APPLICATION_STATUSES, cleanApplication, cleanPosting, cleanText, interviewInstant, isIsoDate,
-  normalizeWhatsapp, postingOpen, type ApplicationStatus, type Experience, type Posting,
+  genderMismatch, genderNotice, normalizeWhatsapp, postingOpen, type ApplicationStatus, type Experience, type GenderPreference, type Posting,
 } from '../rules/applications';
-import { newTestToken, testResultsByApplication, type TestResult } from './math-test';
+import { newTestToken, reissueTestToken, testIncomplete, testResultsByApplication, type TestResult } from './math-test';
 
 /*
  * Pelamar Kerja (permintaan owner 2026-12-07). Halaman lamaran & cek status tanpa masuk (link/QR umum);
@@ -54,6 +54,7 @@ function postingFromRow(row: typeof jobPosting.$inferSelect | undefined): Postin
     trainingWages: row?.trainingWages ?? [],
     trainingBonus: row?.trainingBonus ?? 0,
     notes: row?.notes ?? '',
+    genderPreference: (row?.genderPreference ?? 'ALL') as GenderPreference,
   };
 }
 
@@ -96,7 +97,7 @@ export async function savePosting(actor: Actor | null, input: Record<string, unk
 /** Kirim lamaran (tanpa sesi). Urutan: lowongan dibuka → isian → batas perangkat → antrean → lamaran ganda → foto. */
 export async function submitApplication(input: {
   data: Record<string, unknown>; photo: File | null; clientKey: string;
-}): Promise<ServiceResult<{ name: string; testToken: string }>> {
+}): Promise<ServiceResult<{ name: string; testToken: string; genderNotice: string | null }>> {
   const { posting, open, today } = await publicPosting();
   if (!open) return fail(409, 'Lowongan sedang tutup. Lamaran tidak bisa dikirim.');
   const cleaned = cleanApplication(input.data, posting.positions, today);
@@ -119,7 +120,7 @@ export async function submitApplication(input: {
   const test = newTestToken();
   await db.transaction(async (tx) => {
     const [row] = await tx.insert(jobApplications).values({
-      ...values, photoFileId: saved.data.id, postingSnapshot: posting, testTokenHash: test.hash,
+      ...values, photoFileId: saved.data.id, postingSnapshot: posting, testTokenHash: test.hash, testTokenIssuedAt: new Date(),
     }).returning({ id: jobApplications.id });
     await recordAudit(tx, {
       // Pelamar tidak punya akun: dicatat sebagai proses "lamaran-publik".
@@ -127,7 +128,7 @@ export async function submitApplication(input: {
       before: null, after: { position: values.position, status: 'NEW' },
     });
   });
-  return { ok: true, data: { name: values.name, testToken: test.token } };
+  return { ok: true, data: { name: values.name, testToken: test.token, genderNotice: genderNotice(posting.genderPreference, values.gender) } };
 }
 
 export type ApplicantStatusView = {
@@ -139,6 +140,8 @@ export type ApplicantStatusView = {
   interviewAt: string | null;
   interviewPlace: string | null;
   applicantNote: string | null;
+  /** Ada bila tes belum lengkap dan lamaran masih Baru: kunci untuk tombol Lanjutkan tes. */
+  testToken: string | null;
 };
 
 /**
@@ -157,6 +160,7 @@ export async function checkApplicationStatus(input: {
     .orderBy(desc(jobApplications.submittedAt)).limit(1);
   if (!row) return fail(404, 'Data tidak cocok. Periksa nomor WhatsApp dan tanggal lahir.');
   const interview = row.status === 'INTERVIEW';
+  const testToken = row.status === 'NEW' && (await testIncomplete(row.id)) ? await reissueTestToken(row.id) : null;
   return {
     ok: true,
     data: {
@@ -165,6 +169,7 @@ export async function checkApplicationStatus(input: {
       interviewAt: interview && row.interviewAt ? row.interviewAt.toISOString() : null,
       interviewPlace: interview ? row.interviewPlace : null,
       applicantNote: row.applicantNote,
+      testToken,
     },
   };
 }
@@ -192,6 +197,8 @@ export type ApplicationRow = {
   internalNote: string | null;
   submittedAt: string;
   statusChangedAt: string | null;
+  /** Jenis kelamin pelamar tidak sesuai lowongan yang ia baca. */
+  genderMismatch: boolean;
   /** Lamaran lain dengan nomor WA yang sama. */
   otherApplications: number;
   /** Tes matematika per bagian yang sudah dimulai (kosong = belum tes). */
@@ -216,6 +223,7 @@ export async function listApplications(actor: Actor | null): Promise<ServiceResu
       interviewAt: row.interviewAt?.toISOString() ?? null, interviewPlace: row.interviewPlace,
       applicantNote: row.applicantNote, internalNote: row.internalNote,
       submittedAt: row.submittedAt.toISOString(), statusChangedAt: row.statusChangedAt?.toISOString() ?? null,
+      genderMismatch: genderMismatch((row.postingSnapshot as Posting).genderPreference, row.gender),
       otherApplications: (perPhone.get(row.phone) ?? 1) - 1,
       tests: tests.get(row.id) ?? [],
     })),

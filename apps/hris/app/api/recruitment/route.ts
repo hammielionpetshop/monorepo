@@ -15,7 +15,7 @@ const schema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('posting'), opensOn: z.string().max(20), closesOn: z.string().max(20), positions: z.array(z.string().max(200)).max(50),
     operatingHours: z.string().max(500), trainingMonths: z.number(), trainingWages: z.array(z.union([z.string().max(20), z.number()])).max(50),
-    trainingBonus: z.union([z.string().max(20), z.number()]), notes: z.string().max(5000),
+    trainingBonus: z.union([z.string().max(20), z.number()]), notes: z.string().max(5000), genderPreference: z.string().max(10).optional(),
   }),
 ]);
 

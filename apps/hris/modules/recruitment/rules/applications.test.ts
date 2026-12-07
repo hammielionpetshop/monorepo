@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
+  genderNotice,
   cleanApplication, cleanPosting, interviewInstant, normalizeWhatsapp, postingOpen, totalExperience, whatsappLinkNumber, type Posting,
 } from './applications';
 
 // Nama dan nomor di tes ini karangan (repo publik).
 const posting = (over: Partial<Posting> = {}): Posting => ({
   opensOn: '2026-12-01', closesOn: '2026-12-31', positions: ['Kasir', 'Pramuniaga'], operatingHours: '', trainingMonths: 0,
-  trainingWages: [], trainingBonus: 0, notes: '', ...over,
+  trainingWages: [], trainingBonus: 0, notes: '', genderPreference: 'ALL', ...over,
 });
 
 const form = (over: Record<string, unknown> = {}) => ({
@@ -112,5 +113,20 @@ describe('lain-lain', () => {
   it('jadwal interview dibaca sebagai jam WIB', () => {
     expect(interviewInstant('2026-12-08', '10:00')?.toISOString()).toBe('2026-12-08T03:00:00.000Z');
     expect(interviewInstant('2026-12-08', '25:00')).toBeNull();
+  });
+});
+
+describe('jenis kelamin lowongan', () => {
+  it('pelamar lain tetap boleh, diberi tahu di akhir', () => {
+    expect(genderNotice('ALL', 'MALE')).toBeNull();
+    expect(genderNotice('FEMALE', 'FEMALE')).toBeNull();
+    expect(genderNotice(undefined, 'MALE')).toBeNull();
+    expect(genderNotice('FEMALE', 'MALE')).toBe('Lowongan ini hanya untuk perempuan. Karena Anda laki-laki, lamaran Anda tetap diterima, tetapi kemungkinan akan ditolak.');
+  });
+  it('pengaturan menolak pilihan yang tidak dikenal; bawaan terbuka untuk semua', () => {
+    const base = { opensOn: '', closesOn: '', positions: [], operatingHours: '', trainingMonths: 0, trainingWages: [], trainingBonus: 0, notes: '' };
+    expect(cleanPosting({ ...base, genderPreference: 'X' }).ok).toBe(false);
+    const ok = cleanPosting(base);
+    expect(ok.ok && ok.value.genderPreference).toBe('ALL');
   });
 });
