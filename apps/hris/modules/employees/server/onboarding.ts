@@ -9,7 +9,8 @@ import { isIsoDate, todayWib } from '../rules/dates';
 import { cleanPersonFields, type PersonField } from '../rules/fields';
 import { WORK_STATUSES, type WorkStatus } from '../rules/history';
 import {
-  ONBOARDING_FIELD_LABELS, firstMissingField, formatPersonName, proposeLoginEmail, type OnboardingField, type OnboardingStatus,
+  ONBOARDING_FIELD_LABELS, firstMissingField, formatPersonName, proposeLoginEmail, type ApplicantSnapshot, type OnboardingField,
+  type OnboardingStatus,
 } from '../rules/onboarding';
 import { isUniqueViolation } from './employees';
 
@@ -114,24 +115,33 @@ export async function submitOnboarding(accountId: number, input: Record<string, 
   return await insertSubmission({ accountId, passwordHash: null, photoFileId: saved.data.id, values: cleaned.values });
 }
 
+/** Pelamar kerja Diterima yang mengisi lewat link pribadinya (owner 2026-12-07). Foto lamaran dipakai bila tidak diganti. */
+export type HireApplicant = { jobApplicationId: number; snapshot: ApplicantSnapshot; photoFileId: string };
+
 /**
- * Pendaftaran lewat link (karyawan tanpa akun kasir). Pemanggil sudah memeriksa link berlaku dan batas percobaan.
- * Akun pusat BELUM dibuat: password di-hash dan disimpan sampai Owner/GM menyetujui.
+ * Pendaftaran lewat link (karyawan tanpa akun kasir, atau pelamar Diterima lewat link pribadinya). Pemanggil sudah
+ * memeriksa link berlaku dan batas percobaan. Akun pusat BELUM dibuat: password di-hash dan disimpan sampai Owner/GM menyetujui.
  */
-export async function submitRegistrationForm(input: Record<string, unknown>, passwordHash: string, photo: File | null)
-  : Promise<ServiceResult<{ proposedLoginEmail: string; name: string }>> {
+export async function submitRegistrationForm(
+  input: Record<string, unknown>, passwordHash: string, photo: File | null, applicant: HireApplicant | null = null,
+): Promise<ServiceResult<{ proposedLoginEmail: string; name: string }>> {
   const cleaned = await cleanSubmission(input);
   if (!cleaned.ok) return fail(400, cleaned.error);
   const duplicate = await duplicateProblem(cleaned.values, null);
   if (duplicate) return fail(409, duplicate);
-  if (!photo) return fail(400, 'Foto karyawan (wajah) wajib dilampirkan.');
-  const saved = await saveRegistrationPhoto(photo);
-  if (!saved.ok) return saved;
-  return await insertSubmission({ accountId: null, passwordHash, photoFileId: saved.data.id, values: cleaned.values });
+  let photoFileId = applicant?.photoFileId ?? null;
+  if (photo) {
+    const saved = await saveRegistrationPhoto(photo);
+    if (!saved.ok) return saved;
+    photoFileId = saved.data.id;
+  }
+  if (!photoFileId) return fail(400, 'Foto karyawan (wajah) wajib dilampirkan.');
+  return await insertSubmission({ accountId: null, passwordHash, photoFileId, values: cleaned.values, applicant });
 }
 
-async function insertSubmission(input: { accountId: number | null; passwordHash: string | null; photoFileId: string; values: CleanValues })
-  : Promise<ServiceResult<{ proposedLoginEmail: string; name: string }>> {
+async function insertSubmission(input: {
+  accountId: number | null; passwordHash: string | null; photoFileId: string; values: CleanValues; applicant?: HireApplicant | null;
+}): Promise<ServiceResult<{ proposedLoginEmail: string; name: string }>> {
   // Dua kali coba: bila dua orang bernama sama mengirim bersamaan, yang kedua mendapat angka berikutnya.
   for (let attempt = 0; attempt < 2; attempt += 1) {
     const email = await proposalFor(String(input.values.name), null);
@@ -141,12 +151,14 @@ async function insertSubmission(input: { accountId: number | null; passwordHash:
         const [row] = await tx.insert(onboardingSubmissions).values({
           ...valuesForRow(input.values), accountId: input.accountId, viaRegistration: input.accountId == null,
           registrationPasswordHash: input.passwordHash, photoFileId: input.photoFileId, proposedLoginEmail: email,
+          jobApplicationId: input.applicant?.jobApplicationId ?? null, applicantSnapshot: input.applicant?.snapshot ?? null,
           updatedByAccountId: input.accountId,
         }).returning();
         const shown = withoutHash(row);
         await recordAudit(tx, {
-          // Pendaftar lewat link belum punya akun: dicatat sebagai proses "pendaftaran-publik".
-          actorAccountId: input.accountId, jobName: input.accountId == null ? 'pendaftaran-publik' : undefined,
+          // Pendaftar lewat link belum punya akun: dicatat sebagai proses "pendaftaran-publik"/"pendaftaran-pelamar".
+          actorAccountId: input.accountId,
+          jobName: input.accountId != null ? undefined : input.applicant ? 'pendaftaran-pelamar' : 'pendaftaran-publik',
           entity: 'onboarding', entityId: row.id, action: input.accountId == null ? 'register' : 'submit',
           after: { ...shown, bankAccountNumber: '(disamarkan)' },
         });
@@ -155,6 +167,9 @@ async function insertSubmission(input: { accountId: number | null; passwordHash:
     } catch (error) {
       if (isUniqueViolation(error, 'onboarding_submissions_login_email_unique') && attempt === 0) continue;
       if (isUniqueViolation(error, 'onboarding_submissions_account_unique')) return fail(409, 'Formulir sudah dikirim.');
+      if (isUniqueViolation(error, 'onboarding_submissions_job_application_unique')) {
+        return fail(409, 'Data karyawan dari link ini sudah terkirim. Tunggu persetujuan Owner/GM.');
+      }
       if (isUniqueViolation(error, 'onboarding_submissions_national_id_unique')) return fail(409, 'NIK ini sudah terdaftar. Hubungi HR.');
       if (isUniqueViolation(error, 'onboarding_submissions_phone_unique')) return fail(409, 'Nomor HP ini sudah terdaftar. Hubungi HR.');
       throw error;
@@ -426,4 +441,19 @@ export async function onboardingPhotoAllowed(actor: Actor | null, accountId: num
     .where(inArray(onboardingSubmissions.photoFileId, [fileId]));
   if (!rows.length) return false;
   return mayReview(actor) || rows.some((row) => row.accountId === accountId);
+}
+
+/** Keadaan formulir data karyawan per lamaran (untuk daftar Pelamar Kerja). Lamaran tanpa formulir tidak ada di peta. */
+export type HireSubmissionState = { status: OnboardingStatus; employeeCode: string | null };
+
+export async function hireSubmissionStates(applicationIds: readonly number[]): Promise<Map<number, HireSubmissionState>> {
+  const map = new Map<number, HireSubmissionState>();
+  if (!applicationIds.length) return map;
+  const rows = await db.select({
+    applicationId: onboardingSubmissions.jobApplicationId, status: onboardingSubmissions.status, code: employees.code,
+  }).from(onboardingSubmissions)
+    .leftJoin(employees, eq(employees.id, onboardingSubmissions.employeeId))
+    .where(inArray(onboardingSubmissions.jobApplicationId, [...applicationIds]));
+  for (const row of rows) if (row.applicationId != null) map.set(row.applicationId, { status: row.status, employeeCode: row.code ?? null });
+  return map;
 }

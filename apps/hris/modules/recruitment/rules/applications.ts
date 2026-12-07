@@ -26,6 +26,9 @@ export const APPLICANT_STATUS_TEXT: Record<ApplicationStatus, string> = {
   REJECTED: 'Mohon maaf, Anda belum lolos untuk saat ini.',
 };
 
+/** Link pribadi "lengkapi data karyawan" untuk pelamar Diterima berlaku sekian hari (keputusan owner 2026-12-07). */
+export const HIRE_LINK_DAYS = 7;
+
 // Pilihan sama dengan formulir data karyawan (modul employees), supaya data bisa dipakai lagi saat diterima.
 export const GENDERS = ['MALE', 'FEMALE'] as const;
 export type Gender = (typeof GENDERS)[number];

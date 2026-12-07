@@ -130,3 +130,31 @@ export function isRegistrationCode(value: unknown): value is string {
 
 /** Jeda tombol tutup pop-up email login (owner: 10 detik supaya sempat dibaca). */
 export const EMAIL_NOTICE_SECONDS = 10;
+
+/**
+ * Pelamar kerja Diterima (keputusan owner 2026-12-07): isian yang sudah ada di lamaran dibawa ke formulir data karyawan.
+ * Karyawan boleh membetulkannya; yang berbeda dari lamaran ditandai untuk penyetuju.
+ */
+export const APPLICANT_FIELDS = [
+  'name', 'birthPlace', 'birthDate', 'gender', 'religion', 'maritalStatus', 'education', 'phone', 'address',
+] as const satisfies readonly OnboardingField[];
+export type ApplicantField = (typeof APPLICANT_FIELDS)[number];
+
+/** Salinan data lamaran yang disimpan di formulir: isian di atas + posisi yang dilamar. */
+export type ApplicantSnapshot = Record<ApplicantField, string> & { position: string };
+
+const comparable = (value: unknown) => String(value ?? '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('id-ID');
+
+/** Isian formulir yang berbeda dari lamarannya (huruf besar/kecil dan spasi berlebih tidak dihitung berubah). */
+export function changedFromApplicant(snapshot: Partial<ApplicantSnapshot> | null, values: Partial<Record<ApplicantField, unknown>>)
+  : ApplicantField[] {
+  if (!snapshot) return [];
+  return APPLICANT_FIELDS.filter((field) => comparable(snapshot[field]) !== comparable(values[field]));
+}
+
+/** Jabatan HRIS yang namanya sama dengan posisi lamaran (huruf besar/kecil tidak dihitung); null bila tidak ada. */
+export function positionForApplicant<T extends { id: number; name: string }>(positions: readonly T[], applied: string | null | undefined)
+  : T | null {
+  if (!applied) return null;
+  return positions.find((p) => comparable(p.name) === comparable(applied)) ?? null;
+}

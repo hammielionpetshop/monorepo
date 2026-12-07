@@ -5,7 +5,7 @@ import { onboardingSubmissions, registrationLink } from '@petshop/hris-db/schema
 import { db } from '@/lib/db';
 import { can, getOrgLookup, recordAudit, type Actor, type ServiceResult } from '@/modules/access';
 import { isRegistrationCode, registrationCodeFrom, validRegistrationPassword } from '../rules/onboarding';
-import { submitRegistrationForm } from './onboarding';
+import { submitRegistrationForm, type HireApplicant } from './onboarding';
 
 /*
  * Link pendaftaran karyawan tanpa akun kasir (keputusan owner 2026-12-02). Satu link berkode rahasia yang dibagikan owner;
@@ -122,4 +122,19 @@ export async function submitRegistration(input: {
   const passwordHash = await hashRegistrationPassword(input.password);
   if (!passwordHash) return fail(400, 'Password minimal 8 karakter.');
   return submitRegistrationForm(input.data, passwordHash, input.photo);
+}
+
+/**
+ * Kirim data karyawan dari link pribadi pelamar Diterima (owner 2026-12-07; tanpa sesi). Pemanggil sudah memastikan link
+ * pribadi berlaku dan memberi data lamarannya. Tidak bergantung pada link pendaftaran umum (boleh mati) dan tidak
+ * dihitung batas antrean, karena link ini dibuat Owner/GM untuk satu orang.
+ */
+export async function submitHireRegistration(input: {
+  applicant: HireApplicant; data: Record<string, unknown>; password: unknown; photo: File | null; clientKey: string;
+}): Promise<ServiceResult<{ proposedLoginEmail: string; name: string }>> {
+  if (throttled(input.clientKey)) return fail(409, 'Terlalu banyak percobaan dari perangkat ini. Coba lagi 1 jam lagi.');
+  if (!validRegistrationPassword(input.password)) return fail(400, 'Password minimal 8 karakter.');
+  const passwordHash = await hashRegistrationPassword(input.password);
+  if (!passwordHash) return fail(400, 'Password minimal 8 karakter.');
+  return submitRegistrationForm(input.data, passwordHash, input.photo, input.applicant);
 }

@@ -2,7 +2,10 @@ import { NewBadge } from '@/components/ui/new-badge';
 import { PageHeader } from '@/components/ui/surface';
 import { requirePageAnyAction } from '@/lib/authz';
 import { NoAccess, can, getOrgLookup } from '@/modules/access';
-import { OnboardingReviewScreen, RegistrationLinkPanel, listOnboarding, registrationLinkState, todayWib } from '@/modules/employees';
+import {
+  OnboardingReviewScreen, RegistrationLinkPanel, changedFromApplicant, listOnboarding, positionForApplicant, registrationLinkState, todayWib,
+  type ApplicantSnapshot,
+} from '@/modules/employees';
 
 export const dynamic = 'force-dynamic';
 
@@ -18,7 +21,16 @@ export default async function OnboardingReviewPage() {
   if (!actor) return <NoAccess />;
   const [result, org, link] = await Promise.all([listOnboarding(actor), getOrgLookup(), registrationLinkState(actor)]);
   if (!result.ok) return <NoAccess />;
-  const rows = result.data.map((row) => ({
+  const activePositions = org.positions.filter((p) => p.active).map(({ id, name }) => ({ id, name }));
+  const rows = result.data.map((row) => {
+    // Dari pelamar Diterima (owner 2026-12-07): isian yang berbeda dari lamaran + jabatan sesuai posisi lamaran.
+    const snapshot = row.applicantSnapshot as ApplicantSnapshot | null;
+    const applicant = snapshot ? {
+      position: snapshot.position,
+      positionId: positionForApplicant(activePositions, snapshot.position)?.id ?? null,
+      changed: changedFromApplicant(snapshot, row).map((field) => ({ field, before: String(snapshot[field] ?? '') })),
+    } : null;
+    return {
     id: row.id,
     status: row.status,
     values: Object.fromEntries(FIELDS.map((f) => [f, row[f] == null ? '' : String(row[f])])),
@@ -33,7 +45,9 @@ export default async function OnboardingReviewPage() {
     submittedAt: row.submittedAt.toISOString(),
     decidedAt: row.decidedAt ? row.decidedAt.toISOString() : null,
     needsCompletion: row.needsCompletion,
-  }));
+    applicant,
+  };
+  });
   return (
     <>
       <PageHeader
@@ -46,7 +60,7 @@ export default async function OnboardingReviewPage() {
         rows={rows}
         today={todayWib()}
         branches={org.branches.filter((b) => b.active).map(({ id, name }) => ({ id, name }))}
-        positions={org.positions.filter((p) => p.active).map(({ id, name }) => ({ id, name }))}
+        positions={activePositions}
         canDecide={can(actor, 'onboarding.decide')}
         canCorrect={can(actor, 'onboarding.correct')}
       />
