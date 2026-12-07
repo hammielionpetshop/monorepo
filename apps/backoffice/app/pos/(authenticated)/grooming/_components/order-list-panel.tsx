@@ -157,7 +157,7 @@ export default function OrderListPanel({ view, paymentMethods, hasOpenShift, can
           tone="warning"
           actions={[
             { label: 'Kembali', onClick: () => { setAction(null); setActionError(null) }, variant: 'secondary', disabled: busy },
-            { label: busy ? 'Memproses…' : 'Ya, batalkan', onClick: () => { void confirmAction() }, variant: 'primary', disabled: busy },
+            { label: busy ? 'Memproses…' : 'Ya, batalkan', onClick: () => { void confirmAction() }, variant: 'primary', disabled: busy, checkRequired: true },
           ]}
         >
           <p>
@@ -170,6 +170,8 @@ export default function OrderListPanel({ view, paymentMethods, hasOpenShift, can
             onChange={(e) => setAction({ ...action, reason: e.target.value })}
             rows={2}
             maxLength={300}
+            required
+            data-required-message="Tulis alasan pembatalan."
             placeholder="mis. konsumen batal, salah input"
             className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
           />
@@ -194,6 +196,7 @@ export default function OrderListPanel({ view, paymentMethods, hasOpenShift, can
               onClick: () => { void confirmAction() },
               variant: 'primary',
               disabled: busy,
+              checkRequired: true,
             },
           ]}
         >
@@ -208,7 +211,12 @@ export default function OrderListPanel({ view, paymentMethods, hasOpenShift, can
                   Ini tagihan seluruh nota (semua kucing dan ongkir di nota yang sama), dibayar sekaligus. Uangnya masuk shift Anda.
                 </span>
               </p>
-              <div className="mt-3 flex flex-wrap gap-2">
+              <div
+                className="mt-3 flex flex-wrap gap-2"
+                data-required
+                data-filled={action.methodId ? 'true' : 'false'}
+                data-required-message="Pilih metode pembayarannya."
+              >
                 {payMethods.map((m) => (
                   <button
                     key={m.id}

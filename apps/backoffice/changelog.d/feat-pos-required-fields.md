@@ -1,0 +1,5 @@
+### Changed
+- **Kasir: kotak wajib yang kosong langsung ditunjuk (kotak wajib tahap 5).** Di layar Kasir, tombol simpan/bayar tidak lagi mati diam-diam karena ada kotak yang belum diisi. Begitu ditekan, layar menggulir ke kotak yang kosong, kotaknya diberi bingkai merah, dan pesannya muncul di bawah kotak.
+  - Jendela Bayar (pengantar ongkir, metode bayar, jumlah bayar, cara kirim PO Internal), Pengiriman (pengantar & ongkos kirim), Diskon per barang, pilih Satuan & Harga (jumlah), Batal nota (alasan & PIN), Koreksi nota (alasan & PIN), Pengeluaran, Buka Shift (modal & kasir), Pelanggan baru (nama), Konfirmasi Pengiriman PO Internal.
+  - Halaman Kasir: Setoran Tunai (shift, rekening, nominal), Piutang (nominal & metode), Barang Rusak (foto tiap barang), Barcode, Permintaan PO Internal (catatan), Transfer Masuk (alasan selisih), Hitung ulang SO, Grooming (pemilik baru, data kucing, jasa/groomer/kondisi, alamat & pengantar antar-jemput, alasan batal tahanan, metode bayar saat ambil).
+  - Tombol tetap mati bila isiannya sudah terisi tetapi salah (mis. uang bayar kurang dari tagihan, total koreksi kurang bayar). Pemeriksaan di server tidak berubah.

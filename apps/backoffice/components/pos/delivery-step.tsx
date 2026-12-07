@@ -217,6 +217,8 @@ export default function DeliveryStep({
                       ref={courierSelectRef}
                       value={courierId}
                       onChange={(e) => setCourierId(e.target.value)}
+                      required
+                      data-required-message="Pilih siapa yang mengantar."
                       className="w-full min-h-[40px] rounded-lg border border-input bg-background px-3 text-sm"
                     >
                       <option value="">-- Pilih pengantar --</option>
@@ -249,6 +251,8 @@ export default function DeliveryStep({
                       value={free ? '' : amountText}
                       onChange={(e) => setAmountText(e.target.value.replace(/\D/g, ''))}
                       placeholder="Ketik nilai lain"
+                      required={!free}
+                      data-required-message="Isi ongkos kirim, atau centang Gratis ongkir."
                       aria-label="Nilai ongkos kirim"
                       className="w-36 min-h-[40px] rounded-lg border border-input bg-background px-3 text-sm disabled:opacity-40"
                     />
@@ -265,6 +269,7 @@ export default function DeliveryStep({
                 <button
                   type="button"
                   onClick={confirmCourier}
+                  data-check-required
                   className="w-full min-h-[44px] rounded-xl bg-primary text-sm font-bold text-primary-foreground hover:opacity-90"
                 >
                   Lanjut ke Pembayaran (Enter)

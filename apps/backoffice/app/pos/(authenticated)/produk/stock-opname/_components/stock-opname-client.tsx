@@ -806,7 +806,7 @@ export default function StockOpnameClient({ mode = 'MANDIRI' }: { mode?: Mode })
                   <Check className="w-4 h-4" /> Sudah dihitung ulang
                 </p>
               ) : (
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2" data-required-scope>
                   <span className="px-2 py-2 text-sm text-muted-foreground whitespace-nowrap">
                     {item.uomCode}
                   </span>
@@ -820,12 +820,15 @@ export default function StockOpnameClient({ mode = 'MANDIRI' }: { mode?: Mode })
                     }
                     inputMode="numeric"
                     placeholder="Qty hitung ulang"
+                    required
+                    data-required-message="Isi jumlah hitung ulang."
                     disabled={recountSubmitting === item.itemId}
                     className="flex-1 w-full text-center px-2 py-2.5 bg-background border border-border rounded-lg text-foreground focus:outline-none focus:ring-2 focus:ring-primary disabled:opacity-50"
                   />
                   <button
                     type="button"
                     onClick={() => submitRecount(item)}
+                    data-check-required
                     disabled={recountSubmitting === item.itemId}
                     className="flex items-center justify-center px-4 h-11 bg-primary text-primary-foreground rounded-lg font-semibold active:opacity-80 disabled:opacity-50"
                   >

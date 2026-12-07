@@ -726,6 +726,8 @@ export default function InternalOrderForm({
           disabled={isSubmitting}
           rows={2}
           placeholder="Alasan permintaan transfer, urgensi, dll."
+          required
+          data-required-message="Tulis catatan: alasan permintaan transfer."
           className="w-full border border-border rounded-md px-3 py-2 text-sm bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-primary/50 resize-none disabled:opacity-50"
         />
       </div>
@@ -767,6 +769,7 @@ export default function InternalOrderForm({
             <button
               type="button"
               onClick={handleOpenConfirm}
+              data-check-required
               disabled={isSubmitting || items.length === 0}
               className="px-5 py-2 text-sm bg-primary text-primary-foreground rounded-md font-medium hover:bg-primary/90 transition-colors disabled:opacity-50"
             >

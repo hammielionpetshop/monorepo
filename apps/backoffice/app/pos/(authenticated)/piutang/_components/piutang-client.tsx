@@ -129,7 +129,9 @@ export default function PiutangClient({ paymentMethods, hasOpenShift, initialCus
   }
 
   const handleSubmit = async () => {
-    if (!detail || amountInvalid || !methodId) return
+    if (!detail) return
+    if (amountInvalid) return setPayError('Nominal harus lebih dari 0.')
+    if (!methodId) return setPayError('Pilih metode pembayaran.')
     if (!confirming) {
       setConfirming(true)
       return
@@ -412,6 +414,8 @@ export default function PiutangClient({ paymentMethods, hasOpenShift, initialCus
                           setConfirming(false)
                         }}
                         placeholder="0"
+                        required
+                        data-required-message="Isi nominal yang diterima."
                         className="flex-1 min-w-0 rounded-lg border border-border bg-background px-3 py-2.5 text-right text-base font-semibold tabular-nums text-foreground focus:outline-none focus:ring-2 focus:ring-primary min-h-[44px]"
                         autoComplete="off"
                       />
@@ -437,7 +441,14 @@ export default function PiutangClient({ paymentMethods, hasOpenShift, initialCus
 
                   <div className="flex flex-col gap-1">
                     <span className="text-xs font-medium text-foreground">Metode pembayaran</span>
-                    <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Metode pembayaran">
+                    <div
+                      className="flex flex-wrap gap-2"
+                      role="radiogroup"
+                      aria-label="Metode pembayaran"
+                      data-required
+                      data-filled={methodId ? 'true' : 'false'}
+                      data-required-message="Pilih metode pembayaran."
+                    >
                       {paymentMethods.map((m) => (
                         <button
                           key={m.id}
@@ -487,7 +498,7 @@ export default function PiutangClient({ paymentMethods, hasOpenShift, initialCus
                     )}
                     <button
                       type="submit"
-                      disabled={!hasOpenShift || amountInvalid || !methodId || submitting}
+                      disabled={!hasOpenShift || submitting}
                       className="flex-1 min-h-[48px] rounded-lg bg-primary text-primary-foreground text-sm font-semibold hover:bg-primary/90 disabled:opacity-50 inline-flex items-center justify-center gap-2"
                     >
                       {submitting && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}

@@ -301,6 +301,8 @@ export function IncomingTransfersClient({ transfers, destinationBranchName, rece
                                     setReceiveNotes((prev) => ({ ...prev, [item.id]: e.target.value }))
                                   }
                                   placeholder="Wajib diisi..."
+                                  required
+                                  data-required-message="Tulis alasan selisih barang ini."
                                   className={`w-full border rounded px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-orange-400 ${
                                     !notesVal.trim() ? 'border-orange-400' : 'border-border'
                                   }`}
@@ -324,7 +326,9 @@ export function IncomingTransfersClient({ transfers, destinationBranchName, rece
                   )}
                   <div className="flex gap-2">
                     <button
+                      type="button"
                       onClick={() => handleReceive(transfer, transfer.items)}
+                      data-check-required
                       disabled={loading}
                       className="px-4 py-2 bg-green-600 text-white text-sm font-medium rounded-md hover:bg-green-700 disabled:opacity-50 transition-colors"
                     >
