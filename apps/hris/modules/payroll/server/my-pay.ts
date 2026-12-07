@@ -20,6 +20,7 @@ import { slipPhrase } from './slip-period';
 import { currentWeek } from './weekly-slip';
 import { isWeeklyKind, parsePeriodKey, weekKey } from '../rules/wage-week';
 import { mySlipObjections } from './slip-objection';
+import { myWeeklyPays } from './weekly-pay';
 import { lastSlipOf, periodLabel, slipContent, slipPerson, slipVersionView, wibTime, type SlipRow, type SlipView } from './payslip';
 
 // Pendapatan Saya, Slip Saya, dan unduh slip sendiri (spec L4g-1). Semua angka dari fungsi yang sama dengan layar kantor:
@@ -88,10 +89,26 @@ async function myIssues(person: PayrollPerson, periodStart: IsoDate, hasSalary: 
   return payIssuesFrom({ unexplained, ...f, noSalary: !hasSalary, lastSlipBonus });
 }
 
-type SlipBundle = { slip: SlipRow; person: PayrollPerson; view: SlipView; hasSalary: boolean; payment: MyPayment | null; issues: PayIssue[]; state: ReturnType<typeof mySlipState> };
+type SlipBundle = {
+  slip: SlipRow; person: PayrollPerson; view: SlipView; hasSalary: boolean; payment: MyPayment | null; issues: PayIssue[]; state: ReturnType<typeof mySlipState>;
+  /** Perkiraan dihitung sampai tanggal ini (bukan gaji sebulan penuh). Null = penuh. */
+  upTo: IsoDate | null;
+};
+
+/**
+ * Permintaan owner 7 Des 2026: slip bulanan Perkiraan yang dilihat KARYAWAN hanya berisi gaji yang sudah menjadi haknya sampai
+ * hari ini (gaji tetap × hari kalender berjalan ÷ hari periode), dikurangi potongan dan uang yang sudah diterima.
+ * Layar kantor tetap memakai hitungan penuh. Slip Ditutup dan slip mingguan driver tidak berubah.
+ */
+export function selfUpTo(slip: Pick<SlipRow, 'status' | 'kind' | 'periodStart'>, now: Date): IsoDate | null {
+  if (slip.status !== 'ESTIMATE' || slip.kind !== 'MONTHLY') return null;
+  const today = todayWib(now);
+  return today >= slip.periodStart && today < periodEndOf(slip.periodStart) ? today : null;
+}
 
 async function slipBundle(slip: SlipRow, person: PayrollPerson, now: Date): Promise<SlipBundle> {
-  const { view, hasSalary } = await slipContent(slip, person, now);
+  const upTo = selfUpTo(slip, now);
+  const { view, hasSalary } = await slipContent(slip, person, now, upTo ?? undefined);
   const closed = slip.status === 'CLOSED';
   const [payment, issues, due, reopenReason] = await Promise.all([
     closed ? paymentOf(slip.id) : Promise.resolve(null),
@@ -103,7 +120,7 @@ async function slipBundle(slip: SlipRow, person: PayrollPerson, now: Date): Prom
     periodStart: slip.periodStart, status: slip.status as 'ESTIMATE' | 'CLOSED', reopened: !closed && reopenReason != null, held: issues.some((i) => i.who === 'OFFICE'),
     payment, due, today: todayWib(now), carried: view.totals.carried, reopenReason,
   });
-  return { slip, person, view, hasSalary, payment, issues, state };
+  return { slip, person, view, hasSalary, payment, issues, state, upTo };
 }
 
 type Claim = typeof offSlipClaims.$inferSelect;
@@ -155,7 +172,7 @@ async function hitungan(bundle: SlipBundle, now: Date): Promise<HitunganLine[] |
       days: withoutTolerance((l.details.days ?? []).map((d) => ({ ...d, note: d.note ?? null }))),
     }));
   }
-  const pay = await computeAttendancePay(bundle.person, bundle.slip.periodStart, now);
+  const pay = await computeAttendancePay(bundle.person, bundle.slip.periodStart, now, bundle.upTo ?? undefined);
   if (!pay) return null;
   return pay.lines.filter((l) => l.amount > 0 || l.details.some((d) => d.amount > 0)).map((l) => ({
     key: l.key, label: LINE_LABELS[l.key as LineKey], sign: l.sign, amount: l.amount,
@@ -177,10 +194,14 @@ export async function myPayScreen(actor: Actor | null, periodInput: string | nul
   const person = slip ? (parsed.weekly ? await slipPerson(slip) : await personIn(actor.personId, period)) : null;
   const bundle = slip && person ? await slipBundle(slip, person, now) : null;
   const claims = parsed.weekly ? [] : await claimsIn(actor.personId, period);
+  // Gaji 2 jenis tahap 4: uang mingguan bagian periode ini. Yang sudah diterima ikut "Sudah diterima"; yang belum dibayar
+  // sudah termasuk di perkiraan gaji bulanan (gaji bulanan hanya dikurangi uang mingguan yang benar-benar dibayar).
+  const weekly = parsed.weekly ? null : await myWeeklyPays(actor.personId, period, now);
 
   const cards: MyCard[] = [];
   if (bundle) cards.push({ net: bundle.view.totals.net, estimate: bundle.slip.status === 'ESTIMATE', paid: bundle.payment != null });
   for (const c of claims) cards.push({ net: c.claim.amount, estimate: false, paid: c.payment != null || c.claim.status === 'PAID' });
+  for (const w of weekly?.rows ?? []) if (w.state === 'PAID') cards.push({ net: w.amount, estimate: false, paid: true });
   const head = headline(cards);
   const pendingDue = bundle && !bundle.payment ? (bundle.slip.status === 'CLOSED' ? await dueOf(bundle.slip) : await plannedPayDateOf(bundle.slip)) : null;
 
@@ -199,8 +220,9 @@ export async function myPayScreen(actor: Actor | null, periodInput: string | nul
     head: { ...head, pendingDue: pendingDue ? longDate(pendingDue) : null },
     slip: bundle ? {
       id: bundle.slip.id, number: bundle.slip.number, net: bundle.view.totals.net, state: bundle.state, estimate: bundle.slip.status === 'ESTIMATE',
-      hasSalary: bundle.hasSalary,
+      hasSalary: bundle.hasSalary, upToText: bundle.upTo ? longDate(bundle.upTo) : null,
     } : null,
+    weekly,
     claims: claims.map(({ claim, payment }) => ({
       id: claim.id, label: claim.label, amount: claim.amount, status: CLAIM_STATUS_LABELS[claim.status as ClaimStatus],
       paymentText: payment ? paymentText(payment) : null,
@@ -260,6 +282,7 @@ export async function mySlipScreen(actor: Actor | null, slipId: number, version:
     view: bundle.view, state: bundle.state, issues: bundle.issues, consequence: isWeeklyKind(slip.kind) ? '' : issueConsequence(slip.periodStart, todayWib(now)),
     cancelled: cancelled.map((c) => ({ text: `Pembayaran ${longDate(c.moneyDate)} dibatalkan${c.reason ? `: ${c.reason}` : ''}` })),
     versions, current: slip.version, canDownload: slip.status === 'CLOSED', computedAt: now.toISOString(),
+    upToText: bundle.upTo ? longDate(bundle.upTo) : null,
     objections: await mySlipObjections(slip, now),
   };
 }

@@ -90,3 +90,22 @@ tanggal dari `server/pay-date.ts` (`monthlyPayDate`, dipakai juga Bayar Slip). B
 (`weeklyInMonthlyNote`, tidak mengubah angka) menyebut tanggal hari Hadir yang tidak dibayar mingguan; kalimatnya beda untuk
 Perkiraan (bisa masih dibayar Selasa) dan Ditutup (sudah termasuk gaji bulanan). Slip uang mingguan + layar Uang Mingguan menulis
 "Kerja <tanggal> (<n> hari, gaji <periode>) sudah dibayar lewat gaji bulanan tanggal <pay date>".
+
+## Tahap 4 — Uang mingguan di Pendapatan Saya + Buku Panduan (7 Des 2026)
+
+- `server/weekly-pay.ts` `myWeeklyPays(personId, periodStart)`: minggu Selasa–Senin yang menyentuh periode dan sudah mulai; bagian
+  periode ini saja (minggu terbelah 25/26). Status: Sudah diterima (dari `weekly_pay_payments` ACTIVE, `lines` periode ini) / Akan
+  dibayar / Minggu berjalan / Belum dibayar (lewat Selasa) / Ikut gaji bulanan / Hangus / Tidak dihitung / Tidak ada hari Hadir.
+  Null bila tidak bertarif mingguan dan belum pernah dibayar. Pendapatan Saya: yang sudah dibayar masuk kartu kepala "Sudah diterima";
+  yang belum dibayar TIDAK ditambah (sudah termasuk perkiraan gaji bulanan, yang hanya dikurangi uang mingguan yang benar-benar dibayar).
+- Slip sendiri `/earnings/weekly?minggu=` (`myWeeklyPaySlip`, `profile.view`, hanya `actor.personId`, minggu sudah mulai, bertarif
+  atau pernah dibayar). Notifikasi bayar/batal bayar sekarang membawa link ke slip ini.
+- Buku Panduan (`modules/guides/rules/settings-guides.ts`, komponen `SettingsGuideButton`) untuk `/payroll/weekly-rates`,
+  `/payroll/weekly-pay`, `/earnings`. Pop-up pertama kali buka = sarana pengumuman ke karyawan.
+- Tanpa migrasi.
+- **Slip karyawan "sampai hari ini"** (owner 7 Des 2026): `computeAttendancePay`/`computeSlip`/`slipContent` menerima `upTo` (gaji tetap
+  diprorata hari kalender s.d. tanggal itu, sama dengan prorata GAJ-06). `selfUpTo` (my-pay) memakainya hanya untuk slip MONTHLY berstatus
+  ESTIMATE pada periode berjalan, di Pendapatan Saya + Slip Saya + tab Hitungan. Potongan = semua yang sudah terjadi; uang mingguan yang
+  dibayar diambil dulu (buildSlip). Layar kantor, Tutup slip, Laba Rugi tetap hitungan penuh. Fondasi untuk fitur berikutnya
+  "Bayar gaji sampai tanggal" (pelunasan 26 Nov–7 Des dibayar 8 Des, keputusan owner 7 Des; butuh tabel baru, tahap terpisah).
+

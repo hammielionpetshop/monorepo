@@ -2,6 +2,7 @@ import { NewBadge } from '@/components/ui/new-badge';
 import { Card, EmptyState, PageHeader } from '@/components/ui/surface';
 import { requirePageAction } from '@/lib/authz';
 import { NoAccess } from '@/modules/access';
+import { SettingsGuideButton } from '@/modules/guides';
 import { MY_PAY_TABS, MyPayScreen, MyUnloadingCard, myPayScreen, myUnloadingScreen, type MyPayTab } from '@/modules/payroll';
 
 export const dynamic = 'force-dynamic';
@@ -15,7 +16,7 @@ export default async function MyPayPage({ searchParams }: { searchParams: Promis
   const [data, unloading] = await Promise.all([myPayScreen(actor, q.periode ?? null), myUnloadingScreen(actor)]);
   return (
     <>
-      <PageHeader title="Pendapatan Saya" description={data ? `Periode ${data.period.label}` : undefined} actions={<NewBadge feature="/earnings" />} />
+      <PageHeader title="Pendapatan Saya" description={data ? `Periode ${data.period.label}` : undefined} actions={<><NewBadge feature="/earnings" /><SettingsGuideButton guideKey="/earnings" /></>} />
       {data ? <MyPayScreen data={data} tab={tab} /> : !unloading?.rows.length && <Card><EmptyState title="Belum ada pendapatan di periode ini." /></Card>}
       {unloading && unloading.rows.length > 0 && <div className="mt-4"><MyUnloadingCard {...unloading} /></div>}
     </>

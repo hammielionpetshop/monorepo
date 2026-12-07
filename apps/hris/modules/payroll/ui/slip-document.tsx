@@ -35,7 +35,11 @@ function LineDetails({ line, self = false }: { line: SlipLine; self?: boolean })
 const originText = (l: SlipLine) => (l.originPeriod ? ` (periode ${longDate(l.originPeriod)})` : '');
 
 /** Bentuk slip (GAJ-97): satu bentuk untuk layar kantor, Slip Saya (`self`: tanpa tautan ke layar kantor), dan cetakan. */
-export function SlipDocument({ slip, printing = false, self = false }: { slip: SlipView; printing?: boolean; self?: boolean }) {
+export function SlipDocument({ slip, printing = false, self = false, upToText = null }: {
+  slip: SlipView; printing?: boolean; self?: boolean;
+  /** Slip Saya Perkiraan "sampai hari ini" (owner 7 Des 2026): angka hanya sampai tanggal ini. */
+  upToText?: string | null;
+}) {
   const estimate = slip.status === 'ESTIMATE';
   return (
     <article className="space-y-4 text-sm">
@@ -51,7 +55,7 @@ export function SlipDocument({ slip, printing = false, self = false }: { slip: S
         </div>
       </header>
 
-      {!slip.period.weekly && <MoneySummary slip={slip} estimate={estimate} />}
+      {!slip.period.weekly && <MoneySummary slip={slip} estimate={estimate} upToText={upToText} />}
 
       <section>
         <p className="mb-1 font-semibold">Pendapatan</p>
@@ -115,9 +119,31 @@ function GroupRows({ group, self }: { group: SlipView['deductions'][number]; sel
 }
 
 /** Kotak paling atas slip bulanan: kapan uang diterima, berapa, dan dari mana angkanya (permintaan owner 6 Des 2026). */
-function MoneySummary({ slip, estimate }: { slip: SlipView; estimate: boolean }) {
+function MoneySummary({ slip, estimate, upToText = null }: { slip: SlipView; estimate: boolean; upToText?: string | null }) {
   const t = slip.totals;
   const when = slip.payDateText ? `tanggal ${slip.payDateText}` : 'pada tanggal gajian';
+  if (upToText) {
+    return (
+      <section className="space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-brand-600 px-4 py-3 text-white print:border print:border-black print:bg-white print:text-black">
+          <span>
+            <span className="block font-semibold">Gaji yang belum Anda terima s.d. {upToText}</span>
+            <span className="text-xs">bertambah setiap hari kerja sampai akhir periode · dibayar {when}</span>
+          </span>
+          <b className="text-2xl tabular-nums">{rupiah(t.net)}</b>
+        </div>
+        <table className="w-full">
+          <tbody>
+            <tr><td>Pendapatan s.d. {upToText}</td><td className="text-right tabular-nums">{rupiah(t.income)}</td></tr>
+            <tr><td>Potongan s.d. {upToText}</td><td className="text-right tabular-nums">− {rupiah(t.taken)}</td></tr>
+            {t.weekly > 0 && <tr><td>Sudah diterima lewat uang mingguan (rincian di bawah)</td><td className="text-right tabular-nums">− {rupiah(t.weekly)}</td></tr>}
+            <tr className="border-t border-line font-semibold"><td>Belum diterima</td><td className="text-right tabular-nums">{rupiah(t.net)}</td></tr>
+          </tbody>
+        </table>
+        {t.carried > 0 && <p className="text-xs text-ink-muted">Potongan {rupiah(t.carried)} belum tertampung oleh gaji sampai hari ini; dipotong dari gaji hari-hari berikutnya.</p>}
+      </section>
+    );
+  }
   return (
     <section className="space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-brand-600 px-4 py-3 text-white print:border print:border-black print:bg-white print:text-black">

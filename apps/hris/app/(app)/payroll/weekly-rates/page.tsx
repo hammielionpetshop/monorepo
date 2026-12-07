@@ -1,6 +1,7 @@
 import { PageHeader } from '@/components/ui/surface';
 import { requirePageAnyAction } from '@/lib/authz';
 import { NoAccess } from '@/modules/access';
+import { SettingsGuideButton } from '@/modules/guides';
 import { WeeklySetupScreen, weeklySetupScreen } from '@/modules/payroll';
 
 export const dynamic = 'force-dynamic';
@@ -12,7 +13,7 @@ export default async function WeeklySetupPage() {
   const data = await weeklySetupScreen(actor);
   return (
     <>
-      <PageHeader title="Gaji & Uang Mingguan" description="Isi gaji total dan tarif harian uang mingguan semua orang di satu tempat. Hanya Pemilik atau GM yang bisa mengubah." />
+      <PageHeader title="Gaji & Uang Mingguan" description="Isi gaji total dan tarif harian uang mingguan semua orang di satu tempat. Hanya Pemilik atau GM yang bisa mengubah." actions={<SettingsGuideButton guideKey="/payroll/weekly-rates" />} />
       <WeeklySetupScreen {...data} />
     </>
   );
