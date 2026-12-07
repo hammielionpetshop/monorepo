@@ -282,6 +282,7 @@ export const NEW_FEATURES: Record<string, string> = {
   '/stock/guards': '2026-12-04', // SO-1 Kantor › Penjaga Produk (pembagian barang pola ular)
   '/my-products': '2026-12-04', // SO-1 Saya › Produk Saya (barang jagaan, tanpa angka stok)
   '/stock/count': '2026-12-04', // SO-2 Saya › Hitung SO (hitung buta lewat HP)
+  'fitur/hitung-so-nyaman': '2026-12-07', // SO verifikasi kantor Tahap 1: cari barcode/Scan kamera, filter, kemajuan
   'fitur/buka-so-bulanan': '2026-12-04', // SO-2 Penjaga Produk › Buka SO Bulanan + kemajuan hitung
   '/stock/damaged': '2026-12-04', // SO-6 Saya › Lapor Barang Rusak (foto per barang, Laporan Saya)
   '/deductions/so-variance': '2026-12-04', // SO-4 Potongan › Selisih SO (selisih SO Bulanan ke slip)
