@@ -16,3 +16,4 @@ export * from './performance';
 export * from './promo';
 export * from './meetings';
 export * from './stock';
+export * from './recruitment';
