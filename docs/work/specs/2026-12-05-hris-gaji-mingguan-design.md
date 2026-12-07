@@ -103,4 +103,9 @@ Perkiraan (bisa masih dibayar Selasa) dan Ditutup (sudah termasuk gaji bulanan).
 - Buku Panduan (`modules/guides/rules/settings-guides.ts`, komponen `SettingsGuideButton`) untuk `/payroll/weekly-rates`,
   `/payroll/weekly-pay`, `/earnings`. Pop-up pertama kali buka = sarana pengumuman ke karyawan.
 - Tanpa migrasi.
+- **Slip karyawan "sampai hari ini"** (owner 7 Des 2026): `computeAttendancePay`/`computeSlip`/`slipContent` menerima `upTo` (gaji tetap
+  diprorata hari kalender s.d. tanggal itu, sama dengan prorata GAJ-06). `selfUpTo` (my-pay) memakainya hanya untuk slip MONTHLY berstatus
+  ESTIMATE pada periode berjalan, di Pendapatan Saya + Slip Saya + tab Hitungan. Potongan = semua yang sudah terjadi; uang mingguan yang
+  dibayar diambil dulu (buildSlip). Layar kantor, Tutup slip, Laba Rugi tetap hitungan penuh. Fondasi untuk fitur berikutnya
+  "Bayar gaji sampai tanggal" (pelunasan 26 Nov–7 Des dibayar 8 Des, keputusan owner 7 Des; butuh tabel baru, tahap terpisah).
 

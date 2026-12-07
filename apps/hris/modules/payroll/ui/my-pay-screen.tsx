@@ -52,7 +52,7 @@ export function MyPayScreen({ data, tab }: { data: Data; tab: MyPayTab }) {
 
       <div className="grid grid-cols-3 gap-2">
         <Card className="p-3 sm:p-3">
-          <p className="text-xs text-ink-muted">Pendapatan periode ini{data.head.estimate ? ' (perkiraan)' : ''}</p>
+          <p className="text-xs text-ink-muted">{data.slip?.upToText ? `Pendapatan s.d. ${data.slip.upToText}` : `Pendapatan periode ini${data.head.estimate ? ' (perkiraan)' : ''}`}</p>
           <p className="font-semibold tabular-nums">{rupiah(data.head.income)}</p>
         </Card>
         <Card className="p-3 sm:p-3">
@@ -92,12 +92,13 @@ function SummaryTab({ data }: { data: Data }) {
       {data.slip && (
         <Link href={`/earnings/payslips/${data.slip.id}`} className="block rounded-card border border-line bg-surface p-4 hover:bg-canvas">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <p className="font-medium">{twoKinds ? 'Gaji bulanan (sisa sesudah uang mingguan)' : 'Slip gaji bulanan'} {data.slip.number ?? ''}</p>
+            <p className="font-medium">{data.slip.upToText ? `Gaji yang belum Anda terima s.d. ${data.slip.upToText}` : twoKinds ? 'Gaji bulanan (sisa sesudah uang mingguan)' : 'Slip gaji bulanan'} {data.slip.number ?? ''}</p>
             <Badge tone={data.slip.state.key === 'PAID' || data.slip.state.key === 'NO_MONEY' ? 'ok' : data.slip.state.key === 'LATE' || data.slip.state.key === 'HELD' ? 'warn' : 'info'}>{data.slip.state.label}</Badge>
           </div>
           <p className="text-sm text-ink-muted">Periode {data.period.label}</p>
           <p className="mt-1 text-lg font-semibold tabular-nums">{data.slip.hasSalary ? rupiah(data.slip.net) : '—'}</p>
           <p className="text-sm">{data.slip.state.text}</p>
+          {data.slip.upToText && <p className="text-xs text-ink-muted">Upah hari yang sudah berjalan, dikurangi potongan dan uang yang sudah Anda terima. Bertambah setiap hari sampai akhir periode.</p>}
           {data.slip.estimate && <p className="text-xs text-ink-muted">Dihitung pukul {timeFormat.format(new Date(data.computedAt))}. Ketuk untuk melihat rinciannya.</p>}
         </Link>
       )}

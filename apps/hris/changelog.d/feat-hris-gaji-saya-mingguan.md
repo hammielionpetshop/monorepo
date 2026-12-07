@@ -5,6 +5,7 @@
 - **Buku Panduan** di menu Gaji & Uang Mingguan, Uang Mingguan, dan Pendapatan Saya (muncul sendiri saat pertama kali dibuka).
 
 ### Changed
+- Slip gaji bulanan yang dilihat **karyawan sendiri** (Pendapatan Saya, Slip Saya) selama masih Perkiraan hanya berisi gaji **sampai hari ini**: gaji sebulan × hari kalender yang sudah berjalan ÷ jumlah hari periode, dikurangi potongan dan uang yang sudah diterima. Angka bersihnya = gaji yang belum diterima. Layar kantor tetap menampilkan hitungan sebulan penuh; slip yang sudah ditutup tidak berubah.
 - Kartu gaji bulanan di Pendapatan Saya bernama "Gaji bulanan (sisa sesudah uang mingguan)" bila orangnya menerima uang mingguan.
 
 ### Fixed
