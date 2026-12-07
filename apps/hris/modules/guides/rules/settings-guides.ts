@@ -398,6 +398,67 @@ export const SETTINGS_GUIDES: Record<string, SettingsGuide> = {
       'Jenis denda tidak dihapus, hanya dinonaktifkan.',
     ],
   },
+  // Gaji 2 jenis (uang mingguan Selasa + gaji bulanan), tahap 4 (owner 7 Des 2026). Angka karangan.
+  '/payroll/weekly-rates': {
+    title: 'Gaji & Uang Mingguan',
+    purpose: 'Tempat mengisi dua angka tiap orang sekaligus: gaji total sebulan dan tarif harian uang mingguan. Letak: HRIS › Gaji › Gaji & Uang Mingguan. Semua yang berhak melihat gaji bisa membuka; hanya Pemilik atau GM yang bisa menyimpan.',
+    analogy: 'Seperti gaji yang dicicil: sebagian dibayar tiap minggu supaya karyawan punya pegangan, sisanya dilunasi di awal bulan. Jumlah setahunnya tetap sama.',
+    example: 'Budi: gaji total Rp3.000.000, tarif harian Rp60.000. Minggu Selasa–Senin ia Hadir 6 hari → Selasa berikutnya menerima uang mingguan Rp360.000. Satu periode ia Hadir 26 hari → uang mingguan seluruhnya Rp1.560.000, gaji bulanan tanggal 1 = Rp3.000.000 − Rp1.560.000 − potongan.',
+    steps: [
+      'Pilih "Mulai berlaku" (tanggal 26 awal periode gaji).',
+      'Isi kolom "Gaji total sebulan" dan "Tarif harian (mingguan)" orang yang mau diubah. Tarif 0 atau kosong = orang itu hanya bergaji bulanan.',
+      'Tekan "Periksa & simpan", periksa daftar perubahannya, tulis Alasan.',
+      'Tahan tombol "Simpan". Orang yang gajinya berubah diberi tahu lewat notifikasi.',
+      'Sesudah tersimpan, uang mingguan orang itu muncul di menu Gaji › Uang Mingguan tiap Selasa.',
+    ],
+    mistakes: [
+      'Tarif harian tidak boleh lebih besar dari gaji harian (gaji total ÷ pembagi), supaya gaji bulanan tidak minus.',
+      'Gaji yang terdiri dari beberapa komponen (misalnya Pokok + Tunjangan) diubah lewat Gaji › nama orang › Ubah Gaji, bukan di sini.',
+      'Driver dan kenek memakai slip mingguan sendiri (ritase), bukan uang mingguan ini.',
+      PERIOD_NOTE,
+    ],
+  },
+  '/payroll/weekly-pay': {
+    title: 'Uang Mingguan',
+    purpose: 'Membayar uang mingguan staf tiap Selasa. Letak: HRIS › Gaji › Uang Mingguan. Yang membayar: Finance, Pemilik, atau GM (tidak bisa membayar diri sendiri). Uang yang dibayar tercatat di aplikasi Finance, di Tempat Uang yang dipilih.',
+    analogy: 'Seperti uang saku mingguan anak kos dari orang tua: tiap Selasa dikirim sesuai jumlah hari ia benar-benar masuk minggu lalu.',
+    example: 'Selasa 15: layar menampilkan minggu Selasa 8 – Senin 14. Budi Hadir 5 hari × Rp60.000 = Rp300.000, Sari Hadir 6 hari × Rp55.000 = Rp330.000. Finance mencentang keduanya, memilih Kas Kantor, tanggal uang hari ini, lalu membayar Rp630.000. Budi dan Sari langsung mendapat notifikasi dan bisa melihat slipnya di Pendapatan Saya.',
+    steps: [
+      'Pilih "Minggu". Bawaannya minggu yang dibayar Selasa ini.',
+      'Periksa daftar: hari Hadir × tarif dan uang mingguan tiap orang. Tekan "Lihat slip" untuk rinciannya.',
+      'Centang orang yang dibayar (kolom Pilih).',
+      'Pilih "Dibayar dari (tempat uang)", isi "Tanggal uang", unggah foto bukti bila ada, lalu tekan "Lanjut".',
+      'Periksa ringkasannya, lalu tahan tombol "Bayar … orang".',
+      'Salah bayar? Tekan "Batal bayar" pada orangnya, tulis alasan, lalu bayar ulang dengan benar.',
+    ],
+    mistakes: [
+      'Nominal tidak diketik: dihitung dari absen (hari Hadir) saat tombol Bayar ditahan. Betulkan absennya dulu bila salah.',
+      'Minggu baru bisa dibayar mulai Selasa sesudah minggu itu selesai.',
+      'Hari Hadir yang belum dibayar mingguan saat slip bulanan ditutup ikut gaji bulanan, tidak dibayar lagi lewat uang mingguan.',
+      'Orang yang berhenti tanpa pemberitahuan: uang mingguan yang belum dibayar hangus. Yang sudah dibayar tidak ditarik.',
+      'Pembatalan tidak bisa lagi bila slip bulanan periodenya sudah ditutup. Buka kembali slip itu dulu.',
+    ],
+  },
+  '/earnings': {
+    title: 'Pendapatan Saya',
+    purpose: 'Melihat gaji Anda sendiri: uang mingguan tiap Selasa, gaji bulanan, potongan, dan bonus. Letak: HRIS › Pendapatan Saya. Hanya Anda yang bisa melihat angka Anda.',
+    analogy: 'Gaji Anda dibayar dua kali jalan: sebagian tiap Selasa (uang mingguan), sisanya di awal bulan (gaji bulanan). Seperti membayar kue: uang muka dulu, pelunasan belakangan. Totalnya tetap gaji Anda sebulan.',
+    example: 'Gaji total Rp3.000.000, tarif harian Rp60.000. Minggu ini Anda Hadir 6 hari → Selasa depan menerima Rp360.000 dan tampil "Sudah diterima". Di akhir periode, kalau uang mingguan yang sudah diterima Rp1.500.000 dan potongan Rp20.000, gaji bulanan tanggal 1 = Rp3.000.000 − Rp1.500.000 − Rp20.000 = Rp1.480.000.',
+    steps: [
+      'Pilih periode (26 s.d. 25), lalu tekan "Tampilkan".',
+      'Lihat tiga angka di atas: Pendapatan periode ini, Sudah diterima (termasuk uang mingguan), Belum diterima.',
+      'Di tab Ringkasan, kartu "Uang mingguan" menampilkan tiap minggu Selasa–Senin: sudah diterima tanggal berapa, atau akan dibayar Selasa kapan.',
+      'Ketuk satu minggu untuk melihat slip uang mingguannya: tanggal Hadir, tarif, dan cara bayar. Slip bisa dicetak atau disimpan sebagai PDF.',
+      'Ketuk kartu gaji bulanan untuk melihat sisa gaji yang dibayar tanggal 1, berikut potongannya.',
+    ],
+    mistakes: [
+      'Uang mingguan bukan tambahan gaji. Ini bagian dari gaji bulan itu yang dibayar lebih dulu.',
+      'Hanya hari berstatus Hadir yang dihitung. Lupa absen atau izin tidak dibayar mingguan.',
+      'Semua potongan diambil dari gaji bulanan, tidak dari uang mingguan.',
+      'Angka minggu yang belum dibayar masih bisa berubah bila absen dibetulkan.',
+      'Belum menerima padahal sudah lewat Selasa? Tanyakan ke Finance.',
+    ],
+  },
 };
 
 /** Panduan untuk satu halaman, atau null bila belum ditulis. */

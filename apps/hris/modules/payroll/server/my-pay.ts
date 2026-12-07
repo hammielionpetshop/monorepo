@@ -20,6 +20,7 @@ import { slipPhrase } from './slip-period';
 import { currentWeek } from './weekly-slip';
 import { isWeeklyKind, parsePeriodKey, weekKey } from '../rules/wage-week';
 import { mySlipObjections } from './slip-objection';
+import { myWeeklyPays } from './weekly-pay';
 import { lastSlipOf, periodLabel, slipContent, slipPerson, slipVersionView, wibTime, type SlipRow, type SlipView } from './payslip';
 
 // Pendapatan Saya, Slip Saya, dan unduh slip sendiri (spec L4g-1). Semua angka dari fungsi yang sama dengan layar kantor:
@@ -177,10 +178,14 @@ export async function myPayScreen(actor: Actor | null, periodInput: string | nul
   const person = slip ? (parsed.weekly ? await slipPerson(slip) : await personIn(actor.personId, period)) : null;
   const bundle = slip && person ? await slipBundle(slip, person, now) : null;
   const claims = parsed.weekly ? [] : await claimsIn(actor.personId, period);
+  // Gaji 2 jenis tahap 4: uang mingguan bagian periode ini. Yang sudah diterima ikut "Sudah diterima"; yang belum dibayar
+  // sudah termasuk di perkiraan gaji bulanan (gaji bulanan hanya dikurangi uang mingguan yang benar-benar dibayar).
+  const weekly = parsed.weekly ? null : await myWeeklyPays(actor.personId, period, now);
 
   const cards: MyCard[] = [];
   if (bundle) cards.push({ net: bundle.view.totals.net, estimate: bundle.slip.status === 'ESTIMATE', paid: bundle.payment != null });
   for (const c of claims) cards.push({ net: c.claim.amount, estimate: false, paid: c.payment != null || c.claim.status === 'PAID' });
+  for (const w of weekly?.rows ?? []) if (w.state === 'PAID') cards.push({ net: w.amount, estimate: false, paid: true });
   const head = headline(cards);
   const pendingDue = bundle && !bundle.payment ? (bundle.slip.status === 'CLOSED' ? await dueOf(bundle.slip) : await plannedPayDateOf(bundle.slip)) : null;
 
@@ -201,6 +206,7 @@ export async function myPayScreen(actor: Actor | null, periodInput: string | nul
       id: bundle.slip.id, number: bundle.slip.number, net: bundle.view.totals.net, state: bundle.state, estimate: bundle.slip.status === 'ESTIMATE',
       hasSalary: bundle.hasSalary,
     } : null,
+    weekly,
     claims: claims.map(({ claim, payment }) => ({
       id: claim.id, label: claim.label, amount: claim.amount, status: CLAIM_STATUS_LABELS[claim.status as ClaimStatus],
       paymentText: payment ? paymentText(payment) : null,

@@ -80,11 +80,10 @@ export function WeeklySetupScreen({ rows, divisor, choices, canEditIds }: {
   return (
     <div className="space-y-4">
       <Alert tone="info" title="Cara kerja gaji 2 jenis">
-        <p>Gaji total = gaji sebulan sebelum potongan. Tarif harian = uang yang dibayar tiap <b>Selasa</b> untuk setiap hari masuk minggu sebelumnya
-          (selalu menggantung 1 minggu). Sisanya dibayar sebagai gaji bulanan tanggal 1 sesudah potongan.</p>
+        <p>Gaji total = gaji sebulan sebelum potongan. Tarif harian = uang yang dibayar tiap <b>Selasa</b> untuk setiap hari Hadir minggu Selasa–Senin
+          yang baru selesai kemarin (tidak digantung). Sisanya dibayar sebagai gaji bulanan tanggal 1 sesudah potongan.</p>
         <p className="mt-1">Contoh: gaji total Rp2.000.000, tarif Rp50.000, masuk 26 hari → uang mingguan Rp1.300.000, gaji bulanan Rp700.000 (sebelum potongan).
           Tarif 0 atau kosong = orang itu hanya bergaji bulanan.</p>
-        <p className="mt-1 text-ink-muted">Tahap ini baru menyimpan angka. Hitungan Selasa dan slip baru menyusul.</p>
       </Alert>
 
       <Card className="grid gap-3 sm:grid-cols-2">
