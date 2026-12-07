@@ -300,6 +300,8 @@ export default function StockOverviewClient({
                                                         value={formatRupiahInput(editState.costPrice)}
                                                         onChange={(e) => setEditState({ ...editState, costPrice: digitsOnly(e.target.value) })}
                                                         className="w-24 rounded border border-border bg-background px-2 py-1 text-right text-xs"
+                                                        required
+                                                        data-required-message="Isi modal per unit (boleh 0)."
                                                         autoFocus
                                                       />
                                                     ) : (
@@ -334,11 +336,14 @@ export default function StockOverviewClient({
                                                           placeholder="Alasan koreksi (wajib)"
                                                           value={editState.reason}
                                                           onChange={(e) => setEditState({ ...editState, reason: e.target.value })}
+                                                          required
+                                                          data-required-message="Tulis alasan koreksi modal."
                                                           className="flex-1 rounded border border-border bg-background px-2 py-1 text-xs"
                                                         />
                                                         <button
                                                           type="button"
                                                           disabled={isSaving}
+                                                          data-check-required
                                                           onClick={() => saveEdit(item.productId)}
                                                           className="text-xs px-2.5 py-1 rounded-md bg-primary text-primary-foreground disabled:opacity-50"
                                                         >

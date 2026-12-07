@@ -82,6 +82,12 @@ export function LateExpensePanel({ shiftId, onChanged }: { shiftId: number; onCh
 
   async function submit() {
     setFormError(null)
+    // Cadangan: kotak kosong sudah ditunjuk penjaga kotak wajib sebelum sampai sini.
+    if (!form.cashierId || !(Number(form.amount.replace(/\D/g, '')) > 0) || !form.categoryId
+      || (form.categoryId === 'OTHER' && !form.categoryCustom.trim()) || form.note.trim().length < 5) {
+      return setFormError('Lengkapi kasir, jumlah, kategori, dan keterangan (minimal 5 huruf)')
+    }
+    if (uploading) return setFormError('Tunggu foto selesai diunggah')
     setBusy(true)
     try {
       const res = await fetch(`/api/bo/shifts/${shiftId}/late-expenses`, {
@@ -163,12 +169,14 @@ export function LateExpensePanel({ shiftId, onChanged }: { shiftId: number; onCh
       </div>
 
       {showForm && (
-        <div className="mt-3 grid gap-3 rounded-md bg-muted/40 p-3 md:grid-cols-2">
+        <div className="mt-3 grid gap-3 rounded-md bg-muted/40 p-3 md:grid-cols-2" data-required-scope>
           <label className="text-xs">
             <span className="text-muted-foreground">Kasir yang mengeluarkan uang</span>
             <select
               value={form.cashierId}
               onChange={(e) => setForm({ ...form, cashierId: e.target.value })}
+              required
+              data-required-message="Pilih kasir yang mengeluarkan uang."
               className="mt-1 w-full rounded-md border border-input bg-background px-2 py-1.5 text-sm"
             >
               <option value="">Pilih kasir</option>
@@ -186,6 +194,8 @@ export function LateExpensePanel({ shiftId, onChanged }: { shiftId: number; onCh
               }}
               className="mt-1 w-full rounded-md border border-input bg-background px-2 py-1.5 text-sm"
               placeholder="0"
+              required
+              data-required-message="Isi jumlah pengeluaran."
             />
           </label>
           <label className="text-xs">
@@ -193,6 +203,8 @@ export function LateExpensePanel({ shiftId, onChanged }: { shiftId: number; onCh
             <select
               value={form.categoryId}
               onChange={(e) => setForm({ ...form, categoryId: e.target.value })}
+              required
+              data-required-message="Pilih kategori."
               className="mt-1 w-full rounded-md border border-input bg-background px-2 py-1.5 text-sm"
             >
               <option value="">Pilih kategori</option>
@@ -206,6 +218,8 @@ export function LateExpensePanel({ shiftId, onChanged }: { shiftId: number; onCh
               <input
                 value={form.categoryCustom}
                 onChange={(e) => setForm({ ...form, categoryCustom: e.target.value })}
+                required
+                data-required-message="Tulis kategori lainnya."
                 className="mt-1 w-full rounded-md border border-input bg-background px-2 py-1.5 text-sm"
               />
             </label>
@@ -216,6 +230,9 @@ export function LateExpensePanel({ shiftId, onChanged }: { shiftId: number; onCh
               value={form.note}
               onChange={(e) => setForm({ ...form, note: e.target.value })}
               rows={2}
+              required
+              minLength={5}
+              data-required-message="Tulis keterangan (minimal 5 huruf)."
               className="mt-1 w-full rounded-md border border-input bg-background px-2 py-1.5 text-sm"
             />
           </label>
@@ -233,7 +250,8 @@ export function LateExpensePanel({ shiftId, onChanged }: { shiftId: number; onCh
             </button>
             <button
               onClick={submit}
-              disabled={busy || uploading || !form.cashierId || amountNumber <= 0 || !form.categoryId || form.note.trim().length < 5}
+              data-check-required
+              disabled={busy || uploading || (form.amount !== '' && amountNumber <= 0)}
               className="rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground disabled:opacity-50"
             >
               {busy ? 'Menyimpan…' : 'Kirim ke Owner/GM'}
@@ -291,7 +309,8 @@ export function LateExpensePanel({ shiftId, onChanged }: { shiftId: number; onCh
               label: busy ? 'Menyimpan…' : pending.kind === 'approve' ? 'Ya, setujui' : pending.kind === 'reject' ? 'Ya, tolak' : 'Ya, batalkan',
               onClick: runAction,
               variant: pending.kind === 'approve' ? 'primary' : 'destructive',
-              disabled: busy || (needsReason && reason.trim().length < 3),
+              disabled: busy,
+              checkRequired: true,
             },
             { label: 'Kembali', onClick: () => { setPending(null); setActionError(null) }, variant: 'secondary', disabled: busy },
           ]}
@@ -311,6 +330,9 @@ export function LateExpensePanel({ shiftId, onChanged }: { shiftId: number; onCh
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
                 rows={2}
+                required={needsReason}
+                minLength={3}
+                data-required-message="Tulis alasan (minimal 3 huruf)."
                 placeholder={needsReason ? 'Alasan (wajib)' : 'Catatan (opsional)'}
                 className="w-full rounded-md border border-input bg-background px-2 py-1.5 text-sm"
               />

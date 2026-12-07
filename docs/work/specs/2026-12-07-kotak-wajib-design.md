@@ -75,3 +75,18 @@ Dicatat di `AGENTS.md` (bagian "Kotak wajib") lewat branch `docs/aturan-kotak-wa
 ## Uji owner
 
 Tidak ada Panduan menu yang berubah: Panduan menjelaskan isian, bukan cara peringatan tampil.
+
+## Tahap 7 — Back Office Keuangan, Transaksi & Laporan (2026-12-07, `feat/bo-required-finance`)
+
+Berkas di `app/(dashboard)/{assets,cash-counts,cash-flow,deposits,expenses,recurring-costs,reports,shift-history,transactions,void-requests}`.
+Pola sama dengan Tahap 5–6. Jendela di dalam Riwayat Shift (Verifikasi Setoran, Pengeluaran Susulan) dan jendela Ajukan
+Void memakai `data-required-scope` supaya tombol satu bagian tidak memeriksa kotak bagian lain. Pilihan buatan sendiri dengan
+`data-required` + `data-filled`: customer Bulk Sale (teks diketik tapi belum dipilih dari daftar = kosong), minimal satu
+produk Bulk Sale, centang shift di Terima Setoran. Setoran BO: helper `varianceDraftsHaveEmpty` memisahkan "kotak kosong"
+(ditunjuk penjaga) dari "terisi tapi belum cocok" (rincian sebab belum sama dengan selisih — tombol tetap mati).
+Pengeluaran Susulan diberi pemeriksaan cadangan di handler (sebelumnya hanya tombol mati).
+`components/ui/required-choice-dialog.tsx` mendapat prop `checkRequired` yang sama persis dengan Tahap 5–6.
+Sengaja tidak ditandai: saringan/laporan, harga per barang saat menyetujui retur supplier (boleh 0, yang dicek totalnya),
+kasir pada selisih non-tunai Salah input (kosong = dibagi porsi kas), catatan opsional, alasan tolak void (opsional),
+foto bukti, tombol Dana belum cair, Tahan/Preview Bulk Sale, Pengaturan Setoran, Selisih Kasir (pengaturan).
+Cara kirim di jendela tinjau Bulk Sale memakai `components/delivery` yang sudah ditangani Tahap 6.

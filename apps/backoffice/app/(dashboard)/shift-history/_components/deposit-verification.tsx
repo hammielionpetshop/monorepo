@@ -151,7 +151,7 @@ export function DepositVerification({
       </div>
 
       {showForm && (
-        <div className="mt-4 rounded-md border border-border bg-muted/30 p-4 space-y-3">
+        <div className="mt-4 rounded-md border border-border bg-muted/30 p-4 space-y-3" data-required-scope>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3 items-start">
             <div className="flex flex-col gap-1">
               <label className="text-xs font-medium text-muted-foreground">Kas yang Diterima (hasil hitung)</label>
@@ -160,6 +160,8 @@ export function DepositVerification({
                 value={amount}
                 onChange={(e) => setAmount(formatRupiahInput(e.target.value))}
                 placeholder="0"
+                required
+                data-required-message="Isi jumlah kas yang diterima."
                 className="px-3 py-2 rounded-md border border-border bg-background text-sm text-foreground"
               />
             </div>
@@ -178,6 +180,8 @@ export function DepositVerification({
                 onChange={(e) => setNotes(e.target.value)}
                 rows={2}
                 maxLength={500}
+                required={previewVariance != null && previewVariance !== 0}
+                data-required-message="Kas diterima berbeda dengan setoran kasir — tulis catatannya."
                 placeholder="mis. kurang 150.000, sudah dikonfirmasi ke kasir"
                 className="px-3 py-2 rounded-md border border-border bg-background text-sm text-foreground"
               />
@@ -196,6 +200,7 @@ export function DepositVerification({
             )}
             <button
               onClick={() => { void submit() }}
+              data-check-required
               disabled={isSaving}
               className="px-4 py-2 text-sm font-medium bg-primary text-primary-foreground rounded-md hover:opacity-90 transition-opacity disabled:opacity-60"
             >

@@ -143,7 +143,7 @@ export default function GroomingReportClient({ filters, rows, deliveries, summar
           tone="warning"
           actions={[
             { label: 'Batal', variant: 'secondary', disabled: saving, onClick: () => setTarget(null) },
-            { label: saving ? 'Menyimpan…' : 'Simpan pergantian', variant: 'primary', disabled: saving, onClick: () => { void submitChange() } },
+            { label: saving ? 'Menyimpan…' : 'Simpan pergantian', variant: 'primary', disabled: saving, checkRequired: true, onClick: () => { void submitChange() } },
           ]}
         >
           <p>
@@ -152,7 +152,7 @@ export default function GroomingReportClient({ filters, rows, deliveries, summar
           </p>
           <div>
             <label className="mb-1 block text-sm font-medium">Groomer yang benar *</label>
-            <select className={inputClass} value={newGroomerId} onChange={(e) => setNewGroomerId(e.target.value)} disabled={saving}>
+            <select className={inputClass} value={newGroomerId} onChange={(e) => setNewGroomerId(e.target.value)} disabled={saving} required data-required-message="Pilih groomer penggantinya.">
               <option value="">-- Pilih groomer --</option>
               {activeGroomers.filter((g) => g.id !== target.groomerId).map((g) => (
                 <option key={g.id} value={g.id}>{g.name}</option>
@@ -168,6 +168,9 @@ export default function GroomingReportClient({ filters, rows, deliveries, summar
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               disabled={saving}
+              required
+              minLength={REASON_MIN}
+              data-required-message={`Tulis alasan (minimal ${REASON_MIN} huruf).`}
               placeholder="mis. kasir salah pilih, yang mengerjakan sebenarnya Asep"
             />
           </div>

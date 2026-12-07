@@ -85,6 +85,9 @@ export default function ExpenseCategorySection({ links, setLinks, expenseOptions
                 value={renaming.name}
                 onChange={(e) => setRenaming({ id: l.id, name: e.target.value })}
                 maxLength={50}
+                required
+                minLength={2}
+                data-required-message="Isi nama kategori kasir (minimal 2 huruf)."
                 autoFocus
                 className="px-2 py-1 border border-border rounded-md bg-background"
               />
@@ -145,6 +148,9 @@ export default function ExpenseCategorySection({ links, setLinks, expenseOptions
           value={newName}
           onChange={(e) => setNewName(e.target.value)}
           maxLength={50}
+          required
+          minLength={2}
+          data-required-message="Isi nama kategori kasir (minimal 2 huruf)."
           placeholder="Nama kategori kasir baru"
           className="flex-1 min-w-[200px] px-2 py-1.5 border border-border rounded-md bg-background text-sm"
         />

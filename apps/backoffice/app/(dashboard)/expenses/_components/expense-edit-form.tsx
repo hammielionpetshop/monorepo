@@ -121,6 +121,8 @@ export default function ExpenseEditForm({ expense, categories, onClose, onSaved 
                 value={categoryCustom}
                 onChange={(e) => setCategoryCustom(e.target.value)}
                 maxLength={100}
+                required
+                data-required-message="Pilih kategori atau isi kategori bebas."
                 disabled={isSaving}
                 className="w-full px-3 py-2 rounded-md border border-border bg-background text-sm text-foreground"
               />
@@ -138,6 +140,8 @@ export default function ExpenseEditForm({ expense, categories, onClose, onSaved 
               value={amount ? parseInt(amount, 10).toLocaleString('id-ID') : ''}
               onChange={(e) => setAmount(e.target.value.replace(/\D/g, ''))}
               disabled={isSaving}
+              required
+              data-required-message="Isi jumlah pengeluaran."
               className="w-full px-3 py-2 rounded-md border border-border bg-background text-sm text-foreground"
             />
           </div>
@@ -153,6 +157,8 @@ export default function ExpenseEditForm({ expense, categories, onClose, onSaved 
               onChange={(e) => setNote(e.target.value)}
               maxLength={255}
               disabled={isSaving}
+              required
+              data-required-message="Isi catatan pengeluaran."
               className="w-full px-3 py-2 rounded-md border border-border bg-background text-sm text-foreground"
             />
           </div>

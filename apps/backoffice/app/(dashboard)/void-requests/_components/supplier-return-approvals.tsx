@@ -296,7 +296,7 @@ export function SupplierReturnApprovals({ status, onChanged }: { status: Supplie
           title={`Tolak Retur ${rejecting.returnNumber}?`}
           actions={[
             { label: 'Batal', onClick: () => setRejecting(null), variant: 'secondary', disabled: actionLoading },
-            { label: actionLoading ? 'Memproses...' : 'Tolak Pengajuan', onClick: handleReject, variant: 'destructive', disabled: actionLoading },
+            { label: actionLoading ? 'Memproses...' : 'Tolak Pengajuan', onClick: handleReject, variant: 'destructive', disabled: actionLoading, checkRequired: true },
           ]}
         >
           <p className="text-muted-foreground">Stok dan tagihan supplier tidak berubah.</p>
@@ -308,6 +308,8 @@ export function SupplierReturnApprovals({ status, onChanged }: { status: Supplie
             onChange={e => setRejectReason(e.target.value)}
             rows={3}
             maxLength={500}
+            required
+            data-required-message="Tulis alasan penolakan."
             className="w-full px-3 py-2 text-sm border border-input rounded-md bg-background focus:outline-none focus:ring-2 focus:ring-primary/50 resize-none"
           />
           {actionError && (

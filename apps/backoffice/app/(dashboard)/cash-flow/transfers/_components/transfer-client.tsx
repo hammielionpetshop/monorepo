@@ -163,25 +163,25 @@ export default function TransferClient({ places, canRecord, isOwner, today }: { 
           </h2>
           <div>
             <label className="block text-sm font-medium mb-1">Dari <span className="text-destructive">*</span></label>
-            <select value={fromPlace} onChange={(e) => setFromPlace(e.target.value)} className={inputClass}>
+            <select value={fromPlace} onChange={(e) => setFromPlace(e.target.value)} required data-required-message="Pilih Tempat Uang asal." className={inputClass}>
               <option value="">— Pilih Tempat Uang asal —</option>
               {places.map((p) => <option key={p.id} value={p.id}>{placeLabel(p)}</option>)}
             </select>
           </div>
           <div>
             <label className="block text-sm font-medium mb-1">Ke <span className="text-destructive">*</span></label>
-            <select value={toPlace} onChange={(e) => setToPlace(e.target.value)} className={inputClass}>
+            <select value={toPlace} onChange={(e) => setToPlace(e.target.value)} required data-required-message="Pilih Tempat Uang tujuan." className={inputClass}>
               <option value="">— Pilih Tempat Uang tujuan —</option>
               {places.filter((p) => String(p.id) !== fromPlace).map((p) => <option key={p.id} value={p.id}>{placeLabel(p)}</option>)}
             </select>
           </div>
           <div>
             <label className="block text-sm font-medium mb-1">Jumlah (Rp) <span className="text-destructive">*</span></label>
-            <input type="text" inputMode="numeric" value={formatRupiahInput(amount)} onChange={(e) => setAmount(digitsOnly(e.target.value))} placeholder="0" className={inputClass} />
+            <input type="text" inputMode="numeric" value={formatRupiahInput(amount)} onChange={(e) => setAmount(digitsOnly(e.target.value))} placeholder="0" required data-required-message="Isi jumlah uang yang dipindah." className={inputClass} />
           </div>
           <div>
             <label className="block text-sm font-medium mb-1">Tanggal uang <span className="text-destructive">*</span></label>
-            <input type="date" value={occurredOn} max={today} min={minDate} onChange={(e) => setOccurredOn(e.target.value)} className={inputClass} />
+            <input type="date" value={occurredOn} max={today} min={minDate} onChange={(e) => setOccurredOn(e.target.value)} required data-required-message="Isi tanggal uang." className={inputClass} />
           </div>
           <ProofPhotoField value={photo} onChange={setPhoto} onUploadingChange={setPhotoUploading} disabled={saving} label="Foto Bukti" />
           <div>
@@ -275,12 +275,12 @@ export default function TransferClient({ places, canRecord, isOwner, today }: { 
             </div>
             <div>
               <label className="block text-sm font-medium mb-1">Alasan <span className="text-destructive">*</span></label>
-              <textarea value={cancelReason} onChange={(e) => setCancelReason(e.target.value)} maxLength={255} rows={2} className={`${inputClass} resize-none`} />
+              <textarea value={cancelReason} onChange={(e) => setCancelReason(e.target.value)} maxLength={255} rows={2} required minLength={3} data-required-message="Tulis alasan pembatalan (minimal 3 huruf)." className={`${inputClass} resize-none`} />
             </div>
             {cancelError && <div role="alert" className="text-sm text-destructive">{cancelError}</div>}
             <div className="flex justify-end gap-3">
               <button onClick={() => setCancelTarget(null)} disabled={cancelling} className="px-4 py-2 text-sm rounded-md border border-border hover:bg-muted disabled:opacity-50">Kembali</button>
-              <button onClick={submitCancel} disabled={cancelling} className="px-4 py-2 text-sm rounded-md bg-destructive text-destructive-foreground hover:bg-destructive/90 disabled:opacity-50">
+              <button onClick={submitCancel} data-check-required disabled={cancelling} className="px-4 py-2 text-sm rounded-md bg-destructive text-destructive-foreground hover:bg-destructive/90 disabled:opacity-50">
                 {cancelling ? 'Membatalkan...' : 'Batalkan'}
               </button>
             </div>

@@ -391,6 +391,9 @@ export default function EntryClient({ categories, places, branches, closedMonths
                 onChange={(e) => setCancelReason(e.target.value)}
                 maxLength={255}
                 rows={2}
+                required
+                minLength={3}
+                data-required-message="Tulis alasan pembatalan (minimal 3 huruf)."
                 className="w-full px-3 py-2 text-sm border border-border rounded-md bg-background resize-none"
                 placeholder="Mis. salah ketik nominal"
               />
@@ -406,6 +409,7 @@ export default function EntryClient({ categories, places, branches, closedMonths
               </button>
               <button
                 onClick={submitCancel}
+                data-check-required
                 disabled={cancelling}
                 className="px-4 py-2 text-sm rounded-md bg-destructive text-destructive-foreground hover:bg-destructive/90 disabled:opacity-50"
               >

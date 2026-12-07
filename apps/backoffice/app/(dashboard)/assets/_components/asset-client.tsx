@@ -343,29 +343,29 @@ function PurchaseDialog({ places, branches, today, onClose, onDone }: Props & { 
   return (
     <Modal title="Catat Pembelian Aset" subtitle="Barang tahan lama Rp1.000.000 ke atas. Harga dibagi rata per bulan selama umur pakainya.">
       <form onSubmit={submit} className="space-y-3">
-        <Field label="Nama barang"><input value={name} onChange={(e) => setName(e.target.value)} maxLength={100} placeholder="mis. Freezer 2 pintu" className={inputClass} /></Field>
+        <Field label="Nama barang"><input value={name} onChange={(e) => setName(e.target.value)} maxLength={100} placeholder="mis. Freezer 2 pintu" required data-required-message="Isi nama barang." className={inputClass} /></Field>
         <Field label="Jenis">
-          <select value={assetType} onChange={(e) => chooseType(e.target.value as AssetType | '')} className={inputClass}>
+          <select value={assetType} onChange={(e) => chooseType(e.target.value as AssetType | '')} required data-required-message="Pilih jenis aset." className={inputClass}>
             <option value="">Pilih jenis…</option>
             {ASSET_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
           </select>
         </Field>
         <Field label="Umur pakai (bulan)" hint={assetType === 'LEASEHOLD_IMPROVEMENT' ? 'Isi sampai kontrak sewa tempat berakhir' : 'Terisi dari jenis; boleh diubah (1–120 bulan)'}>
-          <input type="text" inputMode="numeric" value={life} onChange={(e) => setLife(digitsOnly(e.target.value))} className={inputClass} />
+          <input type="text" inputMode="numeric" value={life} onChange={(e) => setLife(digitsOnly(e.target.value))} required data-required-message="Isi umur pakai (bulan)." className={inputClass} />
         </Field>
         <Field label="Cabang penanggung">
-          <select value={branch} onChange={(e) => setBranch(e.target.value)} className={inputClass}>
+          <select value={branch} onChange={(e) => setBranch(e.target.value)} required data-required-message="Pilih cabang penanggung (atau Kantor)." className={inputClass}>
             <option value="">Pilih…</option>
             <option value={OFFICE}>Kantor (bersama)</option>
             {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
           </select>
         </Field>
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Tanggal beli"><input type="date" value={purchasedOn} min={ASSET_START_DATE} max={today} onChange={(e) => setPurchasedOn(e.target.value)} className={inputClass} /></Field>
-          <Field label="Harga"><input type="text" inputMode="numeric" value={formatRupiahInput(price)} onChange={(e) => setPrice(digitsOnly(e.target.value))} placeholder="0" className={inputClass} /></Field>
+          <Field label="Tanggal beli"><input type="date" value={purchasedOn} min={ASSET_START_DATE} max={today} onChange={(e) => setPurchasedOn(e.target.value)} required data-required-message="Isi tanggal beli." className={inputClass} /></Field>
+          <Field label="Harga"><input type="text" inputMode="numeric" value={formatRupiahInput(price)} onChange={(e) => setPrice(digitsOnly(e.target.value))} placeholder="0" required data-required-message="Isi harga beli." className={inputClass} /></Field>
         </div>
         <Field label="Dibayar dari">
-          <select value={placeId} onChange={(e) => setPlaceId(e.target.value)} className={inputClass}>
+          <select value={placeId} onChange={(e) => setPlaceId(e.target.value)} required data-required-message="Pilih Tempat Uang yang membayar." className={inputClass}>
             <option value="">Pilih Tempat Uang…</option>
             {places.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
@@ -476,23 +476,23 @@ function DisposeDialog({ asset, places, today, onClose, onDone }: { asset: Asset
     <Modal title={`Ubah keadaan: ${asset.name}`} subtitle="Penyusutan berhenti; sisa nilai menjadi kerugian di bulan kejadian (dikurangi uang hasil jual). Tidak bisa dibalik.">
       <form onSubmit={submit} className="space-y-3">
         <Field label="Keadaan baru">
-          <select value={status} onChange={(e) => setStatus(e.target.value as DisposalStatus | '')} className={inputClass}>
+          <select value={status} onChange={(e) => setStatus(e.target.value as DisposalStatus | '')} required data-required-message="Pilih keadaan baru." className={inputClass}>
             <option value="">Pilih…</option>
             <option value="DAMAGED">Rusak (tidak dipakai lagi)</option>
             <option value="LOST">Hilang</option>
             <option value="SOLD">Dijual</option>
           </select>
         </Field>
-        <Field label="Tanggal kejadian"><input type="date" value={disposedOn} min={asset.purchasedOn} max={today} onChange={(e) => setDisposedOn(e.target.value)} className={inputClass} /></Field>
-        <Field label={status === 'SOLD' ? 'Alasan / pembeli' : 'Alasan'}><input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} className={inputClass} /></Field>
+        <Field label="Tanggal kejadian"><input type="date" value={disposedOn} min={asset.purchasedOn} max={today} onChange={(e) => setDisposedOn(e.target.value)} required data-required-message="Isi tanggal kejadian." className={inputClass} /></Field>
+        <Field label={status === 'SOLD' ? 'Alasan / pembeli' : 'Alasan'}><input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} required minLength={3} data-required-message="Tulis alasan (minimal 3 huruf)." className={inputClass} /></Field>
         {status === 'SOLD' && (
           <>
             <Field label="Uang hasil jual" hint="Isi 0 bila tidak ada uang">
-              <input type="text" inputMode="numeric" value={formatRupiahInput(sale)} onChange={(e) => setSale(digitsOnly(e.target.value))} placeholder="0" className={inputClass} />
+              <input type="text" inputMode="numeric" value={formatRupiahInput(sale)} onChange={(e) => setSale(digitsOnly(e.target.value))} placeholder="0" required data-required-message="Isi uang hasil jual (isi 0 bila tidak ada)." className={inputClass} />
             </Field>
             {Number(sale || 0) > 0 && (
               <Field label="Masuk ke">
-                <select value={placeId} onChange={(e) => setPlaceId(e.target.value)} className={inputClass}>
+                <select value={placeId} onChange={(e) => setPlaceId(e.target.value)} required data-required-message="Pilih Tempat Uang tujuan uang hasil jual." className={inputClass}>
                   <option value="">Pilih Tempat Uang…</option>
                   {places.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                 </select>
@@ -525,7 +525,7 @@ function CancelDialog({ asset, onClose, onDone }: { asset: AssetRow; onClose: ()
   return (
     <Modal title={`Batalkan aset: ${asset.name}`} subtitle="Untuk salah catat. Catatan Beli aset (dan Jual aset bila ada) ikut bertanda Batal, saldo Tempat Uang kembali, dan penyusutannya hilang dari Laba Rugi.">
       <form onSubmit={submit} className="space-y-3">
-        <Field label="Alasan pembatalan"><input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} className={inputClass} /></Field>
+        <Field label="Alasan pembatalan"><input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} required minLength={3} data-required-message="Tulis alasan pembatalan (minimal 3 huruf)." className={inputClass} /></Field>
         <ErrorBox text={error} />
         <Buttons onBack={onClose} busy={busy} submitLabel="Batalkan aset" busyLabel="Membatalkan…" danger />
       </form>
