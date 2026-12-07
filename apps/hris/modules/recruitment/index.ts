@@ -1,7 +1,7 @@
 // Pintu modul `recruitment` (Pelamar Kerja, permintaan owner 2026-12-07). Modul lain dan app/ hanya mengimpor dari sini.
 export { STATUS_LABELS, type ApplicationStatus, type Posting } from './rules/applications';
 export {
-  applicationPhotoAllowed, checkApplicationStatus, listApplications, newApplicationCount, postingSettings, publicPosting,
+  applicationPhotoAllowed, bulkUpdateApplications, checkApplicationStatus, listApplications, newApplicationCount, postingSettings, publicPosting,
   savePosting, submitApplication, updateApplication, type ApplicantStatusView, type ApplicationRow,
 } from './server/recruitment';
 export { closeHireLink, createHireLink, hireLinkApplicant } from './server/hire-link';
