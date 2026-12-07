@@ -243,13 +243,13 @@ export const SETTINGS_GUIDES: Record<string, SettingsGuide> = {
   },
   '/settings/salary-components': {
     title: 'Jenis Komponen Gaji',
-    purpose: 'Daftar "potongan kue" penyusun gaji tetap, misalnya Gaji Pokok, Tunjangan Jabatan, Tunjangan Makan.',
+    purpose: 'Daftar "potongan kue" penyusun gaji tetap, misalnya Gaji Pokok, Tunjangan Jabatan, Tunjangan Makan. Baru (8 Des 2026): dulu menu ini ada di Pengaturan › Jenis Komponen Gaji, sekarang di HRIS › Penggajian › Gajian Staf › tombol Pengaturan › tab Gaji.',
     analogy: 'Seperti daftar bahan kue. Gaji tiap orang = kue yang disusun dari bahan-bahan ini dengan takaran berbeda-beda.',
     example: 'Komponen: Gaji Pokok, Tunjangan Jabatan, Uang Makan. Kepala Toko: Pokok Rp3.000.000 + Jabatan Rp500.000 + Makan Rp300.000. Kasir: Pokok Rp2.500.000 + Makan Rp300.000 (tanpa Tunjangan Jabatan).',
     steps: [
       'Tekan "Tambah" untuk komponen baru, atau tekan komponen untuk mengganti nama / urutan tampil di slip.',
       'Simpan.',
-      'Isi angkanya untuk tiap orang di menu Gaji › nama orang › Ubah Gaji.',
+      'Isi angkanya untuk tiap orang di menu Penggajian › Gajian Staf › tab Data Gaji › Gaji per Orang › nama orang › Ubah Gaji.',
     ],
     mistakes: [
       'Semua komponen dijumlah menjadi gaji tetap sebulan, dan ikut dihitung untuk gaji harian dan prorata.',
@@ -258,7 +258,7 @@ export const SETTINGS_GUIDES: Record<string, SettingsGuide> = {
   },
   '/settings/standard-pay': {
     title: 'Gaji Standar',
-    purpose: 'Contekan angka gaji untuk orang baru (Training) dan untuk Training yang naik menjadi Karyawan. Bisa dibuat berbeda per cabang. Ini BUKAN gaji yang dibayar: gaji yang dibayar tersimpan per orang.',
+    purpose: 'Contekan angka gaji untuk orang baru (Training) dan untuk Training yang naik menjadi Karyawan. Bisa dibuat berbeda per cabang. Ini BUKAN gaji yang dibayar: gaji yang dibayar tersimpan per orang. Baru (8 Des 2026): dulu menu ini ada di Pengaturan › Gaji Standar, sekarang di HRIS › Penggajian › Gajian Staf › tombol Pengaturan › tab Gaji.',
     analogy: 'Seperti formulir yang sudah diisi pensil. Saat mengisi gaji orang baru, angkanya sudah terisi; Anda tinggal menghapus dan mengganti bila orang itu berbeda.',
     example: 'Bawaan semua cabang: Training Rp1.500.000, Karyawan Rp2.500.000. Toko B lebih ramai, jadi dibuat paket khusus Toko B: Training Rp1.700.000, Karyawan Rp2.800.000. Saat Rina (Training di Toko B) naik menjadi Karyawan, sistem menjadwalkan gajinya memakai Rp2.800.000. Toko A yang tidak punya paket khusus tetap memakai bawaan.',
     steps: [
@@ -266,7 +266,7 @@ export const SETTINGS_GUIDES: Record<string, SettingsGuide> = {
       'Tekan "Ubah" pada kartu Training atau Karyawan.',
       'Pilih mulai berlaku (selalu tanggal 26), isi angka tiap komponen. Kosongkan komponen yang tidak termasuk.',
       'Tulis alasan, periksa ringkasannya, lalu tahan tombol "Simpan".',
-      'Ingin gaji satu orang berbeda dari standar? Atur langsung di Gaji › nama orang › Ubah Gaji.',
+      'Ingin gaji satu orang berbeda dari standar? Atur langsung di Penggajian › Gajian Staf › tab Data Gaji › Gaji per Orang › nama orang › Ubah Gaji.',
     ],
     mistakes: [
       'Mengubah Gaji Standar TIDAK mengubah gaji orang yang sudah ada. Untuk menaikkan gaji orang yang sudah bekerja, pakai Ubah Gaji per orang.',
@@ -276,7 +276,7 @@ export const SETTINGS_GUIDES: Record<string, SettingsGuide> = {
   },
   '/settings/deductions-overtime': {
     title: 'Potongan & Lembur',
-    purpose: 'Angka-angka yang dipakai menghitung slip: tarif lembur, potongan telat, potongan izin/sakit/alpha, potongan Training, kompensasi masuk di hari libur, denda lupa absen, dan pembagi gaji harian.',
+    purpose: 'Angka-angka yang dipakai menghitung slip: tarif lembur, potongan telat, potongan izin/sakit/alpha, potongan Training, kompensasi masuk di hari libur, denda lupa absen, dan pembagi gaji harian. Baru (8 Des 2026): dulu menu ini ada di Pengaturan › Potongan & Lembur, sekarang di HRIS › Penggajian › Gajian Staf › tombol Pengaturan › tab Potongan & Lembur.',
     analogy: 'Seperti daftar tarif di tempat parkir: per jam sekian, lewat batas sekian. Kasir parkir tinggal menghitung pakai tabel itu.',
     example: 'Gaji tetap Rp2.600.000, pembagi gaji harian 26 → gaji harian Rp100.000. Alpha hari ke-1 dipotong 1 × gaji harian = Rp100.000. Telat 10 menit dengan tarif Rp1.000/menit = Rp10.000. Lembur 2 jam dengan tarif Rp15.000/jam = Rp30.000.',
     steps: [
@@ -293,14 +293,14 @@ export const SETTINGS_GUIDES: Record<string, SettingsGuide> = {
   },
   '/settings/loss-liabilities': {
     title: 'Tanggungan Kehilangan',
-    purpose: 'Mengatur siapa yang ikut mengganti bila ada barang hilang di cabang (misalnya ketahuan saat stock opname), dan berapa bagiannya.',
+    purpose: 'Mengatur siapa yang ikut mengganti bila ada barang hilang di cabang (misalnya ketahuan saat stock opname), dan berapa bagiannya. Baru (8 Des 2026): dulu menu ini ada di Pengaturan › Tanggungan Kehilangan, sekarang di HRIS › Penggajian › Gajian Staf › tombol Pengaturan › tab Potongan & Lembur.',
     analogy: 'Seperti gelas kos yang pecah tanpa ada yang mengaku: ibu kos menanggung sebagian, sisanya dibayar patungan oleh penghuni. Penghuni kamar besar membayar lebih banyak.',
     example: 'Barang Rp100.000 hilang di Toko A. Persen kantor Toko A 50% → kantor menanggung Rp50.000. Sisa Rp50.000 dibagi ke jabatan yang ikut menanggung menurut bobot: Kepala Toko bobot 2, dua Kasir masing-masing bobot 1 (jumlah bobot 4). Kepala Toko Rp25.000, tiap Kasir Rp12.500. Kasir yang baru masuk tengah periode membayar lebih sedikit sesuai hari kerjanya; selisihnya ditanggung kantor.',
     steps: [
       'Tab "Persen kantor per cabang": pilih cabang, tekan Ubah, isi persen (0–100) dan tanggal berlaku, lalu Simpan. Langkah berikutnya Pengumuman: isi, atau centang "Tidak perlu diumumkan".',
       'Tab "Tanda & bobot per jabatan": lihat jabatan mana yang ikut menanggung dan bobotnya.',
       'Untuk mengubah tanda atau bobot jabatan, buka menu "Pengaturan Jabatan" (kolom "Ikut menanggung kehilangan barang" dan "Bobot tanggungan kehilangan").',
-      'Kehilangannya sendiri dicatat di menu Potongan › Kehilangan Barang, bukan di sini.',
+      'Kehilangannya sendiri dicatat di menu Penggajian › Gajian Staf › tab Potongan › Kehilangan Barang, bukan di sini.',
     ],
     mistakes: [
       'Persen kantor 100% = karyawan tidak menanggung apa pun. 0% = semua ditanggung karyawan.',
@@ -310,13 +310,13 @@ export const SETTINGS_GUIDES: Record<string, SettingsGuide> = {
   },
   '/settings/other-deduction-types': {
     title: 'Jenis Potongan Lain',
-    purpose: 'Daftar NAMA kategori ganti rugi, misalnya "Barang rusak karena lalai", "Seragam hilang", "Kurang setor uang". Menu ini tidak memotong gaji siapa pun; ia hanya menyediakan pilihan.',
+    purpose: 'Daftar NAMA kategori ganti rugi, misalnya "Barang rusak karena lalai", "Seragam hilang", "Kurang setor uang". Menu ini tidak memotong gaji siapa pun; ia hanya menyediakan pilihan. Baru (8 Des 2026): dulu menu ini ada di Pengaturan › Jenis Potongan Lain, sekarang di HRIS › Penggajian › Gajian Staf › tombol Pengaturan › tab Potongan & Lembur.',
     analogy: 'Seperti label pada map arsip. Anda menyiapkan labelnya sekali; nanti setiap kasus tinggal dimasukkan ke map yang sesuai.',
     example: 'Budi tidak sengaja memecahkan botol parfum kucing Rp60.000. HR membuka Potongan Lain, memilih orang Budi, jenis "Barang rusak karena lalai", nilai Rp60.000, dicicil 2 kali. Budi dipotong Rp30.000 di dua slip berikutnya, dan Budi bisa mengajukan keberatan dalam 3 hari.',
     steps: [
       'Tekan "Tambah", tulis nama jenis yang jelas, simpan.',
       'Jenis yang tidak dipakai lagi: nonaktifkan (tidak dihapus).',
-      'Untuk benar-benar memotong gaji seseorang: buka menu Potongan › Potongan Lain, lalu pilih jenis dari daftar ini.',
+      'Untuk benar-benar memotong gaji seseorang: buka menu Penggajian › Gajian Staf › tab Potongan › Potongan Lain, lalu pilih jenis dari daftar ini.',
     ],
     mistakes: [
       'Mengira menu ini memotong gaji. Tidak: menu ini hanya daftar nama.',
@@ -325,7 +325,7 @@ export const SETTINGS_GUIDES: Record<string, SettingsGuide> = {
   },
   '/settings/bonus-types': {
     title: 'Jenis Bonus',
-    purpose: 'Daftar jenis bonus, persennya (untuk bonus grooming / ongkir), jabatan penerimanya, dan sumber dana bawaannya.',
+    purpose: 'Daftar jenis bonus, persennya (untuk bonus grooming / ongkir), jabatan penerimanya, dan sumber dana bawaannya. Baru (8 Des 2026): dulu menu ini ada di Pengaturan › Jenis Bonus, sekarang di HRIS › Penggajian › Gajian Staf › tombol Pengaturan › tab Bonus.',
     analogy: 'Seperti daftar "hadiah" yang disediakan perusahaan, lengkap dengan siapa yang berhak dan dari kantong mana uangnya.',
     example: 'Bonus grooming 10%: groomer yang mengerjakan grooming Rp100.000 mendapat bonus Rp10.000. Bonus Bebas: Pemilik mengetik bonus Rp50.000 untuk Sari karena membantu stock opname, lalu disahkan.',
     steps: [
@@ -355,7 +355,7 @@ export const SETTINGS_GUIDES: Record<string, SettingsGuide> = {
   },
   '/settings/trip-rates': {
     title: 'Tarif Ritase',
-    purpose: 'Upah per perjalanan (ritase) untuk driver dan kenek, per pasangan mobil + rute. Juga upah belanja untuk rute belanja.',
+    purpose: 'Upah per perjalanan (ritase) untuk driver dan kenek, per pasangan mobil + rute. Juga upah belanja untuk rute belanja. Baru (8 Des 2026): dulu menu ini ada di Pengaturan › Tarif Ritase, sekarang di HRIS › Penggajian › Gajian Driver & Kenek › tombol Pengaturan › tab Tarif Ritase.',
     analogy: 'Seperti tarif ojek per tujuan: ke daerah A sekian, ke daerah B sekian, dan tarifnya beda kalau bawa kenek.',
     example: 'Mobil Box ke Rute Kota: driver (ada kenek) Rp30.000, kenek Rp20.000, driver (tanpa kenek) Rp40.000. Driver yang 3 kali jalan berkenek minggu ini mendapat 3 × Rp30.000 = Rp90.000 di slip mingguannya.',
     steps: [
@@ -371,7 +371,7 @@ export const SETTINGS_GUIDES: Record<string, SettingsGuide> = {
   },
   '/settings/wage-types': {
     title: 'Jenis Upah',
-    purpose: 'Daftar jenis upah di luar gaji bulanan (misalnya ritase, upah belanja, bongkaran), cara menghitungnya, dan jalur bayarnya (slip mingguan atau lainnya).',
+    purpose: 'Daftar jenis upah di luar gaji bulanan (misalnya ritase, upah belanja, bongkaran), cara menghitungnya, dan jalur bayarnya (slip mingguan atau lainnya). Baru (8 Des 2026): dulu menu ini ada di Pengaturan › Jenis Upah, sekarang di HRIS › Penggajian › Gajian Driver & Kenek › tombol Pengaturan › tab Tarif Ritase (juga HRIS › Penggajian › Gajian Pekerja Lepas & Bongkar Muat › tombol Pengaturan › tab Tarif Bongkar).',
     analogy: 'Seperti daftar jenis "uang jalan" yang ada di perusahaan, beserta keterangan dibayar lewat mana.',
     example: 'Jenis "Ritase driver dan kenek": dihitung per trip dari Tarif Ritase, dicatat di modul Logistik, dibayar lewat slip mingguan.',
     steps: [
@@ -384,7 +384,7 @@ export const SETTINGS_GUIDES: Record<string, SettingsGuide> = {
   },
   '/settings/fine-types': {
     title: 'Jenis Denda',
-    purpose: 'Daftar denda untuk driver dan kenek per kejadian, misalnya terlambat berangkat atau tidak mengisi laporan trip, beserta nominalnya.',
+    purpose: 'Daftar denda untuk driver dan kenek per kejadian, misalnya terlambat berangkat atau tidak mengisi laporan trip, beserta nominalnya. Baru (8 Des 2026): dulu menu ini ada di Pengaturan › Jenis Denda, sekarang di HRIS › Penggajian › Gajian Driver & Kenek › tombol Pengaturan › tab Jenis Denda.',
     analogy: 'Seperti daftar tilang: melanggar lampu merah dendanya sekian, tidak pakai helm sekian.',
     example: 'Jenis "Tidak mengirim foto bukti kirim", nominal Rp10.000 per kejadian. Kenek lupa 2 kali dalam seminggu → denda Rp20.000 di slip mingguannya.',
     steps: [
@@ -401,7 +401,7 @@ export const SETTINGS_GUIDES: Record<string, SettingsGuide> = {
   // Gaji 2 jenis (uang mingguan Selasa + gaji bulanan), tahap 4 (owner 7 Des 2026). Angka karangan.
   '/payroll/weekly-rates': {
     title: 'Gaji & Uang Mingguan',
-    purpose: 'Tempat mengisi dua angka tiap orang sekaligus: gaji total sebulan dan tarif harian uang mingguan. Letak: HRIS › Gaji › Gaji & Uang Mingguan. Semua yang berhak melihat gaji bisa membuka; hanya Pemilik atau GM yang bisa menyimpan.',
+    purpose: 'Tempat mengisi dua angka tiap orang sekaligus: gaji total sebulan dan tarif harian uang mingguan. Letak: HRIS › Penggajian › Gajian Staf › tab Data Gaji › Gaji & Uang Mingguan. Semua yang berhak melihat gaji bisa membuka; hanya Pemilik atau GM yang bisa menyimpan. Baru (8 Des 2026): dulu menu ini ada di Kantor › Gaji & Uang Mingguan, sekarang di HRIS › Penggajian › Gajian Staf › tab Data Gaji.',
     analogy: 'Seperti gaji yang dicicil: sebagian dibayar tiap minggu supaya karyawan punya pegangan, sisanya dilunasi di awal bulan. Jumlah setahunnya tetap sama.',
     example: 'Budi: gaji total Rp3.000.000, tarif harian Rp60.000. Minggu Selasa–Senin ia Hadir 6 hari → Selasa berikutnya menerima uang mingguan Rp360.000. Satu periode ia Hadir 26 hari → uang mingguan seluruhnya Rp1.560.000, gaji bulanan tanggal 1 = Rp3.000.000 − Rp1.560.000 − potongan.',
     steps: [
@@ -409,18 +409,18 @@ export const SETTINGS_GUIDES: Record<string, SettingsGuide> = {
       'Isi kolom "Gaji total sebulan" dan "Tarif harian (mingguan)" orang yang mau diubah. Tarif 0 atau kosong = orang itu hanya bergaji bulanan.',
       'Tekan "Periksa & simpan", periksa daftar perubahannya, tulis Alasan.',
       'Tahan tombol "Simpan". Orang yang gajinya berubah diberi tahu lewat notifikasi.',
-      'Sesudah tersimpan, uang mingguan orang itu muncul di menu Gaji › Uang Mingguan tiap Selasa.',
+      'Sesudah tersimpan, uang mingguan orang itu muncul di menu Penggajian › Gajian Staf › tab Bayar Gaji › Uang Mingguan tiap Selasa.',
     ],
     mistakes: [
       'Tarif harian tidak boleh lebih besar dari gaji harian (gaji total ÷ pembagi), supaya gaji bulanan tidak minus.',
-      'Gaji yang terdiri dari beberapa komponen (misalnya Pokok + Tunjangan) diubah lewat Gaji › nama orang › Ubah Gaji, bukan di sini.',
+      'Gaji yang terdiri dari beberapa komponen (misalnya Pokok + Tunjangan) diubah lewat Penggajian › Gajian Staf › tab Data Gaji › Gaji per Orang › nama orang › Ubah Gaji, bukan di sini.',
       'Driver dan kenek memakai slip mingguan sendiri (ritase), bukan uang mingguan ini.',
       PERIOD_NOTE,
     ],
   },
   '/payroll/weekly-pay': {
     title: 'Uang Mingguan',
-    purpose: 'Membayar uang mingguan staf tiap Selasa. Letak: HRIS › Gaji › Uang Mingguan. Yang membayar: Finance, Pemilik, atau GM (tidak bisa membayar diri sendiri). Uang yang dibayar tercatat di aplikasi Finance, di Tempat Uang yang dipilih.',
+    purpose: 'Membayar uang mingguan staf tiap Selasa. Letak: HRIS › Penggajian › Gajian Staf › tab Bayar Gaji › Uang Mingguan (Selasa). Yang membayar: Finance, Pemilik, atau GM (tidak bisa membayar diri sendiri). Uang yang dibayar tercatat di aplikasi Finance, di Tempat Uang yang dipilih. Baru (8 Des 2026): dulu menu ini ada di Kantor › Uang Mingguan, sekarang di HRIS › Penggajian › Gajian Staf › tab Bayar Gaji.',
     analogy: 'Seperti uang saku mingguan anak kos dari orang tua: tiap Selasa dikirim sesuai jumlah hari ia benar-benar masuk minggu lalu.',
     example: 'Selasa 15: layar menampilkan minggu Selasa 8 – Senin 14. Budi Hadir 5 hari × Rp60.000 = Rp300.000, Sari Hadir 6 hari × Rp55.000 = Rp330.000. Finance mencentang keduanya, memilih Kas Kantor, tanggal uang hari ini, lalu membayar Rp630.000. Budi dan Sari langsung mendapat notifikasi dan bisa melihat slipnya di Pendapatan Saya.',
     steps: [

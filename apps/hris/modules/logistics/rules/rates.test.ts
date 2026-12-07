@@ -49,6 +49,6 @@ describe('tarif ritase (spec L7 §3.1)', () => {
 
   it('pesan belum bertarif menyebut pasangan dan tempat mengisinya', () => {
     expect(unratedMessage(['L300 ke Cirebon', 'L300 ke Aina PS'], '2026-11-03'))
-      .toBe('L300 ke Cirebon dan L300 ke Aina PS belum punya tarif pada 3 November 2026. Minta Pemilik atau GM mengisinya di Pengaturan › Tarif Ritase.');
+      .toBe('L300 ke Cirebon dan L300 ke Aina PS belum punya tarif pada 3 November 2026. Minta Pemilik atau GM mengisinya di Penggajian › Gajian Driver & Kenek › Pengaturan › Tarif Ritase.');
   });
 });
