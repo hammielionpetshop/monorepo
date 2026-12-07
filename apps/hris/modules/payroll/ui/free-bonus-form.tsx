@@ -64,23 +64,23 @@ export function FreeBonusForm({ people, types, today, direct, disciplineAvailabl
     <Card className="max-w-2xl space-y-4">
       <p className="text-sm text-ink-muted">Langkah {step} dari 4 · {direct ? 'langsung disahkan' : 'usulan ke Pemilik atau GM'}</p>
       {step === 1 && (
-        <Field id="fb-person" label="Orang" hint="Pemilik, GM, dan diri sendiri tidak bisa dipilih.">
-          <Select id="fb-person" value={employeeId} onChange={(e) => setEmployeeId(e.target.value)}>
+        <Field id="fb-person" label="Orang" hint="Pemilik, GM, dan diri sendiri tidak bisa dipilih." required>
+          <Select id="fb-person" value={employeeId} onChange={(e) => setEmployeeId(e.target.value)} required>
             <option value="">Pilih orang</option>{people.map((p) => <option key={p.id} value={p.id}>{p.name} · {p.branchName}</option>)}
           </Select>
         </Field>
       )}
       {step === 2 && (
         <div className="space-y-3">
-          <Field id="fb-type" label="Jenis">
-            <Select id="fb-type" value={typeId} onChange={(e) => pickType(e.target.value)}>
+          <Field id="fb-type" label="Jenis" required>
+            <Select id="fb-type" value={typeId} onChange={(e) => pickType(e.target.value)} required>
               <option value="">Pilih jenis</option>{types.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
             </Select>
           </Field>
-          <Field id="fb-date" label="Tanggal" hint="Bonus masuk slip periode tanggal ini (atau periode berikutnya bila slipnya sudah ditutup).">
-            <Input id="fb-date" type="date" max={today} value={occurredOn} onChange={(e) => setOccurredOn(e.target.value)} />
+          <Field id="fb-date" label="Tanggal" hint="Bonus masuk slip periode tanggal ini (atau periode berikutnya bila slipnya sudah ditutup)." required>
+            <Input id="fb-date" type="date" max={today} value={occurredOn} onChange={(e) => setOccurredOn(e.target.value)} required />
           </Field>
-          <Field id="fb-amount" label="Nominal (rupiah)"><Input id="fb-amount" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, ''))} /></Field>
+          <Field id="fb-amount" label="Nominal (rupiah)" required><Input id="fb-amount" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, ''))} required /></Field>
           {value > 0 && <p className="text-sm tabular-nums">{rupiah(value)}</p>}
           <Field id="fb-fund" label="Sumber dana">
             <Select id="fb-fund" value={fund} onChange={(e) => setFund(e.target.value as BonusFund)}>
@@ -95,8 +95,8 @@ export function FreeBonusForm({ people, types, today, direct, disciplineAvailabl
         </div>
       )}
       {step === 3 && (
-        <Field id="fb-reason" label="Alasan" hint="Paling sedikit 15 huruf. Orangnya membaca alasan ini.">
-          <Textarea id="fb-reason" value={reason} onChange={(e) => setReason(e.target.value)} />
+        <Field id="fb-reason" label="Alasan" hint="Paling sedikit 15 huruf. Orangnya membaca alasan ini." required>
+          <Textarea id="fb-reason" value={reason} onChange={(e) => setReason(e.target.value)} required minLength={15} />
         </Field>
       )}
       {step === 4 && (
@@ -110,7 +110,7 @@ export function FreeBonusForm({ people, types, today, direct, disciplineAvailabl
       {error && <Alert tone="danger">{error}</Alert>}
       <div className="flex flex-wrap gap-2">
         {step > 1 ? <Button variant="secondary" onClick={() => { setError(null); setStep(step - 1); }}>Kembali</Button> : <Link className={buttonClass({ variant: 'secondary' })} href="/bonuses/approvals?tab=free">Batal</Link>}
-        {step < 4 ? <Button onClick={next}>Lanjut</Button> : <HoldButton loading={busy} onClick={save}>{direct ? 'Simpan dan sahkan' : 'Kirim usulan'}</HoldButton>}
+        {step < 4 ? <Button data-check-required onClick={next}>Lanjut</Button> : <HoldButton loading={busy} onClick={save}>{direct ? 'Simpan dan sahkan' : 'Kirim usulan'}</HoldButton>}
       </div>
     </Card>
   );

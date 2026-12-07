@@ -70,17 +70,17 @@ export function GroomerLinksScreen({ rows, people, canManage }: { rows: Row[]; p
       />
       {linking && (
         <Dialog open onClose={close} title={`Pasangkan "${linking.name}"`}
-          footer={<><Button variant="secondary" onClick={close}>Kembali</Button><Button loading={busy} disabled={!choice || (notEmployee && !text.trim())}
+          footer={<><Button variant="secondary" onClick={close}>Kembali</Button><Button loading={busy} data-check-required
             onClick={() => send({ kind: 'groomer_link', posGroomerId: linking.posGroomerId, employeeId: notEmployee ? null : Number(choice), notEmployee, note: notEmployee ? text : null }, 'Nama kasir dipasangkan.')}>Simpan</Button></>}>
           <div className="space-y-3">
-            <Field id="gl-person" label="Karyawan">
-              <Select id="gl-person" value={choice} onChange={(e) => setChoice(e.target.value)}>
+            <Field id="gl-person" label="Karyawan" required>
+              <Select id="gl-person" value={choice} onChange={(e) => setChoice(e.target.value)} required>
                 <option value="">Pilih karyawan</option>
                 {people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                 <option value="NOT_EMPLOYEE">Bukan karyawan HRIS (bonus dibayar di luar HRIS)</option>
               </Select>
             </Field>
-            {notEmployee && <Field id="gl-note" label="Keterangan (mis. pekerja lepas)"><Textarea id="gl-note" value={text} onChange={(e) => setText(e.target.value)} /></Field>}
+            {notEmployee && <Field id="gl-note" label="Keterangan (mis. pekerja lepas)" required><Textarea id="gl-note" value={text} onChange={(e) => setText(e.target.value)} required /></Field>}
             {error && <Alert tone="danger">{error}</Alert>}
           </div>
         </Dialog>

@@ -68,24 +68,24 @@ export function LossFormScreen({ branches, today, direct }: { branches: { id: nu
       <p className="text-sm text-ink-muted">Langkah {step} dari 4 · {direct ? 'langsung berlaku' : 'usulan ke Pemilik atau GM'}</p>
       {step === 1 && (
         <div className="space-y-3">
-          <Field id="lf-branch" label="Cabang">
-            <Select id="lf-branch" value={branchId} onChange={(e) => setBranchId(e.target.value)}>
+          <Field id="lf-branch" label="Cabang" required>
+            <Select id="lf-branch" value={branchId} onChange={(e) => setBranchId(e.target.value)} required>
               <option value="">Pilih cabang</option>{branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
             </Select>
           </Field>
-          <Field id="lf-date" label="Tanggal ditemukan" hint="Tanggal hasil opname. Kehilangan masuk periode tanggal ini.">
-            <Input id="lf-date" type="date" max={today} value={foundOn} onChange={(e) => setFoundOn(e.target.value)} />
+          <Field id="lf-date" label="Tanggal ditemukan" hint="Tanggal hasil opname. Kehilangan masuk periode tanggal ini." required>
+            <Input id="lf-date" type="date" max={today} value={foundOn} onChange={(e) => setFoundOn(e.target.value)} required />
           </Field>
         </div>
       )}
       {step === 2 && (
         <div className="space-y-3">
-          <Field id="lf-amount" label="Nilai (rupiah)">
-            <Input id="lf-amount" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, ''))} />
+          <Field id="lf-amount" label="Nilai (rupiah)" required>
+            <Input id="lf-amount" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, ''))} required />
           </Field>
           {value > 0 && <p className="text-sm tabular-nums">{rupiah(value)}</p>}
-          <Field id="lf-desc" label="Keterangan" hint='Paling sedikit 10 huruf, misalnya "hasil opname November: makanan kucing".'>
-            <Textarea id="lf-desc" value={description} onChange={(e) => setDescription(e.target.value)} />
+          <Field id="lf-desc" label="Keterangan" hint='Paling sedikit 10 huruf, misalnya "hasil opname November: makanan kucing".' required>
+            <Textarea id="lf-desc" value={description} onChange={(e) => setDescription(e.target.value)} required minLength={10} />
           </Field>
         </div>
       )}
@@ -108,7 +108,7 @@ export function LossFormScreen({ branches, today, direct }: { branches: { id: nu
         {step > 1
           ? <Button variant="secondary" onClick={() => { setError(null); setStep(step - 1); }}>Kembali</Button>
           : <Link className={buttonClass({ variant: 'secondary' })} href="/deductions/lost-items">Batal</Link>}
-        {step < 4 ? <Button loading={busy} onClick={next}>Lanjut</Button> : <HoldButton loading={busy} onClick={save}>{direct ? 'Simpan' : 'Kirim usulan'}</HoldButton>}
+        {step < 4 ? <Button loading={busy} data-check-required onClick={next}>Lanjut</Button> : <HoldButton loading={busy} onClick={save}>{direct ? 'Simpan' : 'Kirim usulan'}</HoldButton>}
       </div>
     </Card>
   );

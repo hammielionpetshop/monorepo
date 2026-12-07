@@ -70,14 +70,14 @@ export function LegacyAdvanceScreen({ cutover, rows, candidates, canEnter, maxIn
           <h2 className="font-semibold">Ketik sisa kasbon</h2>
           {candidates.length === 0 ? <p className="text-sm text-ink-muted">Semua karyawan aktif sudah punya sisa kasbon bawaan.</p> : (
             <>
-              <Field id="lg-person" label="Karyawan" hint="Bukan untuk Anda sendiri. Satu orang satu sisa.">
-                <Select id="lg-person" value={employeeId} onChange={(e) => setEmployeeId(e.target.value)}>
+              <Field id="lg-person" label="Karyawan" hint="Bukan untuk Anda sendiri. Satu orang satu sisa." required>
+                <Select id="lg-person" value={employeeId} onChange={(e) => setEmployeeId(e.target.value)} required>
                   <option value="">Pilih karyawan</option>
                   {candidates.map((p) => <option key={p.id} value={p.id}>{p.name} · {p.branchName}{p.basis ? '' : ' (belum ada dasar gaji)'}</option>)}
                 </Select>
               </Field>
-              <Field id="lg-amount" label="Sisa kasbon di sistem lama (Rp)">
-                <Input id="lg-amount" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d]/g, ''))} />
+              <Field id="lg-amount" label="Sisa kasbon di sistem lama (Rp)" required>
+                <Input id="lg-amount" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d]/g, ''))} required />
               </Field>
               <Field id="lg-count" label="Kali potong">
                 <Select id="lg-count" value={installments} onChange={(e) => setInstallments(e.target.value)}>
@@ -89,7 +89,7 @@ export function LegacyAdvanceScreen({ cutover, rows, candidates, canEnter, maxIn
                 <Textarea id="lg-note" value={note} onChange={(e) => setNote(e.target.value)} />
               </Field>
               {error && <Alert tone="danger">{error}</Alert>}
-              <Button loading={busy} onClick={submit}>Kirim untuk disahkan</Button>
+              <Button loading={busy} data-check-required onClick={submit}>Kirim untuk disahkan</Button>
             </>
           )}
         </Card>

@@ -238,12 +238,12 @@ export function UnloadingForm(props: {
           {late && (
             <>
               <Alert tone="warn">{props.direct ? 'Tanggal kerja lebih lama dari batas mundur: alasan tetap wajib, laporan langsung berlaku.' : 'Laporan ini menunggu persetujuan Pemilik atau GM sebelum bisa dibayar.'}</Alert>
-              <Field id="ub-late" label="Alasan terlambat" hint={`Paling sedikit ${minReason} huruf.`}><Textarea id="ub-late" value={lateReason} onChange={(e) => setLateReason(e.target.value)} /></Field>
+              <Field id="ub-late" label="Alasan terlambat" hint={`Paling sedikit ${minReason} huruf.`} required><Textarea id="ub-late" value={lateReason} onChange={(e) => setLateReason(e.target.value)} required minLength={minReason} /></Field>
             </>
           )}
           <Field id="ub-sq" label="Cari supplier"><Input id="ub-sq" value={supplierQuery} onChange={(e) => setSupplierQuery(e.target.value)} placeholder="Ketik nama supplier" /></Field>
-          <Field id="ub-supplier" label="Supplier" hint="Dari daftar supplier kasir. Supplier baru dibuat di backoffice.">
-            <Select id="ub-supplier" value={supplierId} onChange={(e) => { setSupplierId(e.target.value); setPoId(null); }}>
+          <Field id="ub-supplier" label="Supplier" hint="Dari daftar supplier kasir. Supplier baru dibuat di backoffice." required>
+            <Select id="ub-supplier" value={supplierId} onChange={(e) => { setSupplierId(e.target.value); setPoId(null); }} required>
               <option value="">Pilih supplier</option>
               {props.suppliers.filter((s) => !supplierQuery || s.name.toLowerCase().includes(supplierQuery.toLowerCase()) || String(s.id) === supplierId)
                 .map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
@@ -299,7 +299,7 @@ export function UnloadingForm(props: {
               ))}
             </ul>
           )}
-          {noNote && <Field id="ub-nonote" label="Alasan tidak ada surat jalan" hint={`Paling sedikit ${minReason} huruf.`}><Textarea id="ub-nonote" value={noNoteReason} onChange={(e) => setNoNoteReason(e.target.value)} /></Field>}
+          {noNote && <Field id="ub-nonote" label="Alasan tidak ada surat jalan" hint={`Paling sedikit ${minReason} huruf.`} required><Textarea id="ub-nonote" value={noNoteReason} onChange={(e) => setNoNoteReason(e.target.value)} required minLength={minReason} /></Field>}
         </div>
       )}
       {step === 5 && correction && effect && (
@@ -315,11 +315,11 @@ export function UnloadingForm(props: {
           {effect.paid && <Alert tone="warn">Laporan ini sudah dibayar: pembayaran pertama tidak diubah. Kekurangan disusulkan tunai oleh Finance; kelebihan diperhitungkan di bongkaran orangnya berikutnya.</Alert>}
           {preview?.similar && (
             <Alert tone="warn">Sudah ada {preview.similar.number} dengan tanggal kerja, supplier, dan total kg yang sama.
-              <label className="mt-2 flex items-center gap-2"><input type="checkbox" checked={similarOk} onChange={(e) => setSimilarOk(e.target.checked)} /> Ini bongkaran lain</label>
+              <label className="mt-2 flex items-center gap-2"><input type="checkbox" checked={similarOk} onChange={(e) => setSimilarOk(e.target.checked)} required data-required-message="Centang bila ini memang bongkaran lain." /> Ini bongkaran lain</label>
             </Alert>
           )}
           <label className="flex items-center gap-2"><input type="checkbox" checked={applyWeights} onChange={(e) => setApplyWeights(e.target.checked)} /> Pakai berat di laporan ini juga untuk laporan berikutnya</label>
-          <Field id="ub-reason" label="Alasan koreksi" hint={`Paling sedikit ${minReason} huruf.`}><Textarea id="ub-reason" value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
+          <Field id="ub-reason" label="Alasan koreksi" hint={`Paling sedikit ${minReason} huruf.`} required><Textarea id="ub-reason" value={reason} onChange={(e) => setReason(e.target.value)} required minLength={minReason} /></Field>
         </div>
       )}
       {step === 5 && !correction && preview && (
@@ -333,7 +333,7 @@ export function UnloadingForm(props: {
           {preview.similar && (
             <Alert tone="warn">
               Sudah ada <Link className="underline" href={`/payroll/unloading/${preview.similar.id}`} target="_blank">{preview.similar.number}</Link> dengan tanggal kerja, supplier, dan total kg yang sama.
-              <label className="mt-2 flex items-center gap-2"><input type="checkbox" checked={similarOk} onChange={(e) => setSimilarOk(e.target.checked)} /> Ini bongkaran lain</label>
+              <label className="mt-2 flex items-center gap-2"><input type="checkbox" checked={similarOk} onChange={(e) => setSimilarOk(e.target.checked)} required data-required-message="Centang bila ini memang bongkaran lain." /> Ini bongkaran lain</label>
             </Alert>
           )}
           <p className="text-ink-muted">{source === 'PO'
@@ -348,8 +348,8 @@ export function UnloadingForm(props: {
           ? <Button variant="secondary" onClick={() => { setError(null); setStep(step - 1); }}>Kembali</Button>
           : <Link className={buttonClass({ variant: 'secondary' })} href={correction ? `/payroll/unloading/${correction.id}` : '/payroll/unloading'}>Batal</Link>}
         {step < 5
-          ? <Button loading={busy} disabled={step === 1 && props.rate == null} onClick={next}>Lanjut</Button>
-          : <HoldButton loading={busy} disabled={(!!preview?.similar && !similarOk) || (!!correction && reason.trim().length < minReason)} onClick={save}>{correction ? 'Simpan koreksi' : 'Simpan'}</HoldButton>}
+          ? <Button loading={busy} disabled={step === 1 && props.rate == null} data-check-required onClick={next}>Lanjut</Button>
+          : <HoldButton loading={busy} data-check-required onClick={save}>{correction ? 'Simpan koreksi' : 'Simpan'}</HoldButton>}
       </div>
     </Card>
   );
@@ -434,17 +434,17 @@ function ItemsStep({ rows, setRows, minReason, searchMin, otherSearchMin, runnin
           {isOther(row) ? (
             <div className="grid gap-2 sm:grid-cols-2">
               <Field id={`n-${row.key}`} label="Nama barang"><Input id={`n-${row.key}`} value={row.name} onChange={(e) => update(row.key, { name: e.target.value })} /></Field>
-              <Field id={`k-${row.key}`} label="Kg"><Input id={`k-${row.key}`} inputMode="decimal" value={row.kg} onChange={(e) => update(row.key, { kg: e.target.value })} /></Field>
-              <div className="sm:col-span-2"><Field id={`r-${row.key}`} label="Alasan" hint={`Paling sedikit ${minReason} huruf.`}><Textarea id={`r-${row.key}`} value={row.reason} onChange={(e) => update(row.key, { reason: e.target.value })} /></Field></div>
+              <Field id={`k-${row.key}`} label="Kg" required><Input id={`k-${row.key}`} required inputMode="decimal" value={row.kg} onChange={(e) => update(row.key, { kg: e.target.value })} /></Field>
+              <div className="sm:col-span-2"><Field id={`r-${row.key}`} label="Alasan" required hint={`Paling sedikit ${minReason} huruf.`}><Textarea id={`r-${row.key}`} required minLength={minReason} value={row.reason} onChange={(e) => update(row.key, { reason: e.target.value })} /></Field></div>
             </div>
           ) : (
             <div className="grid gap-2 sm:grid-cols-2">
-              <Field id={`q-${row.key}`} label={`Jumlah (${row.uomName})`} hint={row.poQty != null ? `Sisa di PO: ${kgText(row.poQty)}${num(row.quantity) !== Number(row.poQty) && num(row.quantity) > 0 ? ' · selisih dengan PO' : ''}` : undefined}>
-                <Input id={`q-${row.key}`} inputMode="numeric" value={row.quantity} onChange={(e) => update(row.key, { quantity: e.target.value })} />
+              <Field id={`q-${row.key}`} required label={`Jumlah (${row.uomName})`} hint={row.poQty != null ? `Sisa di PO: ${kgText(row.poQty)}${num(row.quantity) !== Number(row.poQty) && num(row.quantity) > 0 ? ' · selisih dengan PO' : ''}` : undefined}>
+                <Input id={`q-${row.key}`} required inputMode="numeric" value={row.quantity} onChange={(e) => update(row.key, { quantity: e.target.value })} />
               </Field>
               {row.editWeight ? (
-                <Field id={`w-${row.key}`} label={`Berat per ${row.uomName} (kg)`} hint={row.currentKg ? `Sekarang ${kgText(row.currentKg)} kg; berat baru disimpan di Master Produk kasir.` : 'Belum ada berat di Master Produk kasir: isi sekali, tersimpan di kasir untuk bongkaran berikutnya.'}>
-                  <Input id={`w-${row.key}`} inputMode="decimal" value={row.weightKg} onChange={(e) => update(row.key, { weightKg: e.target.value })} />
+                <Field id={`w-${row.key}`} required label={`Berat per ${row.uomName} (kg)`} hint={row.currentKg ? `Sekarang ${kgText(row.currentKg)} kg; berat baru disimpan di Master Produk kasir.` : 'Belum ada berat di Master Produk kasir: isi sekali, tersimpan di kasir untuk bongkaran berikutnya.'}>
+                  <Input id={`w-${row.key}`} required inputMode="decimal" value={row.weightKg} onChange={(e) => update(row.key, { weightKg: e.target.value })} />
                 </Field>
               ) : (
                 <div className="text-sm">

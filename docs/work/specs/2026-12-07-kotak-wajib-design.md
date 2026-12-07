@@ -42,6 +42,17 @@ Back Office Inventory/PO/Master Data → Back Office Keuangan/Laporan → Financ
 Tiap layar: tambah `required`/`minLength` di kotak, `data-check-required` di tombol simpan,
 hapus syarat "kotak kosong" dari `disabled` (syarat lain seperti `busy` tetap).
 
+## Tahap 2 — HRIS Gaji & Kasbon (2026-12-07, `feat/hris-required-payroll`)
+
+27 berkas di `apps/hris/modules/payroll/ui` dan `apps/hris/modules/advances/ui` dipindahkan: kotak diberi
+`required`/`minLength` sesuai pemeriksaan layar & server, tombol Lanjut/Simpan diberi `data-check-required`,
+dan syarat "kotak kosong" dihapus dari `disabled` (syarat lain seperti `busy`, hitungan tahan, tarif belum ada,
+belum memilih orang di tabel Uang Mingguan tetap). Pemeriksaan `setError` lama dipertahankan sebagai cadangan.
+Sengaja tidak ditandai: kotak foto (berkas hilang saat kembali ke langkah sebelumnya), "Sebab selisih" di
+Banding Gaji (boleh "Belum dijelaskan"), tombol "Tambah komponen" (bukan tombol simpan).
+Dilewati karena dipegang `fix/hris-pengaturan-tanpa-alasan`: `bonus-approval-screen`, `bonus-types-screen`,
+`loss-settings-screen`, `pay-rules-screen` — ikut tahap Pengaturan.
+
 ## Aturan untuk fitur baru
 
 Dicatat di `AGENTS.md` (bagian "Kotak wajib") lewat branch `docs/aturan-kotak-wajib`.

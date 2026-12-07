@@ -48,7 +48,7 @@ export function LinkFixForm({ data }: { data: Data }) {
             const value = `${c.kind}:${c.id}`;
             return (
               <label key={value} className="flex items-start gap-2 rounded-lg border border-line p-2">
-                <input type="radio" name="fix" className="mt-1" checked={picked === value} onChange={() => setPicked(value)} />
+                <input type="radio" name="fix" className="mt-1" checked={picked === value} onChange={() => setPicked(value)} required data-required-message="Pilih catatan pembetulnya." />
                 <span><span className="font-medium">{c.kindLabel}</span> · {c.text}<span className="block text-xs text-ink-muted">{c.at}</span></span>
               </label>
             );
@@ -58,7 +58,7 @@ export function LinkFixForm({ data }: { data: Data }) {
       {error && <Alert tone="danger">{error}</Alert>}
       <div className="flex flex-wrap gap-2">
         <Link className={buttonClass({ variant: 'secondary' })} href={back}>Kembali</Link>
-        {data.candidates.length > 0 && <HoldButton loading={busy} onClick={save}>Tautkan</HoldButton>}
+        {data.candidates.length > 0 && <HoldButton loading={busy} data-check-required onClick={save}>Tautkan</HoldButton>}
       </div>
     </Card>
   );
