@@ -2,7 +2,7 @@
 
 Aturan development berada di [AGENTS.md](../../AGENTS.md). Dokumen ini berisi peta kode, pola, dan perilaku tooling; baca bagian yang relevan dengan pekerjaan. Path kode dan dokumen di bawah relatif terhadap root repo.
 
-Bagian HRIS berlaku pada `dev_hris`/`staging`; package, perintah, dan dokumen HRIS belum tentu ada di `main`. Periksa isi branch sebelum menjalankan perintah atau membuka rujukan lintas branch. Penyalinan aturan development ke `main` tidak mengaktifkan HRIS produksi.
+HRIS sudah ada di `main` dan tayang produksi sejak 2026-12-02; `dev_hris` pensiun (2026-12-08). Periksa isi branch sebelum menjalankan perintah atau membuka rujukan lintas branch.
 
 ## Monorepo Overview
 
@@ -232,7 +232,7 @@ pnpm test             # Vitest
 pnpm changelog:check  # Validasi potongan changelog.d/
 pnpm migrations:check # Cek penomoran & keutuhan migrasi DB
 pnpm session:status  # Ringkasan awal sesi: branch utama vs origin, worktree berubah, kunci/klaim
-pnpm merge:local <target> <sumber...>  # Merge --no-ff ke staging/dev_hris; tidak push, berhenti di konflik
+pnpm merge:local <target> <sumber...>  # Merge --no-ff ke staging; tidak push, berhenti di konflik, tolak branch fitur tanpa klaim
 pnpm check:candidate # migrations:check + changelog:check + typecheck, keluaran ringkas (--skip typecheck,...)
 pnpm pos:check        # Khusus pos-desktop (dibekukan, lihat bawah)
 ```
@@ -245,7 +245,7 @@ Satu pekerjaan = satu worktree = satu branch. Jangan menumpuk beberapa fitur di 
 
 ```bash
 pnpm worktree:new feat/cash-report --from origin/main
-pnpm worktree:new feat/hris-attendance --from origin/dev_hris
+pnpm worktree:new feat/hris-attendance --from origin/main
 pnpm worktree:remove feat/cash-report --keep-branch --keep-db
 ```
 
@@ -262,6 +262,6 @@ Port app dibaca dari `PORT` (env → `.env.local` → bawaan) lewat `scripts/nex
 
 `worktree:new` secara bawaan memakai branch lokal `main`; tulis `--from` secara eksplisit setelah fetch agar dasar pekerjaan benar.
 
-`worktree:remove` saat ini mengecek integrasi terhadap `main`, bukan `dev_hris` atau `staging`, dan secara bawaan menghapus branch serta DB lokal. Jangan memakai `--force` untuk melewati pemeriksaan commit HRIS yang belum ke produksi. Untuk cleanup setelah integrasi HRIS/staging, periksa status bersih serta ketercakupan commit di target integrasinya, lalu gunakan `git worktree remove <path>` dan `git worktree prune`; branch/DB tetap disimpan. Jika folder tidak habis terhapus, laporkan sisanya. Jangan mengubah atau menghapus worktree agent lain yang masih aktif.
+`worktree:remove` saat ini mengecek integrasi terhadap `main`, bukan `staging`, dan secara bawaan menghapus branch serta DB lokal. Jangan memakai `--force` untuk melewati pemeriksaan commit HRIS yang belum ke produksi. Untuk cleanup setelah integrasi HRIS/staging, periksa status bersih serta ketercakupan commit di target integrasinya, lalu gunakan `git worktree remove <path>` dan `git worktree prune`; branch/DB tetap disimpan. Jika folder tidak habis terhapus, laporkan sisanya. Jangan mengubah atau menghapus worktree agent lain yang masih aktif.
 
 Di Windows, path worktree + nama berkas terpanjang repo ini harus < 260 karakter. Skripnya menolak lebih awal kalau kelewat — pilih folder pendek (`--dir C:\wt\nama`) atau `git config --global core.longpaths true`.
