@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { firstMissingField, formatPersonName, loginEmailLocalPart, proposeLoginEmail } from './onboarding';
+import {
+  changedFromApplicant, firstMissingField, formatPersonName, loginEmailLocalPart, positionForApplicant, proposeLoginEmail,
+} from './onboarding';
 
 // Nama di tes ini karangan (repo publik).
 describe('perapian nama', () => {
@@ -58,5 +60,31 @@ describe('kelengkapan formulir', () => {
     };
     expect(firstMissingField(full)).toBeNull();
     expect(firstMissingField({ ...full, address: '  ' })).toBe('address');
+  });
+});
+
+describe('pelamar Diterima → formulir data karyawan', () => {
+  const snapshot = {
+    name: 'Siti Aminah', birthPlace: 'Bogor', birthDate: '2001-02-03', gender: 'FEMALE', religion: 'Islam',
+    maritalStatus: 'Belum menikah', education: 'SMA/SMK', phone: '081234567890', address: 'Jl. Melati 1', position: 'Kasir',
+  };
+
+  it('tidak ada yang berubah bila isian sama (huruf besar & spasi diabaikan)', () => {
+    expect(changedFromApplicant(snapshot, { ...snapshot, name: 'SITI  aminah', address: ' Jl. Melati 1 ' })).toEqual([]);
+  });
+
+  it('menandai isian yang dibetulkan karyawan', () => {
+    expect(changedFromApplicant(snapshot, { ...snapshot, address: 'Jl. Mawar 2', phone: '089876543210' })).toEqual(['phone', 'address']);
+  });
+
+  it('tanpa salinan lamaran tidak ada tanda', () => {
+    expect(changedFromApplicant(null, { name: 'x' })).toEqual([]);
+  });
+
+  it('jabatan dipilih dari posisi lamaran bila namanya sama', () => {
+    const positions = [{ id: 1, name: 'Marketing' }, { id: 7, name: 'KASIR' }, { id: 8, name: 'Helper Gudang' }];
+    expect(positionForApplicant(positions, 'Kasir')?.id).toBe(7);
+    expect(positionForApplicant(positions, 'helper gudang')?.id).toBe(8);
+    expect(positionForApplicant(positions, 'Pramuniaga')).toBeNull();
   });
 });

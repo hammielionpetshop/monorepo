@@ -2,11 +2,12 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { checkMutation, currentHrisSession } from '@/lib/auth';
 import { actorForSession } from '@/lib/authz';
-import { savePosting, updateApplication } from '@/modules/recruitment';
+import { createHireLink, savePosting, updateApplication } from '@/modules/recruitment';
 
 export const dynamic = 'force-dynamic';
 
 const schema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('hire_link'), id: z.number().int().positive() }),
   z.object({
     kind: z.literal('update'), id: z.number().int().positive(), status: z.string(),
     interviewDate: z.string().max(20).optional(), interviewTime: z.string().max(10).optional(), interviewPlace: z.string().max(500).optional(),
@@ -19,7 +20,14 @@ const schema = z.discriminatedUnion('kind', [
   }),
 ]);
 
-// Pelamar Kerja (Owner/GM): ubah status/jadwal interview/catatan, atau simpan Pengaturan Lowongan.
+/** Alamat HRIS dari permintaan, supaya link di staging dan produksi benar sendiri. */
+function origin(req: Request): string {
+  const host = req.headers.get('x-forwarded-host') ?? req.headers.get('host');
+  const proto = req.headers.get('x-forwarded-proto') ?? 'https';
+  return `${proto}://${host}`;
+}
+
+// Pelamar Kerja (Owner/GM): ubah status/jadwal interview/catatan, simpan Pengaturan Lowongan, atau buat link data karyawan.
 export async function POST(req: Request) {
   const rejected = await checkMutation(req);
   if (rejected) return NextResponse.json({ error: rejected }, { status: 403 });
@@ -28,6 +36,11 @@ export async function POST(req: Request) {
   const actor = await actorForSession(session.accountId, session.localUserId);
   const parsed = schema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: 'Permintaan tidak valid.' }, { status: 400 });
+  if (parsed.data.kind === 'hire_link') {
+    const made = await createHireLink(actor, parsed.data.id);
+    if (!made.ok) return NextResponse.json({ error: made.error }, { status: made.status });
+    return NextResponse.json({ url: `${origin(req)}/register?hire=${made.data.token}`, expiresAt: made.data.expiresAt });
+  }
   const { kind, ...body } = parsed.data;
   const result = kind === 'update'
     ? await updateApplication(actor, body as Parameters<typeof updateApplication>[1])

@@ -4,6 +4,7 @@ export {
   applicationPhotoAllowed, checkApplicationStatus, listApplications, newApplicationCount, postingSettings, publicPosting,
   savePosting, submitApplication, updateApplication, type ApplicantStatusView, type ApplicationRow,
 } from './server/recruitment';
+export { closeHireLink, createHireLink, hireLinkApplicant } from './server/hire-link';
 export { nextTestStep, saveTestAnswers, startTestSection, type TestResult } from './server/math-test';
 export { ApplyScreen } from './ui/apply-screen';
 export { ApplicationsScreen } from './ui/applications-screen';

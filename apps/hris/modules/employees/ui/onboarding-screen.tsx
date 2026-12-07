@@ -42,12 +42,15 @@ function Choice({ id, value, options, onChange, labels }: {
  * Isian formulir data karyawan (dipakai karyawan dan HR saat memperbaiki). SEMUA wajib; foto rekening TIDAK diminta
  * (keputusan owner). Pratinjau nama rapi + email login dihitung di layar; angka unik ditentukan server.
  */
-export function OnboardingFields({ form, setForm, branches, photoRequired, onPhoto }: {
+export function OnboardingFields({ form, setForm, branches, photoRequired, onPhoto, photoHint, joinedOnHint }: {
   form: OnboardingValues;
   setForm: (next: OnboardingValues) => void;
   branches: BranchOption[];
   photoRequired: boolean;
   onPhoto: (file: File | null) => void;
+  /** Ganti kalimat "Kosongkan bila foto tidak diganti." (mis. pelamar Diterima: foto lamaran dipakai). */
+  photoHint?: string;
+  joinedOnHint?: string;
 }) {
   const set = (field: keyof OnboardingValues) => (value: string) => setForm({ ...form, [field]: value });
   const text = (field: OnboardingField, props: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
@@ -116,7 +119,7 @@ export function OnboardingFields({ form, setForm, branches, photoRequired, onPho
         <Field
           id="ob-joinedOn"
           label={ONBOARDING_FIELD_LABELS.joinedOn}
-          hint="Tanggal pertama kali Anda bekerja di Hammielion. Kalau lupa tanggal pastinya, isi perkiraan; Owner/GM bisa membetulkan."
+          hint={joinedOnHint ?? 'Tanggal pertama kali Anda bekerja di Hammielion. Kalau lupa tanggal pastinya, isi perkiraan; Owner/GM bisa membetulkan.'}
         >
           <Input id="ob-joinedOn" type="date" value={form.joinedOn} onChange={(e) => set('joinedOn')(e.target.value)} required />
         </Field>
@@ -129,7 +132,7 @@ export function OnboardingFields({ form, setForm, branches, photoRequired, onPho
         <Field
           id="ob-photo"
           label="Foto karyawan (wajah)"
-          hint={`${photoRequired ? 'Wajib. ' : 'Kosongkan bila foto tidak diganti. '}Boleh dari galeri HP. Wajah terlihat jelas. JPG, PNG, atau WebP, paling besar 10 MB.`}
+          hint={`${photoRequired ? 'Wajib. ' : `${photoHint ?? 'Kosongkan bila foto tidak diganti.'} `}Boleh dari galeri HP. Wajah terlihat jelas. JPG, PNG, atau WebP, paling besar 10 MB.`}
         >
           <input
             id="ob-photo"

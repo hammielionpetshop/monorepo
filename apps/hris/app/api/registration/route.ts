@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { checkMutation, deviceLabel } from '@/lib/auth';
-import { submitRegistration } from '@/modules/employees';
+import { submitHireRegistration, submitRegistration } from '@/modules/employees';
+import { closeHireLink, hireLinkApplicant } from '@/modules/recruitment';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,6 +12,7 @@ function clientKey(req: Request): string {
 }
 
 // Pendaftaran lewat link (tanpa sesi; multipart: `code`, `data` JSON, `password`, `photo`). Keputusan owner 2026-12-02.
+// Pelamar Diterima memakai `hire` (link pribadi, owner 2026-12-07) sebagai ganti `code`; foto boleh kosong = foto lamaran.
 export async function POST(req: Request) {
   const rejected = await checkMutation(req);
   if (rejected) return NextResponse.json({ error: rejected }, { status: 403 });
@@ -22,6 +24,20 @@ export async function POST(req: Request) {
     data = {};
   }
   const photo = form?.get('photo');
+  const hire = form?.get('hire');
+  if (hire != null) {
+    const applicant = await hireLinkApplicant(hire);
+    if (!applicant) {
+      return NextResponse.json({ error: 'Link data karyawan tidak berlaku lagi. Minta link baru ke Owner/GM.' }, { status: 404 });
+    }
+    const sent = await submitHireRegistration({
+      applicant, data, password: form?.get('password'),
+      photo: photo instanceof File && photo.size > 0 ? photo : null, clientKey: clientKey(req),
+    });
+    if (!sent.ok) return NextResponse.json({ error: sent.error }, { status: sent.status });
+    await closeHireLink(applicant.jobApplicationId);
+    return NextResponse.json(sent.data);
+  }
   const result = await submitRegistration({
     code: form?.get('code'), data, password: form?.get('password'),
     photo: photo instanceof File && photo.size > 0 ? photo : null, clientKey: clientKey(req),
