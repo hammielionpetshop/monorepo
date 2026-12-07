@@ -186,7 +186,7 @@ export function ReviewScreen({ tab, filter, branchId, branches, canDecide, rows,
         footer={(
           <>
             <Button variant="secondary" onClick={() => setDeciding(null)}>Kembali</Button>
-            <Button loading={busy} onClick={() => deciding && send({
+            <Button loading={busy} data-check-required onClick={() => deciding && send({
               kind: 'decide', recordId: deciding.row.id, outcome: deciding.outcome, reason: text, baseReviewId: deciding.row.latestReviewId,
             }, () => setDeciding(null))}>Simpan putusan</Button>
           </>
@@ -196,7 +196,7 @@ export function ReviewScreen({ tab, filter, branchId, branches, canDecide, rows,
           {deciding?.outcome === 'FINE'
             ? <p>Tanda perlu ditinjau dicabut. Jam absen tidak berubah.</p>
             : <p>Sesudah disimpan, layar Koreksi Absen terbuka dengan orang dan tanggal sudah terisi.</p>}
-          <Field id="review-reason" label="Alasan"><Textarea id="review-reason" value={text} onChange={(event) => setText(event.target.value)} /></Field>
+          <Field id="review-reason" label="Alasan" required><Textarea id="review-reason" value={text} onChange={(event) => setText(event.target.value)} required /></Field>
           {error && <Alert tone="danger">{error}</Alert>}
         </div>
       </Dialog>
@@ -208,12 +208,12 @@ export function ReviewScreen({ tab, filter, branchId, branches, canDecide, rows,
         footer={(
           <>
             <Button variant="secondary" onClick={() => setSeeing(null)}>Kembali</Button>
-            <Button loading={busy} onClick={() => seeing && send({ kind: 'pattern_seen', flagId: seeing.id, note: text }, () => setSeeing(null))}>Simpan</Button>
+            <Button loading={busy} data-check-required onClick={() => seeing && send({ kind: 'pattern_seen', flagId: seeing.id, note: text }, () => setSeeing(null))}>Simpan</Button>
           </>
         )}
       >
         <div className="space-y-3">
-          <Field id="pattern-note" label="Catatan"><Textarea id="pattern-note" value={text} onChange={(event) => setText(event.target.value)} /></Field>
+          <Field id="pattern-note" label="Catatan" required><Textarea id="pattern-note" value={text} onChange={(event) => setText(event.target.value)} required /></Field>
           {error && <Alert tone="danger">{error}</Alert>}
         </div>
       </Dialog>

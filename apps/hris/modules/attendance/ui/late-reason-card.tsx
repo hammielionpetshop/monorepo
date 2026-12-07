@@ -71,7 +71,8 @@ export function LateReasonCard({ late }: { late: LateToday }) {
   }
 
   return (
-    <Card className="space-y-3 border-2 border-warn-fg/40">
+    <Card className="border-2 border-warn-fg/40">
+      <div className="space-y-3" data-required-scope>
       <div className="flex items-center gap-2">
         <h2 className="font-semibold">Anda telat {late.minutes} menit hari ini. Ada kendala?</h2>
         <NewBadge feature="fitur/alasan-telat-saat-absen" />
@@ -84,16 +85,17 @@ export function LateReasonCard({ late }: { late: LateToday }) {
         Bila tidak dijelaskan, potongan telat tetap berlaku.
       </p>
       {error && <Alert tone="danger">{error}</Alert>}
-      <Field id="late-reason" label="Alasan telat">
-        <Textarea id="late-reason" rows={3} value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Contoh: ban motor bocor di jalan" />
+      <Field id="late-reason" label="Alasan telat" required>
+        <Textarea id="late-reason" rows={3} value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Contoh: ban motor bocor di jalan" required minLength={5} />
       </Field>
       <Field id="late-proof" label="Foto bukti (tidak wajib)" hint={LATE_PROOF_HINT}>
         <input id="late-proof" type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => setPhoto(event.target.files?.[0] ?? null)} className="block w-full text-sm" />
       </Field>
-      <Button block className="min-h-12" loading={busy} onClick={() => void send()}>Kirim alasan</Button>
+      <Button block className="min-h-12" loading={busy} data-check-required onClick={() => void send()}>Kirim alasan</Button>
       {late.status === 'OPEN' && (
         <Button block variant="secondary" disabled={busy} onClick={skip}>Tidak ada alasan, saya terima potongan</Button>
       )}
+      </div>
     </Card>
   );
 }

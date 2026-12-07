@@ -115,16 +115,16 @@ function EndOfDayFlow({ pending, onClose, onSent }: { pending: Pending; onClose:
   }
 
   return (
-    <div className="mx-auto max-w-md space-y-4">
+    <div className="mx-auto max-w-md space-y-4" data-required-scope>
       <p className="text-sm text-ink-muted">Laporan Pulang · Langkah {END_OF_DAY_STEPS.indexOf(step) + 1} dari 3 · {pending.branchName}</p>
       {error && <Alert tone="danger">{error}</Alert>}
 
       {step === 'HANDOVER' && (
         <Card className="space-y-3">
           <h2 className="font-semibold">{STEP_TITLES.HANDOVER}</h2>
-          <Field id="handover-text" label="Apa yang perlu diketahui tim berikutnya?" hint={`Paling sedikit ${pending.minLength} huruf · sekarang ${length}`}>
+          <Field id="handover-text" label="Apa yang perlu diketahui tim berikutnya?" hint={`Paling sedikit ${pending.minLength} huruf · sekarang ${length}`} required>
             <Textarea
-              id="handover-text" rows={5} value={draft.handover} maxLength={2000}
+              id="handover-text" rows={5} value={draft.handover} maxLength={2000} required minLength={pending.minLength}
               placeholder="Contoh: Stok pasir kucing 10 L tinggal 2, sudah dicatat. Pelanggan Bu Rina akan ambil pesanan besok pagi."
               onChange={(event) => update({ handover: event.target.value })}
             />
@@ -150,7 +150,10 @@ function EndOfDayFlow({ pending, onClose, onSent }: { pending: Pending; onClose:
                     + {person.name}
                   </Button>
                 ))}
-                <div className="flex flex-wrap gap-2">
+                <div
+                  className="flex flex-wrap gap-2" data-required data-filled={draft.people.length > 0 ? 'true' : 'false'}
+                  data-required-message="Pilih paling sedikit satu orang penerima."
+                >
                   {chosen.map((person) => (
                     <Button key={person.id} size="sm" variant="ghost" onClick={() => update({ people: draft.people.filter((id) => id !== person.id) })}>
                       {person.name} ✕
@@ -161,7 +164,12 @@ function EndOfDayFlow({ pending, onClose, onSent }: { pending: Pending; onClose:
             )}
           </fieldset>
           <PhotoPicker id="handover-photo" label="Foto serah terima" file={handoverPhoto} onChange={setHandoverPhoto} />
-          <Button block className="min-h-12" disabled={!handoverOk} onClick={() => setStep(nextStep(step)!)}>Lanjut</Button>
+          <Button
+            block className="min-h-12" data-check-required
+            onClick={() => (handoverOk ? setStep(nextStep(step)!) : setError(`Isi serah terima paling sedikit ${pending.minLength} huruf.`))}
+          >
+            Lanjut
+          </Button>
         </Card>
       )}
 
@@ -176,15 +184,20 @@ function EndOfDayFlow({ pending, onClose, onSent }: { pending: Pending; onClose:
             </>
           ) : (
             <>
-              <Field id="problem-text" label="Ceritakan masalahnya" hint="Paling sedikit 10 huruf.">
-                <Textarea id="problem-text" rows={4} value={draft.problem} maxLength={2000} onChange={(event) => update({ problem: event.target.value })} />
+              <Field id="problem-text" label="Ceritakan masalahnya" hint="Paling sedikit 10 huruf." required>
+                <Textarea id="problem-text" rows={4} value={draft.problem} maxLength={2000} onChange={(event) => update({ problem: event.target.value })} required minLength={10} />
               </Field>
               <label className="flex items-center gap-2 text-sm">
                 <input type="checkbox" checked={draft.concernsGm} onChange={(event) => update({ concernsGm: event.target.checked })} />
                 Menyangkut GM (hanya Pemilik yang membaca)
               </label>
               <PhotoPicker id="problem-photo" label="Foto masalah" file={problemPhoto} onChange={setProblemPhoto} />
-              <Button block className="min-h-12" disabled={!problemOk} onClick={() => setStep('SEND')}>Lanjut</Button>
+              <Button
+                block className="min-h-12" data-check-required
+                onClick={() => (problemOk ? setStep('SEND') : setError('Ceritakan masalahnya paling sedikit 10 huruf.'))}
+              >
+                Lanjut
+              </Button>
               <Button block variant="ghost" onClick={() => update({ hasProblem: false, problem: '', concernsGm: false })}>Batal isi, tidak ada masalah</Button>
             </>
           )}

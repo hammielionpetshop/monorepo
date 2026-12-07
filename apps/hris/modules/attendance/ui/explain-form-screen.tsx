@@ -139,22 +139,22 @@ export function ExplainFormScreen(props: Props) {
         {step > 0 && <Button variant="secondary" onClick={() => go(step - 1)}>Kembali</Button>}
         {last && <Button variant="ghost" onClick={reset}>Ulangi dari awal</Button>}
       </div>
-      {!last && <Button onClick={next}>Lanjut</Button>}
+      {!last && <Button data-check-required onClick={next}>Lanjut</Button>}
     </div>
   );
-  const timeField = (id: string, label: string, value: string, onChange: (v: string) => void, hint?: string) => (
-    <Field id={id} label={label} hint={hint}>
-      <Input id={id} type="datetime-local" value={value} onChange={(e) => onChange(e.target.value)} />
+  const timeField = (id: string, label: string, value: string, onChange: (v: string) => void, hint?: string, required = true) => (
+    <Field id={id} label={label} hint={hint} required={required}>
+      <Input id={id} type="datetime-local" value={value} onChange={(e) => onChange(e.target.value)} required={required} />
     </Field>
   );
   const reasonFields = (
     <>
-      <Field id="cl-reason" label="Alasan" hint="Wajib. Tulis singkat apa yang terjadi.">
-        <Textarea id="cl-reason" value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })} />
+      <Field id="cl-reason" label="Alasan" hint="Wajib. Tulis singkat apa yang terjadi." required>
+        <Textarea id="cl-reason" value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })} required minLength={5} />
       </Field>
       {event.late && (
-        <Field id="cl-late" label="Alasan terlambat mengajukan" hint="Wajib, terpisah dari alasan lupa.">
-          <Textarea id="cl-late" value={form.lateReason} onChange={(e) => setForm({ ...form, lateReason: e.target.value })} />
+        <Field id="cl-late" label="Alasan terlambat mengajukan" hint="Wajib, terpisah dari alasan lupa." required>
+          <Textarea id="cl-late" value={form.lateReason} onChange={(e) => setForm({ ...form, lateReason: e.target.value })} required minLength={5} />
         </Field>
       )}
     </>
@@ -232,7 +232,7 @@ export function ExplainFormScreen(props: Props) {
             {isAlpha && forgotCause && (
               <>
                 {timeField('cl-in', 'Jam masuk', form.inAt, (v) => setForm({ ...form, inAt: v }), 'Paling awal 2 jam sebelum jam masuk shift.')}
-                {timeField('cl-out', 'Jam pulang', form.outAt, (v) => setForm({ ...form, outAt: v }), 'Boleh kosong bila memang belum pulang; paling lambat 04.00 keesokan hari.')}
+                {timeField('cl-out', 'Jam pulang', form.outAt, (v) => setForm({ ...form, outAt: v }), 'Boleh kosong bila memang belum pulang; paling lambat 04.00 keesokan hari.', false)}
               </>
             )}
             {current === 'Jam' && event.kind === 'FORGOT_OUT' && timeField('cl-out', 'Jam pulang yang benar', form.outAt, (v) => setForm({ ...form, outAt: v }), 'Sesudah jam masuk, paling lambat 04.00 keesokan hari.')}
@@ -244,8 +244,10 @@ export function ExplainFormScreen(props: Props) {
                   Surat menyusul (paling lambat {props.rules.letterGraceDays} hari sesudah Anda selesai istirahat)
                 </label>
                 {!form.letterPending && (
-                  <Field id="cl-photo" label="Foto surat dokter" hint="Kamera atau galeri. JPG, PNG, atau WebP, paling besar 10 MB.">
-                    <input id="cl-photo" type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setPhoto(e.target.files?.[0] ?? null)} className="block w-full text-sm" />
+                  <Field id="cl-photo" label="Foto surat dokter" hint="Kamera atau galeri. JPG, PNG, atau WebP, paling besar 10 MB." required>
+                    <div data-required data-filled={photo ? 'true' : 'false'} data-required-message="Lampirkan foto surat dokter atau pilih Surat menyusul.">
+                      <input id="cl-photo" type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setPhoto(e.target.files?.[0] ?? null)} className="block w-full text-sm" />
+                    </div>
                   </Field>
                 )}
               </div>

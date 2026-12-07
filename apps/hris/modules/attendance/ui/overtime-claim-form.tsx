@@ -76,8 +76,8 @@ export function OvertimeClaimForm({ day, orderers, resubmit, resubmittedFromId }
         <p className="text-sm text-ink-muted">Lembur {day.hours} jam, {day.dateLabel}. {day.left}, batas {day.deadline}.</p>
       </div>
       {step === 0 && (
-        <Field id="ot-photo" label="Foto kertas lembur" hint="Dari kamera atau galeri.">
-          <div className="space-y-2">
+        <Field id="ot-photo" label="Foto kertas lembur" hint="Dari kamera atau galeri." required>
+          <div className="space-y-2" data-required data-filled={photo ? 'true' : 'false'} data-required-message="Foto kertas lembur dulu.">
             <Input id="ot-photo" type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => setPhoto(event.target.files?.[0] ?? null)} />
             {/* eslint-disable-next-line @next/next/no-img-element */}
             {url && <img src={url} alt="Foto kertas lembur" className="max-h-48 rounded-lg" />}
@@ -85,8 +85,8 @@ export function OvertimeClaimForm({ day, orderers, resubmit, resubmittedFromId }
         </Field>
       )}
       {step === 1 && (
-        <Field id="ot-orderer" label="Yang menyuruh" hint="Hanya dicatat. Yang dipilih tidak diberi tahu.">
-          <Select id="ot-orderer" value={ordererId} onChange={(event) => setOrdererId(event.target.value)}>
+        <Field id="ot-orderer" label="Yang menyuruh" hint="Hanya dicatat. Yang dipilih tidak diberi tahu." required>
+          <Select id="ot-orderer" value={ordererId} onChange={(event) => setOrdererId(event.target.value)} required>
             <option value="">Pilih nama</option>
             {orderers.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
           </Select>
@@ -104,7 +104,7 @@ export function OvertimeClaimForm({ day, orderers, resubmit, resubmittedFromId }
       {error && <Alert tone="danger">{error}</Alert>}
       <div className="flex flex-wrap justify-between gap-2">
         <Button variant="ghost" disabled={busy} onClick={() => { setError(null); if (step) setStep(step - 1); else router.push('/overtime'); }}>Kembali</Button>
-        {step < 2 ? <Button onClick={next}>Lanjut</Button> : <HoldButton loading={busy} onClick={submit}>Kirim klaim</HoldButton>}
+        {step < 2 ? <Button data-check-required onClick={next}>Lanjut</Button> : <HoldButton loading={busy} onClick={submit}>Kirim klaim</HoldButton>}
       </div>
       {step === 2 && <Button variant="ghost" size="sm" disabled={busy} onClick={() => { setPhoto(null); setOrdererId(''); setError(null); setStep(0); }}>Ulangi dari awal</Button>}
     </Card>

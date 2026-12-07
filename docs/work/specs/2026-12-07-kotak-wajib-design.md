@@ -53,6 +53,21 @@ Banding Gaji (boleh "Belum dijelaskan"), tombol "Tambah komponen" (bukan tombol 
 Dilewati karena dipegang `fix/hris-pengaturan-tanpa-alasan`: `bonus-approval-screen`, `bonus-types-screen`,
 `loss-settings-screen`, `pay-rules-screen` — ikut tahap Pengaturan.
 
+## Tahap 3 — HRIS Absen, Pengajuan & Karyawan (2026-12-07, `feat/hris-required-attendance`)
+
+26 berkas di `apps/hris/modules/attendance/ui`, `requests/ui`, `employees/ui`. Sama dengan Tahap 2: kotak diberi
+`required`/`minLength` sesuai pemeriksaan layar & server, tombol Lanjut/Simpan/Kirim diberi `data-check-required`, syarat
+"kotak kosong" dihapus dari `disabled`. Pilihan berupa tombol (shift lain, cabang perbantuan, teman tukar, penerima
+Laporan Pulang) dan foto wajib (surat dokter, kertas lembur) memakai `data-required` + `data-filled` dari state layar,
+supaya foto yang sudah dipilih tidak dianggap kosong saat kembali ke langkah sebelumnya. Kotak yang berdampingan dengan
+isian lain di halaman yang sama diberi `data-required-scope` (langkah Absen, Laporan Pulang, alasan telat, Lapor
+Masalah, tambah keterangan, catatan pola absen, libur pengganti). Pemeriksaan `setError` lama tetap sebagai cadangan
+(mis. jumlah huruf setelah spasi ganda dirapikan).
+Sengaja tidak ditandai: saringan/pencarian, kotak opsional ("tidak wajib", jam pulang yang boleh kosong, Keterangan
+singkat koreksi, tanggapan laporan masalah), Ubah data karyawan & Ubah kontak (nilai lama boleh kosong).
+Dilewati karena layar Pengaturan: `location-screen` (dipegang `fix/hris-pengaturan-tanpa-alasan`) dan
+`work-hours-screen` (Jam Kerja, menu Pengaturan) — ikut tahap Pengaturan.
+
 ## Aturan untuk fitur baru
 
 Dicatat di `AGENTS.md` (bagian "Kotak wajib") lewat branch `docs/aturan-kotak-wajib`.

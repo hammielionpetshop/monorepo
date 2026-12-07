@@ -488,7 +488,7 @@ export function AttendanceScreen(props: Props) {
     const scheduled = swap?.options.find((row) => row.id === swap.scheduledId) ?? null;
     const picked = swap?.options.find((row) => row.id === swapPick) ?? null;
     return (
-      <div className="mx-auto max-w-md space-y-4">
+      <div className="mx-auto max-w-md space-y-4" data-required-scope>
         <p className="text-sm text-ink-muted">{KIND_LABELS[kind]} · Langkah {stepNumber} dari 4</p>
         {error && <Alert tone="danger">{error}</Alert>}
 
@@ -496,7 +496,7 @@ export function AttendanceScreen(props: Props) {
           <Card className="space-y-3">
             <h2 className="font-semibold">Hari ini Anda masuk shift apa?</h2>
             <p className="text-sm">Jadwal Anda hari ini: <b>{scheduled?.name} ({scheduled?.hours})</b></p>
-            <div className="space-y-2">
+            <div className="space-y-2" data-required data-filled={swapPick != null ? 'true' : 'false'} data-required-message="Pilih shift Anda hari ini.">
               {swap.options.map((row) => (
                 <Button
                   key={row.id} block className="min-h-12" variant={swapPick === row.id ? 'primary' : 'secondary'} disabled={Boolean(row.opensAt)}
@@ -511,14 +511,21 @@ export function AttendanceScreen(props: Props) {
               <Field
                 id="swap-reason" label={`Kenapa Anda masuk shift ${picked?.name}, bukan ${scheduled?.name}? (wajib)`}
                 hint={`Paling sedikit ${SWAP_REASON_MIN} huruf. Alasan dikirim ke kepala cabang & HR; telat dihitung dari jam shift yang Anda pilih.`}
+                required
               >
                 <Textarea
                   id="swap-reason" rows={3} maxLength={500} value={swapReason} onChange={(event) => setSwapReason(event.target.value)}
+                  required minLength={SWAP_REASON_MIN}
                   placeholder="Contoh: tukar shift dengan rekan karena ..."
                 />
               </Field>
             )}
-            <Button block className="min-h-12" disabled={!swapReady} onClick={() => go(kind)}>Lanjut</Button>
+            <Button
+              block className="min-h-12" data-check-required
+              onClick={() => (swapReady ? go(kind) : setError(`Alasan paling sedikit ${SWAP_REASON_MIN} huruf.`))}
+            >
+              Lanjut
+            </Button>
             <Button block variant="secondary" onClick={reset}>Batal</Button>
           </Card>
         )}
@@ -538,7 +545,7 @@ export function AttendanceScreen(props: Props) {
             ) : (
               <>
                 <h2 className="font-semibold">Anda dekat beberapa cabang. Sedang perbantuan di mana?</h2>
-                <div className="space-y-2">
+                <div className="space-y-2" data-required data-filled={choice ? 'true' : 'false'} data-required-message="Pilih cabang tempat Anda perbantuan.">
                   {found.choices.map((row) => (
                     <Button
                       key={row.branchId} block variant={row.branchId === choiceId ? 'primary' : 'secondary'}
@@ -552,15 +559,15 @@ export function AttendanceScreen(props: Props) {
             )}
             <p className="text-sm text-ink-muted">Cabang Anda: {found.homeName}.</p>
             {choice && needsShift && (
-              <Field id="assist-shift-gps" label={`Shift di ${choice.branchName}`}>
-                <Select id="assist-shift-gps" value={shiftId} onChange={(event) => setShiftId(event.target.value)}>
+              <Field id="assist-shift-gps" label={`Shift di ${choice.branchName}`} required>
+                <Select id="assist-shift-gps" value={shiftId} onChange={(event) => setShiftId(event.target.value)} required>
                   <option value="">Pilih shift</option>
                   {choice.shiftOptions.map((shift) => <option key={shift.id} value={shift.id}>{shift.name} ({shift.hours})</option>)}
                 </Select>
               </Field>
             )}
             {choice?.matchedShift && <p className="text-sm">Shift yang dipakai: {choice.matchedShift}</p>}
-            <Button block className="min-h-12" disabled={busy || !choice || (needsShift && !shiftId)} onClick={confirmAssist}>
+            <Button block className="min-h-12" disabled={busy} data-check-required onClick={confirmAssist}>
               {choice ? `Ya, perbantuan di ${choice.branchName}` : 'Pilih cabang dulu'}
             </Button>
             <Button block variant="secondary" className="min-h-12" disabled={busy} onClick={notAssist}>
@@ -583,8 +590,8 @@ export function AttendanceScreen(props: Props) {
             <h2 className="font-semibold">QR ini milik {scan.branchName}</h2>
             <p className="text-sm text-ink-muted">Anda sedang perbantuan di sini, atau salah scan?</p>
             {!scan.matchedShift && scan.shiftOptions.length > 0 && (
-              <Field id="assist-shift" label="Shift di cabang ini">
-                <Select id="assist-shift" value={shiftId} onChange={(event) => setShiftId(event.target.value)}>
+              <Field id="assist-shift" label="Shift di cabang ini" required>
+                <Select id="assist-shift" value={shiftId} onChange={(event) => setShiftId(event.target.value)} required>
                   <option value="">Pilih shift</option>
                   {scan.shiftOptions.map((shift) => <option key={shift.id} value={shift.id}>{shift.name} ({shift.hours})</option>)}
                 </Select>
@@ -592,8 +599,7 @@ export function AttendanceScreen(props: Props) {
             )}
             {scan.matchedShift && <p className="text-sm">Shift yang dipakai: {scan.matchedShift}</p>}
             <Button
-              block className="min-h-12"
-              disabled={!scan.matchedShift && scan.shiftOptions.length > 0 && !shiftId}
+              block className="min-h-12" data-check-required
               onClick={() => void locate(code!, kind, shiftId ? Number(shiftId) : null, true)}
             >
               Sedang perbantuan
@@ -729,8 +735,11 @@ export function AttendanceScreen(props: Props) {
           <>
             <Button variant="secondary" onClick={() => setEarly(null)}>Batal, lanjut bekerja</Button>
             <Button
-              variant="danger" disabled={!early || cleanLength(earlyDraft) < early.reasonMin}
-              onClick={() => { setEarlyReason(earlyDraft.trim()); setEarly(null); begin('OUT'); }}
+              variant="danger" disabled={!early} data-check-required
+              onClick={() => {
+                if (!early || cleanLength(earlyDraft) < early.reasonMin) return setError(`Alasan paling sedikit ${early?.reasonMin ?? 0} huruf.`);
+                setEarlyReason(earlyDraft.trim()); setEarly(null); begin('OUT');
+              }}
             >
               Tetap pulang
             </Button>
@@ -756,9 +765,11 @@ export function AttendanceScreen(props: Props) {
             <Field
               id="early-reason" label="Alasan pulang cepat (wajib)"
               hint={`Paling sedikit ${early.reasonMin} huruf. Alasan langsung dikirim ke HR. Bila HR menyetujui, upah hari ini dihitung penuh.`}
+              required
             >
               <Textarea
                 id="early-reason" rows={3} maxLength={500} value={earlyDraft} onChange={(event) => setEarlyDraft(event.target.value)}
+                required minLength={early.reasonMin}
                 placeholder="Contoh: sakit kepala, sudah izin ke kepala cabang"
               />
             </Field>
