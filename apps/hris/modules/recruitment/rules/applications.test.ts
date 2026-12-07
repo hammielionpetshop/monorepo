@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  genderNotice,
+  genderNotice, greetingFor, interviewInvitationText, nextDay, testScore,
   cleanApplication, cleanPosting, interviewInstant, normalizeWhatsapp, postingOpen, totalExperience, whatsappLinkNumber, type Posting,
 } from './applications';
 
@@ -128,5 +128,34 @@ describe('jenis kelamin lowongan', () => {
     expect(cleanPosting({ ...base, genderPreference: 'X' }).ok).toBe(false);
     const ok = cleanPosting(base);
     expect(ok.ok && ok.value.genderPreference).toBe('ALL');
+  });
+});
+
+describe('panggil interview sekaligus & nilai tes (owner 2026-12-07)', () => {
+  it('jadwal bawaan besok, termasuk pergantian bulan dan tahun', () => {
+    expect(nextDay('2026-12-07')).toBe('2026-12-08');
+    expect(nextDay('2026-12-31')).toBe('2027-01-01');
+    expect(nextDay('2028-02-28')).toBe('2028-02-29');
+  });
+  it('sapaan mengikuti jam WIB', () => {
+    expect(greetingFor(new Date('2026-12-07T00:30:00Z'))).toBe('pagi'); // 07.30 WIB
+    expect(greetingFor(new Date('2026-12-07T05:00:00Z'))).toBe('siang'); // 12.00 WIB
+    expect(greetingFor(new Date('2026-12-07T09:00:00Z'))).toBe('sore'); // 16.00 WIB
+    expect(greetingFor(new Date('2026-12-07T13:00:00Z'))).toBe('malam'); // 20.00 WIB
+    expect(greetingFor(new Date('2026-12-06T20:30:00Z'))).toBe('malam'); // 03.30 WIB
+  });
+  it('pesan undangan berisi sapaan, nama, posisi, jadwal, dan tempat', () => {
+    const text = interviewInvitationText({
+      name: 'Budi Santoso', position: 'Kasir', interviewAt: new Date('2026-12-08T03:00:00Z'), place: 'kantor kami',
+      now: new Date('2026-12-07T09:00:00Z'),
+    });
+    expect(text).toContain('Selamat sore Budi Santoso');
+    expect(text).toContain('posisi Kasir');
+    expect(text).toContain('pukul 10.00 WIB di kantor kami');
+  });
+  it('nilai = total benar dari bagian yang selesai', () => {
+    expect(testScore([])).toBeNull();
+    expect(testScore([{ finished: false, correct: 3 }])).toBeNull();
+    expect(testScore([{ finished: true, correct: 18 }, { finished: true, correct: 15 }, { finished: false, correct: 9 }])).toBe(33);
   });
 });
