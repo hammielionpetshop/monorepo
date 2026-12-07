@@ -38,6 +38,17 @@ Tujuan: cara memakai sistem tertulis di aplikasi, tidak hanya diketahui karyawan
 - Isi Panduan dicek ke kode (role, angka, status, akibat). Spec mencatat langkah Panduan yang diubah, dan langkah uji owner menyertakan membaca Panduan.
 - Menu baru, atau menu yang diubah tetapi belum punya Panduan: tawarkan ke owner pembuatan Panduan dalam pekerjaan yang sama.
 
+## Kotak wajib (permintaan owner 2026-12-07)
+
+Satu aturan untuk semua aplikasi dan semua fitur baru: kotak wajib yang kosong ditunjukkan langsung,
+bukan hanya lewat pesan di bawah layar atau tombol yang dimatikan. Mekanismenya
+`packages/shared/src/utils/required-guard.ts` (dipasang di akar tiap aplikasi lewat `RequiredGuard`).
+
+- Kotak wajib diberi atribut `required` (dan `minLength` bila ada batas huruf). Pilihan buatan sendiri memakai `data-required` + `data-filled="true|false"`. Label diberi tanda wajib (HRIS: `<Field required>`).
+- Tombol simpan/lanjut adalah `type="submit"` di dalam `<form>`, atau diberi `data-check-required`. Jangan mematikan tombol (`disabled`) hanya karena kotak kosong; `disabled` tetap boleh untuk `busy`, hitungan tahan, atau syarat yang bukan isian.
+- Penjaga menghentikan klik, menggulir ke kotak kosong pertama, menandai kotak (dan baris tabelnya) merah, dan menampilkan pesan di bawah kotak. Pemeriksaan server tetap wajib.
+- Spec: `docs/work/specs/2026-12-07-kotak-wajib-design.md`. Layar lama dipindahkan bertahap; layar yang disentuh pekerjaan lain ikut dipindahkan dalam lingkup pekerjaan itu.
+
 ## Branch dan staging
 
 **Tidak boleh commit atau push langsung ke `main`**, termasuk hotfix, dokumentasi, klaim,
