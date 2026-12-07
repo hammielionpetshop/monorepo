@@ -2,7 +2,7 @@ import { eq, sql } from 'drizzle-orm';
 import { settingValues } from '@petshop/hris-db/schema/settings';
 import { db } from '@/lib/db';
 import { can, getOrgLookup, recordAudit, type Actor, type ChangeAnnounce, type ServiceResult } from '@/modules/access';
-import { SETTINGS, isSettingKey, type SettingDefinition, type SettingKey, type TargetKind } from '../rules/registry';
+import { SETTINGS, SETTING_NO_REASON, isSettingKey, type SettingDefinition, type SettingKey, type TargetKind } from '../rules/registry';
 import {
   effectiveDateProblem, formatSettingValue, resolveSetting, sameValue, todayWib, valueProblem, type IsoDate,
 } from '../rules/resolve';
@@ -27,6 +27,15 @@ export async function checkReason(value: unknown, label = 'Alasan'): Promise<{ o
   return { ok: true, reason: reason.slice(0, 500) };
 }
 
+/**
+ * Alasan di layar pengaturan TIDAK wajib (keputusan owner 2026-12-07: kotak alasan membingungkan). Kolom DB tetap wajib
+ * terisi, jadi alasan kosong disimpan sebagai `SETTING_NO_REASON`.
+ */
+export function optionalReason(value: unknown): string {
+  const reason = typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : '';
+  return reason ? reason.slice(0, 500) : SETTING_NO_REASON;
+}
+
 function isUniqueViolation(error: unknown): boolean {
   const cause = (error as { cause?: unknown })?.cause ?? error;
   return (cause as { code?: string })?.code === '23505';
@@ -37,14 +46,13 @@ function canEdit(actor: Actor | null, definition: SettingDefinition): boolean {
 }
 
 /**
- * Pengaturan wajib umumkan (spec F3-3 §4.1): tanpa pengumuman dan tanpa alasan "tidak perlu diumumkan" ditolak.
+ * Pengaturan wajib umumkan (spec F3-3 §4.1): tanpa pilihan pengumuman ditolak; alasan "tidak perlu diumumkan" boleh kosong.
  * Hasil `skipReason` = alasan yang sudah dirapikan (masuk audit `setting.set`), null bila diumumkan.
  */
 export async function checkAnnounceChoice(choice: AnnounceChoice | undefined): Promise<{ ok: true; skipReason: string | null } | { ok: false; error: string }> {
   if (!choice) return { ok: false, error: MUST_ANNOUNCE_MISSING };
   if ('announce' in choice) return { ok: true, skipReason: null };
-  const reason = await checkReason(choice.skipReason, 'Alasan tidak perlu diumumkan');
-  return reason.ok ? { ok: true, skipReason: reason.reason } : reason;
+  return { ok: true, skipReason: optionalReason(choice.skipReason) };
 }
 
 function aborted(error: unknown) {
@@ -114,8 +122,7 @@ export async function setSetting(
   const dateProblem = firstFill ? null : effectiveDateProblem(definition, input.effectiveFrom, today);
   if (dateProblem) return fail(400, dateProblem);
   const effectiveFrom: IsoDate = input.effectiveFrom;
-  const reason = await checkReason(input.reason);
-  if (!reason.ok) return fail(400, reason.error);
+  const reason = { reason: optionalReason(input.reason) };
   const choice = definition.mustAnnounce ? await checkAnnounceChoice(announcement) : null;
   if (choice && !choice.ok) return fail(400, choice.error);
 
@@ -171,8 +178,7 @@ export async function setSetting(
 
 /** Batalkan nilai yang belum berlaku (BER-L41 jalan keluar). Yang sudah berlaku hanya diganti nilai baru. */
 export async function cancelSetting(actor: Actor | null, id: number, reasonInput: string, announce?: ChangeAnnounce): Promise<ServiceResult<object>> {
-  const reason = await checkReason(reasonInput, 'Alasan pembatalan');
-  if (!reason.ok) return fail(400, reason.error);
+  const reason = { reason: optionalReason(reasonInput) };
   return db.transaction(async (tx) => {
     const [row] = await tx.select().from(settingValues).where(eq(settingValues.id, id)).for('update');
     if (!row || !isSettingKey(row.key)) return fail(404, 'Nilai pengaturan tidak ditemukan.');
@@ -239,8 +245,7 @@ export async function setSettingsBatch(
     keys.push(key);
   }
   if (!actor) return fail(403, 'Anda tidak berhak mengubah pengaturan ini.');
-  const reason = await checkReason(input.reason);
-  if (!reason.ok) return fail(400, reason.error);
+  const reason = { reason: optionalReason(input.reason) };
   const effectiveFrom: IsoDate = input.effectiveFrom;
   // Diperiksa di depan bila ada kunci wajib umumkan; yang benar-benar berubah baru diketahui di dalam transaksi.
   const choice = keys.some((key) => SETTINGS[key].mustAnnounce) && announcement ? await checkAnnounceChoice(announcement) : null;
