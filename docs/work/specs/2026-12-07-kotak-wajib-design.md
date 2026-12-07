@@ -134,3 +134,18 @@ di dua branch supaya rilis mana pun lebih dulu tidak bentrok).
 Sengaja tidak ditandai: saringan/pencarian, qty baris PO/IBT/retur (diperiksa jumlahnya, bukan kotak kosong), pilih baris
 tabel (Terapkan kategori/brand massal, Simpan Koreksi SO, cetak barcode), foto bukti opsional, catatan opsional, Edit PO
 Internal & editor barang PO (minimal satu barang), alasan batal pembayaran piutang pelanggan (opsional).
+
+## Tahap 7 — Back Office Keuangan, Transaksi & Laporan (2026-12-07, `feat/bo-required-finance`)
+
+Berkas di `app/(dashboard)/{assets,cash-counts,cash-flow,deposits,expenses,recurring-costs,reports,shift-history,transactions,void-requests}`.
+Pola sama dengan Tahap 5–6. Jendela di dalam Riwayat Shift (Verifikasi Setoran, Pengeluaran Susulan) dan jendela Ajukan
+Void memakai `data-required-scope` supaya tombol satu bagian tidak memeriksa kotak bagian lain. Pilihan buatan sendiri dengan
+`data-required` + `data-filled`: customer Bulk Sale (teks diketik tapi belum dipilih dari daftar = kosong), minimal satu
+produk Bulk Sale, centang shift di Terima Setoran. Setoran BO: helper `varianceDraftsHaveEmpty` memisahkan "kotak kosong"
+(ditunjuk penjaga) dari "terisi tapi belum cocok" (rincian sebab belum sama dengan selisih — tombol tetap mati).
+Pengeluaran Susulan diberi pemeriksaan cadangan di handler (sebelumnya hanya tombol mati).
+`components/ui/required-choice-dialog.tsx` mendapat prop `checkRequired` yang sama persis dengan Tahap 5–6.
+Sengaja tidak ditandai: saringan/laporan, harga per barang saat menyetujui retur supplier (boleh 0, yang dicek totalnya),
+kasir pada selisih non-tunai Salah input (kosong = dibagi porsi kas), catatan opsional, alasan tolak void (opsional),
+foto bukti, tombol Dana belum cair, Tahan/Preview Bulk Sale, Pengaturan Setoran, Selisih Kasir (pengaturan).
+Cara kirim di jendela tinjau Bulk Sale memakai `components/delivery` yang sudah ditangani Tahap 6.

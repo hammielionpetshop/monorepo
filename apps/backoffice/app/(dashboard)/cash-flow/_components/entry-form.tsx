@@ -161,7 +161,7 @@ export default function EntryForm({ categories, places, branches, closedMonths, 
 
       <div>
         <Label htmlFor="entry-category" required>Kategori</Label>
-        <select id="entry-category" value={categoryId} onChange={(e) => setCategoryId(e.target.value)} className={inputClass}>
+        <select id="entry-category" value={categoryId} onChange={(e) => setCategoryId(e.target.value)} required data-required-message="Pilih kategori." className={inputClass}>
           <option value="">— Pilih kategori —</option>
           {filteredCategories.map((c) => (
             <option key={c.id} value={c.id}>
@@ -188,6 +188,8 @@ export default function EntryForm({ categories, places, branches, closedMonths, 
           value={formatRupiahInput(amount)}
           onChange={(e) => setAmount(digitsOnly(e.target.value))}
           placeholder="0"
+          required
+          data-required-message="Isi total uangnya."
           className={inputClass}
         />
         {type === 'EXPENSE' && selectedCategory?.reportKind === 'COST' && Number(amount) >= 1_000_000 && (
@@ -200,7 +202,7 @@ export default function EntryForm({ categories, places, branches, closedMonths, 
       <div className="grid grid-cols-2 gap-3">
         <div>
           <Label htmlFor="entry-date" required>Tanggal uang <NewBadge feature="fitur/arus-kas-rapi" /></Label>
-          <input id="entry-date" type="date" value={occurredOn} max={today} min={minDate} onChange={(e) => changeOccurredOn(e.target.value)} className={inputClass} />
+          <input id="entry-date" type="date" value={occurredOn} max={today} min={minDate} onChange={(e) => changeOccurredOn(e.target.value)} required data-required-message="Isi tanggal uang." className={inputClass} />
         </div>
         <div>
           <Label htmlFor="entry-month" required>Untuk bulan</Label>
@@ -255,6 +257,9 @@ export default function EntryForm({ categories, places, branches, closedMonths, 
                 value={correctionReason}
                 onChange={(e) => setCorrectionReason(e.target.value)}
                 maxLength={255}
+                required
+                minLength={5}
+                data-required-message="Tulis alasan koreksi (minimal 5 huruf)."
                 placeholder="mis. listrik November lupa dicatat"
                 className={inputClass}
               />
@@ -275,7 +280,7 @@ export default function EntryForm({ categories, places, branches, closedMonths, 
 
       <div>
         <Label htmlFor="entry-place" required>{type === 'EXPENSE' ? 'Dibayar dari' : 'Masuk ke'}</Label>
-        <select id="entry-place" value={placeId} onChange={(e) => setPlaceId(e.target.value)} className={inputClass}>
+        <select id="entry-place" value={placeId} onChange={(e) => setPlaceId(e.target.value)} required data-required-message={type === 'EXPENSE' ? 'Pilih "Dibayar dari".' : 'Pilih "Masuk ke".'} className={inputClass}>
           <option value="">— Pilih Tempat Uang —</option>
           {places.map((p) => (
             <option key={p.id} value={p.id}>
@@ -298,6 +303,8 @@ export default function EntryForm({ categories, places, branches, closedMonths, 
           onChange={(e) => setNote(e.target.value)}
           maxLength={255}
           rows={2}
+          required={!!selectedCategory?.noteRequired}
+          data-required-message="Catatan wajib diisi untuk kategori ini."
           placeholder="Keterangan tambahan"
           className={`${inputClass} resize-none`}
         />

@@ -406,19 +406,19 @@ function CostForm({ cost, categories, branches, temporaryRent, today, onClose, o
       <form onSubmit={submit} className="space-y-3">
         <div>
           <label className="block text-sm font-medium mb-1">Nama <span className="text-destructive">*</span></label>
-          <input value={name} onChange={(e) => setName(e.target.value)} maxLength={100} className={inputClass} placeholder="Mis. Sewa Toko C" />
+          <input value={name} onChange={(e) => setName(e.target.value)} maxLength={100} required data-required-message="Isi nama biaya rutin." className={inputClass} placeholder="Mis. Sewa Toko C" />
         </div>
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className="block text-sm font-medium mb-1">Kategori <span className="text-destructive">*</span></label>
-            <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)} disabled={hasPayments} className={inputClass}>
+            <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)} disabled={hasPayments} required data-required-message="Pilih kategori." className={inputClass}>
               <option value="">— Pilih —</option>
               {categoryOptions.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           </div>
           <div>
             <label className="block text-sm font-medium mb-1">Cabang yang menanggung <span className="text-destructive">*</span></label>
-            <select value={branch} onChange={(e) => setBranch(e.target.value)} disabled={hasPayments} className={inputClass}>
+            <select value={branch} onChange={(e) => setBranch(e.target.value)} disabled={hasPayments} required data-required-message="Pilih cabang yang menanggung (atau Bersama)." className={inputClass}>
               <option value="">— Pilih —</option>
               <option value={SHARED}>Bersama</option>
               {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
@@ -430,7 +430,7 @@ function CostForm({ cost, categories, branches, temporaryRent, today, onClose, o
           {!cost && (
             <div>
               <label className="block text-sm font-medium mb-1">{variableAmount ? 'Perkiraan jumlah per bulan' : 'Jumlah per bulan'} (Rp) <span className="text-destructive">*</span></label>
-              <input type="text" inputMode="numeric" value={formatRupiahInput(amount)} onChange={(e) => setAmount(digitsOnly(e.target.value))} placeholder="0" className={inputClass} />
+              <input type="text" inputMode="numeric" value={formatRupiahInput(amount)} onChange={(e) => setAmount(digitsOnly(e.target.value))} placeholder="0" required data-required-message="Isi jumlah per bulan." className={inputClass} />
             </div>
           )}
           <div>
@@ -443,7 +443,7 @@ function CostForm({ cost, categories, branches, temporaryRent, today, onClose, o
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className="block text-sm font-medium mb-1">Berlaku mulai <span className="text-destructive">*</span></label>
-            <input type="month" value={startMonth} onChange={(e) => setStartMonth(e.target.value)} disabled={hasPayments} className={inputClass} />
+            <input type="month" value={startMonth} onChange={(e) => setStartMonth(e.target.value)} disabled={hasPayments} required data-required-message="Isi bulan Berlaku mulai." className={inputClass} />
           </div>
           <div>
             <label className="block text-sm font-medium mb-1">Berlaku sampai <span className="text-muted-foreground font-normal">(kosong = terus)</span></label>
@@ -514,11 +514,11 @@ function AmountForm({ cost, today, onClose, onDone }: { cost: CostRow; today: st
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className="block text-sm font-medium mb-1">Jumlah baru (Rp) <span className="text-destructive">*</span></label>
-            <input type="text" inputMode="numeric" value={formatRupiahInput(amount)} onChange={(e) => setAmount(digitsOnly(e.target.value))} placeholder="0" className={inputClass} />
+            <input type="text" inputMode="numeric" value={formatRupiahInput(amount)} onChange={(e) => setAmount(digitsOnly(e.target.value))} placeholder="0" required data-required-message="Isi jumlah baru." className={inputClass} />
           </div>
           <div>
             <label className="block text-sm font-medium mb-1">Mulai bulan <span className="text-destructive">*</span></label>
-            <input type="month" value={effectiveMonth} min={earliest} onChange={(e) => setEffectiveMonth(e.target.value)} className={inputClass} />
+            <input type="month" value={effectiveMonth} min={earliest} onChange={(e) => setEffectiveMonth(e.target.value)} required data-required-message="Isi bulan mulai berlaku." className={inputClass} />
           </div>
         </div>
         {cost.lastPaidMonth && <p className="text-xs text-muted-foreground">Sudah dibayar sampai {monthLabel(cost.lastPaidMonth)}, jadi jumlah baru paling cepat {monthLabel(earliest)}.</p>}
@@ -615,7 +615,7 @@ function PayForm({ bill, cost, paidMonths, places, isOwner, today, prepayLimit, 
           </div>
           <div>
             <label className="block text-sm font-medium mb-1">Tanggal uang <span className="text-destructive">*</span></label>
-            <input type="date" value={occurredOn} max={today} min={minDate} onChange={(e) => setOccurredOn(e.target.value)} className={inputClass} />
+            <input type="date" value={occurredOn} max={today} min={minDate} onChange={(e) => setOccurredOn(e.target.value)} required data-required-message="Isi tanggal uang." className={inputClass} />
           </div>
         </div>
         {differs && (
@@ -623,12 +623,12 @@ function PayForm({ bill, cost, paidMonths, places, isOwner, today, prepayLimit, 
             <label className="block text-sm font-medium mb-1">
               {needsReason ? <>Alasan jumlah berbeda <span className="text-destructive">*</span></> : <>Keterangan <span className="text-muted-foreground font-normal">(opsional — nominal berubah tiap bulan)</span></>}
             </label>
-            <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} className={inputClass} placeholder="Mis. potongan dari pemilik" />
+            <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} required={needsReason} data-required-message="Jumlah dibayar berbeda dari tagihan — tulis alasannya." className={inputClass} placeholder="Mis. potongan dari pemilik" />
           </div>
         )}
         <div>
           <label className="block text-sm font-medium mb-1">Dibayar dari <span className="text-destructive">*</span></label>
-          <select value={placeId} onChange={(e) => setPlaceId(e.target.value)} className={inputClass}>
+          <select value={placeId} onChange={(e) => setPlaceId(e.target.value)} required data-required-message={'Pilih "Dibayar dari" (Tempat Uang).'} className={inputClass}>
             <option value="">— Pilih Tempat Uang —</option>
             {places.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.kind === 'CASH' ? 'Tunai' : 'Rekening'})</option>)}
           </select>
@@ -667,7 +667,7 @@ function CancelForm({ bill, onClose, onDone }: { bill: BillRow; onClose: () => v
       <form onSubmit={submit} className="space-y-3">
         <div>
           <label className="block text-sm font-medium mb-1">Alasan <span className="text-destructive">*</span></label>
-          <textarea value={reason} onChange={(e) => setReason(e.target.value)} maxLength={255} rows={2} className={`${inputClass} resize-none`} />
+          <textarea value={reason} onChange={(e) => setReason(e.target.value)} maxLength={255} rows={2} required minLength={3} data-required-message="Tulis alasan pembatalan (minimal 3 huruf)." className={`${inputClass} resize-none`} />
         </div>
         <ErrorBox text={error} />
         <Buttons onBack={onClose} busy={busy} submitLabel="Batalkan" busyLabel="Membatalkan..." danger />

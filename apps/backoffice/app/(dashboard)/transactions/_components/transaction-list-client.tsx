@@ -864,6 +864,7 @@ export default function TransactionListClient({
           <div
             className="bg-card border border-border rounded-lg shadow-lg w-full max-w-md mx-4"
             onClick={e => e.stopPropagation()}
+            data-required-scope
           >
             <div className="flex items-center justify-between px-6 py-4 border-b border-border">
               <h3 className="text-base font-semibold text-foreground">Ajukan Void Transaksi</h3>
@@ -893,6 +894,8 @@ export default function TransactionListClient({
                   value={voidReason}
                   onChange={e => setVoidReason(e.target.value)}
                   rows={3}
+                  required
+                  data-required-message="Tulis alasan void."
                   placeholder="Tuliskan alasan pengajuan void..."
                   className="w-full px-3 py-2 text-sm border border-input rounded-md bg-background focus:outline-none focus:ring-2 focus:ring-primary/50 resize-none"
                 />
@@ -919,6 +922,7 @@ export default function TransactionListClient({
               <button
                 type="button"
                 onClick={handleSubmitVoid}
+                data-check-required
                 disabled={voidLoading}
                 className="px-4 py-2 text-sm font-medium bg-destructive text-destructive-foreground rounded-md hover:bg-destructive/90 disabled:opacity-50 transition-colors"
               >

@@ -399,6 +399,8 @@ export default function CustomerReceivableWorkClient({
                     value={formatRupiahInput(amount)}
                     onChange={(e) => { setAmount(digitsOnly(e.target.value)); setFormError(null) }}
                     placeholder="Masukkan nominal"
+                    required
+                    data-required-message="Isi nominal uang yang diterima."
                     className="flex-1 px-3 py-2 rounded-md border border-border bg-background text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
                   />
                   <button
@@ -461,6 +463,7 @@ export default function CustomerReceivableWorkClient({
                 <button
                   type="button"
                   onClick={handleSave}
+                  data-check-required
                   disabled={submitting}
                   className="px-4 py-2 text-sm rounded-md bg-primary text-primary-foreground hover:bg-primary/90 transition-colors disabled:opacity-50"
                 >
@@ -627,6 +630,7 @@ export default function CustomerReceivableWorkClient({
               onClick: () => void (writeOffMode === 'ONLY' ? submitWriteOffOnly() : submit(true)),
               variant: 'destructive',
               disabled: submitting,
+              checkRequired: true,
             },
           ]}
         >
@@ -668,6 +672,8 @@ export default function CustomerReceivableWorkClient({
             onChange={(e) => { setWriteOffReason(e.target.value); setWriteOffError(null) }}
             placeholder="Mis. sisa kembalian kecil, pelanggan pindah kota"
             maxLength={255}
+            required
+            data-required-message="Tulis alasan pemutihan."
             className="w-full px-3 py-2 rounded-md border border-border bg-background text-foreground text-sm"
           />
           {writeOffError && <p className="text-sm text-destructive">{writeOffError}</p>}
@@ -681,7 +687,7 @@ export default function CustomerReceivableWorkClient({
           tone="warning"
           actions={[
             { label: 'Tutup', onClick: () => setVoidTarget(null), disabled: submitting },
-            { label: submitting ? 'Menyimpan...' : 'Ya, batalkan pemutihan', onClick: () => void submitVoid(), variant: 'primary', disabled: submitting },
+            { label: submitting ? 'Menyimpan...' : 'Ya, batalkan pemutihan', onClick: () => void submitVoid(), variant: 'primary', disabled: submitting, checkRequired: true },
           ]}
         >
           <p>
@@ -696,6 +702,8 @@ export default function CustomerReceivableWorkClient({
             value={voidReason}
             onChange={(e) => { setVoidReason(e.target.value); setVoidError(null) }}
             maxLength={255}
+            required
+            data-required-message="Tulis alasan pembatalan."
             className="w-full px-3 py-2 rounded-md border border-border bg-background text-foreground text-sm"
           />
           {voidError && <p className="text-sm text-destructive">{voidError}</p>}

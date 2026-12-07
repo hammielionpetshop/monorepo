@@ -98,7 +98,7 @@ export function Modal({ title, onClose, busy, children, wide }: { title: string;
   )
 }
 
-export function RupiahField({ label, value, onChange, autoFocus, hint }: { label: string; value: string; onChange: (v: string) => void; autoFocus?: boolean; hint?: string }) {
+export function RupiahField({ label, value, onChange, autoFocus, hint, requiredMessage }: { label: string; value: string; onChange: (v: string) => void; autoFocus?: boolean; hint?: string; requiredMessage?: string }) {
   return (
     <label className="block">
       <span className="mb-1 block text-sm font-medium text-foreground">{label}</span>
@@ -108,6 +108,8 @@ export function RupiahField({ label, value, onChange, autoFocus, hint }: { label
         value={value}
         onChange={(e) => onChange(formatRupiahInput(e.target.value))}
         placeholder="0"
+        required={!!requiredMessage}
+        data-required-message={requiredMessage}
         className={`${inputClass} text-right tabular-nums`}
       />
       {hint && <span className="mt-1 block text-xs text-muted-foreground">{hint}</span>}
@@ -128,7 +130,7 @@ export function DestinationSelect({ value, onChange, destinations, branchId, kin
   return (
     <label className="block">
       <span className="mb-1 block text-sm font-medium text-foreground">Tujuan</span>
-      <select value={value} onChange={(e) => onChange(e.target.value ? Number(e.target.value) : '')} className={inputClass}>
+      <select value={value} onChange={(e) => onChange(e.target.value ? Number(e.target.value) : '')} required data-required-message="Pilih tujuan uangnya." className={inputClass}>
         <option value="">— pilih tujuan —</option>
         {options.map((d) => (
           <option key={d.id} value={d.id}>
@@ -191,6 +193,13 @@ export function varianceDraftProblem(drafts: VarianceDraft[], variance: number):
   return null
 }
 
+/** Ada kotak rincian sebab yang masih kosong — ditunjuk oleh penjaga kotak wajib, tombol tidak dimatikan. */
+export function varianceDraftsHaveEmpty(drafts: VarianceDraft[]): boolean {
+  return drafts.some((d) => !d.cause || parseRupiahInput(d.amount) <= 0
+    || ((d.cause === 'CASHIER_SHORT' || d.cause === 'CASHIER_OVER') && (d.shiftId === '' || d.cashierId === ''))
+    || (d.cause === 'OTHER' && !d.note.trim()))
+}
+
 export function VarianceEditor({ variance, drafts, setDrafts, shifts }: {
   variance: number
   drafts: VarianceDraft[]
@@ -220,7 +229,7 @@ export function VarianceEditor({ variance, drafts, setDrafts, shifts }: {
         return (
           <div key={d.key} className="rounded-md border border-border p-2 space-y-2">
             <div className="flex gap-2">
-              <select value={d.cause} onChange={(e) => update(d.key, { cause: e.target.value as CashVarianceCause })} className={inputClass} aria-label="Sebab">
+              <select value={d.cause} onChange={(e) => update(d.key, { cause: e.target.value as CashVarianceCause })} required data-required-message="Pilih sebab selisih." className={inputClass} aria-label="Sebab">
                 <option value="">— pilih sebab —</option>
                 {CAUSE_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
               </select>
@@ -228,6 +237,8 @@ export function VarianceEditor({ variance, drafts, setDrafts, shifts }: {
                 inputMode="numeric"
                 value={d.amount}
                 onChange={(e) => update(d.key, { amount: formatRupiahInput(e.target.value) })}
+                required
+                data-required-message="Isi nominal sebab ini."
                 className={`${inputClass} max-w-36 text-right tabular-nums`}
                 aria-label="Nominal sebab"
               />
@@ -235,18 +246,18 @@ export function VarianceEditor({ variance, drafts, setDrafts, shifts }: {
             </div>
             {needsCashier && (
               <div className="flex gap-2">
-                <select value={d.shiftId} onChange={(e) => update(d.key, { shiftId: e.target.value ? Number(e.target.value) : '', cashierId: '' })} className={inputClass} aria-label="Shift">
+                <select value={d.shiftId} onChange={(e) => update(d.key, { shiftId: e.target.value ? Number(e.target.value) : '', cashierId: '' })} required data-required-message="Pilih shift-nya." className={inputClass} aria-label="Shift">
                   <option value="">— shift —</option>
                   {shifts.map((s) => <option key={s.shiftId} value={s.shiftId}>{s.label}</option>)}
                 </select>
-                <select value={d.cashierId} onChange={(e) => update(d.key, { cashierId: e.target.value ? Number(e.target.value) : '' })} className={inputClass} aria-label="Kasir" disabled={!shift}>
+                <select value={d.cashierId} onChange={(e) => update(d.key, { cashierId: e.target.value ? Number(e.target.value) : '' })} required data-required-message="Pilih kasirnya." className={inputClass} aria-label="Kasir" disabled={!shift}>
                   <option value="">— kasir —</option>
                   {shift?.cashiers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                 </select>
               </div>
             )}
             {(d.cause === 'OTHER' || d.cause === 'BANK_FEE') && (
-              <input value={d.note} onChange={(e) => update(d.key, { note: e.target.value })} placeholder={d.cause === 'OTHER' ? 'Catatan (wajib)' : 'Catatan (opsional)'} className={inputClass} maxLength={255} />
+              <input value={d.note} onChange={(e) => update(d.key, { note: e.target.value })} placeholder={d.cause === 'OTHER' ? 'Catatan (wajib)' : 'Catatan (opsional)'} required={d.cause === 'OTHER'} data-required-message="Sebab Lainnya wajib diberi catatan." className={inputClass} maxLength={255} />
             )}
           </div>
         )
@@ -282,6 +293,8 @@ export function VerifyCashModal({ deposit, destinations, mode, onClose, onDone }
   const receivedNum = received === '' ? null : parseRupiahInput(received)
   const variance = receivedNum == null ? 0 : receivedNum - deposit.shiftTotal
   const problem = receivedNum == null ? 'Ketik nominal yang benar-benar diterima' : varianceDraftProblem(drafts, variance)
+  // Kotak kosong ditunjuk penjaga kotak wajib; tombol hanya mati bila isian terisi tapi belum cocok.
+  const hasEmpty = receivedNum == null || destinationId === '' || varianceDraftsHaveEmpty(drafts) || (mode === 'correct' && !reason.trim())
 
   async function submit() {
     if (problem || destinationId === '' || receivedNum == null) return
@@ -317,7 +330,7 @@ export function VerifyCashModal({ deposit, destinations, mode, onClose, onDone }
             <div className="flex justify-between"><span className="text-muted-foreground">Diterima sebelumnya</span><span className="tabular-nums">{formatRupiah(deposit.receivedAmount)}</span></div>
           )}
         </div>
-        <RupiahField label="Diterima (ketik dari mutasi / hitungan uang)" value={received} onChange={setReceived} autoFocus />
+        <RupiahField label="Diterima (ketik dari mutasi / hitungan uang)" value={received} onChange={setReceived} autoFocus requiredMessage="Ketik nominal yang benar-benar diterima." />
         <DestinationSelect value={destinationId} onChange={setDestinationId} destinations={destinations} branchId={deposit.branchId} kinds={['BANK', 'CASH']} />
         {receivedNum != null && (
           <VarianceEditor variance={variance} drafts={drafts} setDrafts={setDrafts} shifts={shiftOptions(deposit.shifts)} />
@@ -325,12 +338,12 @@ export function VerifyCashModal({ deposit, destinations, mode, onClose, onDone }
         {mode === 'verify' ? (
           <input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Catatan (opsional)" className={inputClass} maxLength={500} />
         ) : (
-          <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Alasan koreksi (wajib)" className={inputClass} maxLength={200} />
+          <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Alasan koreksi (wajib)" required data-required-message="Tulis alasan koreksi." className={inputClass} maxLength={200} />
         )}
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         <div className="flex justify-end gap-2 pt-1">
           <button type="button" onClick={onClose} disabled={busy} className={btnSecondary}>Batal</button>
-          <button type="button" onClick={submit} disabled={busy || !!problem || destinationId === ''} className={btnPrimary}>
+          <button type="button" onClick={submit} data-check-required disabled={busy || (!!problem && !hasEmpty)} className={btnPrimary}>
             {busy ? 'Menyimpan…' : mode === 'verify' ? 'Verifikasi' : 'Simpan Koreksi'}
           </button>
         </div>
@@ -383,6 +396,7 @@ export function ReceiveModal({ branches, shifts, destinations, defaults, initial
   const problem = picked.length === 0 ? 'Pilih minimal satu shift'
     : receivedNum == null ? 'Ketik nominal yang benar-benar diterima'
       : varianceDraftProblem(drafts, variance)
+  const hasEmpty = branchId === '' || (branchShifts.length > 0 && picked.length === 0) || destinationId === '' || receivedNum == null || varianceDraftsHaveEmpty(drafts)
 
   async function submit() {
     if (problem || branchId === '' || destinationId === '' || receivedNum == null) return
@@ -412,14 +426,14 @@ export function ReceiveModal({ branches, shifts, destinations, defaults, initial
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <label className="block">
             <span className="mb-1 block text-sm font-medium text-foreground">Cabang</span>
-            <select value={branchId} onChange={(e) => setBranchId(e.target.value ? Number(e.target.value) : '')} className={inputClass}>
+            <select value={branchId} onChange={(e) => setBranchId(e.target.value ? Number(e.target.value) : '')} required data-required-message="Pilih cabang." className={inputClass}>
               <option value="">— pilih cabang —</option>
               {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
             </select>
           </label>
           <label className="block">
             <span className="mb-1 block text-sm font-medium text-foreground">Tanggal diterima</span>
-            <input type="date" value={date} max={todayWib()} onChange={(e) => setDate(e.target.value)} className={inputClass} />
+            <input type="date" value={date} max={todayWib()} onChange={(e) => setDate(e.target.value)} required data-required-message="Isi tanggal diterima." className={inputClass} />
           </label>
         </div>
         {branchId !== '' && drawerGroups.length > 1 && (
@@ -444,7 +458,12 @@ export function ReceiveModal({ branches, shifts, destinations, defaults, initial
           branchShifts.length === 0 ? (
             <p className="text-muted-foreground">Tidak ada tunai belum disetor di cabang ini.</p>
           ) : (
-            <div className="max-h-60 overflow-y-auto rounded-md border border-border">
+            <div
+              className="max-h-60 overflow-y-auto rounded-md border border-border"
+              data-required
+              data-filled={picked.length > 0 ? 'true' : 'false'}
+              data-required-message="Centang minimal satu shift."
+            >
               <table className="w-full text-sm">
                 <tbody>
                   {branchShifts.map((s) => (
@@ -480,7 +499,7 @@ export function ReceiveModal({ branches, shifts, destinations, defaults, initial
         <div className="flex justify-between font-medium"><span>Kas {picked.length} shift</span><span className="tabular-nums">{formatRupiah(total)}</span></div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <DestinationSelect value={destinationId} onChange={setDestinationId} destinations={destinations} branchId={branchId === '' ? null : branchId} kinds={['CASH', 'BANK']} />
-          <RupiahField label="Diterima (hitung uangnya)" value={received} onChange={setReceived} />
+          <RupiahField label="Diterima (hitung uangnya)" value={received} onChange={setReceived} requiredMessage="Ketik nominal yang benar-benar diterima." />
         </div>
         {receivedNum != null && picked.length > 0 && (
           <VarianceEditor variance={variance} drafts={drafts} setDrafts={setDrafts} shifts={shiftOptions(picked)} />
@@ -488,7 +507,7 @@ export function ReceiveModal({ branches, shifts, destinations, defaults, initial
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         <div className="flex justify-end gap-2 pt-1">
           <button type="button" onClick={onClose} disabled={busy} className={btnSecondary}>Batal</button>
-          <button type="button" onClick={submit} disabled={busy || !!problem || destinationId === ''} className={btnPrimary}>
+          <button type="button" onClick={submit} data-check-required disabled={busy || (!!problem && !hasEmpty)} className={btnPrimary}>
             {busy ? 'Menyimpan…' : 'Terima & Verifikasi'}
           </button>
         </div>
@@ -559,11 +578,11 @@ export function NoncashModal({ row, mode, onClose, onDone }: {
         {!row.linkedPlaceName && (
           <p className="text-destructive">Tautkan dulu metode ini di Pengaturan › Tempat Uang › Metode Bayar per Cabang.</p>
         )}
-        <RupiahField label="Diterima (ketik dari mutasi rekening)" value={received} onChange={setReceived} autoFocus />
+        <RupiahField label="Diterima (ketik dari mutasi rekening)" value={received} onChange={setReceived} autoFocus requiredMessage="Ketik nominal yang masuk di mutasi." />
         {receivedNum != null && variance !== 0 && (
           <div className="space-y-2">
             <p className={`font-medium ${variance < 0 ? 'text-red-600 dark:text-red-400' : 'text-green-700 dark:text-green-400'}`}>Selisih {formatRupiah(variance)}</p>
-            <select value={cause} onChange={(e) => setCause(e.target.value as typeof cause)} className={inputClass} aria-label="Sebab selisih">
+            <select value={cause} onChange={(e) => setCause(e.target.value as typeof cause)} required data-required-message="Ada selisih — pilih sebabnya." className={inputClass} aria-label="Sebab selisih">
               <option value="">— pilih sebab —</option>
               {variance < 0 && <option value="BANK_FEE">Potongan bank (Biaya Bank)</option>}
               <option value="CASHIER_INPUT">Salah input kasir (Minus Kasir)</option>
@@ -577,9 +596,9 @@ export function NoncashModal({ row, mode, onClose, onDone }: {
             )}
           </div>
         )}
-        <input value={note} onChange={(e) => setNote(e.target.value)} placeholder={cause === 'OTHER' ? 'Catatan (wajib)' : 'Catatan (opsional)'} className={inputClass} maxLength={255} />
+        <input value={note} onChange={(e) => setNote(e.target.value)} placeholder={cause === 'OTHER' ? 'Catatan (wajib)' : 'Catatan (opsional)'} required={cause === 'OTHER'} data-required-message="Sebab Lainnya wajib diberi catatan." className={inputClass} maxLength={255} />
         {mode === 'correct' && (
-          <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Alasan koreksi (wajib)" className={inputClass} maxLength={200} />
+          <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Alasan koreksi (wajib)" required data-required-message="Tulis alasan koreksi." className={inputClass} maxLength={200} />
         )}
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         <div className="flex flex-wrap justify-end gap-2 pt-1">
@@ -587,7 +606,7 @@ export function NoncashModal({ row, mode, onClose, onDone }: {
           {mode === 'verify' && (
             <button type="button" onClick={() => save(true)} disabled={busy || !row.linkedPlaceName} className={btnSecondary}>Dana belum cair</button>
           )}
-          <button type="button" onClick={() => save(false)} disabled={busy || !row.linkedPlaceName} className={btnPrimary}>
+          <button type="button" onClick={() => save(false)} data-check-required disabled={busy || !row.linkedPlaceName} className={btnPrimary}>
             {busy ? 'Menyimpan…' : mode === 'correct' ? 'Simpan Koreksi' : 'Verifikasi'}
           </button>
         </div>

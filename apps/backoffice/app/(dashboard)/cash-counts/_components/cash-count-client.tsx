@@ -356,10 +356,10 @@ function RecordModal({ place, today, onClose, onDone }: { place: CountPlaceRow; 
     <Modal title={`Catat Hitungan — ${place.name}`} subtitle={place.kind === 'BANK' ? 'Isi saldo akhir hari menurut mutasi/aplikasi bank.' : 'Hitung uang fisiknya, lalu ketik jumlahnya.'}>
       <form onSubmit={submit} className="space-y-4">
         <Field label="Tanggal hitung" hint="Uang nyata pada akhir hari tanggal ini. Bila sesudah dihitung masih ada uang keluar/masuk di hari yang sama, hitung ulang.">
-          <input type="date" value={countedOn} min={CASH_COUNT_START} max={today} onChange={(e) => setCountedOn(e.target.value)} className={inputClass} required />
+          <input type="date" value={countedOn} min={CASH_COUNT_START} max={today} onChange={(e) => setCountedOn(e.target.value)} className={inputClass} required data-required-message="Isi tanggal hitung." />
         </Field>
         <Field label="Jumlah uang nyata">
-          <input type="text" inputMode="numeric" value={formatRupiahInput(amount)} onChange={(e) => setAmount(digitsOnly(e.target.value))} placeholder="0" className={inputClass} autoFocus />
+          <input type="text" inputMode="numeric" value={formatRupiahInput(amount)} onChange={(e) => setAmount(digitsOnly(e.target.value))} placeholder="0" className={inputClass} autoFocus required data-required-message="Isi jumlah uang nyata (0 bila kosong)." />
         </Field>
         <ProofPhotoField value={photo} onChange={setPhoto} onUploadingChange={setUploading} disabled={busy} label="Foto uang / mutasi (dianjurkan)" />
         <Field label="Catatan (opsional)" hint="Mis. rincian pecahan atau siapa yang menyaksikan.">
@@ -408,10 +408,10 @@ function AdjustModal({ count, prefill, onClose, onDone }: { count: CashCountRow;
           </label>
         </div>
         <Field label="Jumlah" hint={prefill?.amount ? 'Terisi dari selisih di web Finance.' : 'Lihat selisihnya di web Finance › Hitung Kas.'}>
-          <input type="text" inputMode="numeric" value={formatRupiahInput(amount)} onChange={(e) => setAmount(digitsOnly(e.target.value))} placeholder="0" className={inputClass} />
+          <input type="text" inputMode="numeric" value={formatRupiahInput(amount)} onChange={(e) => setAmount(digitsOnly(e.target.value))} placeholder="0" className={inputClass} required data-required-message="Isi jumlah penyesuaian." />
         </Field>
         <Field label="Alasan">
-          <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} className={inputClass} placeholder="Mis. sudah ditelusuri, sebab tidak ketemu" />
+          <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} required minLength={3} data-required-message="Tulis alasan penyesuaian (minimal 3 huruf)." className={inputClass} placeholder="Mis. sudah ditelusuri, sebab tidak ketemu" />
         </Field>
         <ErrorBox text={error} />
         <Buttons onBack={onClose} busy={busy} submitLabel="Simpan penyesuaian" />

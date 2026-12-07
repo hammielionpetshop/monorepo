@@ -81,6 +81,8 @@ export default function RecountStart({ soId }: { soId: number }) {
               rows={3}
               maxLength={500}
               disabled={submitting}
+              required
+              data-required-message="Tulis catatan: kenapa SO ini dihitung ulang."
               placeholder="Mis. ragu pada hasil hitung minus beberapa produk, ingin verifikasi fisik ulang"
               className="mt-1 w-full rounded-md border border-input px-3 py-2 text-sm bg-background focus:outline-none focus:ring-2 focus:ring-ring resize-none disabled:opacity-50"
             />
@@ -99,7 +101,8 @@ export default function RecountStart({ soId }: { soId: number }) {
               <button
                 type="button"
                 onClick={submit}
-                disabled={submitting || !notes.trim()}
+                data-check-required
+                disabled={submitting}
                 className="px-4 py-2 text-sm font-medium bg-sky-600 text-white rounded-md hover:bg-sky-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
               >
                 {submitting ? 'Membuat...' : 'Buat & Mulai Hitung Ulang'}

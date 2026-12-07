@@ -314,7 +314,7 @@ export default function CustomerDepositPanel({
           title="Isi Deposit Pelanggan"
           actions={[
             { label: 'Batal', onClick: () => setOpen(false), disabled: submitting },
-            { label: submitting ? 'Menyimpan...' : 'Simpan', onClick: () => void submit(), variant: 'primary', disabled: submitting },
+            { label: submitting ? 'Menyimpan...' : 'Simpan', onClick: () => void submit(), variant: 'primary', disabled: submitting, checkRequired: true },
           ]}
         >
           <p>Uang titipan {customerName} untuk cabang ini.</p>
@@ -327,6 +327,8 @@ export default function CustomerDepositPanel({
             value={formatRupiahInput(amount)}
             onChange={(e) => { setAmount(digitsOnly(e.target.value)); setError(null) }}
             placeholder="Masukkan nominal"
+            required
+            data-required-message="Isi nominal uang yang diterima."
             className="w-full px-3 py-2 rounded-md border border-border bg-background text-foreground text-sm"
           />
           <label className="block text-sm font-medium text-foreground mt-2">
@@ -377,7 +379,7 @@ export default function CustomerDepositPanel({
           tone="warning"
           actions={[
             { label: 'Batal', onClick: () => setRefundOpen(false), disabled: submitting },
-            { label: submitting ? 'Menyimpan...' : 'Ya, kembalikan', onClick: () => void submitRefund(), variant: 'primary', disabled: submitting },
+            { label: submitting ? 'Menyimpan...' : 'Ya, kembalikan', onClick: () => void submitRefund(), variant: 'primary', disabled: submitting, checkRequired: true },
           ]}
         >
           <p>
@@ -393,6 +395,8 @@ export default function CustomerDepositPanel({
             value={formatRupiahInput(refundAmount)}
             onChange={(e) => { setRefundAmount(digitsOnly(e.target.value)); setRefundError(null) }}
             placeholder="Masukkan nominal"
+            required
+            data-required-message="Isi nominal yang dikembalikan."
             className="w-full px-3 py-2 rounded-md border border-border bg-background text-foreground text-sm"
           />
           <p className="text-xs text-muted-foreground">Boleh sebagian, paling banyak sebesar saldo.</p>
@@ -422,6 +426,8 @@ export default function CustomerDepositPanel({
             onChange={(e) => { setRefundReason(e.target.value); setRefundError(null) }}
             placeholder="mis. pelanggan pindah kota, minta uang titipan kembali"
             maxLength={255}
+            required
+            data-required-message="Tulis alasan pengembalian."
             className="w-full px-3 py-2 rounded-md border border-border bg-background text-foreground text-sm"
           />
           {refundError && <p className="text-sm text-destructive">{refundError}</p>}
@@ -434,7 +440,7 @@ export default function CustomerDepositPanel({
           tone="warning"
           actions={[
             { label: 'Tutup', onClick: () => setVoidTarget(null), disabled: submitting },
-            { label: submitting ? 'Menyimpan...' : 'Ya, batalkan', onClick: () => void submitVoid(), variant: 'primary', disabled: submitting },
+            { label: submitting ? 'Menyimpan...' : 'Ya, batalkan', onClick: () => void submitVoid(), variant: 'primary', disabled: submitting, checkRequired: true },
           ]}
         >
           <p>
@@ -450,6 +456,8 @@ export default function CustomerDepositPanel({
             value={voidReason}
             onChange={(e) => { setVoidReason(e.target.value); setVoidError(null) }}
             maxLength={255}
+            required
+            data-required-message="Tulis alasan pembatalan."
             className="w-full px-3 py-2 rounded-md border border-border bg-background text-foreground text-sm"
           />
           {voidError && <p className="text-sm text-destructive">{voidError}</p>}
@@ -462,7 +470,7 @@ export default function CustomerDepositPanel({
           tone="warning"
           actions={[
             { label: 'Tutup', onClick: () => setVoidTarget(null), disabled: submitting },
-            { label: submitting ? 'Menyimpan...' : 'Ya, batalkan', onClick: () => void submitVoid(), variant: 'primary', disabled: submitting },
+            { label: submitting ? 'Menyimpan...' : 'Ya, batalkan', onClick: () => void submitVoid(), variant: 'primary', disabled: submitting, checkRequired: true },
           ]}
         >
           <p>
@@ -477,6 +485,8 @@ export default function CustomerDepositPanel({
             value={voidReason}
             onChange={(e) => { setVoidReason(e.target.value); setVoidError(null) }}
             maxLength={255}
+            required
+            data-required-message="Tulis alasan pembatalan."
             className="w-full px-3 py-2 rounded-md border border-border bg-background text-foreground text-sm"
           />
           {voidError && <p className="text-sm text-destructive">{voidError}</p>}

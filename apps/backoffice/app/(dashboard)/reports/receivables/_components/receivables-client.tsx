@@ -641,6 +641,7 @@ export default function ReceivablesClient({ rows: initialRows, writtenOff, depos
                   placeholder="Masukkan nominal"
                   className="w-full px-3 py-2 rounded-md border border-border bg-background text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
                   required
+                  data-required-message="Isi nominal pembayaran."
                 />
               </div>
 

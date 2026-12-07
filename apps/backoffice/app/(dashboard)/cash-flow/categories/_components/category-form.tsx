@@ -120,6 +120,8 @@ export default function CategoryForm({ category, onSuccess, onCancel, onSubmitti
           value={form.name}
           onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
           maxLength={50}
+          required
+          data-required-message="Isi nama kategori."
           placeholder="Contoh: Listrik"
           className="w-full px-3 py-2 text-sm border border-border rounded-md bg-background text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
         />
@@ -137,6 +139,8 @@ export default function CategoryForm({ category, onSuccess, onCancel, onSubmitti
                 name="report-kind"
                 checked={form.reportKind === k}
                 disabled={kindLocked}
+                required
+                data-required-message="Pilih jenis laporan."
                 onChange={() => setForm((f) => ({ ...f, reportKind: k }))}
                 className="mt-0.5"
               />

@@ -1780,7 +1780,12 @@ export default function BulkSaleClient({ currentUser, branches, paymentMethods }
           )}
         </div>
 
-        <div className="relative">
+        <div
+          className="relative"
+          data-required
+          data-filled={selectedCustomer ? 'true' : 'false'}
+          data-required-message="Pilih customer dari daftar."
+        >
           <label className="mb-1 block text-xs font-medium text-foreground">Customer <span className="font-normal text-muted-foreground">(F4)</span></label>
           <input
             ref={customerSearchRef}
@@ -1869,7 +1874,11 @@ export default function BulkSaleClient({ currentUser, branches, paymentMethods }
         </div>
       </div>
 
-      <div>
+      <div
+        data-required
+        data-filled={rows.length > 0 ? 'true' : 'false'}
+        data-required-message="Tambahkan minimal satu produk."
+      >
         <label className="mb-1 block text-xs font-medium text-foreground">Cari Produk <span className="font-normal text-muted-foreground">(F2)</span></label>
         <input
           ref={productSearchRef}
@@ -2092,7 +2101,8 @@ export default function BulkSaleClient({ currentUser, branches, paymentMethods }
           <button
             type="button"
             onClick={openReview}
-            disabled={isSubmitting || rows.length === 0}
+            data-check-required
+            disabled={isSubmitting}
             className="w-full rounded-md bg-primary px-5 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50"
           >
             {isSubmitting ? 'Menyimpan...' : 'Simpan Bulk Sale (F9)'}
