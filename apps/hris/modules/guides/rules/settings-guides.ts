@@ -441,7 +441,7 @@ export const SETTINGS_GUIDES: Record<string, SettingsGuide> = {
   },
   '/earnings': {
     title: 'Pendapatan Saya',
-    purpose: 'Melihat gaji Anda sendiri: uang mingguan tiap Selasa, gaji bulanan, potongan, dan bonus. Letak: HRIS › Pendapatan Saya. Hanya Anda yang bisa melihat angka Anda.',
+    purpose: 'Melihat gaji Anda sendiri: uang mingguan tiap Selasa, gaji bulanan, potongan, dan bonus. Letak: HRIS › Saya › Gaji Saya › tab Pendapatan. Hanya Anda yang bisa melihat angka Anda.',
     analogy: 'Gaji Anda dibayar dua kali jalan: sebagian tiap Selasa (uang mingguan), sisanya di awal bulan (gaji bulanan). Seperti membayar kue: uang muka dulu, pelunasan belakangan. Totalnya tetap gaji Anda sebulan.',
     example: 'Gaji total Rp3.000.000, tarif harian Rp60.000. Minggu ini Anda Hadir 6 hari → Selasa depan menerima Rp360.000 dan tampil "Sudah diterima". Di akhir periode, kalau uang mingguan yang sudah diterima Rp1.500.000 dan potongan Rp20.000, gaji bulanan tanggal 1 = Rp3.000.000 − Rp1.500.000 − Rp20.000 = Rp1.480.000.',
     steps: [

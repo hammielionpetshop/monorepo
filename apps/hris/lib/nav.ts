@@ -1,6 +1,6 @@
 import type { NavIconName } from '@/components/nav-links';
 import type { ActionName } from '@/modules/access';
-import { PAYROLL_HUBS, hubActions } from './menu-hubs';
+import { MENU_HUBS, PAYROLL_HUBS, SELF_HUBS, hubNavAction, type MenuHub } from './menu-hubs';
 
 /**
  * Daftar menu HRIS, dikelompokkan. Satu tempat; tiap modul menambah barisnya di kelompok yang sesuai.
@@ -15,9 +15,11 @@ export type NavItem = {
   action?: ActionName | ActionName[];
   mobile?: boolean;
   /** Angka penanda di samping menu (dihitung kerangka aplikasi tiap permintaan). */
-  count?: NavCountKey;
+  count?: NavCountKey | NavCountKey[];
   /** Menu bertab (`lib/menu-hubs.ts`): menyala selama halaman salah satu tabnya dibuka. */
   hub?: string;
+  /** Hasil Cari menu dari halaman di dalam tab (tidak ikut menyala sebagai menu). */
+  inHub?: boolean;
 };
 
 export type NavCountKey = 'approvals' | 'notifications' | 'clarifications' | 'overtime' | 'onboarding' | 'recruitment';
@@ -29,46 +31,60 @@ export type NavCounts = Partial<Record<NavCountKey, number>>;
  */
 export const APPROVAL_ACTIONS: ActionName[] = ['identity_change.decide', 'position_settings.approve', 'relocation.decide', 'absence.decide', 'clarification.decide', 'overtime.decide', 'salary.change', 'deduction.approve', 'bonus.approve_free', 'payslip.reopen', 'payslip_objection.decide', 'payslip_objection.decide_owner', 'advance.decide', 'advance.review', 'fine.decide', 'unloading.decide', 'announcement.rule.approve'];
 
-/** Kelompok tanpa `label` selalu terbuka (tidak bisa dilipat). */
-export type NavGroup = { id: string; label?: string; items: NavItem[] };
+/**
+ * Kelompok tanpa `label` selalu terbuka (tidak bisa dilipat). `side` = bagian menu (permintaan owner 2026-12-08):
+ * 'self' = menu pribadi (Saya), 'office' = mengelola orang lain (Kantor), 'both' = tampil di keduanya.
+ */
+export type NavSide = 'self' | 'office' | 'both';
+export type NavGroup = { id: string; label?: string; side?: NavSide; items: NavItem[] };
+
+/** Bagian kelompok; bawaan Kantor. */
+export function groupSide(group: NavGroup): NavSide {
+  return group.side ?? 'office';
+}
+
+/** Baris menu samping untuk satu menu bertab. */
+function hubItem(hub: MenuHub, extra: Partial<NavItem> = {}): NavItem {
+  return { href: hub.href, label: hub.label, icon: hub.icon ?? 'table', action: hubNavAction(hub), hub: hub.id, ...(hub.count ? { count: hub.count } : {}), ...extra };
+}
+
+const selfHub = (id: string, extra?: Partial<NavItem>) => hubItem(SELF_HUBS.find((hub) => hub.id === id)!, extra);
 
 export const NAV_GROUPS: NavGroup[] = [
   {
     id: 'main',
+    side: 'both',
     items: [
       { href: '/', label: 'Beranda', icon: 'home', mobile: true },
       { href: '/clock-in', label: 'Absen', icon: 'check', action: 'attendance.self.check', mobile: true },
-      { href: '/tasks/mine', label: 'Tugas', icon: 'list', action: 'task.self.report', mobile: true },
+      selfHub('saya-tugas', { mobile: true }),
       // Driver dan kenek (absen lewat trip) atau orang yang sedang ditugaskan di trip; disaring kerangka aplikasi (spec L6 §4).
       { href: '/my-trips', label: 'Trip Saya', icon: 'truck', mobile: true },
       { href: '/notifications', label: 'Pemberitahuan', icon: 'bell', mobile: true, count: 'notifications' },
     ],
   },
   {
+    // Saya (permintaan owner 2026-12-08): 21 menu pribadi jadi menu bertab, lihat SELF_HUBS di lib/menu-hubs.ts.
     id: 'self',
-    label: 'Saya',
+    label: 'Kerja Saya',
+    side: 'self',
     items: [
-      { href: '/requests', label: 'Pengajuan Saya', icon: 'inbox', mobile: true },
-      { href: '/schedule', label: 'Jadwal Saya', icon: 'calendar', action: 'attendance.my_schedule.view', mobile: true },
-      { href: '/days-off', label: 'Pilih Libur', icon: 'calendar', action: 'attendance.self.check' },
-      { href: '/swaps', label: 'Tukar Libur & Shift', icon: 'users', action: 'attendance.self.check' },
-      { href: '/clarifications', label: 'Perlu Dijelaskan', icon: 'shield', action: 'attendance.self.check', count: 'clarifications' },
-      { href: '/overtime', label: 'Lembur Saya', icon: 'check', action: 'attendance.self.check', count: 'overtime' },
-      { href: '/absence/submit', label: 'Ajukan Izin, Sakit, Cuti', icon: 'inbox', action: 'attendance.self.check' },
-      { href: '/leave', label: 'Sisa Cuti Saya', icon: 'calendar', action: 'attendance.self.check' },
-      { href: '/absence/doctor-notes', label: 'Susulkan Surat Dokter', icon: 'check', action: 'attendance.self.check' },
-      { href: '/my-attendance', label: 'Kehadiran Saya', icon: 'history', action: 'attendance.my_recap.view' },
-      { href: '/my-performance', label: 'Kinerja Saya', icon: 'table', action: 'performance.self.view' },
+      selfHub('saya-jadwal', { mobile: true }),
+      selfHub('saya-hadir'),
+      selfHub('saya-pengajuan', { mobile: true }),
+      selfHub('saya-stok'),
       { href: '/promo-reports', label: 'Laporan Promo', icon: 'check', action: 'promo.report', mobile: true },
-      { href: '/my-products', label: 'Produk Saya', icon: 'list' },
-      { href: '/stock/count', label: 'Hitung SO', icon: 'check' },
-      { href: '/stock/damaged', label: 'Lapor Barang Rusak', icon: 'shield' },
-      { href: '/meeting-notes', label: 'Catatan Rapat', icon: 'list', action: 'meeting.read' },
-      { href: '/earnings', label: 'Pendapatan Saya', icon: 'table', action: 'profile.view' },
-      { href: '/advances', label: 'Kasbon Saya', icon: 'inbox', action: 'profile.view' },
-      { href: '/handovers', label: 'Serah Terima Saya', icon: 'inbox', action: 'attendance.self.check' },
+      selfHub('saya-gaji'),
+    ],
+  },
+  {
+    id: 'self-info',
+    label: 'Info',
+    side: 'self',
+    items: [
+      selfHub('saya-info'),
       { href: '/report-problem', label: 'Lapor Masalah', icon: 'shield', action: 'attendance.self.check' },
-      { href: '/profile', label: 'Profil saya', icon: 'user', action: 'profile.view' },
+      { href: '/profile', label: 'Profil Saya', icon: 'user', action: 'profile.view' },
     ],
   },
   {
@@ -88,7 +104,7 @@ export const NAV_GROUPS: NavGroup[] = [
     // Kantor › Penggajian (permintaan owner 2026-12-08): 31 menu gaji lama jadi 3 menu bertab, lihat lib/menu-hubs.ts.
     id: 'payroll',
     label: 'Penggajian',
-    items: PAYROLL_HUBS.map((hub) => ({ href: hub.href, label: hub.label, icon: 'table' as const, action: hubActions(hub), hub: hub.id })),
+    items: PAYROLL_HUBS.map((hub) => hubItem(hub)),
   },
   {
     id: 'logistics',
@@ -169,15 +185,6 @@ export const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
-    id: 'guide',
-    label: 'Panduan',
-    items: [
-      { href: '/guides', label: 'Panduan Karyawan', icon: 'list' },
-      { href: '/rule-board', label: 'Papan Perubahan Aturan', icon: 'bell' },
-      { href: '/guides/report', label: 'Pedoman Lapor', icon: 'list' },
-    ],
-  },
-  {
     id: 'system',
     label: 'Sistem',
     items: [
@@ -185,13 +192,13 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: '/accounts/login-policy', label: 'Login Email Lama', icon: 'key', action: 'login_policy.manage' },
       { href: '/login-history', label: 'Riwayat Masuk', icon: 'history', action: 'login_history.view_all' },
       { href: '/payroll/comparison', label: 'Uji Banding', icon: 'table', action: 'migration.comparison' },
-      { href: '/whats-new', label: 'Apa yang baru', icon: 'sparkle' },
     ],
   },
   {
     id: 'developer',
     label: 'Pengembang',
-    items: [{ href: '/components', label: 'Komponen', icon: 'grid' }],
+    // Galeri uji tampilan: dulu tampil untuk semua karyawan; kini hanya pengelola akun (GM/Pemilik).
+    items: [{ href: '/components', label: 'Komponen', icon: 'grid', action: 'account.manage' }],
   },
 ];
 
@@ -251,10 +258,22 @@ function matchesPath(pathname: string, href: string) {
   return href === '/' ? pathname === '/' : pathname === href || pathname.startsWith(`${href}/`);
 }
 
-/** Menu aktif = yang cocok paling panjang (mis. /gaji/tiadakan tidak ikut menyalakan /gaji). */
+/** Alamat semua menu: menu samping + halaman di dalam menu bertab. */
+const ALL_MENU_HREFS = [...NAV_GROUPS.flatMap((group) => group.items.map((item) => item.href)), ...MENU_HUBS.flatMap((hub) => [...hub.tabs, ...hub.settings]).flatMap((tab) => tab.links.map((link) => link.href))];
+
+/**
+ * Menu aktif = yang cocok paling panjang (mis. /gaji/tiadakan tidak ikut menyalakan /gaji). Halaman di dalam
+ * menu bertab ikut dihitung: /tasks/mine (Saya › Tugas Saya) tidak menyalakan Kantor › Tugas (/tasks).
+ */
 export function isActivePath(pathname: string, href: string) {
   if (!matchesPath(pathname, href)) return false;
-  return !NAV_GROUPS.some((group) => group.items.some((item) => item.href.length > href.length && matchesPath(pathname, item.href)));
+  return !ALL_MENU_HREFS.some((other) => other.length > href.length && matchesPath(pathname, other));
+}
+
+/** Nilai angka penanda satu menu (menu bertab menjumlah angka halaman di dalamnya). */
+export function itemCount(item: NavItem, counts?: NavCounts): number {
+  if (!item.count || !counts) return 0;
+  return (Array.isArray(item.count) ? item.count : [item.count]).reduce((sum, key) => sum + (counts[key] ?? 0), 0);
 }
 
 /** Teks menu untuk dicari: huruf kecil, tanpa tanda aksen, spasi dirapikan. */
@@ -282,6 +301,5 @@ export function searchNav(groups: NavGroup[], query: string): NavGroup[] {
 
 /** Jumlah angka penanda di satu kelompok (tampil di judul kelompok yang sedang tertutup). */
 export function groupCount(group: NavGroup, counts?: NavCounts): number {
-  if (!counts) return 0;
-  return group.items.reduce((sum, item) => sum + (item.count ? counts[item.count] ?? 0 : 0), 0);
+  return group.items.reduce((sum, item) => sum + itemCount(item, counts), 0);
 }

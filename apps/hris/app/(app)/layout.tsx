@@ -7,9 +7,9 @@ import { NewFeaturesProvider } from '@/components/ui/new-badge';
 import { Alert, EmptyState } from '@/components/ui/surface';
 import { getRequestActor, stagingRestricted } from '@/lib/authz';
 import { NAV_GROUPS, navForWeb, visibleNav } from '@/lib/nav';
-import { allowedHubHrefs } from '@/lib/menu-hubs';
+import { allowedHubHrefs, hubsForHrefs } from '@/lib/menu-hubs';
 import { NEW_FEATURES, activeNewFeatures } from '@/lib/new-features';
-import { LIMITED_BANNER, getOrgLookup, hasAction } from '@/modules/access';
+import { LIMITED_BANNER, getOrgLookup, hasAction, type ActionName } from '@/modules/access';
 import { EmailNoticeDialog, OnboardingScreen, approvedEmailNotice, ownOnboarding, pendingOnboardingCount } from '@/modules/employees';
 import { onboardingAccountId, reopenHrisAccess, sessionAccountId } from '@/lib/onboarding-session';
 import { hasMyPay } from '@/modules/payroll';
@@ -131,10 +131,14 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // Pendapatan Saya hanya untuk orang yang punya slip (spec L4g §9 butir 3).
   const myPay = await hasMyPay(actor);
   const tripMenu = await myTripMenuVisible(actor, shell.today);
-  const groups = navForWeb(visibleNav((action) => (action === 'attendance.self.check' ? checksIn : hasAction(actor, action)))
-    .map((group) => ({ ...group, items: group.items.filter((item) => (item.href !== '/overtime' || overtimeMenu) && (item.href !== '/earnings' || myPay) && (item.href !== '/my-trips' || tripMenu)) })), web, split);
-  // Menu bertab Penggajian: hanya di web HRIS (web Logistik tidak memuat menu gaji).
-  const hubHrefs = web === 'logistik' && split ? [] : allowedHubHrefs((action) => hasAction(actor, action));
+  const canDo = (action: ActionName) => (action === 'attendance.self.check' ? checksIn : hasAction(actor, action));
+  const pageShown = (href: string) => (href !== '/overtime' || overtimeMenu) && (href !== '/earnings' || myPay) && (href !== '/my-trips' || tripMenu);
+  // Menu bertab (Saya, Penggajian): hanya di web HRIS (web Logistik tidak memuat menu pribadi dan gaji).
+  const hubHrefs = web === 'logistik' && split ? [] : allowedHubHrefs(canDo).filter(pageShown);
+  const shownHubs = new Set(hubsForHrefs(hubHrefs).map((hub) => hub.id));
+  const groups = navForWeb(visibleNav(canDo)
+    .map((group) => ({ ...group, items: group.items.filter((item) => (item.hub ? shownHubs.has(item.hub) : pageShown(item.href))) }))
+    .filter((group) => group.items.length > 0), web, split);
   return (
     <HoldSecondsProvider seconds={shell.holdSeconds}>
       <NewFeaturesProvider keys={activeNewFeatures(NEW_FEATURES, shell.today, shell.newBadgeDays)}>

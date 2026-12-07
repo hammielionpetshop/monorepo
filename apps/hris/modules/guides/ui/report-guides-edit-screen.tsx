@@ -39,7 +39,7 @@ export function ReportGuidesEditScreen({ rows, typeOptions }: { rows: Row[]; typ
   return (
     <div className="space-y-4">
       <p className="text-sm text-ink-muted">
-        Pedoman hanya untuk dibaca karyawan di <Link href="/guides/report" className="text-brand-700">Panduan › Pedoman Lapor</Link> dan di
+        Pedoman hanya untuk dibaca karyawan di <Link href="/guides/report" className="text-brand-700">Saya › Info &amp; Aturan › Pedoman Lapor</Link> dan di
         kepala isian pengajuan. Tidak mengubah siapa penyetuju — itu diatur di{' '}
         <Link href="/settings/access-rights" className="text-brand-700">Hak Akses Jabatan</Link>.
       </p>

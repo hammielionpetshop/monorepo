@@ -9,6 +9,14 @@
  *   rilis produksi di branch rilis.
  */
 export const NEW_FEATURES: Record<string, string> = {
+  // Saya: menu pribadi digabung jadi menu bertab + tombol Saya | Kantor (owner 8 Des 2026; tanggal = tayang staging)
+  '/saya/tugas': '2026-12-08',
+  '/saya/jadwal': '2026-12-08',
+  '/saya/kehadiran': '2026-12-08',
+  '/saya/pengajuan': '2026-12-08',
+  '/saya/stok': '2026-12-08',
+  '/saya/gaji': '2026-12-08',
+  '/saya/info': '2026-12-08',
   // Kantor › Penggajian: 3 menu bertab menggantikan 31 menu gaji (owner 8 Des 2026; tanggal = tayang staging)
   '/penggajian/staf': '2026-12-08',
   '/penggajian/driver': '2026-12-08',
