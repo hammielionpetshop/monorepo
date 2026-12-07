@@ -2,7 +2,7 @@ import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { jobApplications, jobPosting } from '@petshop/hris-db/schema/recruitment';
 import { db } from '@/lib/db';
 import { can, recordAudit, type Actor, type ServiceResult } from '@/modules/access';
-import { todayWib } from '@/modules/employees';
+import { hireSubmissionStates, todayWib, type HireSubmissionState } from '@/modules/employees';
 import { saveRegistrationPhoto } from '@/modules/files';
 import {
   APPLICANT_STATUS_TEXT, APPLICATION_STATUSES, cleanApplication, cleanPosting, cleanText, interviewInstant, isIsoDate,
@@ -203,6 +203,10 @@ export type ApplicationRow = {
   otherApplications: number;
   /** Tes matematika per bagian yang sudah dimulai (kosong = belum tes). */
   tests: TestResult[];
+  /** Link pribadi data karyawan yang masih berlaku (pelamar Diterima); null = belum dibuat, kedaluwarsa, atau sudah dipakai. */
+  hireLinkExpiresAt: string | null;
+  /** Formulir data karyawan yang dikirim lewat link itu; null = belum mengisi. */
+  hireSubmission: HireSubmissionState | null;
 };
 
 export async function listApplications(actor: Actor | null): Promise<ServiceResult<ApplicationRow[]>> {
@@ -210,6 +214,8 @@ export async function listApplications(actor: Actor | null): Promise<ServiceResu
   const [rows, tests] = await Promise.all([
     db.select().from(jobApplications).orderBy(desc(jobApplications.submittedAt)), testResultsByApplication(),
   ]);
+  const hires = await hireSubmissionStates(rows.filter((r) => r.status === 'ACCEPTED').map((r) => r.id));
+  const now = Date.now();
   const perPhone = new Map<string, number>();
   for (const row of rows) perPhone.set(row.phone, (perPhone.get(row.phone) ?? 0) + 1);
   return {
@@ -226,6 +232,8 @@ export async function listApplications(actor: Actor | null): Promise<ServiceResu
       genderMismatch: genderMismatch((row.postingSnapshot as Posting).genderPreference, row.gender),
       otherApplications: (perPhone.get(row.phone) ?? 1) - 1,
       tests: tests.get(row.id) ?? [],
+      hireLinkExpiresAt: row.hireTokenExpiresAt && row.hireTokenExpiresAt.getTime() > now ? row.hireTokenExpiresAt.toISOString() : null,
+      hireSubmission: hires.get(row.id) ?? null,
     })),
   };
 }

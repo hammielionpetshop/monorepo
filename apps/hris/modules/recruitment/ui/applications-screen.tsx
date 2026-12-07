@@ -7,7 +7,7 @@ import { Field, Input, Select, Textarea } from '@/components/ui/field';
 import { Alert, Badge, Card, EmptyState } from '@/components/ui/surface';
 import { postJson } from '@/lib/post-json';
 import {
-  APPLICATION_STATUSES, GENDER_LABELS, STATUS_LABELS, durationText, formatWibDateTime, totalExperience, whatsappLinkNumber,
+  APPLICATION_STATUSES, GENDER_LABELS, HIRE_LINK_DAYS, STATUS_LABELS, durationText, formatWibDateTime, totalExperience, whatsappLinkNumber,
   type ApplicationStatus,
 } from '../rules/applications';
 import { SECTION_RULES } from '../rules/math-test';
@@ -82,6 +82,90 @@ function TestDetail({ tests }: { tests: TestResult[] }) {
           </ol>
         </details>
       ))}
+    </div>
+  );
+}
+
+const HIRE_STATE_TEXT = {
+  PENDING: 'Data karyawan sudah dikirim, menunggu persetujuan di Karyawan › Formulir data karyawan.',
+  NEEDS_FIX: 'Data karyawan sudah dikirim dan sedang diperbaiki HR.',
+  APPROVED: 'Sudah menjadi karyawan',
+} as const;
+
+/**
+ * Pelamar Diterima → data karyawan (owner 2026-12-07): link pribadi dikirim lewat WA; pelamar melengkapi data karyawan
+ * (terisi dari lamaran) di hari pertama kerja, lalu Owner/GM menyetujui seperti formulir karyawan biasa.
+ */
+function HireLinkPanel({ row, onChanged }: { row: ApplicationRow; onChanged: () => void }) {
+  const [link, setLink] = useState<{ url: string; expiresAt: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  if (row.hireSubmission) {
+    const { status, employeeCode } = row.hireSubmission;
+    return (
+      <Alert tone={status === 'APPROVED' ? 'ok' : 'info'}>
+        {HIRE_STATE_TEXT[status]}{status === 'APPROVED' && employeeCode ? ` (${employeeCode}).` : ''}
+      </Alert>
+    );
+  }
+
+  async function make() {
+    if (row.hireLinkExpiresAt && !window.confirm('Link lama akan mati dan diganti link baru. Lanjutkan?')) return;
+    setBusy(true);
+    setError(null);
+    setCopied(false);
+    const result = await postJson('/api/recruitment', { kind: 'hire_link', id: row.id });
+    setBusy(false);
+    if (!result.ok) return setError(result.error ?? 'Link gagal dibuat.');
+    setLink({ url: String(result.data?.url ?? ''), expiresAt: String(result.data?.expiresAt ?? '') });
+    onChanged();
+  }
+
+  async function copy() {
+    if (!link) return;
+    await navigator.clipboard?.writeText(link.url).catch(() => undefined);
+    setCopied(true);
+  }
+
+  const waText = link ? encodeURIComponent(
+    `Halo ${row.name}, selamat bergabung di Hammielion Petshop sebagai ${row.position}. `
+    + `Pada hari pertama bekerja, lengkapi data karyawan Anda lewat link ini (berlaku ${HIRE_LINK_DAYS} hari, hanya untuk Anda, `
+    + `jangan dibagikan):
+${link.url}`,
+  ) : '';
+  return (
+    <div className="space-y-2 rounded-lg border border-line p-3">
+      <p className="font-semibold">Data karyawan</p>
+      <p className="text-sm text-ink-muted">
+        Kirim link pribadi lewat WA. Pelamar mengisi NIK, rekening, kontak darurat, cabang, tanggal mulai, dan password di hari pertama
+        kerja; data lamarannya sudah terisi. Sesudah itu setujui di Karyawan › Formulir data karyawan.
+      </p>
+      {!link && row.hireLinkExpiresAt && (
+        <p className="text-sm">Link sudah dibuat, berlaku sampai {formatWibDateTime(new Date(row.hireLinkExpiresAt))}. Belum diisi pelamar.</p>
+      )}
+      {link && (
+        <div className="space-y-2">
+          <p className="break-all rounded bg-canvas p-2 font-mono text-xs">{link.url}</p>
+          <p className="text-sm">Berlaku sampai {formatWibDateTime(new Date(link.expiresAt))}, sekali pakai.</p>
+          <div className="flex flex-wrap gap-2">
+            <a
+              href={`https://wa.me/${whatsappLinkNumber(row.phone)}?text=${waText}`} target="_blank" rel="noreferrer"
+              className={buttonClass({ size: 'sm' })}
+            >
+              Kirim lewat WA {row.phone}
+            </a>
+            <Button type="button" variant="secondary" size="sm" onClick={copy}>{copied ? 'Tersalin' : 'Salin link'}</Button>
+          </div>
+        </div>
+      )}
+      {error && <Alert tone="danger">{error}</Alert>}
+      {!link && (
+        <Button type="button" variant={row.hireLinkExpiresAt ? 'secondary' : 'primary'} size="sm" loading={busy} onClick={make}>
+          {row.hireLinkExpiresAt ? 'Buat link baru' : 'Buat link data karyawan'}
+        </Button>
+      )}
     </div>
   );
 }
@@ -171,6 +255,7 @@ function ApplicationCard({ row, today, onSaved }: { row: ApplicationRow; today: 
           </div>
         </div>
         <TestSummary tests={row.tests} />
+        {row.status === 'ACCEPTED' && <HireLinkPanel row={row} onChanged={onSaved} />}
         {row.status === 'INTERVIEW' && row.interviewAt && (
           <p className="text-sm">Interview: {formatWibDateTime(new Date(row.interviewAt))}{row.interviewPlace ? ` · ${row.interviewPlace}` : ''}</p>
         )}
