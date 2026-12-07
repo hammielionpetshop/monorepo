@@ -94,3 +94,20 @@ QR lowongan, masa terima, isi data diri, sampai wawancara. Pertanyaan tambahan d
 - Tes aturan `modules/recruitment/rules/applications.test.ts` (16) dan tes database
   `modules/recruitment/server/recruitment.integration.test.ts` (5, butuh `ROLES_TEST_ADMIN_URL`).
 - Uji owner di staging: atur lowongan → scan QR → lamar → cek status → panggil interview → cek status lagi.
+
+## Kotak centang + undangan WA + nilai tes (owner 2026-12-07, branch `feat/hris-pelamar-centang`)
+
+- Tab Baru & Dipanggil interview: kotak centang per pelamar + "Centang semua". Tombol **Panggil interview** (hanya bila
+  semua yang dicentang berstatus Baru) dan **Tolak** (Baru/Dipanggil interview, jendela konfirmasi tanpa tutup Esc).
+- Panggil interview sekaligus: satu jadwal untuk semua — bawaan tanggal **besok** dan jam **10.00 WIB**; tempat bawaan =
+  tempat interview terakhir yang dipakai (tanpa migrasi; owner boleh menulis "kantor kami" + link Google Maps).
+- Server `bulkUpdateApplications`: semua atau tidak sama sekali (satu status sudah berubah → 409, tidak ada yang disimpan);
+  catatan tiap lamaran tidak diubah; tiap lamaran satu baris `audit_events` (`bulk: true`); paling banyak 200 sekaligus.
+- Pesan WA undangan: "Selamat {pagi 04–10 | siang 11–14 | sore 15–17 | malam 18–03} {nama}, Anda diundang interview untuk
+  posisi {posisi} pada {hari, tanggal} pukul {jam} WIB di {tempat}. ..." — sapaan dihitung saat tombol ditekan. Sesudah
+  simpan, tombol WA per pelamar (browser tidak mengizinkan membuka banyak WA sekaligus); tombol WA di kartu pelamar
+  Dipanggil interview juga berisi undangan.
+- **Nilai tes** = total jawaban benar dari bagian tes yang sudah selesai (keputusan owner). Tampil di kartu & rincian;
+  urutan "Nilai tes tertinggi" (yang belum tes di bawah). Pelamar tetap tidak melihat nilai.
+- Tes: `rules/applications.test.ts` (+4) dan `server/recruitment.integration.test.ts` (+1).
+

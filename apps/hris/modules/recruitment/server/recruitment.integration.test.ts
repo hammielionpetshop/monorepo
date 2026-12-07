@@ -205,4 +205,29 @@ describe.skipIf(!ADMIN_URL)('pelamar kerja', () => {
     expect(await recruitment.applicationPhotoAllowed(gm, photoId)).toBe(true);
     expect(await recruitment.applicationPhotoAllowed(hr, photoId)).toBe(false);
   });
+  it('kotak centang: panggil interview / tolak sekaligus, semua atau tidak sama sekali (owner 2026-12-07)', async () => {
+    const rows = await sql`select id, status from hris.job_applications order by id`;
+    const rejected = Number(rows.find((r) => r.status === 'REJECTED')!.id);
+    const fresh = Number(rows.find((r) => r.status === 'NEW')!.id);
+    const schedule = { interviewDate: '2026-12-10', interviewTime: '10:00', interviewPlace: 'kantor kami' };
+    expect(await recruitment.bulkUpdateApplications(hr, { ids: [fresh], status: 'INTERVIEW', ...schedule })).toMatchObject({ ok: false, status: 403 });
+    expect(await recruitment.bulkUpdateApplications(gm, { ids: [], status: 'INTERVIEW', ...schedule })).toMatchObject({ ok: false, status: 400 });
+    expect(await recruitment.bulkUpdateApplications(gm, { ids: [fresh], status: 'ACCEPTED' })).toMatchObject({ ok: false, status: 400 });
+    expect(await recruitment.bulkUpdateApplications(gm, { ids: [fresh], status: 'INTERVIEW', ...schedule, interviewPlace: ' ' }))
+      .toMatchObject({ ok: false, status: 400 });
+    // Satu lamaran sudah Ditolak → tidak ada yang disimpan.
+    expect(await recruitment.bulkUpdateApplications(gm, { ids: [fresh, rejected], status: 'INTERVIEW', ...schedule }))
+      .toMatchObject({ ok: false, status: 409 });
+    expect((await sql`select status from hris.job_applications where id = ${fresh}`)[0].status).toBe('NEW');
+    expect(await recruitment.bulkUpdateApplications(gm, { ids: [fresh], status: 'INTERVIEW', ...schedule })).toMatchObject({ ok: true });
+    const [row] = await sql`select status, interview_at, interview_place from hris.job_applications where id = ${fresh}`;
+    expect([row.status, new Date(row.interview_at).toISOString(), row.interview_place]).toEqual(['INTERVIEW', '2026-12-10T03:00:00.000Z', 'kantor kami']);
+    // Panggil lagi yang sudah dipanggil → ditolak; Tolak dari Dipanggil interview → boleh.
+    expect(await recruitment.bulkUpdateApplications(gm, { ids: [fresh], status: 'INTERVIEW', ...schedule })).toMatchObject({ ok: false, status: 409 });
+    expect(await recruitment.bulkUpdateApplications(gm, { ids: [fresh], status: 'REJECTED' })).toMatchObject({ ok: true });
+    const [after] = await sql`select status, interview_place from hris.job_applications where id = ${fresh}`;
+    expect([after.status, after.interview_place]).toEqual(['REJECTED', 'kantor kami']);
+    const [audit] = await sql`select count(*)::int as n from hris.audit_events where entity = 'job_application' and entity_id = ${fresh} and after->>'bulk' = 'true'`;
+    expect(audit.n).toBeGreaterThanOrEqual(2);
+  });
 });
