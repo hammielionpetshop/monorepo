@@ -2,12 +2,16 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { checkMutation, currentHrisSession } from '@/lib/auth';
 import { actorForSession } from '@/lib/authz';
-import { createHireLink, savePosting, updateApplication } from '@/modules/recruitment';
+import { bulkUpdateApplications, createHireLink, savePosting, updateApplication } from '@/modules/recruitment';
 
 export const dynamic = 'force-dynamic';
 
 const schema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('hire_link'), id: z.number().int().positive() }),
+  z.object({
+    kind: z.literal('bulk'), ids: z.array(z.number().int().positive()).min(1).max(200), status: z.string(),
+    interviewDate: z.string().max(20).optional(), interviewTime: z.string().max(10).optional(), interviewPlace: z.string().max(500).optional(),
+  }),
   z.object({
     kind: z.literal('update'), id: z.number().int().positive(), status: z.string(),
     interviewDate: z.string().max(20).optional(), interviewTime: z.string().max(10).optional(), interviewPlace: z.string().max(500).optional(),
@@ -27,7 +31,7 @@ function origin(req: Request): string {
   return `${proto}://${host}`;
 }
 
-// Pelamar Kerja (Owner/GM): ubah status/jadwal interview/catatan, simpan Pengaturan Lowongan, atau buat link data karyawan.
+// Pelamar Kerja (Owner/GM): ubah status/jadwal interview/catatan (satu atau beberapa sekaligus), simpan Pengaturan Lowongan, atau buat link data karyawan.
 export async function POST(req: Request) {
   const rejected = await checkMutation(req);
   if (rejected) return NextResponse.json({ error: rejected }, { status: 403 });
@@ -40,6 +44,10 @@ export async function POST(req: Request) {
     const made = await createHireLink(actor, parsed.data.id);
     if (!made.ok) return NextResponse.json({ error: made.error }, { status: made.status });
     return NextResponse.json({ url: `${origin(req)}/register?hire=${made.data.token}`, expiresAt: made.data.expiresAt });
+  }
+  if (parsed.data.kind === 'bulk') {
+    const done = await bulkUpdateApplications(actor, parsed.data);
+    return done.ok ? NextResponse.json(done.data) : NextResponse.json({ error: done.error }, { status: done.status });
   }
   const { kind, ...body } = parsed.data;
   const result = kind === 'update'

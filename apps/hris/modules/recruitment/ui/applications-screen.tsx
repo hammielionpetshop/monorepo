@@ -3,12 +3,13 @@
 import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button, buttonClass } from '@/components/ui/button';
+import { Dialog } from '@/components/ui/dialog';
 import { Field, Input, Select, Textarea } from '@/components/ui/field';
 import { Alert, Badge, Card, EmptyState } from '@/components/ui/surface';
 import { postJson } from '@/lib/post-json';
 import {
-  APPLICATION_STATUSES, GENDER_LABELS, HIRE_LINK_DAYS, STATUS_LABELS, durationText, formatWibDateTime, totalExperience, whatsappLinkNumber,
-  type ApplicationStatus,
+  APPLICATION_STATUSES, DEFAULT_INTERVIEW_TIME, GENDER_LABELS, HIRE_LINK_DAYS, STATUS_LABELS, durationText, formatWibDateTime,
+  interviewInvitationText, nextDay, testScore, totalExperience, whatsappLinkNumber, type ApplicationStatus,
 } from '../rules/applications';
 import { SECTION_RULES } from '../rules/math-test';
 import type { TestResult } from '../server/math-test';
@@ -41,8 +42,10 @@ function wibParts(iso: string | null): { date: string; time: string } {
 
 function TestSummary({ tests }: { tests: TestResult[] }) {
   if (!tests.length) return <p className="text-sm text-ink-muted">Tes matematika: belum dikerjakan.</p>;
+  const score = testScore(tests);
   return (
     <p className="text-sm">
+      {score !== null && <span className="mr-2 inline-block rounded bg-info-bg px-2 py-0.5 font-semibold">Nilai tes: {score}</span>}
       Tes: {tests.map((t) => `${SECTION_RULES[t.section].label} ${t.finished ? `${t.correct} benar dari ${t.answered}${t.interrupted ? ' (terputus)' : ''}` : 'sedang dikerjakan'}`).join(' · ')}
       {tests.length < 3 && ' · belum lengkap'}
     </p>
@@ -68,6 +71,11 @@ function TestDetail({ tests }: { tests: TestResult[] }) {
               <td>{t.finished ? t.answered - t.correct : '—'}</td>
             </tr>
           ))}
+          <tr className="border-t border-line font-semibold">
+            <td colSpan={3}>Nilai (total benar)</td>
+            <td>{testScore(tests) ?? '—'}</td>
+            <td />
+          </tr>
         </tbody>
       </table>
       {tests.map((t) => t.answers.length > 0 && (
@@ -83,6 +91,21 @@ function TestDetail({ tests }: { tests: TestResult[] }) {
         </details>
       ))}
     </div>
+  );
+}
+
+/** Tombol WA: pelamar Dipanggil interview mendapat pesan undangan; sapaan dihitung saat tombol ditekan (owner 2026-12-07). */
+function WhatsappButton({ row, variant = 'secondary' }: { row: ApplicationRow; variant?: 'primary' | 'secondary' }) {
+  function open() {
+    const text = row.status === 'INTERVIEW' && row.interviewAt && row.interviewPlace
+      ? interviewInvitationText({ name: row.name, position: row.position, interviewAt: new Date(row.interviewAt), place: row.interviewPlace, now: new Date() })
+      : `Halo ${row.name}, kami dari Hammielion Petshop terkait lamaran Anda sebagai ${row.position}.`;
+    window.open(`https://wa.me/${whatsappLinkNumber(row.phone)}?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+  }
+  return (
+    <Button type="button" variant={variant} size="sm" onClick={open}>
+      {row.status === 'INTERVIEW' ? 'Kirim undangan WA' : 'Chat WA'} {row.phone}
+    </Button>
   );
 }
 
@@ -231,14 +254,23 @@ function DecisionForm({ row, onSaved }: { row: ApplicationRow; onSaved: () => vo
   );
 }
 
-function ApplicationCard({ row, today, onSaved }: { row: ApplicationRow; today: string; onSaved: () => void }) {
+function ApplicationCard({ row, today, onSaved, selected, onToggle }: {
+  row: ApplicationRow; today: string; onSaved: () => void;
+  /** Kotak centang hanya untuk lamaran Baru / Dipanggil interview. */
+  selected: boolean | null; onToggle: () => void;
+}) {
   const [openDetail, setOpenDetail] = useState(false);
-  const waText = encodeURIComponent(`Halo ${row.name}, kami dari Hammielion Petshop terkait lamaran Anda sebagai ${row.position}.`);
   return (
     <Card>
       <div className="space-y-3">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex items-start gap-3">
+            {selected !== null && (
+              <input
+                type="checkbox" checked={selected} onChange={onToggle} aria-label={`Centang ${row.name}`}
+                className="mt-1 size-6 shrink-0 cursor-pointer accent-current"
+              />
+            )}
             <img src={`/api/recruitment/photo/${row.photoFileId}`} alt={`Foto ${row.name}`} className="size-16 rounded-lg object-cover" />
             <div>
               <p className="font-semibold">{row.name}</p>
@@ -260,12 +292,7 @@ function ApplicationCard({ row, today, onSaved }: { row: ApplicationRow; today: 
           <p className="text-sm">Interview: {formatWibDateTime(new Date(row.interviewAt))}{row.interviewPlace ? ` · ${row.interviewPlace}` : ''}</p>
         )}
         <div className="flex flex-wrap gap-2">
-          <a
-            href={`https://wa.me/${whatsappLinkNumber(row.phone)}?text=${waText}`} target="_blank" rel="noreferrer"
-            className={buttonClass({ variant: 'secondary', size: 'sm' })}
-          >
-            Chat WA {row.phone}
-          </a>
+          <WhatsappButton row={row} />
           <Button type="button" variant="ghost" size="sm" onClick={() => setOpenDetail(!openDetail)}>
             {openDetail ? 'Tutup rincian' : 'Lihat rincian & ubah status'}
           </Button>
@@ -305,41 +332,220 @@ function ApplicationCard({ row, today, onSaved }: { row: ApplicationRow; today: 
   );
 }
 
+/** Tempat interview terakhir yang dipakai, supaya tidak diketik ulang tiap kali (mis. "kantor kami" + link Google Maps). */
+function lastInterviewPlace(rows: ApplicationRow[]): string {
+  const used = rows.filter((r) => r.interviewPlace && r.statusChangedAt)
+    .sort((a, b) => (b.statusChangedAt ?? '').localeCompare(a.statusChangedAt ?? ''));
+  return used[0]?.interviewPlace ?? '';
+}
+
+/**
+ * Panggil interview sekaligus (owner 2026-12-07): satu jadwal untuk semua yang dicentang, bawaan besok jam 10.00.
+ * Sesudah tersimpan, tampil daftar tombol WA undangan (browser tidak mengizinkan membuka banyak WA sekaligus).
+ */
+function BulkInterviewDialog({ rows, today, place: initialPlace, onClose, onDone }: {
+  rows: ApplicationRow[]; today: string; place: string; onClose: () => void; onDone: () => void;
+}) {
+  const [date, setDate] = useState(nextDay(today));
+  const [time, setTime] = useState(DEFAULT_INTERVIEW_TIME);
+  const [place, setPlace] = useState(initialPlace);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [invited, setInvited] = useState<ApplicationRow[] | null>(null);
+
+  async function save() {
+    setError(null);
+    if (!date || !time || !place.trim()) return setError('Tanggal, jam, dan tempat wajib diisi.');
+    setBusy(true);
+    const result = await postJson('/api/recruitment', {
+      kind: 'bulk', status: 'INTERVIEW', ids: rows.map((r) => r.id), interviewDate: date, interviewTime: time, interviewPlace: place,
+    });
+    setBusy(false);
+    if (!result.ok) return setError(result.error ?? 'Gagal disimpan.');
+    const interviewAt = new Date(`${date}T${time}:00+07:00`).toISOString();
+    setInvited(rows.map((r) => ({ ...r, status: 'INTERVIEW', interviewAt, interviewPlace: place.trim() })));
+    onDone();
+  }
+
+  if (invited) {
+    return (
+      <Dialog open onClose={onClose} title="Kirim undangan WA" footer={<Button type="button" onClick={onClose}>Selesai</Button>}>
+        <div className="space-y-3">
+          <Alert tone="ok">{invited.length} pelamar dipanggil interview. Tekan tombol WA satu per satu untuk mengirim undangan.</Alert>
+          {invited.map((r) => (
+            <div key={r.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-2">
+              <span>{r.name} · {r.position}</span>
+              <WhatsappButton row={r} variant="primary" />
+            </div>
+          ))}
+        </div>
+      </Dialog>
+    );
+  }
+  return (
+    <Dialog
+      open onClose={onClose} title={`Panggil interview ${rows.length} pelamar`}
+      footer={(
+        <>
+          <Button type="button" variant="secondary" onClick={onClose}>Batal</Button>
+          <Button type="button" loading={busy} onClick={save}>Simpan & lanjut kirim WA</Button>
+        </>
+      )}
+    >
+      <div className="space-y-3">
+        <p>{rows.map((r) => r.name).join(', ')}</p>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field id="bulk-date" label="Tanggal interview" required>
+            <Input id="bulk-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
+          </Field>
+          <Field id="bulk-time" label="Jam (WIB)" required>
+            <Input id="bulk-time" type="time" value={time} onChange={(e) => setTime(e.target.value)} required />
+          </Field>
+        </div>
+        <Field id="bulk-place" label="Tempat" required hint="Ikut ke pesan WA dan halaman cek status. Boleh berisi link Google Maps kantor.">
+          <Textarea
+            id="bulk-place" value={place} onChange={(e) => setPlace(e.target.value)} className="min-h-16" required
+            placeholder="mis. kantor kami, Hammielion Petshop https://maps.app.goo.gl/..."
+          />
+        </Field>
+        {error && <Alert tone="danger">{error}</Alert>}
+      </div>
+    </Dialog>
+  );
+}
+
+function BulkRejectDialog({ rows, onClose, onDone }: { rows: ApplicationRow[]; onClose: () => void; onDone: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function reject() {
+    setBusy(true);
+    setError(null);
+    const result = await postJson('/api/recruitment', { kind: 'bulk', status: 'REJECTED', ids: rows.map((r) => r.id) });
+    setBusy(false);
+    if (!result.ok) return setError(result.error ?? 'Gagal disimpan.');
+    onDone();
+    onClose();
+  }
+  return (
+    <Dialog
+      open onClose={onClose} dismissible={false} title={`Tolak ${rows.length} pelamar?`}
+      footer={(
+        <>
+          <Button type="button" variant="secondary" onClick={onClose} disabled={busy}>Batal</Button>
+          <Button type="button" variant="danger" loading={busy} onClick={reject}>Ya, tolak</Button>
+        </>
+      )}
+    >
+      <div className="space-y-2">
+        <p>{rows.map((r) => r.name).join(', ')}</p>
+        <p className="text-ink-muted">Saat cek status, mereka melihat: &quot;Mohon maaf, Anda belum lolos untuk saat ini.&quot;</p>
+        {error && <Alert tone="danger">{error}</Alert>}
+      </div>
+    </Dialog>
+  );
+}
+
+type SortKey = 'NEWEST' | 'SCORE';
+
 /** Daftar pelamar untuk Owner/GM (permintaan owner 2026-12-07). */
 export function ApplicationsScreen({ rows, today }: { rows: ApplicationRow[]; today: string }) {
   const router = useRouter();
   const [status, setStatus] = useState<ApplicationStatus | 'ALL'>('NEW');
   const [position, setPosition] = useState('ALL');
+  const [sort, setSort] = useState<SortKey>('NEWEST');
+  const [selected, setSelected] = useState<Set<number>>(new Set());
+  const [dialog, setDialog] = useState<'INTERVIEW' | 'REJECT' | null>(null);
   const positions = useMemo(() => [...new Set(rows.map((r) => r.position))].sort(), [rows]);
   const counts = useMemo(() => {
     const map: Record<string, number> = {};
     for (const r of rows) map[r.status] = (map[r.status] ?? 0) + 1;
     return map;
   }, [rows]);
-  const shown = rows.filter((r) => (status === 'ALL' || r.status === status) && (position === 'ALL' || r.position === position));
+  const shown = useMemo(() => {
+    const list = rows.filter((r) => (status === 'ALL' || r.status === status) && (position === 'ALL' || r.position === position));
+    // Nilai tertinggi di atas; yang belum punya nilai paling bawah. Urutan bawaan server = terbaru dulu.
+    return sort === 'SCORE' ? [...list].sort((a, b) => (testScore(b.tests) ?? -1) - (testScore(a.tests) ?? -1)) : list;
+  }, [rows, status, position, sort]);
+  const selectable = (r: ApplicationRow) => r.status === 'NEW' || r.status === 'INTERVIEW';
+  const shownSelectable = shown.filter(selectable);
+  const picked = rows.filter((r) => selected.has(r.id) && selectable(r));
+  const allNew = picked.length > 0 && picked.every((r) => r.status === 'NEW');
+  const allShownPicked = shownSelectable.length > 0 && shownSelectable.every((r) => selected.has(r.id));
+
+  function toggle(id: number) {
+    const next = new Set(selected);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    setSelected(next);
+  }
+  function toggleAll() {
+    setSelected(allShownPicked ? new Set() : new Set(shownSelectable.map((r) => r.id)));
+  }
+  function changeTab(next: ApplicationStatus | 'ALL') {
+    setStatus(next);
+    setSelected(new Set());
+  }
+  function done() {
+    setSelected(new Set());
+    router.refresh();
+  }
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap gap-2">
         {(['NEW', 'INTERVIEW', 'ACCEPTED', 'REJECTED', 'ALL'] as const).map((s) => (
-          <Button key={s} type="button" size="sm" variant={status === s ? 'primary' : 'secondary'} onClick={() => setStatus(s)}>
+          <Button key={s} type="button" size="sm" variant={status === s ? 'primary' : 'secondary'} onClick={() => changeTab(s)}>
             {s === 'ALL' ? `Semua (${rows.length})` : `${STATUS_LABELS[s]} (${counts[s] ?? 0})`}
           </Button>
         ))}
       </div>
-      {positions.length > 1 && (
-        <div className="max-w-xs">
-          <Field id="flt-position" label="Posisi">
-            <Select id="flt-position" value={position} onChange={(e) => setPosition(e.target.value)}>
-              <option value="ALL">Semua posisi</option>
-              {positions.map((p) => <option key={p} value={p}>{p}</option>)}
+      <div className="flex flex-wrap items-end gap-3">
+        {positions.length > 1 && (
+          <div className="w-56">
+            <Field id="flt-position" label="Posisi">
+              <Select id="flt-position" value={position} onChange={(e) => setPosition(e.target.value)}>
+                <option value="ALL">Semua posisi</option>
+                {positions.map((p) => <option key={p} value={p}>{p}</option>)}
+              </Select>
+            </Field>
+          </div>
+        )}
+        <div className="w-56">
+          <Field id="flt-sort" label="Urutkan">
+            <Select id="flt-sort" value={sort} onChange={(e) => setSort(e.target.value as SortKey)}>
+              <option value="NEWEST">Lamaran terbaru</option>
+              <option value="SCORE">Nilai tes tertinggi</option>
             </Select>
           </Field>
+        </div>
+      </div>
+      {shownSelectable.length > 0 && (
+        <div className="sticky top-0 z-10 flex flex-wrap items-center gap-3 rounded-lg border border-line bg-surface p-3">
+          <label className="flex cursor-pointer items-center gap-2 text-sm">
+            <input type="checkbox" checked={allShownPicked} onChange={toggleAll} className="size-5 accent-current" />
+            Centang semua ({shownSelectable.length})
+          </label>
+          <span className="text-sm text-ink-muted">{picked.length} dicentang</span>
+          <div className="ml-auto flex flex-wrap gap-2">
+            <Button type="button" size="sm" disabled={!allNew} onClick={() => setDialog('INTERVIEW')}>Panggil interview</Button>
+            <Button type="button" size="sm" variant="danger" disabled={!picked.length} onClick={() => setDialog('REJECT')}>Tolak</Button>
+          </div>
+          {picked.length > 0 && !allNew && (
+            <p className="w-full text-xs text-ink-muted">Panggil interview hanya untuk pelamar berstatus Baru.</p>
+          )}
         </div>
       )}
       {shown.length === 0
         ? <EmptyState title="Belum ada pelamar di sini">Pelamar masuk lewat link/QR di Pengaturan Lowongan.</EmptyState>
-        : shown.map((row) => <ApplicationCard key={row.id} row={row} today={today} onSaved={() => router.refresh()} />)}
+        : shown.map((row) => (
+          <ApplicationCard
+            key={row.id} row={row} today={today} onSaved={() => router.refresh()}
+            selected={selectable(row) ? selected.has(row.id) : null} onToggle={() => toggle(row.id)}
+          />
+        ))}
+      {dialog === 'INTERVIEW' && (
+        <BulkInterviewDialog rows={picked} today={today} place={lastInterviewPlace(rows)} onClose={() => setDialog(null)} onDone={done} />
+      )}
+      {dialog === 'REJECT' && <BulkRejectDialog rows={picked} onClose={() => setDialog(null)} onDone={done} />}
     </div>
   );
 }
