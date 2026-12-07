@@ -122,6 +122,21 @@ describe.skipIf(!ADMIN_URL)('SO-4: selisih SO Bulanan ke slip', () => {
     expect(Object.keys(rows[0])).not.toContain('system_qty');
   });
 
+  it('view: Hitung Kantor (Tahap 2a) menggantikan selisih penjaga; selisih penjaga tetap terbaca', async () => {
+    await sql`update petshop.stock_opname_items set office_counted_at = '2026-12-12 03:00:00'::text::timestamp, office_variance_qty = -3,
+      office_witnesses = 'Budi, Ani', counted_by_hris_employee_id = ${ids.budi} where product_id = 4`;
+    try {
+      const [row] = await sql`select * from hris.pos_so_monthly_items where product_id = 4`;
+      expect(Number(row.variance_qty)).toBe(-3);
+      expect(Number(row.guard_variance_qty)).toBe(-1);
+      expect(row.office_witnesses).toBe('Budi, Ani');
+      expect(Object.keys(row)).not.toContain('office_system_qty');
+    } finally {
+      await sql`update petshop.stock_opname_items set office_counted_at = null, office_variance_qty = null, office_witnesses = null,
+        counted_by_hris_employee_id = null where product_id = 4`;
+    }
+  });
+
   it('Per penjaga: netto barang sendiri − persen kantor 20%; training & barang belum disetujui tidak ikut', async () => {
     const ani = await svc.soSlipItems(ids.ani, [P], P, AFTER_END);
     const line = ani.find((l) => l.lineKind === 'SO_VARIANCE')!;
