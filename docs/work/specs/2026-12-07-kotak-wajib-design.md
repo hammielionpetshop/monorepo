@@ -49,3 +49,26 @@ Dicatat di `AGENTS.md` (bagian "Kotak wajib") lewat branch `docs/aturan-kotak-wa
 ## Uji owner
 
 Tidak ada Panduan menu yang berubah: Panduan menjelaskan isian, bukan cara peringatan tampil.
+
+## Tahap 5 — Back Office POS Kasir (2026-12-07, `feat/pos-required-fields`)
+
+Berkas di `apps/backoffice/components/pos` dan `apps/backoffice/app/pos`. Kotak diberi `required`/`minLength` sesuai
+pemeriksaan layar & server, tombol diberi `data-check-required`, syarat "kotak kosong" dihapus dari `disabled`.
+Jendela Bayar memakai variabel baru `payDisabled` untuk tombol (kosong → ditunjuk penjaga), sedangkan `canSubmit` lama
+tetap menjaga `handleSubmit` dan Enter. Tombol tetap mati untuk isian terisi-tapi-salah: uang bayar kurang dari tagihan,
+bayar gabungan belum cukup, piutang tanpa pelanggan (pelanggan dipilih di luar jendela), total koreksi kurang bayar,
+harga/kelas harga belum ada, keranjang/daftar kosong, belum ada shift, belum ada rekening aktif.
+Pilihan berupa tombol (metode bayar, cara kirim PO Internal, daftar kasir Buka Shift, shift yang disetor, metode piutang,
+metode bayar grooming, umur kucing tahun/bulan) memakai `data-required` + `data-filled`; tombol foto Barang Rusak memakai
+`data-filled="false"` selama foto belum diambil untuk barang ber-qty. `data-required-scope` dipasang di jendela tanpa
+`role=dialog` (Satuan & Harga, Bayar, layar sukses Bayar), form Pelanggan baru, kotak Laporkan Setoran, Barcode, Hitung
+ulang SO per baris, dan bagian Jasa grooming. Grooming: Simpan Kucing memeriksa `#grooming-owner-pet` (pemilik baru +
+data kucing), tombol Tahan/Lunas/Tambah belanja/Bayar saat ambil memeriksa `#grooming-delivery` (alamat, pengantar, qty
+ongkir) supaya isian Jasa yang setengah jadi tidak menghalangi. Koreksi nota: Ajukan hanya memeriksa `#edit-reason-box`
+(tanpa PIN), Simpan Koreksi memeriksa alasan + PIN.
+Di luar path klaim ikut tersentuh: `components/ui/required-choice-dialog.tsx` mendapat prop `checkRequired` (tombol
+jendela wajib-jawab bisa memeriksa kotak wajib) — tanpa mengubah perilaku pemakai lain.
+Sengaja tidak ditandai: Tutup Shift (uang di laci boleh Rp0, kotak 0 tampil kosong), Tahan bill (nama opsional),
+qty SO Hitung (kosong saat ini tercatat 0 — temuan sampingan, tanya owner), qty Terima Barang & Edit PO Internal
+(minimal satu barang, bukan satu kotak), foto slip setoran (opsional), saringan/pencarian, Retur Internal & pilihan jenis
+retur (komponen bersama dengan Back Office → tahap Inventory).

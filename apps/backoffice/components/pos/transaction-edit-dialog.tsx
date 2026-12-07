@@ -236,16 +236,17 @@ export default function TransactionEditDialog({
     })),
   })
 
+  // Kotak kosong (alasan, PIN) tidak mematikan tombol: penjaga kotak wajib yang menunjuknya.
   const isFormReady =
     items.length > 0 &&
-    reason.trim().length >= 3 &&
     totals.paid >= totals.payable &&
     !isSubmitting
+  const reasonOk = reason.trim().length >= 3
 
-  const canSubmit = isFormReady && pin.length >= 4
+  const canSubmit = isFormReady && reasonOk && pin.length >= 4
 
   const handleAjukan = async () => {
-    if (!isFormReady) return
+    if (!isFormReady || !reasonOk) return
     setIsSubmitting(true)
     setError(null)
     try {
@@ -522,7 +523,7 @@ export default function TransactionEditDialog({
 
           {/* Alasan & PIN */}
           <div className="space-y-3">
-            <div>
+            <div id="edit-reason-box">
               <label htmlFor="edit-reason" className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
                 Alasan Koreksi
               </label>
@@ -532,6 +533,9 @@ export default function TransactionEditDialog({
                 onChange={(e) => setReason(e.target.value)}
                 rows={2}
                 maxLength={500}
+                required
+                minLength={3}
+                data-required-message="Tulis alasan koreksi (minimal 3 huruf)."
                 placeholder="Contoh: salah input qty, seharusnya 2 bukan 5"
                 className="mt-1 w-full px-3 py-2 text-sm border border-border rounded-lg bg-background text-foreground resize-none"
               />
@@ -546,6 +550,9 @@ export default function TransactionEditDialog({
                 inputMode="numeric"
                 value={pin}
                 onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                required
+                minLength={4}
+                data-required-message="Masukkan PIN petugas berwenang (minimal 4 angka)."
                 placeholder="••••"
                 className="mt-1 w-full h-[44px] px-3 text-sm tracking-[0.5em] text-center border border-border rounded-lg bg-background text-foreground"
               />
@@ -583,6 +590,7 @@ export default function TransactionEditDialog({
               <button
                 type="button"
                 onClick={handleAjukan}
+                data-check-required="#edit-reason-box"
                 disabled={!isFormReady}
                 className="flex-1 min-h-[52px] border border-primary text-primary font-semibold rounded-xl hover:bg-primary/10 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
               >
@@ -591,7 +599,8 @@ export default function TransactionEditDialog({
               <button
                 type="button"
                 onClick={handleSubmit}
-                disabled={!canSubmit}
+                data-check-required
+                disabled={!isFormReady}
                 className="flex-1 min-h-[52px] bg-primary text-primary-foreground font-semibold rounded-xl hover:bg-primary/90 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 {isSubmitting ? 'Menyimpan…' : 'Simpan Koreksi'}

@@ -60,7 +60,7 @@ export default function LineDiscountDialog({ productName, qty, unitPrice, curren
   const actions: RequiredChoiceAction[] = [
     { label: 'Batal', variant: 'secondary', onClick: onClose },
     ...(current ? [{ label: 'Hapus diskon', variant: 'destructive' as const, onClick: onRemove }] : []),
-    { label: 'Pasang diskon', variant: 'primary', onClick: save },
+    { label: 'Pasang diskon', variant: 'primary', onClick: save, checkRequired: true },
   ]
 
   const inputClass =
@@ -121,6 +121,8 @@ export default function LineDiscountDialog({ productName, qty, unitPrice, curren
             }}
             onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); save() } }}
             placeholder={mode === 'PERSEN' ? 'mis. 10' : 'mis. 2.000'}
+            required
+            data-required-message={mode === 'PERSEN' ? 'Isi besar diskon (%).' : 'Isi besar potongan.'}
             className={`${inputClass} font-semibold tabular-nums ${mode === 'PERSEN' ? 'pr-8' : ''}`}
           />
           {mode === 'PERSEN' && (
@@ -135,6 +137,8 @@ export default function LineDiscountDialog({ productName, qty, unitPrice, curren
           id="line-discount-reason"
           value={reasonCode}
           onChange={(e) => { setReasonCode(e.target.value); setError(null) }}
+          required
+          data-required-message="Pilih alasan diskon."
           className={inputClass}
         >
           <option value="">-- Pilih alasan --</option>
@@ -151,6 +155,8 @@ export default function LineDiscountDialog({ productName, qty, unitPrice, curren
             id="line-discount-note"
             type="text"
             maxLength={MANUAL_DISCOUNT_NOTE_MAX}
+            required
+            data-required-message="Tulis alasan diskonnya."
             value={reasonNote}
             onChange={(e) => { setReasonNote(e.target.value); setError(null) }}
             className={inputClass}

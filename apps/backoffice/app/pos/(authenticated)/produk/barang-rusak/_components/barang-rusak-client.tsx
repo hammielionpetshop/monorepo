@@ -320,6 +320,9 @@ export default function BarangRusakClient({ branchId }: { branchId: number }) {
                       type="button"
                       onClick={() => pickPhoto(i)}
                       disabled={it.uploadingPhoto}
+                      data-required
+                      data-filled={it.qty > 0 ? 'false' : 'true'}
+                      data-required-message="Foto barang ini wajib."
                       className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-md border border-dashed border-amber-500/60 text-amber-600 dark:text-amber-400 hover:bg-accent disabled:opacity-50"
                       aria-label={`Tambah foto ${it.productName} (wajib)`}
                       title="Foto wajib diisi"
@@ -407,7 +410,8 @@ export default function BarangRusakClient({ branchId }: { branchId: number }) {
         <button
           type="button"
           onClick={submit}
-          disabled={submitting || draft.length === 0 || missingPhoto}
+          data-check-required
+          disabled={submitting || draft.length === 0}
           className="w-full rounded-lg bg-destructive py-3 text-sm font-bold text-destructive-foreground transition-colors hover:bg-destructive/90 disabled:opacity-40 min-h-[48px]"
         >
           {submitting ? 'Menyimpan…' : 'Catat Barang Rusak'}

@@ -178,7 +178,7 @@ export default function CustomerSearchDialog({ onClose }: CustomerSearchDialogPr
 
         {/* Form tambah customer baru */}
         {isAdding ? (
-          <div className="flex-1 flex flex-col gap-3 pt-1">
+          <div className="flex-1 flex flex-col gap-3 pt-1" data-required-scope>
             <p className="text-sm text-muted-foreground -mt-1">Isi data pelanggan baru</p>
 
             {addError && (
@@ -201,6 +201,8 @@ export default function CustomerSearchDialog({ onClose }: CustomerSearchDialogPr
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
                 placeholder="Nama pelanggan"
+                required
+                data-required-message="Isi nama pelanggan."
                 className="w-full rounded-lg border border-border bg-background px-3 py-3 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary min-h-[44px]"
                 autoComplete="off"
                 // eslint-disable-next-line jsx-a11y/no-autofocus
@@ -227,6 +229,7 @@ export default function CustomerSearchDialog({ onClose }: CustomerSearchDialogPr
               <button
                 type="button"
                 onClick={handleSaveAndSelect}
+                data-check-required
                 disabled={isSaving}
                 className="flex-1 min-h-[44px] bg-primary text-primary-foreground rounded-md text-sm font-medium hover:bg-primary/90 transition-colors disabled:opacity-60"
               >

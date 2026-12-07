@@ -349,6 +349,17 @@ export default function CheckoutModal({
       : isDebt
         ? selectedPaymentMethodId !== null && customerId !== null
         : selectedPaymentMethodId !== null && isAmountValid
+  // Tombol Bayar tidak dimatikan karena kotak kosong (pengantar, metode, jumlah bayar):
+  // penjaga kotak wajib yang menunjuk kotaknya. Isian terisi-tapi-salah tetap mematikan.
+  // Pengantar kosong hanya ditunjuk bila kotak pilihannya tampil (daftar sudah termuat & tidak kosong).
+  const courierBoxMissing = needsCourier && courierId === '' && !(couriers && couriers.length > 0)
+  const payDisabled = loading || !isOnline || courierProblem !== null || freeShippingError !== null || courierBoxMissing
+    ? true
+    : splitMode
+      ? !splitValid
+      : isDebt
+        ? customerId === null
+        : amountPaid !== '' && !isAmountValid
 
   // Hotkey: Esc tutup, Alt+1..9 pilih metode, F1 uang pas, F2/F3/F4 pecahan tunai
   useEffect(() => {
@@ -712,7 +723,7 @@ export default function CheckoutModal({
 
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 print:hidden">
           <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
-          <div className="relative bg-card border border-border rounded-2xl p-6 w-full max-w-sm shadow-2xl z-10">
+          <div className="relative bg-card border border-border rounded-2xl p-6 w-full max-w-sm shadow-2xl z-10" data-required-scope>
             <div className="text-center mb-6">
               <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-green-100 dark:bg-green-900/30 text-green-600 mb-4">
                 <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor" className="w-8 h-8">
@@ -783,14 +794,20 @@ export default function CheckoutModal({
                 ) : (
                   <>
                     {shipNeedsMethod && (
-                      <div className="mb-2">
+                      <div
+                        className="mb-2"
+                        data-required
+                        data-filled={shipMethod ? 'true' : 'false'}
+                        data-required-message="Pilih cara kirim dulu."
+                      >
                         <TransferDeliveryPicker value={shipMethod} onChange={setShipMethod} />
                       </div>
                     )}
                     <button
                       type="button"
                       onClick={() => { void handleKirimSekarang() }}
-                      disabled={shipState === 'busy' || (shipNeedsMethod && !shipMethod)}
+                      data-check-required
+                      disabled={shipState === 'busy'}
                       className="w-full min-h-[48px] mb-1 rounded-xl bg-blue-600 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50 active:scale-[0.98] transition-all"
                     >
                       {shipState === 'busy' ? 'Mengirim...' : '🚚 Kirim Sekarang'}
@@ -829,7 +846,7 @@ export default function CheckoutModal({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
-      <div className="relative bg-card border border-border rounded-2xl p-6 w-full max-w-sm shadow-2xl z-10 max-h-[90vh] overflow-y-auto">
+      <div className="relative bg-card border border-border rounded-2xl p-6 w-full max-w-sm shadow-2xl z-10 max-h-[90vh] overflow-y-auto" data-required-scope>
         <div className="flex items-center justify-between mb-4">
           <h3 className="text-xl font-bold text-foreground">Pembayaran</h3>
           {!loading && (
@@ -912,6 +929,8 @@ export default function CheckoutModal({
                 id="checkout-courier"
                 value={courierId}
                 onChange={(e) => setCourierId(e.target.value)}
+                required
+                data-required-message="Pilih siapa yang mengantar."
                 className="w-full min-h-[40px] rounded-lg border border-input bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
               >
                 <option value="">-- Pilih pengantar --</option>
@@ -1078,7 +1097,12 @@ export default function CheckoutModal({
         ) : (
           /* ── Single payment ───────────────────────────────────── */
           <>
-            <div className="grid grid-cols-2 gap-2 mb-3">
+            <div
+              className="grid grid-cols-2 gap-2 mb-3"
+              data-required
+              data-filled={selectedPaymentMethodId !== null ? 'true' : 'false'}
+              data-required-message="Pilih metode pembayaran."
+            >
               {paymentMethods.map((pm, idx) => (
                 <button
                   key={pm.id}
@@ -1147,6 +1171,8 @@ export default function CheckoutModal({
                       if (e.key === 'Enter' && canSubmit) { e.preventDefault(); handleSubmit() }
                     }}
                     placeholder="0"
+                    required
+                    data-required-message="Isi jumlah bayar."
                     className="w-full px-4 py-4 bg-background border border-input rounded-xl text-lg font-bold text-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary transition-all min-h-[52px] tabular-nums"
                   />
                   {amountPaid && !isAmountValid && (
@@ -1223,7 +1249,8 @@ export default function CheckoutModal({
         <button
           type="button"
           onClick={handleSubmit}
-          disabled={!canSubmit}
+          data-check-required
+          disabled={payDisabled}
           className="w-full min-h-[52px] bg-primary text-primary-foreground rounded-xl text-base font-bold hover:opacity-90 active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed transition-all shadow-lg shadow-primary/20 flex items-center justify-center gap-2"
         >
           {loading ? (

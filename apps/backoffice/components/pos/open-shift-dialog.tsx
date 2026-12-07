@@ -210,6 +210,8 @@ export default function OpenShiftDialog({
               value={openingCash ? parseInt(openingCash, 10).toLocaleString('id-ID') : ''}
               onChange={(e) => setOpeningCash(e.target.value.replace(/\D/g, ''))}
               placeholder="Contoh: 500.000"
+              required
+              data-required-message="Isi modal awal."
               className="w-full border border-border rounded-lg px-3 py-2 text-sm bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-primary min-h-[44px]"
             />
           </div>
@@ -237,7 +239,12 @@ export default function OpenShiftDialog({
             ) : users.length === 0 ? (
               <p className="text-sm text-muted-foreground">Tidak ada kasir ditemukan</p>
             ) : (
-              <div className="space-y-2 max-h-48 overflow-y-auto border border-border rounded-lg p-2 bg-background">
+              <div
+                className="space-y-2 max-h-48 overflow-y-auto border border-border rounded-lg p-2 bg-background"
+                data-required
+                data-filled={selectedCashiers.length > 0 ? 'true' : 'false'}
+                data-required-message="Pilih minimal satu kasir."
+              >
                 {users.map((user) => (
                   <label
                     key={user.id}

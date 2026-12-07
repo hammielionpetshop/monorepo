@@ -189,6 +189,8 @@ export default function ExpenseDialog({
               id="expense-category"
               value={categoryId}
               onChange={(e) => setCategoryId(e.target.value)}
+              required
+              data-required-message="Pilih kategori pengeluaran."
               className="w-full rounded-lg border border-border bg-background px-3 py-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary min-h-[44px]"
               disabled={isSubmitting || categories === null}
             >
@@ -219,6 +221,8 @@ export default function ExpenseDialog({
               value={keterangan}
               onChange={(e) => setKeterangan(e.target.value)}
               placeholder="Contoh: Beli air galon 2 buah"
+              required
+              data-required-message="Tulis keterangan pengeluaran."
               className="w-full rounded-lg border border-border bg-background px-3 py-3 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary min-h-[44px]"
               autoComplete="off"
               // eslint-disable-next-line jsx-a11y/no-autofocus
@@ -241,6 +245,8 @@ export default function ExpenseDialog({
               value={amount ? parseInt(amount, 10).toLocaleString('id-ID') : ''}
               onChange={(e) => setAmount(e.target.value.replace(/\D/g, ''))}
               placeholder="0"
+              required
+              data-required-message="Isi jumlah pengeluaran."
               className="w-full rounded-lg border border-border bg-background px-3 py-3 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary min-h-[44px]"
               disabled={isSubmitting}
             />

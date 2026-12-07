@@ -431,7 +431,12 @@ export default function InternalPoDrawer({ hasActiveCart, onClose, onImported, o
             {detail && !loading && (
               <>
               {detail.convertedTransactionId && shipNeedsMethod && (
-                <div className="border-t border-border px-4 pt-3">
+                <div
+                  className="border-t border-border px-4 pt-3"
+                  data-required
+                  data-filled={shipMethod ? 'true' : 'false'}
+                  data-required-message="Pilih cara kirim dulu."
+                >
                   <TransferDeliveryPicker value={shipMethod} onChange={setShipMethod} />
                 </div>
               )}
@@ -440,7 +445,8 @@ export default function InternalPoDrawer({ hasActiveCart, onClose, onImported, o
                   <button
                     type="button"
                     onClick={handleConfirmShip}
-                    disabled={busy || (shipNeedsMethod && !shipMethod)}
+                    data-check-required
+                    disabled={busy}
                     className="flex-1 min-h-[48px] rounded-xl bg-primary text-primary-foreground text-sm font-bold hover:opacity-90 disabled:opacity-40 active:scale-[0.98] transition-all"
                   >
                     Konfirmasi Pengiriman

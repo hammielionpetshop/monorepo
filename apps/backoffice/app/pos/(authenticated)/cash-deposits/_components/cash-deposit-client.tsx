@@ -105,7 +105,9 @@ export default function CashDepositClient() {
   useEffect(() => { if (!amountTouched) setAmount(formatRupiahInput(total)) }, [total, amountTouched])
 
   async function submit() {
-    if (!picked.length || bankId === '' || uploading) return
+    if (uploading) return
+    if (!picked.length) return setError('Centang minimal satu shift yang disetor.')
+    if (bankId === '') return setError('Pilih rekening tujuan.')
     setBusy(true)
     setError(null)
     try {
@@ -175,7 +177,7 @@ export default function CashDepositClient() {
           </div>
 
           {formOpen && (
-            <div className="rounded-lg border border-border bg-card p-4 space-y-3">
+            <div className="rounded-lg border border-border bg-card p-4 space-y-3" data-required-scope>
               <h2 className="font-semibold text-foreground">Laporkan Setoran</h2>
               {drawerGroups.length > 1 && (
                 <div className="space-y-1">
@@ -195,7 +197,12 @@ export default function CashDepositClient() {
                   </div>
                 </div>
               )}
-              <div className="max-h-64 overflow-y-auto rounded-lg border border-border">
+              <div
+                className="max-h-64 overflow-y-auto rounded-lg border border-border"
+                data-required
+                data-filled={picked.length > 0 ? 'true' : 'false'}
+                data-required-message="Centang minimal satu shift yang disetor."
+              >
                 {visibleShifts.map((s) => (
                   <label key={s.shiftId} className="flex items-center gap-3 border-b border-border px-3 py-2 last:border-0 text-sm">
                     <input
@@ -225,7 +232,7 @@ export default function CashDepositClient() {
                     <span className="block text-xs text-muted-foreground">Rekening setoran toko ini tetap — tidak bisa diganti.</span>
                   </span>
                 ) : (
-                  <select value={bankId} onChange={(e) => setBankId(e.target.value ? Number(e.target.value) : '')} className={input}>
+                  <select value={bankId} onChange={(e) => setBankId(e.target.value ? Number(e.target.value) : '')} required data-required-message="Pilih rekening tujuan." className={input}>
                     <option value="">— pilih rekening —</option>
                     {data.banks.map((b) => (
                       <option key={b.id} value={b.id}>{b.name}{b.bankName ? ` · ${b.bankName}` : ''}{b.accountNumber ? ` •••• ${b.accountNumber.slice(-4)}` : ''}</option>
@@ -236,7 +243,7 @@ export default function CashDepositClient() {
               <div className="grid grid-cols-2 gap-3">
                 <label className="block text-sm">
                   <span className="mb-1 block font-medium">Nominal disetor</span>
-                  <input inputMode="numeric" value={amount} onChange={(e) => { setAmountTouched(true); setAmount(formatRupiahInput(e.target.value)) }} className={`${input} text-right tabular-nums`} />
+                  <input inputMode="numeric" value={amount} onChange={(e) => { setAmountTouched(true); setAmount(formatRupiahInput(e.target.value)) }} required data-required-message="Isi nominal yang disetor." className={`${input} text-right tabular-nums`} />
                 </label>
                 <label className="block text-sm">
                   <span className="mb-1 block font-medium">Tanggal setor</span>
@@ -250,7 +257,8 @@ export default function CashDepositClient() {
                 <button
                   type="button"
                   onClick={submit}
-                  disabled={busy || uploading || picked.length === 0 || bankId === ''}
+                  data-check-required
+                  disabled={busy || uploading || data.banks.length === 0}
                   className="min-h-[44px] rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
                 >
                   {busy ? 'Mengirim…' : 'Kirim ke Finance'}

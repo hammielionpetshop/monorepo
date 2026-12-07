@@ -193,6 +193,9 @@ export default function VoidPinDialog({
               onChange={(e) => { setReason(e.target.value); setError('') }}
               disabled={isProcessing}
               maxLength={500}
+              required
+              minLength={3}
+              data-required-message="Tulis alasan pembatalan (minimal 3 huruf)."
               rows={3}
               placeholder="Alasan pembatalan…"
               className="w-full bg-muted border border-border rounded-xl px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/50 disabled:opacity-50"
@@ -216,7 +219,7 @@ export default function VoidPinDialog({
               </button>
               <button
                 type="submit"
-                disabled={reason.trim().length < 3 || isProcessing}
+                disabled={isProcessing}
                 className="flex-1 min-h-[44px] bg-primary text-primary-foreground font-semibold rounded-xl hover:bg-primary/90 disabled:opacity-40 transition-colors"
               >
                 {isProcessing ? 'Mengirim...' : 'Ajukan'}
@@ -234,6 +237,9 @@ export default function VoidPinDialog({
             type="password"
             inputMode="numeric"
             maxLength={6}
+            required
+            minLength={4}
+            data-required-message="Masukkan PIN Owner (minimal 4 angka)."
             value={pin}
             onChange={(e) => {
               setPin(e.target.value.replace(/\D/g, ''))
@@ -264,7 +270,7 @@ export default function VoidPinDialog({
             </button>
             <button
               type="submit"
-              disabled={pin.length < 4 || isProcessing}
+              disabled={isProcessing}
               className="flex-1 min-h-[44px] bg-destructive text-destructive-foreground font-semibold rounded-xl hover:bg-destructive/90 disabled:opacity-40 transition-colors"
             >
               {isProcessing ? 'Memproses...' : 'Konfirmasi Void'}

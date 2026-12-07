@@ -205,12 +205,14 @@ export default function BarcodeToolClient() {
           </div>
 
           {/* Input barcode + scan */}
-          <div className="space-y-2">
+          <div className="space-y-2" data-required-scope>
             <div className="flex gap-2">
               <input
                 value={newCode}
                 onChange={(e) => setNewCode(e.target.value)}
                 placeholder="Kode barcode"
+                required
+                data-required-message="Ketik atau scan kode barcode dulu."
                 inputMode="numeric"
                 className="flex-1 px-3 py-3 bg-card border border-border rounded-xl text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary"
               />
@@ -226,7 +228,8 @@ export default function BarcodeToolClient() {
             <button
               type="button"
               onClick={saveBarcode}
-              disabled={saving || !newCode.trim()}
+              data-check-required
+              disabled={saving}
               className="w-full flex items-center justify-center gap-2 py-3 bg-primary text-primary-foreground rounded-xl font-semibold disabled:opacity-50 active:opacity-80"
             >
               {saving ? <Loader2 className="w-5 h-5 animate-spin" /> : <Check className="w-5 h-5" />}

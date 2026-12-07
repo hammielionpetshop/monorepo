@@ -237,7 +237,7 @@ export default function UomPriceDialog({
     <div
       className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 p-4"
     >
-      <div className="bg-card border border-border rounded-xl w-full max-w-sm shadow-xl overflow-hidden">
+      <div className="bg-card border border-border rounded-xl w-full max-w-sm shadow-xl overflow-hidden" data-required-scope>
         {/* Header */}
         <div className="px-5 py-4 border-b border-border">
           <p className="text-xs text-muted-foreground uppercase tracking-wider mb-0.5">Pilih UOM & Harga</p>
@@ -378,6 +378,8 @@ export default function UomPriceDialog({
                 inputMode="numeric"
                 value={qty === 0 ? '' : qty.toLocaleString('id-ID')}
                 placeholder="0"
+                required
+                data-required-message="Isi jumlah dulu."
                 onChange={(e) => {
                   const digits = e.target.value.replace(/\D/g, '')
                   handleQtyChange(digits ? parseInt(digits, 10) : 0)
@@ -427,7 +429,8 @@ export default function UomPriceDialog({
           <button
             type="button"
             onClick={handleConfirm}
-            disabled={!canConfirm}
+            data-check-required
+            disabled={!selectedPrice || !selectedTier}
             className={`flex-1 font-semibold rounded-lg min-h-[48px] transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
               isOverStock
                 ? 'bg-amber-500 text-white hover:bg-amber-600'

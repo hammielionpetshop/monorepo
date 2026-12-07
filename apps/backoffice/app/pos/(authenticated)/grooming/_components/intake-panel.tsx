@@ -420,6 +420,8 @@ export default function IntakePanel(props: Props) {
         </div>
       )}
 
+      {/* ── PEMILIK & KUCING ── (satu cakupan kotak wajib untuk tombol Simpan Kucing) */}
+      <div id="grooming-owner-pet" className="space-y-4">
       {/* ── PEMILIK ── */}
       <section className={boxClass}>
         <h2 className={titleClass}>1. Pemilik</h2>
@@ -437,11 +439,11 @@ export default function IntakePanel(props: Props) {
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <label className="mb-1 block text-sm font-medium">Nama pemilik *</label>
-              <input className={inputClass} value={newOwner.name} maxLength={100} onChange={(e) => setNewOwner({ ...newOwner, name: e.target.value })} />
+              <input className={inputClass} value={newOwner.name} maxLength={100} required data-required-message="Isi nama pemilik." onChange={(e) => setNewOwner({ ...newOwner, name: e.target.value })} />
             </div>
             <div>
               <label className="mb-1 block text-sm font-medium">Nomor HP *</label>
-              <input className={inputClass} type="tel" inputMode="numeric" value={newOwner.phone} maxLength={20} onChange={(e) => setNewOwner({ ...newOwner, phone: e.target.value })} />
+              <input className={inputClass} type="tel" inputMode="numeric" value={newOwner.phone} maxLength={20} required data-required-message="Isi nomor HP pemilik." onChange={(e) => setNewOwner({ ...newOwner, phone: e.target.value })} />
             </div>
             <p className="text-xs text-muted-foreground sm:col-span-2">
               Pemilik baru otomatis menjadi pelanggan. Isi data kucingnya di bawah, lalu tekan Simpan Kucing.
@@ -527,19 +529,24 @@ export default function IntakePanel(props: Props) {
             <div className="mt-3 grid gap-3 rounded-md border border-border p-3 sm:grid-cols-2">
               <div className="sm:col-span-2">
                 <label className="mb-1 block text-sm font-medium">Nama kucing *</label>
-                <input className={inputClass} value={petForm.name} maxLength={100} onChange={(e) => setPetForm({ ...petForm, name: e.target.value })} />
+                <input className={inputClass} value={petForm.name} maxLength={100} required data-required-message="Isi nama kucing." onChange={(e) => setPetForm({ ...petForm, name: e.target.value })} />
               </div>
               <div>
                 <label className="mb-1 block text-sm font-medium">Jenis *</label>
-                <input className={inputClass} value={petForm.species} maxLength={60} placeholder="mis. Persia, Domestik" onChange={(e) => setPetForm({ ...petForm, species: e.target.value })} />
+                <input className={inputClass} value={petForm.species} maxLength={60} placeholder="mis. Persia, Domestik" required data-required-message="Isi jenis kucing." onChange={(e) => setPetForm({ ...petForm, species: e.target.value })} />
               </div>
               <div>
                 <label className="mb-1 block text-sm font-medium">Warna *</label>
-                <input className={inputClass} value={petForm.color} maxLength={60} placeholder="mis. putih, oranye" onChange={(e) => setPetForm({ ...petForm, color: e.target.value })} />
+                <input className={inputClass} value={petForm.color} maxLength={60} placeholder="mis. putih, oranye" required data-required-message="Isi warna kucing." onChange={(e) => setPetForm({ ...petForm, color: e.target.value })} />
               </div>
               <div className="sm:col-span-2">
                 <label className="mb-1 block text-sm font-medium">Umur *</label>
-                <div className="grid grid-cols-2 gap-3">
+                <div
+                  className="grid grid-cols-2 gap-3"
+                  data-required
+                  data-filled={Number(petForm.ageYears || 0) > 0 || Number(petForm.ageMonths || 0) > 0 ? 'true' : 'false'}
+                  data-required-message="Isi umur kucing (tahun atau bulan)."
+                >
                   <div className="flex items-center gap-2">
                     <input className={inputClass} type="number" min="0" max="40" value={petForm.ageYears} onChange={(e) => setPetForm({ ...petForm, ageYears: e.target.value })} />
                     <span className="text-sm text-muted-foreground">tahun</span>
@@ -551,7 +558,7 @@ export default function IntakePanel(props: Props) {
                 </div>
               </div>
               <div className="flex gap-2 sm:col-span-2">
-                <button type="button" disabled={savingPet} onClick={() => { void savePet() }} className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50">
+                <button type="button" disabled={savingPet} data-check-required="#grooming-owner-pet" onClick={() => { void savePet() }} className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50">
                   {savingPet ? 'Menyimpan…' : 'Simpan Kucing'}
                 </button>
                 {owner && (
@@ -564,15 +571,16 @@ export default function IntakePanel(props: Props) {
           )}
         </section>
       )}
+      </div>
 
       {/* ── JASA UNTUK KUCING INI ── */}
       {owner && selectedPet && (
-        <section className={boxClass}>
+        <section className={boxClass} data-required-scope>
           <h2 className={titleClass}>3. Jasa untuk {selectedPet.name}</h2>
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <label className="mb-1 block text-sm font-medium">Jasa *</label>
-              <select className={inputClass} value={serviceId} onChange={(e) => setServiceId(e.target.value)}>
+              <select className={inputClass} value={serviceId} required data-required-message="Pilih jasanya." onChange={(e) => setServiceId(e.target.value)}>
                 <option value="">-- Pilih jasa --</option>
                 {services.map((s) => {
                   const p = priceForTier(s.tierPrices, tier)
@@ -586,7 +594,7 @@ export default function IntakePanel(props: Props) {
             </div>
             <div>
               <label className="mb-1 block text-sm font-medium">Groomer * (1 orang)</label>
-              <select className={inputClass} value={groomerId} onChange={(e) => setGroomerId(e.target.value)}>
+              <select className={inputClass} value={groomerId} required data-required-message="Pilih groomer yang mengerjakan." onChange={(e) => setGroomerId(e.target.value)}>
                 <option value="">-- Pilih groomer --</option>
                 {groomers.map((g) => (
                   <option key={g.id} value={g.id}>{g.name}</option>
@@ -600,11 +608,13 @@ export default function IntakePanel(props: Props) {
                 rows={2}
                 maxLength={500}
                 value={condition}
+                required
+                data-required-message="Tulis kondisi kucing hari ini."
                 onChange={(e) => setCondition(e.target.value)}
                 placeholder="mis. sehat; ada luka kecil di telinga kiri; galak kalau dipegang perutnya"
               />
             </div>
-            <button type="button" onClick={addLine} className="justify-self-start rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90">
+            <button type="button" onClick={addLine} data-check-required className="justify-self-start rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90">
               + Tambah ke daftar
             </button>
           </div>
@@ -613,7 +623,7 @@ export default function IntakePanel(props: Props) {
 
       {/* ── DELIVERY ── */}
       {owner && lines.length > 0 && (
-        <section className={boxClass}>
+        <section id="grooming-delivery" className={boxClass}>
           <h2 className={titleClass}>4. Delivery (antar-jemput)</h2>
           <div className="flex gap-2">
             {[false, true].map((value) => (
@@ -633,14 +643,14 @@ export default function IntakePanel(props: Props) {
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
               <div className="sm:col-span-2">
                 <label className="mb-1 block text-sm font-medium">Alamat *</label>
-                <textarea className={inputClass} rows={2} maxLength={500} value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Nama jalan, nomor rumah, patokan" />
+                <textarea className={inputClass} rows={2} maxLength={500} value={address} required data-required-message="Isi alamat antar-jemput." onChange={(e) => setAddress(e.target.value)} placeholder="Nama jalan, nomor rumah, patokan" />
                 <p className="mt-1 text-xs text-muted-foreground">
                   Tersimpan di data pelanggan. Boleh dilengkapi kapan saja (mis. tambah nomor rumah).
                 </p>
               </div>
               <div>
                 <label className="mb-1 block text-sm font-medium">Pengantar-jemput *</label>
-                <select className={inputClass} value={courierId} onChange={(e) => setCourierId(e.target.value)}>
+                <select className={inputClass} value={courierId} required data-required-message="Pilih pengantar-jemputnya." onChange={(e) => setCourierId(e.target.value)}>
                   <option value="">-- Pilih pengantar --</option>
                   {couriers.map((c) => (
                     <option key={c.id} value={c.id}>{c.name}</option>
@@ -653,7 +663,7 @@ export default function IntakePanel(props: Props) {
               <div>
                 <label className="mb-1 block text-sm font-medium">Ongkos kirim (qty × {formatRp(ongkirUnit)}) *</label>
                 <div className="flex items-center gap-2">
-                  <input className={inputClass} type="number" min="1" inputMode="numeric" value={effectiveOngkirQty} disabled={freeDelivery} onChange={(e) => setOngkirQty(e.target.value)} placeholder="mis. 15" />
+                  <input className={inputClass} type="number" min="1" inputMode="numeric" value={effectiveOngkirQty} disabled={freeDelivery} required data-required-message="Isi qty ongkos kirim." onChange={(e) => setOngkirQty(e.target.value)} placeholder="mis. 15" />
                   <span className="whitespace-nowrap text-sm font-semibold">
                     = {formatRp(Number(effectiveOngkirQty) > 0 ? Number(effectiveOngkirQty) * ongkirUnit : 0)}
                   </span>
@@ -738,6 +748,7 @@ export default function IntakePanel(props: Props) {
             <button
               type="button"
               disabled={lines.length === 0 || holding}
+              data-check-required="#grooming-delivery"
               onClick={() => { void holdNow() }}
               className="rounded-lg border-2 border-sky-500/50 bg-sky-500/10 px-4 py-3 text-sm font-semibold text-sky-800 hover:bg-sky-500/20 disabled:opacity-50 dark:text-sky-200"
             >
@@ -746,6 +757,7 @@ export default function IntakePanel(props: Props) {
             <button
               type="button"
               disabled={lines.length === 0 || !canMakeNota}
+              data-check-required="#grooming-delivery"
               onClick={() => openCheckout(false)}
               className="rounded-lg bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
             >
@@ -754,6 +766,7 @@ export default function IntakePanel(props: Props) {
             <button
               type="button"
               disabled={lines.length === 0 || !canMakeNota}
+              data-check-required="#grooming-delivery"
               onClick={addShopping}
               className="rounded-lg border border-primary/40 bg-primary/10 px-4 py-3 text-sm font-semibold text-primary hover:bg-primary/20 disabled:opacity-50"
             >
@@ -762,6 +775,7 @@ export default function IntakePanel(props: Props) {
             <button
               type="button"
               disabled={lines.length === 0 || !canMakeNota}
+              data-check-required="#grooming-delivery"
               onClick={() => openCheckout(true)}
               className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm font-semibold text-amber-800 hover:bg-amber-500/20 disabled:opacity-50"
             >
