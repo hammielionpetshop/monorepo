@@ -66,15 +66,16 @@ export default function FreeShippingSetting({ initialValue }: { initialValue: nu
         Saat kasir mencentang &quot;Gratis ongkir&quot;, ongkir tercatat sebesar nilai ini (ditanggung toko), pelanggan tidak
         membayar, dan pengantar tidak mendapat bonus. Harus kelipatan Rp 1.000.
       </p>
-      <div className="flex flex-wrap items-end gap-2">
+      <div data-required-scope className="flex flex-wrap items-end gap-2">
         <div className="w-48">
           <label className="mb-1 block text-xs font-medium text-muted-foreground">Rupiah</label>
-          <input className={inputClass} inputMode="numeric" value={draft} onChange={(e) => setDraft(e.target.value)} />
+          <input className={inputClass} inputMode="numeric" value={draft} onChange={(e) => setDraft(e.target.value)} required data-required-message="Isi nilai gratis ongkir (Rupiah)." />
         </div>
         <button
           type="button"
-          disabled={busy || !(next > 0) || next === value}
+          disabled={busy || (draft.trim() !== '' && !(next > 0)) || next === value}
           onClick={() => setConfirming(true)}
+          data-check-required
           className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
         >
           Simpan

@@ -194,6 +194,8 @@ export default function UserForm({ user, roles, branches }: Props) {
             type="text"
             value={form.name}
             onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+            required
+            data-required-message="Isi nama."
             maxLength={100}
             placeholder="Nama lengkap"
             className={inputClass}
@@ -209,6 +211,8 @@ export default function UserForm({ user, roles, branches }: Props) {
             type="text"
             value={form.username}
             onChange={(e) => setForm((f) => ({ ...f, username: e.target.value }))}
+            required
+            data-required-message="Isi username."
             maxLength={50}
             placeholder="Untuk login backoffice"
             autoComplete="off"
@@ -292,6 +296,8 @@ export default function UserForm({ user, roles, branches }: Props) {
             id="user-role"
             value={form.roleId}
             onChange={(e) => setForm((f) => ({ ...f, roleId: e.target.value ? Number(e.target.value) : '' }))}
+            required
+            data-required-message="Pilih role."
             className={inputClass}
           >
             <option value="">Pilih role</option>
@@ -309,6 +315,8 @@ export default function UserForm({ user, roles, branches }: Props) {
             id="user-branch"
             value={form.branchId}
             onChange={(e) => setForm((f) => ({ ...f, branchId: e.target.value ? Number(e.target.value) : '' }))}
+            required
+            data-required-message="Pilih cabang utama."
             className={inputClass}
           >
             <option value="">Pilih cabang</option>

@@ -119,6 +119,8 @@ export function SlotCard({
             onChange={(e) => onChange({ ...slot, value: e.target.value })}
             placeholder="Rupiah"
             aria-label={`Nilai ${title}`}
+            required
+            data-required-message="Isi besar potongan / harga promo (Rupiah)."
           />
         )}
         {onRemove && (
@@ -138,6 +140,8 @@ export function SlotCard({
               value={slot.qty}
               onChange={(e) => onChange({ ...slot, qty: e.target.value })}
               aria-label={`Jumlah ${title}`}
+              required
+              data-required-message="Isi jumlah pcs."
             />
           </>
         )}
@@ -183,7 +187,12 @@ export function SlotCard({
 
       {!full && (
         <>
-          <div className="flex flex-wrap items-center gap-2">
+          <div
+            className="flex flex-wrap items-center gap-2"
+            data-required
+            data-filled={slot.members.length > 0 ? 'true' : 'false'}
+            data-required-message={single ? 'Pilih barang promonya.' : 'Pilih sekurangnya satu barang.'}
+          >
             <input
               className={`${inputClass} min-w-48 flex-1`}
               value={query}

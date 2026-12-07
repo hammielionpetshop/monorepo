@@ -124,6 +124,8 @@ export default function BranchForm({ branch, onSuccess, onCancel, onSubmittingCh
           value={form.code}
           onChange={(e) => setForm((f) => ({ ...f, code: e.target.value.toUpperCase() }))}
           readOnly={isEdit}
+          required={!isEdit}
+          data-required-message="Isi kode cabang."
           maxLength={20}
           placeholder="Mis. CABANG-01"
           className={
@@ -148,6 +150,8 @@ export default function BranchForm({ branch, onSuccess, onCancel, onSubmittingCh
           type="text"
           value={form.name}
           onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+          required
+          data-required-message="Isi nama cabang."
           maxLength={100}
           placeholder="Nama cabang"
           className="w-full px-3 py-2 text-sm border border-border rounded-md bg-background text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
@@ -163,6 +167,8 @@ export default function BranchForm({ branch, onSuccess, onCancel, onSubmittingCh
           type="text"
           value={form.receiptName}
           onChange={(e) => setForm((f) => ({ ...f, receiptName: e.target.value }))}
+          required
+          data-required-message="Isi nama di struk."
           maxLength={100}
           placeholder="HAMMIELION"
           className="w-full px-3 py-2 text-sm border border-border rounded-md bg-background text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"

@@ -220,12 +220,12 @@ export default async function TutupBulanPage({ searchParams }: {
                   <input type="hidden" name="bulan" value={selected} />
                   <label className="block">
                     <span className="mb-1 block font-medium">Ketik &quot;{confirmLabel(selected)}&quot; untuk memastikan</span>
-                    <input name="konfirmasi" required autoComplete="off" className="w-full max-w-xs rounded-md border border-border bg-background px-2 py-1.5" />
+                    <input name="konfirmasi" required data-required-message={`Ketik "${confirmLabel(selected)}" untuk memastikan.`} autoComplete="off" className="w-full max-w-xs rounded-md border border-border bg-background px-2 py-1.5" />
                   </label>
                   {preview!.items.length > 0 && (
                     <label className="block">
                       <span className="mb-1 block font-medium">Alasan menutup dengan catatan (wajib, min. {NOTE_MIN} huruf)</span>
-                      <textarea name="catatan" required minLength={NOTE_MIN} defaultValue={q.catatan ?? ''} rows={3}
+                      <textarea name="catatan" required minLength={NOTE_MIN} data-required-message={`Tulis alasan menutup dengan catatan, minimal ${NOTE_MIN} huruf.`} defaultValue={q.catatan ?? ''} rows={3}
                         className="w-full rounded-md border border-border bg-background px-2 py-1.5" />
                     </label>
                   )}
