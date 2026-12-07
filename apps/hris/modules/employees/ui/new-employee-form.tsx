@@ -63,7 +63,7 @@ export function NewEmployeeForm({ branches, positions, today }: { branches: Opti
       {step === 1 && (
         <form onSubmit={next} className="space-y-4">
           <StepLabel step={1} total={3} title="Data diri" />
-          <Field id="name" label="Nama lengkap"><Input id="name" value={form.name} onChange={set('name')} autoFocus required /></Field>
+          <Field id="name" label="Nama lengkap" required><Input id="name" value={form.name} onChange={set('name')} autoFocus required minLength={2} /></Field>
           <Field id="phone" label="Nomor HP" hint="Boleh menyusul; diisi karyawan sendiri.">
             <Input id="phone" inputMode="tel" value={form.phone} onChange={set('phone')} />
           </Field>
@@ -82,13 +82,13 @@ export function NewEmployeeForm({ branches, positions, today }: { branches: Opti
       {step === 2 && (
         <form onSubmit={next} className="space-y-4">
           <StepLabel step={2} total={3} title="Penempatan" />
-          <Field id="branchId" label="Cabang">
+          <Field id="branchId" label="Cabang" required>
             <Select id="branchId" value={form.branchId} onChange={set('branchId')} required>
               <option value="">Pilih cabang</option>
               {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
             </Select>
           </Field>
-          <Field id="positionId" label="Jabatan" hint="Departemen mengikuti jabatan.">
+          <Field id="positionId" label="Jabatan" hint="Departemen mengikuti jabatan." required>
             <Select id="positionId" value={form.positionId} onChange={set('positionId')} required>
               <option value="">Pilih jabatan</option>
               {positions.map((p) => <option key={p.id} value={p.id}>{p.name} — {p.departmentName}</option>)}
@@ -99,7 +99,7 @@ export function NewEmployeeForm({ branches, positions, today }: { branches: Opti
               {WORK_STATUSES.map((s) => <option key={s} value={s}>{WORK_STATUS_LABELS[s]}</option>)}
             </Select>
           </Field>
-          <Field id="joinedOn" label="Tanggal bergabung">
+          <Field id="joinedOn" label="Tanggal bergabung" required>
             <Input id="joinedOn" type="date" value={form.joinedOn} onChange={set('joinedOn')} required />
           </Field>
           {error && <Alert tone="danger">{error}</Alert>}

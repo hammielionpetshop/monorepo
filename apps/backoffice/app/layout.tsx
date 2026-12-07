@@ -7,6 +7,7 @@ import NavigationProgress from './_components/navigation-progress'
 import ServiceWorkerRegister from './_components/service-worker-register'
 import { ConnectionProvider } from '@/components/connection/connection-provider'
 import { Toaster } from 'sonner'
+import { RequiredGuard } from '@/components/ui/required-guard'
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -52,6 +53,7 @@ export default function RootLayout({
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
           <NavigationProgress />
           <ServiceWorkerRegister />
+          <RequiredGuard />
           <ConnectionProvider>{children}</ConnectionProvider>
           <Toaster position="top-center" theme="system" richColors closeButton />
         </ThemeProvider>
