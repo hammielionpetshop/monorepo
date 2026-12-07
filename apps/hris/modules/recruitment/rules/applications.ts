@@ -38,7 +38,7 @@ export const EDUCATIONS = ['SD', 'SMP', 'SMA/SMK', 'D1', 'D2', 'D3', 'D4/S1', 'S
 export const MAX_EXPERIENCES = 5;
 /** Paling banyak posisi di pengaturan lowongan. */
 export const MAX_POSITIONS = 20;
-export const MAX_TRAINING_MONTHS = 24;
+export const MAX_TRAINING_MONTHS = 12;
 
 export type Experience = { company: string; role: string; years: number; months: number; leaveReason: string };
 

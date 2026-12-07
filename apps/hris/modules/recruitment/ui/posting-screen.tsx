@@ -11,6 +11,20 @@ import {
 } from '../rules/applications';
 import { PostingDetails } from './apply-screen';
 
+/** Kotak rupiah dengan pemisah ribuan ("800.000"); yang disimpan tetap angka tanpa titik. */
+function RupiahInput({ id, value, onChange, required }: { id: string; value: string; onChange: (digits: string) => void; required?: boolean }) {
+  const shown = value === '' ? '' : Number(value).toLocaleString('id-ID');
+  return (
+    <div className="flex items-center gap-2">
+      <span className="text-ink-muted">Rp</span>
+      <Input
+        id={id} type="text" inputMode="numeric" autoComplete="off" value={shown} required={required} placeholder="0"
+        onChange={(e) => onChange(e.target.value.replace(/\D/g, '').replace(/^0+(?=\d)/, '').slice(0, 10))}
+      />
+    </div>
+  );
+}
+
 /**
  * Pengaturan Lowongan (Owner/GM, permintaan owner 2026-12-07): semua isi halaman penjelasan diatur di sini,
  * termasuk rentang tanggal lowongan, plus QR/link lamaran untuk dicetak atau dibagikan.
@@ -21,8 +35,10 @@ export function PostingScreen({ posting, open, applyUrl, qrSvg }: { posting: Pos
   const [closesOn, setClosesOn] = useState(posting.closesOn ?? '');
   const [positions, setPositions] = useState<string[]>(posting.positions.length ? posting.positions : ['']);
   const [operatingHours, setOperatingHours] = useState(posting.operatingHours);
-  const [months, setMonths] = useState(String(posting.trainingMonths));
-  const [wages, setWages] = useState<string[]>(posting.trainingWages.map(String));
+  // Belum pernah diatur → bawaan training 3 bulan (owner 2026-12-07), tinggal mengisi gajinya.
+  const fresh = posting.trainingMonths === 0 && !posting.opensOn;
+  const [months, setMonths] = useState(String(fresh ? 3 : posting.trainingMonths));
+  const [wages, setWages] = useState<string[]>(fresh ? ['', '', ''] : posting.trainingWages.map(String));
   const [bonus, setBonus] = useState(posting.trainingBonus ? String(posting.trainingBonus) : '');
   const [notes, setNotes] = useState(posting.notes);
   const [genderPreference, setGenderPreference] = useState<GenderPreference>(posting.genderPreference ?? 'ALL');
@@ -42,7 +58,7 @@ export function PostingScreen({ posting, open, applyUrl, qrSvg }: { posting: Pos
 
   const payload = {
     opensOn, closesOn, positions: positions.filter((p) => p.trim()), operatingHours,
-    trainingMonths: Number(months), trainingWages: wages, trainingBonus: bonus === '' ? 0 : bonus, notes, genderPreference,
+    trainingMonths: Number(months), trainingWages: wages, trainingBonus: Number(months) > 0 && bonus !== '' ? bonus : 0, notes, genderPreference,
   };
   const preview = cleanPosting(payload);
 
@@ -136,25 +152,28 @@ export function PostingScreen({ posting, open, applyUrl, qrSvg }: { posting: Pos
 
           <section className="space-y-3">
             <h2 className="font-semibold">Training & gaji</h2>
-            <Field id="ps-months" label="Lama training (bulan)" hint="Jumlah baris gaji di bawah mengikuti angka ini. Sama untuk semua posisi." required>
-              <Input
-                id="ps-months" type="number" inputMode="numeric" min={0} max={MAX_TRAINING_MONTHS} value={months}
-                onChange={(e) => changeMonths(e.target.value)} required
-              />
+            <Field id="ps-months" label="Lama training" hint="Jumlah baris gaji di bawah mengikuti pilihan ini. Sama untuk semua posisi.">
+              <Select id="ps-months" value={months} onChange={(e) => changeMonths(e.target.value)}>
+                {Array.from({ length: MAX_TRAINING_MONTHS + 1 }, (_, n) => (
+                  <option key={n} value={n}>{n === 0 ? 'Tanpa training' : `${n} bulan`}</option>
+                ))}
+              </Select>
             </Field>
             <div className="grid gap-3 sm:grid-cols-3">
               {wages.map((w, i) => (
-                <Field key={i} id={`ps-wage-${i}`} label={`Gaji bulan ke-${i + 1} (Rp)`} required>
-                  <Input
-                    id={`ps-wage-${i}`} type="number" inputMode="numeric" min={0} value={w} required
-                    onChange={(e) => setWages(wages.map((v, j) => (j === i ? e.target.value : v)))}
+                <Field key={i} id={`ps-wage-${i}`} label={`Gaji bulan ke-${i + 1}`} required>
+                  <RupiahInput
+                    id={`ps-wage-${i}`} value={w} required
+                    onChange={(digits) => setWages(wages.map((v, j) => (j === i ? digits : v)))}
                   />
                 </Field>
               ))}
             </div>
-            <Field id="ps-bonus" label="Bonus berhasil menjalani training (Rp)" hint="Kosongkan bila tidak ada bonus.">
-              <Input id="ps-bonus" type="number" inputMode="numeric" min={0} value={bonus} onChange={(e) => setBonus(e.target.value)} />
-            </Field>
+            {Number(months) > 0 && (
+              <Field id="ps-bonus" label="Bonus berhasil menjalani training" hint="Kosongkan bila tidak ada bonus.">
+                <RupiahInput id="ps-bonus" value={bonus} onChange={setBonus} />
+              </Field>
+            )}
           </section>
 
           <section className="space-y-3">
