@@ -858,6 +858,7 @@ export default function CustomerDetailClient({
                   type="text"
                   inputMode="numeric"
                   value={payAmount}
+                  data-required-message="Isi nominal pembayaran."
                   onChange={(e) => setPayAmount(formatRupiahInput(e.target.value))}
                   placeholder="0"
                   className="w-full px-3 py-2 rounded-md border border-border bg-background text-foreground text-sm text-right focus:outline-none focus:ring-2 focus:ring-primary/30"
@@ -871,6 +872,7 @@ export default function CustomerDetailClient({
                 </label>
                 <select
                   value={payMethodId}
+                  data-required-message="Pilih metode pembayaran."
                   onChange={(e) => setPayMethodId(Number(e.target.value))}
                   className="w-full px-3 py-2 rounded-md border border-border bg-background text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
                   required
@@ -951,6 +953,7 @@ export default function CustomerDetailClient({
                   type="text"
                   inputMode="numeric"
                   value={bulkAmount}
+                  data-required-message="Isi nominal pembayaran."
                   onChange={(e) => setBulkAmount(formatRupiahInput(e.target.value))}
                   placeholder="0"
                   className="w-full px-3 py-2 rounded-md border border-border bg-background text-foreground text-sm text-right focus:outline-none focus:ring-2 focus:ring-primary/30"
@@ -971,6 +974,7 @@ export default function CustomerDetailClient({
                 </label>
                 <select
                   value={bulkMethodId}
+                  data-required-message="Pilih metode pembayaran."
                   onChange={(e) => setBulkMethodId(Number(e.target.value))}
                   className="w-full px-3 py-2 rounded-md border border-border bg-background text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
                   required
@@ -1045,6 +1049,7 @@ export default function CustomerDetailClient({
                   type="text"
                   inputMode="numeric"
                   value={addAmount}
+                  data-required-message="Isi nominal piutang."
                   onChange={(e) => setAddAmount(formatRupiahInput(e.target.value))}
                   placeholder="0"
                   className="w-full px-3 py-2 rounded-md border border-border bg-background text-foreground text-sm text-right focus:outline-none focus:ring-2 focus:ring-primary/30"

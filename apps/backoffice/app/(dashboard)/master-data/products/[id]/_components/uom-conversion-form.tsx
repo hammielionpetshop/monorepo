@@ -220,6 +220,8 @@ export default function UomConversionForm({
             id="uom-select"
             value={uomId}
             onChange={(e) => handleSelectUom(e.target.value)}
+            required
+            data-required-message="Pilih satuan (UOM)."
             className="w-full px-3 py-2 text-sm border border-border rounded-md bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
             disabled={isSubmitting || showCreateUom}
           >
@@ -248,7 +250,7 @@ export default function UomConversionForm({
               + Buat satuan baru
             </button>
           ) : (
-            <div className="mt-2 p-3 border border-border rounded-md bg-muted/30 space-y-2">
+            <div className="mt-2 p-3 border border-border rounded-md bg-muted/30 space-y-2" data-required-scope>
               <p className="text-xs font-medium text-foreground">Satuan baru</p>
               <div className="flex gap-2">
                 <input
@@ -257,6 +259,8 @@ export default function UomConversionForm({
                   onChange={(e) => { setNewUomCode(e.target.value.toUpperCase()); setCreateUomError(null) }}
                   maxLength={10}
                   placeholder="Kode (mis: DUS)"
+                  required
+                  data-required-message="Isi kode satuan baru."
                   className="w-24 px-2 py-1.5 text-xs border border-border rounded-md bg-background text-foreground uppercase focus:outline-none focus:ring-2 focus:ring-ring"
                   disabled={isCreatingUom}
                 />
@@ -266,6 +270,8 @@ export default function UomConversionForm({
                   onChange={(e) => { setNewUomName(e.target.value); setCreateUomError(null) }}
                   maxLength={50}
                   placeholder="Nama (mis: Dus)"
+                  required
+                  data-required-message="Isi nama satuan baru."
                   className="flex-1 px-2 py-1.5 text-xs border border-border rounded-md bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
                   disabled={isCreatingUom}
                 />
@@ -277,6 +283,7 @@ export default function UomConversionForm({
                 <button
                   type="button"
                   onClick={handleCreateUom}
+                  data-check-required
                   disabled={isCreatingUom}
                   className="px-3 py-1 text-xs font-medium bg-primary text-primary-foreground rounded-md hover:bg-primary/90 disabled:opacity-50"
                 >
@@ -311,6 +318,8 @@ export default function UomConversionForm({
               setErrorMsg(null)
             }}
             placeholder="Contoh: 12"
+            required
+            data-required-message="Isi ratio."
             className="w-full px-3 py-2 text-sm border border-border rounded-md bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
             disabled={isSubmitting}
           />

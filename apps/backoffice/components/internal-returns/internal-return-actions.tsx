@@ -115,7 +115,7 @@ export function InternalReturnActions({ row, config }: { row: InternalReturnView
           tone="danger"
           actions={[
             { label: 'Kembali', onClick: close, disabled: busy },
-            { label: busy ? 'Memproses...' : price ? 'Ya, batalkan revisi' : 'Ya, batalkan retur', onClick: () => submit('cancel'), variant: 'destructive', disabled: busy },
+            { label: busy ? 'Memproses...' : price ? 'Ya, batalkan revisi' : 'Ya, batalkan retur', onClick: () => submit('cancel'), variant: 'destructive', disabled: busy, checkRequired: true },
           ]}
         >
           <p>Semua akibat persetujuan {price ? 'revisi harga' : 'retur'} ini akan dibalik:</p>
@@ -163,6 +163,9 @@ export function InternalReturnActions({ row, config }: { row: InternalReturnView
             <textarea
               value={reason}
               onChange={e => setReason(e.target.value)}
+              required
+              minLength={5}
+              data-required-message="Tulis alasan pembatalan (minimal 5 huruf)."
               rows={2}
               maxLength={500}
               className="mt-1 w-full rounded-md border border-border bg-background px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"

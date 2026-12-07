@@ -175,7 +175,7 @@ export function ReturnedGoodsForm({
   }
 
   return (
-    <div className="rounded-xl border border-border bg-card p-4 space-y-4">
+    <div className="rounded-xl border border-border bg-card p-4 space-y-4" data-required-scope>
       <div>
         <label htmlFor="retur-internal-kode" className="mb-1 block text-xs font-semibold text-muted-foreground">
           Kode transaksi asal * (nomor transfer IBT atau nomor nota Bulk Sale)
@@ -353,6 +353,9 @@ export function ReturnedGoodsForm({
               id="retur-internal-penjelasan"
               value={notes}
               onChange={e => setNotes(e.target.value)}
+              required
+              minLength={5}
+              data-required-message="Tulis penjelasan (minimal 5 huruf)."
               maxLength={500}
               rows={2}
               placeholder="Contoh: di surat jalan 10 sak, yang datang 8 sak — 2 sak tidak ada di mobil"
@@ -387,6 +390,7 @@ export function ReturnedGoodsForm({
         <button
           type="button"
           onClick={openConfirm}
+          data-check-required
           disabled={submitting}
           className="w-full rounded-lg bg-primary py-3 text-sm font-bold text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-40 min-h-[48px]"
         >

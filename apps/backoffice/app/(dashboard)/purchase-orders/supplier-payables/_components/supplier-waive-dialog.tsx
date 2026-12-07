@@ -84,6 +84,9 @@ export function SupplierWaiveDialog({
           </label>
           <textarea
             id="waive-reason"
+            required
+            minLength={5}
+            data-required-message="Tulis alasan (minimal 5 huruf)."
             value={reason}
             onChange={e => setReason(e.target.value)}
             rows={3}

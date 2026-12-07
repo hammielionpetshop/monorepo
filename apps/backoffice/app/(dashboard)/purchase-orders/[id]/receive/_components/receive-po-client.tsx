@@ -338,6 +338,8 @@ export function ReceivePOClient({ po }: { po: PO }) {
             disabled={isSubmitting}
             rows={2}
             placeholder={hasOver ? 'Mis. hasil negosiasi owner, supplier lebih kirim' : 'Catatan kondisi barang, dll.'}
+            required={hasOver}
+            data-required-message="Ada barang datang melebihi pesanan — tulis alasannya."
             className="w-full border border-border rounded-md px-3 py-2 text-sm bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-primary/50 resize-none disabled:opacity-50"
           />
         </div>
@@ -358,6 +360,7 @@ export function ReceivePOClient({ po }: { po: PO }) {
         </Link>
         <button
           onClick={handleSubmitClick}
+          data-check-required
           disabled={isSubmitting}
           className="px-4 py-2 text-sm bg-primary text-primary-foreground rounded-md font-medium hover:opacity-90 transition-opacity disabled:opacity-50"
         >

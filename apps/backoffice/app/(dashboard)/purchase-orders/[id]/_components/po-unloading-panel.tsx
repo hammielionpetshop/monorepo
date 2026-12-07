@@ -56,6 +56,7 @@ export function PoUnloadingPanel({
   if (!unloading && attachments.length === 0) return null;
 
   const review = async () => {
+    if (note.trim().length < 3) return;
     setSaving(true);
     setError('');
     try {
@@ -105,17 +106,21 @@ export function PoUnloadingPanel({
             PO ini sudah lewat Draft, jadi isinya tidak diubah otomatis. Cocokkan dengan laporan di HRIS, lalu tandai sudah diperiksa.
           </p>
           {canReview && (
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2" data-required-scope>
               <input
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
+                required
+                minLength={3}
+                data-required-message="Tulis catatan pemeriksaan (minimal 3 huruf)."
                 placeholder="Catatan pemeriksaan"
                 className="flex-1 min-w-48 border border-border rounded-md px-3 py-1.5 text-sm bg-background"
               />
               <button
                 type="button"
                 onClick={review}
-                disabled={saving || note.trim().length < 3}
+                data-check-required
+                disabled={saving}
                 className="px-3 py-1.5 text-sm font-medium rounded-md bg-primary text-primary-foreground disabled:opacity-50"
               >
                 {saving ? 'Menyimpan...' : 'Sudah diperiksa'}

@@ -72,6 +72,7 @@ export default function MonthlyClient({ data }: { data: MonthlyReview }) {
   }
 
   async function requestRecount(item: MonthlyReviewItem) {
+    if (note.trim().length < 5) return
     setBusy(true)
     const res = await fetch(`/api/bo/stock-opnames/${data.header.id}/monthly`, {
       method: 'POST',
@@ -239,7 +240,8 @@ export default function MonthlyClient({ data }: { data: MonthlyReview }) {
             {
               label: busy ? 'Memproses...' : 'Kirim permintaan',
               onClick: () => requestRecount(recounting),
-              disabled: busy || note.trim().length < 5,
+              disabled: busy,
+              checkRequired: true,
             },
             { label: 'Batal', variant: 'secondary', onClick: () => setRecounting(null), disabled: busy },
           ]}
@@ -254,6 +256,9 @@ export default function MonthlyClient({ data }: { data: MonthlyReview }) {
             rows={2}
             maxLength={500}
             placeholder="Alasan (wajib, mis. selisih terlalu besar)"
+            required
+            minLength={5}
+            data-required-message="Tulis alasan (minimal 5 huruf)."
             className="mt-2 w-full rounded-md border border-input bg-background px-2 py-1 text-sm"
           />
         </RequiredChoiceDialog>

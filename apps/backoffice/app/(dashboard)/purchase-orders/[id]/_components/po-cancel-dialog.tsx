@@ -217,6 +217,9 @@ export function POCancelDialog({
                   rows={2}
                   maxLength={500}
                   placeholder="Contoh: admin salah pilih supplier, PO dobel dengan PO-..."
+                  required
+                  minLength={5}
+                  data-required-message="Tulis alasan pembatalan (minimal 5 huruf)."
                   className="mt-1 w-full border border-border rounded-md px-3 py-2 text-sm bg-background focus:outline-none focus:ring-2 focus:ring-primary/30"
                 />
                 {reason.length > 0 && !reasonOk && <span className="text-xs text-destructive">Minimal 5 huruf</span>}
@@ -230,12 +233,15 @@ export function POCancelDialog({
                     autoComplete="off"
                     value={pin}
                     onChange={e => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    required
+                    minLength={4}
+                    data-required-message="Masukkan PIN Owner (4–6 angka)."
                     className="mt-1 w-40 border border-border rounded-md px-3 py-2 text-sm bg-background font-mono tracking-widest focus:outline-none focus:ring-2 focus:ring-primary/30"
                   />
                 </label>
               )}
               <label className="flex items-start gap-2 text-sm">
-                <input type="checkbox" checked={understood} onChange={e => setUnderstood(e.target.checked)} className="mt-0.5" />
+                <input type="checkbox" checked={understood} onChange={e => setUnderstood(e.target.checked)} className="mt-0.5" required data-required-message="Centang tanda sudah membaca panduan." />
                 <span>Saya sudah membaca panduan ini dan paham PO yang dibatalkan tidak bisa dikembalikan.</span>
               </label>
               {error && <p className="text-sm text-destructive">{error}</p>}
@@ -257,7 +263,8 @@ export function POCancelDialog({
             <button
               type="button"
               onClick={submit}
-              disabled={!canSubmit}
+              data-check-required
+              disabled={blocked || saving}
               className="px-4 py-2 text-sm rounded-md bg-destructive text-destructive-foreground hover:bg-destructive/90 disabled:opacity-50"
             >
               {saving ? 'Memproses...' : 'Ya, batalkan PO'}

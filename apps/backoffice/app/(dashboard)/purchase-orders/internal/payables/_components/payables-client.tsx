@@ -581,6 +581,8 @@ export function PayablesClient({ payables, canPay, canWaive, canCancelPayment, p
                 rows={3}
                 maxLength={500}
                 placeholder="Contoh: nilai IBT salah satuan (SAK tercatat PCS), hutang sebenarnya Rp 406.000"
+                minLength={5}
+                data-required-message="Tulis alasan penghapusan (minimal 5 huruf)."
                 className={inputClass}
                 required
               />
@@ -624,6 +626,8 @@ export function PayablesClient({ payables, canPay, canWaive, canCancelPayment, p
                 rows={3}
                 maxLength={500}
                 placeholder="Contoh: salah input nominal, seharusnya Rp 250.000"
+                minLength={5}
+                data-required-message="Tulis alasan pembatalan (minimal 5 huruf)."
                 className={inputClass}
                 required
               />

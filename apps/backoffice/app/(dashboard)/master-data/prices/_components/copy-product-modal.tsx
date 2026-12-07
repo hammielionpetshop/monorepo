@@ -146,7 +146,7 @@ export default function CopyProductModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" data-required-scope>
       <div className="bg-background border border-border rounded-lg shadow-xl w-full max-w-3xl mx-4">
         <div className="flex items-center justify-between px-5 py-4 border-b border-border">
           <div>
@@ -165,7 +165,7 @@ export default function CopyProductModal({
         <div className="px-5 py-4 space-y-3">
           {/* Pilih produk sumber */}
           {!source ? (
-            <div>
+            <div data-required data-filled="false" data-required-message="Cari lalu pilih produk sumber dulu.">
               <label className="block text-sm font-medium text-foreground mb-1.5">Produk sumber</label>
               <div className="relative">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
@@ -307,7 +307,8 @@ export default function CopyProductModal({
           </button>
           <button
             onClick={handleCopy}
-            disabled={isCopying || !source || selectedUomIds.size === 0}
+            data-check-required
+            disabled={isCopying || (source !== null && selectedUomIds.size === 0)}
             className="px-4 py-2 text-sm font-medium bg-primary text-primary-foreground rounded-md hover:bg-primary/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {isCopying ? 'Menyalin...' : `Salin (${selectedUomIds.size} satuan)`}

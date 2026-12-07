@@ -111,6 +111,7 @@ export default function BaseUomChangeClient({ products, uoms }: Props) {
 
   async function call(mode: 'preview' | 'execute') {
     if (!product || !newUomId || !ratio) return
+    if (mode === 'execute' && !nameMatches) return
     setBusy(mode)
     setError(null)
     try {
@@ -203,10 +204,10 @@ export default function BaseUomChangeClient({ products, uoms }: Props) {
     <div className="space-y-5 max-w-4xl">
       <Guide />
 
-      <div className="rounded-lg border border-border bg-card p-4 space-y-4">
+      <div className="rounded-lg border border-border bg-card p-4 space-y-4" data-required-scope>
         <div className="space-y-2">
           <StepTitle n={1}>Pilih barang</StepTitle>
-          <div className="max-w-md">
+          <div className="max-w-md" data-required data-filled={product ? 'true' : 'false'} data-required-message="Pilih barang dulu.">
             <ProductSelect
               products={products.map((p) => ({ id: p.id, name: p.name, sku: p.sku }))}
               value={productId}
@@ -227,6 +228,8 @@ export default function BaseUomChangeClient({ products, uoms }: Props) {
             <select
               value={newUomId}
               onChange={(e) => { setNewUomId(e.target.value); resetResult() }}
+              required
+              data-required-message="Pilih satuan dasar baru."
               className="w-full max-w-xs rounded-md border border-border bg-background px-3 py-2 text-sm"
             >
               <option value="">-- Pilih satuan --</option>
@@ -247,6 +250,8 @@ export default function BaseUomChangeClient({ products, uoms }: Props) {
                 value={ratio}
                 onChange={(e) => { setRatio(e.target.value.replace(/\D/g, '')); resetResult() }}
                 placeholder="contoh 25"
+                required
+                data-required-message="Isi 1 satuan lama = berapa satuan baru."
                 className="w-28 rounded-md border border-border bg-background px-3 py-2 text-right"
               />
               <span>{newCode}</span>
@@ -261,7 +266,8 @@ export default function BaseUomChangeClient({ products, uoms }: Props) {
           <StepTitle n={4}>Lihat pratinjau (belum ada yang berubah)</StepTitle>
           <button
             onClick={() => call('preview')}
-            disabled={!canPreview || busy !== null}
+            data-check-required
+            disabled={busy !== null || (ratio !== '' && !canPreview)}
             className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:opacity-90 disabled:opacity-40"
           >
             {busy === 'preview' ? 'Menghitung...' : 'Lihat Pratinjau'}
@@ -276,7 +282,7 @@ export default function BaseUomChangeClient({ products, uoms }: Props) {
       {plan && <PlanView plan={plan} />}
 
       {plan && plan.blockers.length === 0 && (
-        <div className="rounded-lg border-2 border-primary/40 bg-card p-4 space-y-3">
+        <div className="rounded-lg border-2 border-primary/40 bg-card p-4 space-y-3" data-required-scope>
           <StepTitle n={5}>Jalankan</StepTitle>
           <p className="text-sm">
             Sudah dicek dan benar? Ketik nama barang <b>{plan.product.name}</b> di bawah ini, lalu klik Jalankan.
@@ -285,12 +291,15 @@ export default function BaseUomChangeClient({ products, uoms }: Props) {
             value={confirmName}
             onChange={(e) => setConfirmName(e.target.value)}
             placeholder="ketik nama barang di sini"
+            required
+            data-required-message="Ketik nama barang untuk memastikan."
             className="w-full max-w-md rounded-md border border-border bg-background px-3 py-2 text-sm"
           />
           <div>
             <button
               onClick={() => call('execute')}
-              disabled={!nameMatches || busy !== null}
+              data-check-required
+              disabled={busy !== null || (confirmName.trim() !== '' && !nameMatches)}
               className="rounded-md bg-destructive px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-40"
             >
               {busy === 'execute' ? 'Sedang memproses...' : `Jalankan Migrasi (${plan.oldUom.code} → ${plan.newUom?.code})`}

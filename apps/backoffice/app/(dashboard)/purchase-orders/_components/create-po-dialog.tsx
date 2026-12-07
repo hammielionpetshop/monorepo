@@ -254,6 +254,8 @@ export function CreatePODialog({
                 <select
                   value={supplierId}
                   onChange={e => setSupplierId(e.target.value)}
+                  required
+                  data-required-message="Pilih supplier."
                   className="w-full border border-border rounded-md px-3 py-2 text-sm bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-primary/50"
                 >
                   <option value="">-- Pilih Supplier --</option>
@@ -269,6 +271,8 @@ export function CreatePODialog({
                 <select
                   value={branchId}
                   onChange={e => setBranchId(e.target.value)}
+                  required
+                  data-required-message="Pilih cabang."
                   className="w-full border border-border rounded-md px-3 py-2 text-sm bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-primary/50"
                 >
                   <option value="">-- Pilih Cabang --</option>

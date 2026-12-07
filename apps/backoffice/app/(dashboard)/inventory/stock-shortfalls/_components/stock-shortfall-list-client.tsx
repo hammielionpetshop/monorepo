@@ -195,6 +195,7 @@ export default function StockShortfallListClient({ initialRows }: Props) {
               onClick: submitWriteOff,
               variant: 'destructive',
               disabled: submitting,
+              checkRequired: true,
             },
           ]}
         >
@@ -227,6 +228,8 @@ export default function StockShortfallListClient({ initialRows }: Props) {
               rows={3}
               maxLength={255}
               placeholder="Contoh: barang pecah saat dibongkar, sudah dicek di rak tidak ada"
+              required
+              data-required-message="Tulis alasan barang hilang/rusak."
               className="w-full border border-input rounded-md px-3 py-2 bg-background resize-none"
             />
           </div>

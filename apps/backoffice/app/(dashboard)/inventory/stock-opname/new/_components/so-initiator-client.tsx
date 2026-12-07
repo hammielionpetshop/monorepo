@@ -151,7 +151,7 @@ export default function SOInitiatorClient({ branches, users, categories }: Props
       <div className="flex gap-3">
         <button
           type="submit"
-          disabled={submitting || !branchId}
+          disabled={submitting}
           className="px-4 py-2 text-sm font-medium bg-primary text-primary-foreground rounded-md hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
         >
           {submitting ? 'Membuat SO...' : 'Mulai SO Besar'}
