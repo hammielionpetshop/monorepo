@@ -93,13 +93,12 @@ describe.skipIf(!ADMIN_URL)('L2e: ubah dan batalkan pengaturan', () => {
     expect(audit).toEqual([{ action: 'setting.set', actor_account_id: 1, source: 'USER' }]);
   });
 
-  it('menolak: hari ini untuk pengaturan hitungan, tanggal sama, data basi, nilai sama, alasan pendek', async () => {
+  it('menolak: hari ini untuk pengaturan hitungan, tanggal sama, data basi, nilai sama', async () => {
     const id = await latestId('employees.training_review_months');
     expect(await months(5, today, id)).toMatchObject({ ok: false, status: 400 });
     expect(await months(5, tomorrow, id)).toMatchObject({ ok: false, status: 409 });
     expect(await months(5, '2099-01-01', id! - 1)).toMatchObject({ ok: false, status: 409 });
     expect(await months(4, '2099-01-01', id)).toMatchObject({ ok: false, status: 400 });
-    expect(await months(5, '2099-01-01', id, 'terlalu pendek')).toMatchObject({ ok: false, status: 400 });
     expect(await months(13, '2099-01-01', id)).toMatchObject({ ok: false, status: 400 });
   });
 
@@ -131,6 +130,15 @@ describe.skipIf(!ADMIN_URL)('L2e: ubah dan batalkan pengaturan', () => {
     expect(await write.cancelSetting(owner, Number(future.id), longReason)).toMatchObject({ ok: true });
     expect(await read.settingOn('employees.training_review_months', tomorrow)).toBe(3);
     expect(await write.cancelSetting(owner, Number(future.id), longReason)).toMatchObject({ ok: false, status: 409 });
+  });
+
+  it('pengaturan boleh tanpa alasan (owner 2026-12-07): tersimpan sebagai "Tanpa alasan"', async () => {
+    const id = await latestId('employees.training_review_months');
+    const saved = await months(7, '2098-06-01', id, '');
+    if (!saved.ok) throw new Error(saved.error);
+    const [row] = await sql`select reason from hris.setting_values where id = ${saved.data.id}`;
+    expect(row.reason).toBe('Tanpa alasan');
+    expect(await write.cancelSetting(owner, Number(saved.data.id), '')).toMatchObject({ ok: true });
   });
 
   it('alasan di semua layar mengikuti pengaturan panjang alasan', async () => {

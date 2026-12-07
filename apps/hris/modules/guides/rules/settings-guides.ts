@@ -81,7 +81,7 @@ export const SETTINGS_GUIDES: Record<string, SettingsGuide> = {
     steps: [
       'Cari baris aturan yang mau diubah.',
       'Pilih jabatannya (atau "Semua jabatan (bawaan)" untuk nilai umum).',
-      'Isi nilai baru, tanggal mulai berlaku, dan alasan.',
+      'Isi nilai baru dan tanggal mulai berlaku (alasan hanya diminta bila HR mengusulkan ke Pemilik/GM).',
       'Kirim. Bila Anda bukan Pemilik/GM, usulan masuk kotak Persetujuan; nilai lama tetap berlaku sampai disetujui.',
     ],
     mistakes: [
@@ -97,11 +97,11 @@ export const SETTINGS_GUIDES: Record<string, SettingsGuide> = {
     steps: [
       'Ketik di kotak "Cari pengaturan" untuk menemukan yang dicari.',
       'Baca penjelasan di bawah nama pengaturan. Tanda "Menyangkut hitungan" berarti mempengaruhi gaji atau absen.',
-      'Tekan pengaturannya, isi nilai baru, tanggal berlaku, dan alasan.',
-      'Simpan. Perubahan tercatat (siapa, kapan, alasan).',
+      'Tekan pengaturannya, isi nilai baru dan tanggal berlaku.',
+      'Simpan. Perubahan tercatat (siapa, kapan, nilai lama dan baru).',
     ],
     mistakes: [
-      'Ubah satu per satu dan catat alasannya, supaya bila ada masalah mudah dicari penyebabnya.',
+      'Ubah satu per satu, supaya bila ada masalah mudah dicari penyebabnya.',
       'Pengaturan bertanda "Berlaku untuk semua" langsung mengenai semua karyawan aktif.',
     ],
   },
@@ -283,7 +283,7 @@ export const SETTINGS_GUIDES: Record<string, SettingsGuide> = {
       'Tekan "Ubah".',
       'Isi angka yang mau diubah. Kolom "× gaji harian" artinya kelipatan gaji harian (1 = sehari penuh, 0,5 = setengah hari).',
       'Untuk potongan berjenjang: isi hari ke-1, kenaikan tiap hari, dan batas tertinggi.',
-      'Pilih tanggal berlaku (tanggal 26), tulis alasan, periksa, lalu simpan. Bisa sekalian dibuat pengumuman.',
+      'Pilih tanggal berlaku (tanggal 26), periksa, lalu simpan. Bisa sekalian dibuat pengumuman.',
     ],
     mistakes: [
       'Berlaku untuk semua orang bergaji bulanan sekaligus.',
@@ -297,7 +297,7 @@ export const SETTINGS_GUIDES: Record<string, SettingsGuide> = {
     analogy: 'Seperti gelas kos yang pecah tanpa ada yang mengaku: ibu kos menanggung sebagian, sisanya dibayar patungan oleh penghuni. Penghuni kamar besar membayar lebih banyak.',
     example: 'Barang Rp100.000 hilang di Toko A. Persen kantor Toko A 50% → kantor menanggung Rp50.000. Sisa Rp50.000 dibagi ke jabatan yang ikut menanggung menurut bobot: Kepala Toko bobot 2, dua Kasir masing-masing bobot 1 (jumlah bobot 4). Kepala Toko Rp25.000, tiap Kasir Rp12.500. Kasir yang baru masuk tengah periode membayar lebih sedikit sesuai hari kerjanya; selisihnya ditanggung kantor.',
     steps: [
-      'Tab "Persen kantor per cabang": pilih cabang, tekan Ubah, isi persen (0–100), tanggal berlaku, dan alasan.',
+      'Tab "Persen kantor per cabang": pilih cabang, tekan Ubah, isi persen (0–100) dan tanggal berlaku, lalu Simpan. Langkah berikutnya Pengumuman: isi, atau centang "Tidak perlu diumumkan".',
       'Tab "Tanda & bobot per jabatan": lihat jabatan mana yang ikut menanggung dan bobotnya.',
       'Untuk mengubah tanda atau bobot jabatan, buka menu "Pengaturan Jabatan" (kolom "Ikut menanggung kehilangan barang" dan "Bobot tanggungan kehilangan").',
       'Kehilangannya sendiri dicatat di menu Potongan › Kehilangan Barang, bukan di sini.',

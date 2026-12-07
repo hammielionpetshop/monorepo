@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { NewBadge } from '@/components/ui/new-badge';
 import { DataList } from '@/components/ui/data-list';
 import { Dialog } from '@/components/ui/dialog';
-import { Field, Input, Select, Textarea } from '@/components/ui/field';
+import { Field, Input, Select } from '@/components/ui/field';
 import { HoldButton } from '@/components/ui/hold-button';
 import { Alert, Badge, Card } from '@/components/ui/surface';
 import { useToast } from '@/components/ui/toast';
@@ -113,7 +113,6 @@ function OfficePercentDialog({ branch, onClose, today, period, nextStart, firstF
   const toast = useToast();
   const [value, setValue] = useState('');
   const [from, setFrom] = useState('');
-  const [reason, setReason] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const announce = useMustAnnounce();
@@ -122,7 +121,7 @@ function OfficePercentDialog({ branch, onClose, today, period, nextStart, firstF
   const choices = branch.firstFill ? [firstFillStart, nextStart, addPeriods(nextStart, 1)] : [nextStart, addPeriods(nextStart, 1), addPeriods(nextStart, 2)];
   const chosen = from || choices[0];
 
-  function close() { setValue(''); setFrom(''); setReason(''); setError(null); announce.reset(); onClose(); }
+  function close() { setValue(''); setFrom(''); setError(null); announce.reset(); onClose(); }
 
   // Persen kantor wajib diumumkan (spec F3-3 §4.1): Simpan pertama menyiapkan langkah Pengumuman.
   async function save() {
@@ -141,7 +140,7 @@ function OfficePercentDialog({ branch, onClose, today, period, nextStart, firstF
     if (extra.error) return setError(extra.error);
     setBusy(true);
     const result = await postJson('/api/payroll', {
-      kind: 'office_percent_save', branchId: branch.id, value: percent, effectiveFrom: chosen, reason,
+      kind: 'office_percent_save', branchId: branch.id, value: percent, effectiveFrom: chosen,
       expectedLatestId: branch.latestId, firstFill: branch.firstFill && chosen === firstFillStart, ...extra,
     });
     setBusy(false);
@@ -155,7 +154,7 @@ function OfficePercentDialog({ branch, onClose, today, period, nextStart, firstF
     <Dialog open onClose={close} title={`Persen kantor ${branch.name}`}
       footer={<>
         <Button variant="secondary" onClick={announce.active ? announce.reset : close}>Kembali</Button>
-        <HoldButton loading={busy || announce.loading} disabled={!reason.trim() || value === ''} onClick={save}>Simpan</HoldButton>
+        <HoldButton loading={busy || announce.loading} disabled={value === ''} onClick={save}>Simpan</HoldButton>
       </>}>
       {announce.active && announce.data && announce.value ? (
         <div className="space-y-3">
@@ -170,7 +169,6 @@ function OfficePercentDialog({ branch, onClose, today, period, nextStart, firstF
             {choices.map((c) => <option key={c} value={c}>{longDate(c)}{c === period.start ? ' (periode berjalan)' : ''}</option>)}
           </Select>
         </Field>
-        <Field id="op-reason" label="Alasan"><Textarea id="op-reason" value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
         <p className="text-xs text-ink-muted">Hari ini {longDate(today)}. Pemilik lain diberi tahu.</p>
         {error && <Alert tone="danger">{error}</Alert>}
       </div>
@@ -187,7 +185,6 @@ function SoSettingsDialog({ so, onClose, today, nextStart }: { so: SoSettings; o
   const [helpBonus, setHelpBonus] = useState(String(so.helpBonus));
   const [helpMin, setHelpMin] = useState(String(so.helpMin));
   const [from, setFrom] = useState(nextStart);
-  const [reason, setReason] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const announce = useMustAnnounce();
@@ -210,7 +207,7 @@ function SoSettingsDialog({ so, onClose, today, nextStart }: { so: SoSettings; o
     const extra = announce.payload();
     if (extra.error) return setError(extra.error);
     setBusy(true);
-    const result = await postJson('/api/payroll', { kind: 'so_settings_save', mode, fine: amount, helpBonus: bonus, helpMin: min, effectiveFrom: from, reason, ...extra });
+    const result = await postJson('/api/payroll', { kind: 'so_settings_save', mode, fine: amount, helpBonus: bonus, helpMin: min, effectiveFrom: from, ...extra });
     setBusy(false);
     if (!result.ok) return setError(result.error ?? 'Gagal menyimpan.');
     toast(`Pengaturan Selisih SO berlaku mulai ${longDate(from)}.`, 'ok');
@@ -223,7 +220,7 @@ function SoSettingsDialog({ so, onClose, today, nextStart }: { so: SoSettings; o
     <Dialog open onClose={onClose} title="Selisih SO Bulanan"
       footer={<>
         <Button variant="secondary" onClick={announce.active ? announce.reset : onClose}>Kembali</Button>
-        <HoldButton loading={busy || announce.loading} disabled={!reason.trim() || fine === '' || helpBonus === '' || helpMin === ''} onClick={save}>Simpan</HoldButton>
+        <HoldButton loading={busy || announce.loading} disabled={fine === '' || helpBonus === '' || helpMin === ''} onClick={save}>Simpan</HoldButton>
       </>}>
       {announce.active && announce.data && announce.value ? (
         <div className="space-y-3">
@@ -252,7 +249,6 @@ function SoSettingsDialog({ so, onClose, today, nextStart }: { so: SoSettings; o
             {choices.map((c) => <option key={c} value={c}>{longDate(c)}</option>)}
           </Select>
         </Field>
-        <Field id="so-reason" label="Alasan"><Textarea id="so-reason" value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
         <p className="text-xs text-ink-muted">Hari ini {longDate(today)}. Pemilik lain diberi tahu.</p>
         {error && <Alert tone="danger">{error}</Alert>}
       </div>

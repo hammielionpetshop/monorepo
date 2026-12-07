@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
-import { Field, Input, Select, Textarea } from '@/components/ui/field';
+import { Field, Input, Select } from '@/components/ui/field';
 import { HoldButton } from '@/components/ui/hold-button';
 import { Alert, Badge, Card } from '@/components/ui/surface';
 import { useToast } from '@/components/ui/toast';
@@ -84,12 +84,10 @@ export function PayRulesScreen({ today, current, scheduled, history, choices, ca
   const toast = useToast();
   const [form, setForm] = useState<Form>(() => toForm(current));
   const [from, setFrom] = useState(choices[0] ?? '');
-  const [reason, setReason] = useState('');
   const [review, setReview] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [cancelling, setCancelling] = useState<{ id: number; label: string; effectiveFrom: string } | null>(null);
-  const [cancelReason, setCancelReason] = useState('');
 
   const values = useMemo(() => toValues(form), [form]);
   const changes = Object.keys(values).filter((key) => !same(values[key], current[key]));
@@ -111,11 +109,11 @@ export function PayRulesScreen({ today, current, scheduled, history, choices, ca
     const extra = announce.payload();
     if (extra.error) return setError(extra.error);
     setBusy(true);
-    const result = await postJson('/api/payroll', { kind: 'pay_rules_save', values: changedValues(), effectiveFrom: from, reason, ...extra });
+    const result = await postJson('/api/payroll', { kind: 'pay_rules_save', values: changedValues(), effectiveFrom: from, ...extra });
     setBusy(false);
     if (!result.ok) return setError(result.error ?? 'Gagal menyimpan.');
     toast(`Potongan & Lembur baru berlaku mulai ${longDate(from)}.${extra.announcement?.mode === 'announce' ? ' Pengumuman masuk Papan Perubahan Aturan.' : ''}`, 'ok');
-    setReview(false); setReason(''); announce.reset();
+    setReview(false); announce.reset();
     router.refresh();
   }
 
@@ -127,11 +125,11 @@ export function PayRulesScreen({ today, current, scheduled, history, choices, ca
   async function cancelScheduled() {
     if (!cancelling) return;
     setBusy(true);
-    const result = await postJson('/api/payroll', { kind: 'pay_rule_cancel', id: cancelling.id, reason: cancelReason });
+    const result = await postJson('/api/payroll', { kind: 'pay_rule_cancel', id: cancelling.id });
     setBusy(false);
     if (!result.ok) return setError(result.error ?? 'Gagal membatalkan.');
     toast('Angka terjadwal dibatalkan.', 'ok');
-    setCancelling(null); setCancelReason('');
+    setCancelling(null);
     router.refresh();
   }
 
@@ -214,8 +212,7 @@ export function PayRulesScreen({ today, current, scheduled, history, choices, ca
             <Field id="pr-from" label="Berlaku mulai">
               <Select id="pr-from" value={from} onChange={(e) => setFrom(e.target.value)}>{choices.map((c) => <option key={c} value={c}>{longDate(c)}</option>)}</Select>
             </Field>
-            <div className="min-w-64 flex-1"><Field id="pr-reason" label="Alasan"><Textarea id="pr-reason" value={reason} onChange={(e) => setReason(e.target.value)} /></Field></div>
-            <Button disabled={!changes.length || !reason.trim() || !from} onClick={() => { setError(null); setReview(true); }}>Periksa ({changes.length} berubah)</Button>
+            <Button disabled={!changes.length || !from} onClick={() => { setError(null); setReview(true); }}>Periksa ({changes.length} berubah)</Button>
           </div>
           {error && <div className="mt-3"><Alert tone="danger">{error}</Alert></div>}
         </Card>
@@ -245,7 +242,6 @@ export function PayRulesScreen({ today, current, scheduled, history, choices, ca
           <ul className="space-y-1">
             {changes.map((key) => <li key={key}>{LABELS[key]}: {show(key, current[key])} → <b>{show(key, values[key])}</b></li>)}
           </ul>
-          <p className="text-ink-muted">Alasan: {reason}</p>
           <Badge tone="warn">Pemilik lain diberi tahu</Badge>
           {error && <Alert tone="danger">{error}</Alert>}
         </div>
@@ -255,7 +251,6 @@ export function PayRulesScreen({ today, current, scheduled, history, choices, ca
         footer={<><Button variant="secondary" onClick={() => setCancelling(null)}>Kembali</Button><Button variant="danger" loading={busy} onClick={cancelScheduled}>Batalkan</Button></>}>
         <div className="space-y-3">
           <p>{cancelling?.label} yang akan berlaku {cancelling ? longDate(cancelling.effectiveFrom) : ''} dibatalkan; angka sekarang tetap dipakai.</p>
-          <Field id="pr-cancel" label="Alasan"><Textarea id="pr-cancel" value={cancelReason} onChange={(e) => setCancelReason(e.target.value)} /></Field>
           {error && <Alert tone="danger">{error}</Alert>}
         </div>
       </Dialog>
