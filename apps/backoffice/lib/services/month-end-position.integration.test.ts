@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto'
 import { beforeAll, describe, expect, it } from 'vitest'
 import {
   db, branches, roles, users, unitsOfMeasure, products, productUomConversions, monthEndPositions, monthEndPositionStocks,
-  monthEndPositionCancellations, eq, and, sql,
+  monthEndPositionCancellations, monthEndPositionStockSources, suppliers, purchaseOrders, productStockBatches,
+  interBranchTransfers, interBranchTransferItems, eq, and, sql,
 } from '../db'
 import { StockService } from './stock-service'
 import {
@@ -110,5 +111,70 @@ describe('Posisi Akhir Bulan (DB lokal)', () => {
       .where(eq(monthEndPositionCancellations.positionId, manual!.id))).rejects.toThrow()
     await expect(db.delete(monthEndPositionCancellations)
       .where(eq(monthEndPositionCancellations.positionId, manual!.id))).rejects.toThrow()
+  })
+
+  it('asal stok per supplier / kiriman cabang / tanpa asal ikut dicatat; jumlahnya sama dengan baris stok', async () => {
+    const uomId = (await db.insert(unitsOfMeasure).values({ code: `Q${run}`, name: 'PCS asal', isBase: true }).returning())[0].id
+    const productC = (await db.insert(products).values({ name: `Posisi C ${run}`, baseUomId: uomId, defaultCostPrice: 50 }).returning())[0].id
+    const gudang = (await db.insert(branches).values({ code: `PG${run}`, name: `Gudang Posisi ${run}` }).returning())[0].id
+    const supA = (await db.insert(suppliers).values({ name: `Sup A ${run}` }).returning())[0].id
+    const supB = (await db.insert(suppliers).values({ name: `Sup B ${run}` }).returning())[0].id
+    const po = async (supplierId: number, no: string) => (await db.insert(purchaseOrders).values({
+      poNumber: `PO-${run}-${no}`, branchId, supplierId, totalAmount: 0, createdById: userId,
+    }).returning())[0].id
+    const poA = await po(supA, 'A')
+    const poB = await po(supB, 'B')
+    const ibt = (await db.insert(interBranchTransfers).values({
+      ibtNumber: `IBT-${run}`, sourceBranchId: gudang, destinationBranchId: branchId, requestedById: userId, status: 'RECEIVED',
+    }).returning())[0].id
+    const ti = (await db.insert(interBranchTransferItems).values({
+      transferId: ibt, productId: productC, uomId, qtyRequested: 3, qtyShipped: 3, qtyReceived: 3,
+    }).returning())[0].id
+    const batch = (qty: number, cost: number, extra: { purchaseOrderId?: number; transferItemId?: number }) => ({
+      productId: productC, branchId, uomId, qtyReceived: qty, qtyRemaining: qty, costPrice: cost, ...extra,
+    })
+    await db.insert(productStockBatches).values([
+      batch(4, 100, { purchaseOrderId: poA }),
+      batch(2, 100, { purchaseOrderId: poA }),
+      batch(5, 200, { purchaseOrderId: poB }),
+      batch(3, 150, { transferItemId: ti }),
+      batch(1, 70, {}),
+    ])
+
+    const created = await captureMonthEndPosition({ kind: 'MANUAL', takenBy: userId, reason: 'tes asal supplier' })
+    const [header] = await db.select().from(monthEndPositions).where(eq(monthEndPositions.id, created!.id))
+    expect((header.summary as PositionSummary).stock.sourcesRecorded).toBe(true)
+
+    const rows = await db.select().from(monthEndPositionStockSources).where(and(
+      eq(monthEndPositionStockSources.positionId, created!.id),
+      eq(monthEndPositionStockSources.branchId, branchId),
+      eq(monthEndPositionStockSources.productId, productC),
+    ))
+    const pick = (r: (typeof rows)[number]) =>
+      [r.sourceKind, r.supplierName ?? r.sourceBranchName, r.qtyBase, r.value]
+    expect(rows.map(pick).sort()).toEqual([
+      ['BRANCH', `Gudang Posisi ${run}`, 3, 450],
+      ['SUPPLIER', `Sup A ${run}`, 6, 600],
+      ['SUPPLIER', `Sup B ${run}`, 5, 1000],
+      ['UNKNOWN', null, 1, 70],
+    ].sort())
+
+    // Total asal per baris = nilai baris stok, untuk SEMUA baris catatan.
+    const mismatch = await db.execute(sql`
+      select s.branch_id, s.product_id from petshop.month_end_position_stocks s
+      left join (select branch_id, product_id, sum(value) as v, sum(qty_base) as q
+        from petshop.month_end_position_stock_sources where position_id = ${created!.id} group by 1, 2) x
+        on x.branch_id = s.branch_id and x.product_id = s.product_id
+      where s.position_id = ${created!.id} and (x.v is distinct from s.value or x.q is distinct from s.qty_base)`)
+    expect(mismatch).toHaveLength(0)
+
+    // Lihat Posisi Saat Ini menghitung asal yang sama.
+    const { sources } = await previewMonthEndPosition()
+    expect(sources.filter((x) => x.branchId === branchId && x.productId === productC)).toHaveLength(4)
+
+    // Tidak bisa diubah/dihapus.
+    await expect(db.delete(monthEndPositionStockSources).where(eq(monthEndPositionStockSources.id, rows[0].id))).rejects.toThrow()
+    await expect(db.update(monthEndPositionStockSources).set({ value: 1 }).where(eq(monthEndPositionStockSources.id, rows[0].id)))
+      .rejects.toThrow()
   })
 })

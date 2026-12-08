@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation'
 import { getAuth } from '@/lib/authz'
 import { MONTH_END_POSITION_ROLES } from '@/lib/month-end-position-time'
 import { previewMonthEndPosition } from '@/lib/services/month-end-position'
+import { groupSourcesByProduct, summarizeSources } from '@/lib/services/month-end-position-sources'
 import { formatTakenAt } from '../_components/format'
 import { PositionView } from '../_components/position-view'
 
@@ -20,7 +21,7 @@ export default async function MonthEndPositionLivePage({
 
   const query = await searchParams
   const now = new Date()
-  const { summary, lines } = await previewMonthEndPosition()
+  const { summary, lines, sources } = await previewMonthEndPosition()
   const branchId = Number(query.branch) || summary.stock.branches[0]?.branchId || 0
   const search = query.q?.trim().toLowerCase() || ''
   const products = lines
@@ -47,6 +48,8 @@ export default async function MonthEndPositionLivePage({
         branchId={branchId}
         search={query.q?.trim() || ''}
         products={products}
+        sources={groupSourcesByProduct(sources.filter((src) => src.branchId === branchId))}
+        supplierTotals={summarizeSources(sources)}
       />
     </div>
   )

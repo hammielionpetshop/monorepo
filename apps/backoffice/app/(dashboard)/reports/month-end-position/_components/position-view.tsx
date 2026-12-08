@@ -1,5 +1,8 @@
 import Link from 'next/link'
 import type { PositionStockLine, PositionSummary } from '@/lib/services/month-end-position'
+import {
+  multiSourceBadge, sourceLabel, type StockSourceLine, type SupplierTotal,
+} from '@/lib/services/month-end-position-sources'
 import { formatNumber, formatRp } from './format'
 
 /**
@@ -21,12 +24,91 @@ export type PositionViewLine = Pick<
   'productId' | 'productName' | 'sku' | 'baseUomCode' | 'productActive' | 'qtyBase' | 'value' | 'qtyZeroCost' | 'qtyDisplay'
 >
 
+export type PositionViewSource = Pick<
+  StockSourceLine, 'sourceKind' | 'supplierName' | 'sourceBranchName' | 'qtyBase' | 'value' | 'qtyDisplay'
+>
+
+function SupplierTotals({ totals, stockValue }: { totals: SupplierTotal[]; stockValue: number }) {
+  const sum = (kind: SupplierTotal['kind']) => totals.filter((t) => t.kind === kind).reduce((a, t) => a + t.value, 0)
+  const suppliers = totals.filter((t) => t.kind === 'SUPPLIER')
+  const th = 'px-3 py-2 font-medium'
+  const td = 'px-3 py-1.5'
+  return (
+    <details className="rounded-lg border border-border bg-card">
+      <summary className="cursor-pointer px-4 py-3 text-sm">
+        <span className="font-semibold">Nilai stok per supplier</span>{' '}
+        <span className="text-muted-foreground">
+          · {formatNumber(suppliers.length)} supplier {formatRp(sum('SUPPLIER'))} · kiriman cabang {formatRp(sum('BRANCH'))} ·
+          tanpa asal {formatRp(sum('UNKNOWN'))} — klik untuk melihat
+        </span>
+      </summary>
+      <div className="overflow-x-auto border-t border-border">
+        <table className="w-full min-w-[560px] text-sm">
+          <thead className="text-muted-foreground">
+            <tr className="border-b border-border">
+              <th className={`${th} text-left`}>Asal stok</th>
+              <th className={`${th} text-right`}>Baris produk × cabang</th>
+              <th className={`${th} text-right`}>Nilai modal</th>
+              <th className={`${th} text-right`}>Bagian</th>
+            </tr>
+          </thead>
+          <tbody>
+            {totals.map((t) => (
+              <tr key={t.key} className={`border-b border-border last:border-0 ${t.kind === 'SUPPLIER' ? '' : 'text-muted-foreground'}`}>
+                <td className={td}>{t.label}</td>
+                <td className={`${td} text-right tabular-nums`}>{formatNumber(t.lines)}</td>
+                <td className={`${td} text-right tabular-nums`}>{formatRp(t.value)}</td>
+                <td className={`${td} text-right tabular-nums`}>
+                  {stockValue > 0 ? `${((t.value / stockValue) * 100).toLocaleString('id-ID', { maximumFractionDigits: 1 })}%` : '-'}
+                </td>
+              </tr>
+            ))}
+            <tr className="font-semibold">
+              <td className={td}>Total</td>
+              <td className={td} />
+              <td className={`${td} text-right tabular-nums`}>{formatRp(totals.reduce((a, t) => a + t.value, 0))}</td>
+              <td className={td} />
+            </tr>
+          </tbody>
+        </table>
+        <p className="px-4 py-2 text-xs text-muted-foreground">
+          Kiriman cabang = barang yang diterima dari cabang lain; supplier aslinya belum tercatat di kiriman. Tanpa asal =
+          stok dari SO, penyesuaian, atau penerimaan lama yang tidak tercatat PO-nya.
+        </p>
+      </div>
+    </details>
+  )
+}
+
+function SourceCell({ sources }: { sources: PositionViewSource[] | undefined }) {
+  if (!sources || sources.length === 0) return <span className="text-muted-foreground">-</span>
+  const badge = multiSourceBadge(sources)
+  if (!badge) return <span className={sources[0].sourceKind === 'SUPPLIER' ? '' : 'text-muted-foreground'}>{sourceLabel(sources[0])}</span>
+  return (
+    <details>
+      <summary className="cursor-pointer">
+        <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-xs font-medium text-amber-800 dark:text-amber-300">{badge}</span>
+      </summary>
+      <ul className="mt-1 space-y-0.5 text-xs">
+        {sources.map((src, i) => (
+          <li key={i} className="flex justify-between gap-3">
+            <span>{sourceLabel(src)}</span>
+            <span className="tabular-nums text-muted-foreground">{src.qtyDisplay} · {formatRp(src.value)}</span>
+          </li>
+        ))}
+      </ul>
+    </details>
+  )
+}
+
 export function PositionView({
   summary: s,
   basePath,
   branchId,
   search,
   products,
+  sources,
+  supplierTotals,
 }: {
   summary: PositionSummary
   /** Alamat halaman ini tanpa ?branch=…, mis. /reports/month-end-position/12 */
@@ -35,6 +117,9 @@ export function PositionView({
   search: string
   /** Produk cabang terpilih yang cocok dengan pencarian, sudah urut nilai terbesar. */
   products: PositionViewLine[]
+  /** Asal per produk cabang terpilih; null = catatan sebelum asal stok dicatat (migrasi 0088). */
+  sources: Map<number, PositionViewSource[]> | null
+  supplierTotals: SupplierTotal[] | null
 }) {
   const branch = s.stock.branches.find((b) => b.branchId === branchId)
   const th = 'px-3 py-2 font-medium'
@@ -80,6 +165,13 @@ export function PositionView({
 
       <section className="space-y-2">
         <h2 className="text-sm font-semibold">Stok per cabang</h2>
+        {supplierTotals ? (
+          <SupplierTotals totals={supplierTotals} stockValue={s.stock.value} />
+        ) : (
+          <p className="text-xs text-muted-foreground">
+            Asal stok tidak tercatat (catatan sebelum fitur ini).
+          </p>
+        )}
         <div className="flex flex-wrap gap-2">
           {s.stock.branches.map((b) => (
             <Link
@@ -105,11 +197,12 @@ export function PositionView({
               <button type="submit" className="rounded-md border border-border px-3 py-1.5 text-sm hover:bg-muted">Cari</button>
             </form>
             <div className="overflow-x-auto rounded-lg border border-border bg-card">
-              <table className="w-full min-w-[720px] text-sm">
+              <table className="w-full min-w-[880px] text-sm">
                 <thead className="text-muted-foreground">
                   <tr className="border-b border-border">
                     <th className={`${th} text-left`}>Produk</th>
                     <th className={`${th} text-left`}>SKU</th>
+                    {sources && <th className={`${th} text-left`}>Asal</th>}
                     <th className={`${th} text-right`}>Jumlah</th>
                     <th className={`${th} text-right`}>Nilai modal</th>
                   </tr>
@@ -125,6 +218,7 @@ export function PositionView({
                         )}
                       </td>
                       <td className={`${td} text-muted-foreground`}>{p.sku ?? '-'}</td>
+                      {sources && <td className={td}><SourceCell sources={sources.get(p.productId)} /></td>}
                       <td className={`${td} text-right tabular-nums`}>
                         {p.qtyDisplay}
                         {p.qtyDisplay !== `${formatNumber(p.qtyBase)} ${p.baseUomCode ?? ''}`.trim() && (
@@ -135,7 +229,7 @@ export function PositionView({
                     </tr>
                   ))}
                   {products.length === 0 && (
-                    <tr><td colSpan={4} className={`${td} text-center text-muted-foreground`}>Tidak ada produk yang cocok.</td></tr>
+                    <tr><td colSpan={sources ? 5 : 4} className={`${td} text-center text-muted-foreground`}>Tidak ada produk yang cocok.</td></tr>
                   )}
                 </tbody>
               </table>

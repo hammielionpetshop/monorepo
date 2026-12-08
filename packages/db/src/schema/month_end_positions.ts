@@ -4,6 +4,7 @@ import { petshop } from './_schema';
 import { users } from './users';
 import { branches } from './branches';
 import { products } from './products';
+import { suppliers } from './master';
 
 /**
  * Posisi Akhir Bulan (spec docs/work/specs/2026-12-08-posisi-akhir-bulan-design.md): salinan angka yang tidak bisa
@@ -53,4 +54,26 @@ export const monthEndPositionCancellations = petshop.table('month_end_position_c
   reason: text('reason').notNull(),
 }, (t) => [
   unique('month_end_position_cancellations_unique').on(t.positionId),
+]);
+
+/**
+ * Asal sisa stok per cabang × produk saat Posisi dicatat (migrasi 0088): supplier / kiriman cabang / tanpa asal.
+ * Catatan sebelum 0088 tidak punya baris di sini. Tidak diubah/dihapus.
+ */
+export const monthEndPositionStockSources = petshop.table('month_end_position_stock_sources', {
+  id: serial('id').primaryKey(),
+  positionId: integer('position_id').references(() => monthEndPositions.id).notNull(),
+  branchId: integer('branch_id').references(() => branches.id).notNull(),
+  productId: integer('product_id').references(() => products.id).notNull(),
+  /** SUPPLIER | BRANCH | UNKNOWN */
+  sourceKind: varchar('source_kind', { length: 10 }).notNull(),
+  supplierId: integer('supplier_id').references(() => suppliers.id),
+  supplierName: varchar('supplier_name', { length: 100 }),
+  sourceBranchId: integer('source_branch_id').references(() => branches.id),
+  sourceBranchName: varchar('source_branch_name', { length: 100 }),
+  qtyBase: bigint('qty_base', { mode: 'number' }).notNull(),
+  value: bigint('value', { mode: 'number' }).notNull(),
+  qtyDisplay: varchar('qty_display', { length: 160 }),
+}, (t) => [
+  index('month_end_position_stock_sources_line_idx').on(t.positionId, t.branchId, t.productId),
 ]);

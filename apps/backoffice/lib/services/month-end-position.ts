@@ -1,9 +1,11 @@
 import {
-  db, monthEndPositions, monthEndPositionStocks, monthEndPositionCancellations, productUomConversions, unitsOfMeasure,
+  db, monthEndPositions, monthEndPositionStocks, monthEndPositionCancellations, monthEndPositionStockSources,
+  productUomConversions, unitsOfMeasure,
   sql, eq, and, inArray,
 } from '@/lib/db'
 import type { UomUnit } from '@/lib/uom-breakdown'
 import { formatPositionQty } from './month-end-position-qty'
+import type { StockSourceLine } from './month-end-position-sources'
 import { dueAutoPositionDate, isLateAutoCapture, wibDate } from '@/lib/month-end-position-time'
 
 /**
@@ -27,6 +29,8 @@ export type PositionSummary = {
     /** Baris yang sebagian jumlahnya bermodal 0 — nilainya belum lengkap. */
     zeroCostLines: number
     branches: { branchId: number; name: string; value: number; lines: number }[]
+    /** true = asal stok per supplier ikut dicatat (migrasi 0088). Kosong = catatan sebelum fitur ini. */
+    sourcesRecorded?: boolean
   }
   /** Kiriman antar cabang IN_TRANSIT: dikirim belum diterima × modal saat kirim. */
   inTransit: AmountCount
@@ -155,7 +159,7 @@ export async function loadProductUnits(
   return units
 }
 
-async function buildStockLines(tx: Tx): Promise<PositionStockLine[]> {
+async function buildStockLines(tx: Tx): Promise<{ lines: PositionStockLine[]; sources: StockSourceLine[] }> {
   const rows = await tx.execute<{
     branch_id: number; product_id: number; branch_name: string; product_name: string; sku: string | null
     base_uom_id: number | null; base_uom_code: string | null; active: boolean; qty: string; value: string; zero_qty: string
@@ -174,7 +178,7 @@ async function buildStockLines(tx: Tx): Promise<PositionStockLine[]> {
   const units = await loadProductUnits(tx, rows.map((r) => ({
     productId: n(r.product_id), baseUomId: r.base_uom_id, baseUomCode: r.base_uom_code,
   })))
-  return rows.map((r) => {
+  const lines = rows.map((r) => {
     const qtyBase = n(r.qty)
     return {
       branchId: n(r.branch_id),
@@ -187,6 +191,61 @@ async function buildStockLines(tx: Tx): Promise<PositionStockLine[]> {
       qtyBase,
       value: n(r.value),
       qtyZeroCost: n(r.zero_qty),
+      qtyDisplay: formatPositionQty(qtyBase, units.get(n(r.product_id)) ?? []),
+    }
+  })
+  return { lines, sources: await buildStockSources(tx, units) }
+}
+
+/**
+ * Asal sisa stok per cabang × produk (keputusan owner 2026-12-09): batch PO supplier → nama supplier; kiriman
+ * antar cabang (IBT, atau PO internal) → cabang pengirim; selain itu → tanpa asal. Kiriman cabang tidak dilacak
+ * ke supplier aslinya (jejak batch asal belum tercatat di kiriman).
+ */
+async function buildStockSources(tx: Tx, units: Map<number, UomUnit[]>): Promise<StockSourceLine[]> {
+  const rows = await tx.execute<{
+    branch_id: number; product_id: number; kind: 'SUPPLIER' | 'BRANCH' | 'UNKNOWN'
+    supplier_id: number | null; supplier_name: string | null; source_branch_id: number | null; source_branch_name: string | null
+    qty: string; value: string
+  }>(sql`
+    select x.branch_id, x.product_id, x.kind, x.supplier_id, s.name as supplier_name,
+      x.source_branch_id, sb.name as source_branch_name,
+      sum(x.qty)::text as qty, sum(x.value)::text as value
+    from (
+      select b.branch_id, b.product_id,
+        case
+          when po.po_type = 'EXTERNAL' and po.supplier_id is not null then 'SUPPLIER'
+          when coalesce(case when po.po_type <> 'EXTERNAL' then po.source_branch_id end, t.source_branch_id) is not null then 'BRANCH'
+          else 'UNKNOWN'
+        end as kind,
+        case when po.po_type = 'EXTERNAL' then po.supplier_id end as supplier_id,
+        case when po.po_type = 'EXTERNAL' and po.supplier_id is not null then null
+          else coalesce(case when po.po_type <> 'EXTERNAL' then po.source_branch_id end, t.source_branch_id) end as source_branch_id,
+        b.qty_remaining as qty, b.qty_remaining::bigint * b.cost_price as value
+      from petshop.product_stock_batches b
+        left join petshop.purchase_orders po on po.id = b.purchase_order_id
+        left join petshop.inter_branch_transfer_items ti on ti.id = b.transfer_item_id
+        left join petshop.inter_branch_transfers t on t.id = ti.transfer_id
+      where b.qty_remaining > 0
+    ) x
+      left join petshop.suppliers s on s.id = x.supplier_id
+      left join petshop.branches sb on sb.id = x.source_branch_id
+    group by x.branch_id, x.product_id, x.kind, x.supplier_id, s.name, x.source_branch_id, sb.name`)
+
+  return rows.map((r) => {
+    const qtyBase = n(r.qty)
+    const supplier = r.kind === 'SUPPLIER'
+    const branch = r.kind === 'BRANCH'
+    return {
+      branchId: n(r.branch_id),
+      productId: n(r.product_id),
+      sourceKind: r.kind,
+      supplierId: supplier ? n(r.supplier_id) : null,
+      supplierName: supplier ? r.supplier_name : null,
+      sourceBranchId: branch ? n(r.source_branch_id) : null,
+      sourceBranchName: branch ? r.source_branch_name : null,
+      qtyBase,
+      value: n(r.value),
       qtyDisplay: formatPositionQty(qtyBase, units.get(n(r.product_id)) ?? []),
     }
   })
@@ -214,7 +273,8 @@ export async function captureMonthEndPosition(input: CaptureInput): Promise<{ id
       if (exists) return null
     }
     const summary = await buildSummary(tx)
-    const lines = await buildStockLines(tx)
+    const { lines, sources } = await buildStockLines(tx)
+    summary.stock.sourcesRecorded = true
     const [header] = await tx.insert(monthEndPositions).values({
       positionDate,
       kind: input.kind,
@@ -228,6 +288,9 @@ export async function captureMonthEndPosition(input: CaptureInput): Promise<{ id
     for (let i = 0; i < lines.length; i += 500) {
       await tx.insert(monthEndPositionStocks).values(lines.slice(i, i + 500).map((l) => ({ positionId: header.id, ...l })))
     }
+    for (let i = 0; i < sources.length; i += 500) {
+      await tx.insert(monthEndPositionStockSources).values(sources.slice(i, i + 500).map((l) => ({ positionId: header.id, ...l })))
+    }
     return header
   }, { isolationLevel: 'repeatable read' })
 }
@@ -236,11 +299,14 @@ export async function captureMonthEndPosition(input: CaptureInput): Promise<{ id
  * Lihat Posisi Saat Ini (permintaan owner 2026-12-09): hitungan yang sama dengan catatan, satu potret database,
  * tetapi TIDAK disimpan — boleh dibuka sesering apa pun.
  */
-export async function previewMonthEndPosition(): Promise<{ summary: PositionSummary; lines: PositionStockLine[] }> {
+export async function previewMonthEndPosition(): Promise<{
+  summary: PositionSummary; lines: PositionStockLine[]; sources: StockSourceLine[]
+}> {
   return db.transaction(async (tx) => {
     const summary = await buildSummary(tx)
-    const lines = await buildStockLines(tx)
-    return { summary, lines }
+    const { lines, sources } = await buildStockLines(tx)
+    summary.stock.sourcesRecorded = true
+    return { summary, lines, sources }
   }, { isolationLevel: 'repeatable read', accessMode: 'read only' })
 }
 

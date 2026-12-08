@@ -89,6 +89,7 @@ BEGIN
     'petshop.month_closings',
     -- Posisi Akhir Bulan (migrasi 0086): catatan stok & ringkasan tutup bulan, dibaca Cek Akhir Bulan.
     'petshop.month_end_positions', 'petshop.month_end_position_stocks', 'petshop.month_end_position_cancellations',
+    'petshop.month_end_position_stock_sources',
     'auth.sessions', 'auth.session_app_access', 'auth.account_links'
   ] LOOP
     IF to_regclass(rel_name) IS NOT NULL THEN
