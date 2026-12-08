@@ -92,3 +92,7 @@ jumlah asal per baris = baris `month_end_position_stocks` (dicek tes integrasi).
 (REPEATABLE READ) dengan catatan dan juga di Lihat Posisi Saat Ini. Penanda `summary.stock.sourcesRecorded = true`;
 catatan sebelum 0088 tidak punya baris asal → tampil "asal stok tidak tercatat". Tabel dijaga trigger yang sama
 (tolak ubah/hapus); `finance_app` diberi SELECT. Tes: unit `month-end-position-sources.test.ts` 4, integrasi 8.
+
+Tampilan rincian asal (uji owner 2026-12-09, pilihan A): rincian tidak lagi berupa daftar kecil di sel kolom Asal,
+tetapi baris "└ nama asal" di bawah baris produk (panah ▶/▼ di depan nama atau klik tanda "N asal"), jumlah & nilai
+sejajar kolom Jumlah dan Nilai modal (`_components/product-rows.tsx`). Tanpa migrasi.

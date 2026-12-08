@@ -1,8 +1,7 @@
 import Link from 'next/link'
 import type { PositionStockLine, PositionSummary } from '@/lib/services/month-end-position'
-import {
-  multiSourceBadge, sourceLabel, type StockSourceLine, type SupplierTotal,
-} from '@/lib/services/month-end-position-sources'
+import type { StockSourceLine, SupplierTotal } from '@/lib/services/month-end-position-sources'
+import { ProductRows } from './product-rows'
 import { formatNumber, formatRp } from './format'
 
 /**
@@ -80,27 +79,6 @@ function SupplierTotals({ totals, stockValue }: { totals: SupplierTotal[]; stock
   )
 }
 
-function SourceCell({ sources }: { sources: PositionViewSource[] | undefined }) {
-  if (!sources || sources.length === 0) return <span className="text-muted-foreground">-</span>
-  const badge = multiSourceBadge(sources)
-  if (!badge) return <span className={sources[0].sourceKind === 'SUPPLIER' ? '' : 'text-muted-foreground'}>{sourceLabel(sources[0])}</span>
-  return (
-    <details>
-      <summary className="cursor-pointer">
-        <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-xs font-medium text-amber-800 dark:text-amber-300">{badge}</span>
-      </summary>
-      <ul className="mt-1 space-y-0.5 text-xs">
-        {sources.map((src, i) => (
-          <li key={i} className="flex justify-between gap-3">
-            <span>{sourceLabel(src)}</span>
-            <span className="tabular-nums text-muted-foreground">{src.qtyDisplay} · {formatRp(src.value)}</span>
-          </li>
-        ))}
-      </ul>
-    </details>
-  )
-}
-
 export function PositionView({
   summary: s,
   basePath,
@@ -123,7 +101,6 @@ export function PositionView({
 }) {
   const branch = s.stock.branches.find((b) => b.branchId === branchId)
   const th = 'px-3 py-2 font-medium'
-  const td = 'px-3 py-1.5'
 
   return (
     <>
@@ -208,29 +185,7 @@ export function PositionView({
                   </tr>
                 </thead>
                 <tbody>
-                  {products.map((p) => (
-                    <tr key={p.productId} className="border-b border-border last:border-0">
-                      <td className={td}>
-                        {p.productName}
-                        {!p.productActive && <span className="ml-1 text-xs text-muted-foreground">(nonaktif)</span>}
-                        {p.qtyZeroCost > 0 && (
-                          <span className="block text-xs text-amber-700">{formatNumber(p.qtyZeroCost)} {p.baseUomCode} bermodal 0</span>
-                        )}
-                      </td>
-                      <td className={`${td} text-muted-foreground`}>{p.sku ?? '-'}</td>
-                      {sources && <td className={td}><SourceCell sources={sources.get(p.productId)} /></td>}
-                      <td className={`${td} text-right tabular-nums`}>
-                        {p.qtyDisplay}
-                        {p.qtyDisplay !== `${formatNumber(p.qtyBase)} ${p.baseUomCode ?? ''}`.trim() && (
-                          <span className="block text-xs text-muted-foreground">= {formatNumber(p.qtyBase)} {p.baseUomCode}</span>
-                        )}
-                      </td>
-                      <td className={`${td} text-right tabular-nums`}>{formatRp(p.value)}</td>
-                    </tr>
-                  ))}
-                  {products.length === 0 && (
-                    <tr><td colSpan={sources ? 5 : 4} className={`${td} text-center text-muted-foreground`}>Tidak ada produk yang cocok.</td></tr>
-                  )}
+                  <ProductRows products={products} sources={sources ? [...sources.entries()] : null} />
                 </tbody>
               </table>
             </div>
