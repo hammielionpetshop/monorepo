@@ -18,11 +18,12 @@ const bodySchema = z.discriminatedUnion('kind', [
     targetId: z.number().int().positive().nullable(),
     value,
     effectiveFrom: z.string().max(10),
-    reason: z.string().max(500),
+    // Alasan boleh tidak dikirim: layar pengaturan tanpa kotak Alasan sejak 7 Des 2026 (kosong → 'Tanpa alasan').
+    reason: z.string().max(500).default(''),
     expectedLatestId: z.number().int().positive().nullable(),
     announcement: announcementChoiceSchema.optional(),
   }),
-  z.object({ kind: z.literal('cancel'), id: z.number().int().positive(), reason: z.string().max(500) }),
+  z.object({ kind: z.literal('cancel'), id: z.number().int().positive(), reason: z.string().max(500).default('') }),
   // Isi awal langkah Pengumuman (spec F3-3 §4.1); juga dipakai layar lain yang menyimpan pengaturan.
   z.object({
     kind: z.literal('announce_preview'),
