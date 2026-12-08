@@ -1,0 +1,283 @@
+'use client'
+
+import { Guide, Menu, rp, Spot, type GuideStep } from '@/components/guide'
+
+/**
+ * Panduan menu Hutang Supplier. Tampilan contoh meniru supplier-groups-table.tsx (daftar per supplier)
+ * dan supplier-payables-client.tsx mode layar kerja — bila kolom/tombolnya diubah, ubah juga contoh ini.
+ * Angka contoh: Supplier Contoh punya 3 tagihan di Toko Contoh A (Rp 4.500.000, 1 lewat jatuh tempo
+ * Rp 1.500.000) dan 1 tagihan di Toko Contoh B (Rp 2.000.000); saldo di supplier Rp 250.000.
+ */
+
+const th = 'px-2 py-1.5 font-medium'
+const td = 'px-2 py-1.5 align-top'
+
+function ListExample({ f, n }: { f: string; n: number }) {
+  const s = (id: string) => ({ id, focus: f, n })
+  return (
+    <div className="space-y-3 text-sm">
+      <Spot {...s('view')} className="p-1">
+        <span className="inline-flex rounded-md border border-border bg-muted/40 p-0.5 text-xs">
+          <span className="rounded bg-background px-2 py-1 font-medium shadow-sm">Per supplier</span>
+          <span className="px-2 py-1 text-muted-foreground">Per tagihan</span>
+        </span>
+      </Spot>
+      <Spot {...s('cards')} as="div" className="grid grid-cols-2 gap-2 p-1 text-xs sm:grid-cols-4">
+        <div className="rounded-lg border border-border bg-card p-2">Sisa Hutang ke Supplier<div className="font-semibold text-red-600">{rp(6_500_000)}</div></div>
+        <div className="rounded-lg border border-red-200 bg-red-50 p-2">Lewat Jatuh Tempo<div className="font-semibold text-red-900">{rp(1_500_000)}</div></div>
+        <div className="rounded-lg border border-yellow-200 bg-yellow-50 p-2">Jatuh Tempo ≤ 7 Hari<div className="font-semibold">{rp(2_000_000)}</div></div>
+        <div className="rounded-lg border border-border bg-card p-2">Sudah Dibayar<div className="font-semibold text-green-600">{rp(9_000_000)}</div></div>
+      </Spot>
+      <Spot {...s('filter')} as="div" className="flex flex-wrap gap-2 p-1 text-xs">
+        <span className="rounded-md border border-border bg-background px-2 py-1 text-muted-foreground">Cari nama supplier...</span>
+        <span className="rounded-md border border-border bg-background px-2 py-1">Semua Supplier ▾</span>
+        <span className="rounded-md border border-border bg-background px-2 py-1">Semua Cabang ▾</span>
+      </Spot>
+      <div className="overflow-x-auto rounded-lg border border-border bg-card">
+        <table className="w-full min-w-[720px] text-xs">
+          <thead className="text-muted-foreground">
+            <tr className="border-b border-border">
+              <th className={`${th} text-left`}>Supplier / Cabang</th>
+              <th className={`${th} text-right`}>Tagihan Belum Lunas</th>
+              <th className={`${th} text-left`}>Tagihan Tertua</th>
+              <th className={`${th} text-right`}>Lewat Jatuh Tempo</th>
+              <th className={`${th} text-right`}>Sisa Hutang</th>
+              <th className={th} />
+            </tr>
+          </thead>
+          <tbody>
+            <tr className="border-b border-border bg-muted/20">
+              <td className={td}>
+                <Spot {...s('supplier')} className="px-1 font-semibold">
+                  ▾ Supplier Contoh <span className="font-normal text-muted-foreground">2 cabang</span>
+                  <span className="block font-normal text-emerald-700">Saldo di supplier {rp(250_000)} (semua cabang)</span>
+                </Spot>
+              </td>
+              <td className={`${td} text-right`}><span className="opacity-50">4</span></td>
+              <td className={td} />
+              <td className={`${td} text-right`}><span className="opacity-50 text-destructive">{rp(1_500_000)}</span></td>
+              <td className={`${td} text-right`}><span className="opacity-50 font-semibold text-red-600">{rp(6_500_000)}</span></td>
+              <td className={td} />
+            </tr>
+            <tr className="border-b border-border">
+              <td className={`${td} pl-8`}>
+                <Spot {...s('branch')} className="px-1">Toko Contoh A</Spot>
+              </td>
+              <td className={`${td} text-right`}><Spot {...s('branch')} className="px-1">3</Spot></td>
+              <td className={td}><Spot {...s('branch')} className="px-1">02 Nov 2026</Spot></td>
+              <td className={`${td} text-right`}>
+                <Spot {...s('branch')} className="px-1 text-destructive font-semibold">{rp(1_500_000)}<span className="block font-normal">1 tagihan</span></Spot>
+              </td>
+              <td className={`${td} text-right`}><Spot {...s('branch')} className="px-1 text-red-600">{rp(4_500_000)}</Spot></td>
+              <td className={`${td} text-right`}>
+                <Spot {...s('open')} className="px-1">
+                  <span className="rounded-md bg-primary px-2 py-1 text-primary-foreground">Buka</span>
+                </Spot>
+              </td>
+            </tr>
+            <tr>
+              <td className={`${td} pl-8`}><span className="opacity-50">Toko Contoh B</span></td>
+              <td className={`${td} text-right`}><span className="opacity-50">1</span></td>
+              <td className={td}><span className="opacity-50">20 Nov 2026</span></td>
+              <td className={`${td} text-right`}><span className="opacity-50">-</span></td>
+              <td className={`${td} text-right`}><span className="opacity-50 text-red-600">{rp(2_000_000)}</span></td>
+              <td className={`${td} text-right`}><span className="opacity-50 rounded-md bg-primary px-2 py-1 text-primary-foreground">Buka</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  )
+}
+
+const LIST_STEPS: GuideStep[] = [
+  {
+    focus: 'view',
+    title: 'Pilih tampilan',
+    body: (
+      <>
+        <p>Letak menu: <Menu>Back Office › Pembelian › Hutang Supplier</Menu>. Menu ini dibuka oleh <strong>Owner, GM, Kepala Toko, dan Finance</strong>. Pengguna yang hak lihatnya satu cabang hanya melihat tagihan cabangnya sendiri.</p>
+        <p><strong>Per supplier</strong> = hutang dikumpulkan per supplier lalu per cabang (dipakai sehari-hari). <strong>Per tagihan</strong> = daftar lama satu baris per PO, lengkap dengan tab Lunas, Dihapus, dan Semua.</p>
+      </>
+    ),
+  },
+  {
+    focus: 'cards',
+    title: 'Ringkasan angka',
+    body: (
+      <>
+        <p><strong>Sisa Hutang</strong> = jumlah yang masih harus dibayar ke supplier. <strong>Lewat Jatuh Tempo</strong> = bagian yang sudah lewat tanggal bayar. <strong>Jatuh Tempo ≤ 7 Hari</strong> = yang harus disiapkan minggu ini.</p>
+        <p>Tagihan yang harga fakturnya belum lengkap ditulis terpisah sebagai <strong>perkiraan (≈)</strong>; tagihan itu belum bisa dibayar sampai harga diisi di detail PO.</p>
+      </>
+    ),
+  },
+  {
+    focus: 'filter',
+    title: 'Cari dan saring',
+    body: <p>Ketik nama supplier, atau pilih satu supplier / satu cabang. Angka ringkasan ikut berubah sesuai saringan.</p>,
+  },
+  {
+    focus: 'supplier',
+    title: 'Baris supplier — klik untuk membuka',
+    body: (
+      <>
+        <p>Klik nama supplier untuk membuka atau menutup daftar cabangnya. Angka di baris ini = jumlah semua cabang. Tombol <strong>Buka semua</strong> di atas tabel membuka semuanya sekaligus.</p>
+        <p>Tulisan hijau <strong>Saldo di supplier</strong> = kelebihan retur barang yang belum terpakai. Saldo ini milik supplier untuk <strong>semua cabang</strong>.</p>
+      </>
+    ),
+  },
+  {
+    focus: 'branch',
+    title: 'Baris cabang',
+    body: (
+      <p>Satu baris = hutang supplier itu di satu cabang: berapa tagihan belum lunas, tanggal terima tagihan paling lama, yang lewat jatuh tempo, dan sisa hutangnya.</p>
+    ),
+  },
+  {
+    focus: 'open',
+    title: 'Buka layar kerja',
+    body: (
+      <p>Tombol <strong>Buka</strong> membuka semua tagihan supplier itu <strong>di cabang itu saja</strong>. Di sana pembayaran dicatat. Layar itu punya tombol Panduan sendiri.</p>
+    ),
+  },
+]
+
+function WorkExample({ f, n }: { f: string; n: number }) {
+  const s = (id: string) => ({ id, focus: f, n })
+  return (
+    <div className="space-y-3 text-sm">
+      <Spot {...s('head')} as="div" className="p-1">
+        <div className="text-xs text-primary">← Kembali ke Hutang Supplier</div>
+        <div className="font-semibold">Hutang Supplier — Supplier Contoh</div>
+        <div className="text-xs text-muted-foreground">Cabang Toko Contoh A · tagihan supplier ini di cabang ini saja</div>
+      </Spot>
+      <Spot {...s('credit')} as="div" className="rounded-lg border border-emerald-200 bg-emerald-50 p-2 text-xs text-emerald-900">
+        <span className="font-semibold">Saldo di Supplier (kelebihan retur)</span> — Supplier Contoh: <span className="font-semibold">{rp(250_000)}</span>
+      </Spot>
+      <Spot {...s('tabs')} as="div" className="flex flex-wrap gap-3 p-1 text-xs">
+        <span className="border-b-2 border-primary font-medium text-primary">Belum Lunas 3</span>
+        <span className="text-muted-foreground">Terlambat 1</span>
+        <span className="text-muted-foreground">Menunggu Faktur 0</span>
+        <span className="text-muted-foreground">Lunas 5</span>
+        <span className="text-muted-foreground">Dihapus 0</span>
+        <span className="text-muted-foreground">Semua 8</span>
+      </Spot>
+      <div className="overflow-x-auto rounded-lg border border-border bg-card">
+        <table className="w-full min-w-[720px] text-xs">
+          <thead className="text-muted-foreground">
+            <tr className="border-b border-border">
+              <th className={`${th} text-left`}>No. PO</th>
+              <th className={`${th} text-left`}>Diterima</th>
+              <th className={`${th} text-left`}>Jatuh Tempo</th>
+              <th className={`${th} text-right`}>Tagihan</th>
+              <th className={`${th} text-right`}>Sudah Bayar</th>
+              <th className={`${th} text-right`}>Sisa</th>
+              <th className={th} />
+            </tr>
+          </thead>
+          <tbody>
+            <tr className="border-b border-border">
+              <td className={td}><span className="opacity-50 font-mono">PO-TCA-0012</span></td>
+              <td className={td}><span className="opacity-50">02 Nov 2026</span></td>
+              <td className={td}>
+                <Spot {...s('due')} className="px-1 text-destructive font-semibold">02 Des 2026<span className="block font-normal">⚠ terlambat 6 hari</span></Spot>
+              </td>
+              <td className={`${td} text-right`}><span className="opacity-50">{rp(2_000_000)}</span></td>
+              <td className={`${td} text-right`}><span className="opacity-50 text-green-600">{rp(500_000)}</span></td>
+              <td className={`${td} text-right`}><span className="opacity-50 font-semibold text-red-600">{rp(1_500_000)}</span></td>
+              <td className={`${td} text-right`}>
+                <Spot {...s('history')} className="px-1 text-muted-foreground">Riwayat (1)</Spot>{' '}
+                <Spot {...s('pay')} className="px-1"><span className="rounded-md bg-primary px-2 py-1 text-primary-foreground">Catat Pembayaran</span></Spot>
+              </td>
+            </tr>
+            <tr>
+              <td className={td}><span className="opacity-50 font-mono">PO-TCA-0019</span></td>
+              <td className={td}><span className="opacity-50">25 Nov 2026</span></td>
+              <td className={td}><span className="opacity-50">25 Des 2026</span></td>
+              <td className={`${td} text-right`}><span className="opacity-50">{rp(1_800_000)}</span></td>
+              <td className={`${td} text-right`}><span className="opacity-50">-</span></td>
+              <td className={`${td} text-right`}><span className="opacity-50 font-semibold text-red-600">{rp(1_800_000)}</span></td>
+              <td className={`${td} text-right`}>
+                <Spot {...s('waive')} className="px-1 text-muted-foreground">Bebaskan Hutang</Spot>{' '}
+                <span className="opacity-50 rounded-md bg-primary px-2 py-1 text-primary-foreground">Catat Pembayaran</span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  )
+}
+
+const WORK_STEPS: GuideStep[] = [
+  {
+    focus: 'head',
+    title: 'Layar kerja satu supplier di satu cabang',
+    body: (
+      <>
+        <p>Letak: <Menu>Back Office › Pembelian › Hutang Supplier › Per supplier › Buka</Menu>. Yang tampil hanya tagihan <strong>supplier ini di cabang ini</strong>.</p>
+        <p>Kalau satu transfer melunasi tagihan dua cabang, catat di layar cabang pertama lalu di layar cabang kedua, masing-masing sebesar bagian cabang itu, dengan foto bukti transfer yang sama.</p>
+      </>
+    ),
+  },
+  {
+    focus: 'credit',
+    title: 'Saldo di supplier',
+    body: (
+      <>
+        <p>Kelebihan retur barang ke supplier ini yang belum terpakai. Saldo bisa dipakai membayar tagihan: centang <strong>Bayar dari Saldo Supplier</strong> di jendela Catat Pembayaran. Tidak ada uang yang keluar.</p>
+        <p>Saldo ini milik supplier untuk <strong>semua cabang</strong>: kalau dipakai di cabang ini, saldo yang terlihat di cabang lain ikut berkurang.</p>
+      </>
+    ),
+  },
+  {
+    focus: 'tabs',
+    title: 'Tab tagihan',
+    body: (
+      <p><strong>Belum Lunas</strong> = tagihan yang bisa dibayar. <strong>Terlambat</strong> = lewat jatuh tempo. <strong>Menunggu Faktur</strong> = harga faktur belum diisi di detail PO, belum bisa dibayar. <strong>Lunas</strong> dan <strong>Dihapus</strong> untuk melihat yang sudah selesai.</p>
+    ),
+  },
+  {
+    focus: 'due',
+    title: 'Jatuh tempo',
+    body: (
+      <p>Tanggal terima barang ditambah termin supplier (diatur di <Menu>Master Data › Supplier</Menu>). Merah dengan ⚠ = sudah terlambat; tulisan kuning = jatuh tempo dalam 7 hari. Tanda &quot;-&quot; = termin supplier belum diatur.</p>
+    ),
+  },
+  {
+    focus: 'pay',
+    title: 'Catat Pembayaran',
+    body: (
+      <>
+        <p>Dikerjakan oleh <strong>Owner, GM, Kepala Toko, atau Finance</strong>. Satu tagihan dibayar satu per satu. Di jendela yang muncul isi:</p>
+        <ol className="ml-5 list-decimal">
+          <li><strong>Nominal</strong> — terisi sisa tagihan; ubah bila bayar sebagian.</li>
+          <li><strong>Tanggal Bayar</strong> dan <strong>Metode Pembayaran</strong>.</li>
+          <li><strong>Dibayar dari</strong> — Tempat Uang asal uangnya (brankas untuk tunai, rekening untuk transfer).</li>
+          <li><strong>No. Bukti Transfer</strong>, <strong>Keterangan</strong>, dan <strong>foto bukti</strong> bila ada.</li>
+        </ol>
+        <p>Sesudah disimpan, sisa tagihan berkurang dan uang tercatat keluar dari Tempat Uang yang dipilih. Pembayaran tidak bisa diubah atau dihapus; bila salah catat, laporkan ke Owner/GM.</p>
+      </>
+    ),
+  },
+  {
+    focus: 'history',
+    title: 'Riwayat pembayaran',
+    body: <p>Daftar semua pembayaran tagihan itu: tanggal, nominal, metode, dibayar dari mana, bukti, dan siapa yang mencatat. Potongan retur juga tampil di sini.</p>,
+  },
+  {
+    focus: 'waive',
+    title: 'Bebaskan Hutang',
+    body: (
+      <p>Hanya <strong>Owner/GM</strong>, dan hanya untuk tagihan yang belum dibayar sama sekali. Tagihan direlakan tanpa uang keluar; alasan wajib diisi. Tagihannya pindah ke tab <strong>Dihapus</strong> beserta alasannya.</p>
+    ),
+  },
+]
+
+export function SupplierPayablesListGuide() {
+  return <Guide title="Hutang Supplier" steps={LIST_STEPS} example={(f, n) => <ListExample f={f} n={n} />} />
+}
+
+export function SupplierPayablesWorkGuide() {
+  return <Guide title="Hutang Supplier — layar kerja" steps={WORK_STEPS} example={(f, n) => <WorkExample f={f} n={n} />} />
+}
