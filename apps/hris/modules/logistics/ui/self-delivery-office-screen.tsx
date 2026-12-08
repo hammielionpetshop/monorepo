@@ -29,10 +29,10 @@ const selectClass = 'min-h-9 rounded-lg border border-line bg-surface px-3 text-
 
 const HINTS: Record<OfficeTab, string> = {
   RUNNING: 'Perjalanan hari ini yang belum Foto 3. Tutup atau Alihkan PJ bila pengantar berhalangan; perjalanan yang Anda PJ-kan sendiri diurus rekan atau atasan.',
-  LATE: 'Belum kembali sampai lewat 23.59 hari mulainya. Selama berjalan, PJ tidak bisa absen Pulang.',
+  LATE: 'Belum kembali sampai lewat 23.59 hari mulainya. PJ tetap bisa absen Pulang; perjalanan yang belum selesai tetap berjalan sampai PJ mengambil Foto 3 atau ditutup kantor.',
   FAILED: 'Kiriman Gagal menunggu keputusan: Kirim ulang (nota kembali ke daftar tugas) atau Batal kirim (ubah cara kirim / batalkan nota di kasir BO).',
   CASH: 'Tunai yang belum diterima laci cabang. Yang lewat hari ditandai merah.',
-  DONE: 'Perjalanan 7 hari terakhir yang sudah kembali atau ditutup kantor.',
+  DONE: 'Perjalanan 7 hari terakhir yang sudah kembali, ditutup kantor, atau ditutup otomatis karena PJ lupa Foto 3 saat absen Pulang.',
 };
 
 type Ask =
@@ -160,7 +160,7 @@ function AskDialog({ ask, onClose }: { ask: Ask; onClose: () => void }) {
       <div className="space-y-3">
         {error && <Alert tone="danger">{error}</Alert>}
         {ask.kind === 'close' && (
-          <p>Tujuan yang belum Terkirim / Kirim Besok / Gagal menjadi <b>Kirim Besok</b> dan kembali ke daftar tugas. PJ bisa absen Pulang lagi. Tunai yang sudah dicatat tetap harus diterima laci. Bonus ongkir notanya tetap bertanda foto antar belum lengkap.</p>
+          <p>Tujuan yang belum Terkirim / Kirim Besok / Gagal menjadi <b>Kirim Besok</b> dan kembali ke daftar tugas. Tunai yang sudah dicatat tetap harus diterima laci. Bonus ongkir notanya tetap bertanda foto antar belum lengkap.</p>
         )}
         {ask.kind === 'handover' && (
           ask.trip.candidates.length ? (

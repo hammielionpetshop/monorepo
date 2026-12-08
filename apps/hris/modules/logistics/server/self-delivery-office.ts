@@ -128,7 +128,7 @@ export type { SelfTripView };
 
 /**
  * Tutup perjalanan oleh kantor (LOG-110): bukan PJ-nya, alasan wajib. Tujuan tanpa hasil → Kirim Besok (nota kembali ke
- * daftar tugas). Tunai yang sudah dicatat tetap harus diterima laci. Absen Pulang PJ terbuka lagi; tanda ⚠ bonus tetap.
+ * daftar tugas). Tunai yang sudah dicatat tetap harus diterima laci. Tanda ⚠ bonus tetap.
  */
 export async function closeSelfTrip(actor: Actor | null, tripId: number, reason: string | null | undefined): Promise<ServiceResult<{ cash: number }>> {
   if (!actor) return fail(403, FORBIDDEN);
