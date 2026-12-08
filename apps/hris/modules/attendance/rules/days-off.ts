@@ -3,10 +3,17 @@ import { payPeriodOf, shiftPeriod } from './review';
 import { addDays, type IsoDate } from './schedule';
 
 /**
- * Tanda tidak memilih libur baru dicatat mulai periode ini (keputusan owner spec L3e §9 butir 2):
- * jendela periode yang berjalan saat fitur tayang sudah tutup sebelum fiturnya ada.
+ * Tanda tidak memilih libur (dan dendanya) baru berlaku mulai periode ini (keputusan owner spec L3e §9 butir 2):
+ * jendela periode yang berjalan saat fitur tayang sudah tutup sebelum fiturnya ada. HRIS tayang produksi 2 Des 2026,
+ * sesudah jendela periode 26 Nov (10–25 Nov) tutup, jadi periode pertama yang adil = 26 Des (owner 8 Des 2026).
+ * Tanda periode sebelumnya yang telanjur tercatat diabaikan (tidak tampil, tidak didenda).
  */
-export const DAY_OFF_MARKS_FROM: IsoDate = '2026-11-26';
+export const DAY_OFF_MARKS_FROM: IsoDate = '2026-12-26';
+
+/** Tanda tidak memilih libur hanya dihitung untuk periode sejak DAY_OFF_MARKS_FROM. */
+export function marksCount(periodStart: IsoDate): boolean {
+  return periodStart >= DAY_OFF_MARKS_FROM;
+}
 
 export type DayOffRules = {
   quota: number;
