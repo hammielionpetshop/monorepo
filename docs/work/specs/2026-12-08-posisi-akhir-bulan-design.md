@@ -70,3 +70,25 @@ Keputusan owner (jawaban per nomor):
 
 Panduan menu diperbarui (langkah Lihat Posisi Saat Ini, Batalkan, satuan besar). `finance_app` diberi SELECT tabel
 pembatalan. Tes: unit `month-end-position-qty.test.ts` 3, integrasi 7 (termasuk tidak menyimpan & pembatalan).
+
+## Asal stok per supplier (2026-12-09, migrasi petshop `0088`)
+
+Permintaan owner: nilai stok per supplier di tiap produk. Keputusan owner (jawaban per nomor):
+
+1. Tiap catatan Posisi ikut menyimpan **asal** sisa stok per cabang × produk: tabel
+   `month_end_position_stock_sources` (`source_kind` SUPPLIER / BRANCH / UNKNOWN, salinan nama supplier / cabang
+   pengirim, `qty_base`, `value`, `qty_display`). Di Rincian ada kolom **Asal**; produk dengan ≥2 asal diberi tanda
+   "N supplier" (semua supplier) atau "N asal", klik → jumlah & nilai per asal.
+2. Ringkasan **Nilai stok per supplier** (semua cabang & produk) + baris "Kiriman dari &lt;cabang&gt;" & "Tanpa asal",
+   total = nilai stok semua cabang.
+3. Kiriman antar cabang cukup "Kiriman dari Gudang" dsb.; pelacakan ke supplier asli = Tahap 5 (tambal jejak kirim
+   Gudang→toko), **bukan** bagian ini.
+4. Ikut rilis Posisi Akhir Bulan (sebelum 31 Desember 2026). Data lama tidak ditelusuri.
+
+Aturan asal per batch (`product_stock_batches` dengan `qty_remaining > 0`): PO `EXTERNAL` dengan supplier → SUPPLIER;
+PO bukan `EXTERNAL` (`purchase_orders.source_branch_id`) atau batch kiriman (`transfer_item_id` →
+`inter_branch_transfers.source_branch_id`) → BRANCH; selain itu UNKNOWN. Nilai = Σ sisa × modal batch, sehingga
+jumlah asal per baris = baris `month_end_position_stocks` (dicek tes integrasi). Dihitung dalam transaksi yang sama
+(REPEATABLE READ) dengan catatan dan juga di Lihat Posisi Saat Ini. Penanda `summary.stock.sourcesRecorded = true`;
+catatan sebelum 0088 tidak punya baris asal → tampil "asal stok tidak tercatat". Tabel dijaga trigger yang sama
+(tolak ubah/hapus); `finance_app` diberi SELECT. Tes: unit `month-end-position-sources.test.ts` 4, integrasi 8.

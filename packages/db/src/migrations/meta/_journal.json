@@ -617,6 +617,13 @@
       "when": 1796800000000,
       "tag": "0087_month_end_position_cancel_qty",
       "breakpoints": true
+    },
+    {
+      "idx": 88,
+      "version": "7",
+      "when": 1796900000000,
+      "tag": "0088_month_end_position_stock_sources",
+      "breakpoints": true
     }
   ]
 }

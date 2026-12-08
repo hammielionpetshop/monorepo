@@ -143,6 +143,22 @@ const STEPS: GuideStep[] = [
     ),
   },
   {
+    focus: 'detail',
+    title: 'Asal stok: supplier, kiriman cabang, tanpa asal',
+    body: (
+      <>
+        <p>Di Rincian, bagian <strong>Nilai stok per supplier</strong> (klik untuk membuka) menunjukkan berapa nilai stok yang berasal dari tiap supplier, ditambah baris <strong>Kiriman dari &lt;cabang&gt;</strong> dan <strong>Tanpa asal</strong>. Jumlah semuanya sama dengan nilai stok semua cabang.</p>
+        <p>Di tabel produk ada kolom <strong>Asal</strong>. Produk yang sisa stoknya dari beberapa asal diberi tanda <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-xs font-medium text-amber-800">2 supplier</span> (atau &quot;2 asal&quot;); klik tandanya untuk melihat jumlah dan nilai per supplier.</p>
+        <ul className="ml-5 list-disc">
+          <li><strong>Supplier</strong> = barang dari PO supplier yang masih tersisa.</li>
+          <li><strong>Kiriman dari Gudang</strong> (atau cabang lain) = barang yang diterima dari cabang sendiri; supplier aslinya belum tercatat di kiriman.</li>
+          <li><strong>Tanpa asal</strong> = stok dari SO, penyesuaian, atau penerimaan lama yang tidak tercatat PO-nya.</li>
+        </ul>
+        <p>Asal disimpan saat dicatat. Catatan yang dibuat sebelum fitur ini tertulis &quot;asal stok tidak tercatat&quot;.</p>
+      </>
+    ),
+  },
+  {
     focus: 'live',
     title: 'Lihat Posisi Saat Ini (tidak disimpan)',
     body: (

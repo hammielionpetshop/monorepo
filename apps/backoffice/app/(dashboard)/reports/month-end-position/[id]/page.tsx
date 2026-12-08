@@ -2,13 +2,14 @@ import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 import { getAuth } from '@/lib/authz'
 import {
-  db, monthEndPositions, monthEndPositionStocks, monthEndPositionCancellations, products as productsTable, users,
-  and, desc, eq, ilike, or,
+  db, monthEndPositions, monthEndPositionStocks, monthEndPositionCancellations, monthEndPositionStockSources,
+  products as productsTable, users, and, desc, eq, ilike, or, sql,
 } from '@/lib/db'
 import { alias } from 'drizzle-orm/pg-core'
 import { MONTH_END_POSITION_ROLES } from '@/lib/month-end-position-time'
 import { loadProductUnits, type PositionSummary } from '@/lib/services/month-end-position'
 import { formatPositionQty } from '@/lib/services/month-end-position-qty'
+import { groupSourcesByProduct, summarizeSources } from '@/lib/services/month-end-position-sources'
 import { formatPositionDate, formatTakenAt } from '../_components/format'
 import { PositionView } from '../_components/position-view'
 import { CancelPositionButton } from '../_components/cancel-button'
@@ -81,6 +82,39 @@ export default async function MonthEndPositionDetailPage({
   }))
   const cancelled = position.cancelledAt != null
 
+  // Asal stok (migrasi 0088). Catatan sebelumnya tidak punya baris asal → tampil "tidak tercatat".
+  const sourcesRecorded = s.stock.sourcesRecorded === true
+  const sourceRows = sourcesRecorded && products.length
+    ? await db.select().from(monthEndPositionStockSources)
+        .where(and(eq(monthEndPositionStockSources.positionId, id), eq(monthEndPositionStockSources.branchId, branchId)))
+    : []
+  const totalRows = sourcesRecorded
+    ? await db
+        .select({
+          sourceKind: monthEndPositionStockSources.sourceKind,
+          supplierId: monthEndPositionStockSources.supplierId,
+          supplierName: monthEndPositionStockSources.supplierName,
+          sourceBranchId: monthEndPositionStockSources.sourceBranchId,
+          sourceBranchName: monthEndPositionStockSources.sourceBranchName,
+          value: sql<string>`sum(${monthEndPositionStockSources.value})::text`,
+          lines: sql<number>`count(*)::int`,
+        })
+        .from(monthEndPositionStockSources)
+        .where(eq(monthEndPositionStockSources.positionId, id))
+        .groupBy(
+          monthEndPositionStockSources.sourceKind, monthEndPositionStockSources.supplierId, monthEndPositionStockSources.supplierName,
+          monthEndPositionStockSources.sourceBranchId, monthEndPositionStockSources.sourceBranchName,
+        )
+    : []
+  const supplierTotals = sourcesRecorded
+    ? summarizeSources(totalRows.map((r) => ({
+        ...r, sourceKind: r.sourceKind as 'SUPPLIER' | 'BRANCH' | 'UNKNOWN', value: Number(r.value), lines: Number(r.lines),
+      })))
+    : null
+  const sources = sourcesRecorded
+    ? groupSourcesByProduct(sourceRows.map((r) => ({ ...r, sourceKind: r.sourceKind as 'SUPPLIER' | 'BRANCH' | 'UNKNOWN' })))
+    : null
+
   return (
     <div className="space-y-5 p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -117,6 +151,8 @@ export default async function MonthEndPositionDetailPage({
         branchId={branchId}
         search={search}
         products={products}
+        sources={sources}
+        supplierTotals={supplierTotals}
       />
     </div>
   )
