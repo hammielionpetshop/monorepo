@@ -48,7 +48,21 @@ Panduan Karyawan HRIS sesudah rilis (pekerjaan terpisah, izin owner).
 - Tes integrasi `days-off.integration.test.ts`: geser sesudah tutup sebelum ACC, ACC hanya kepala cabangnya (bukan cabang lain, bukan diri sendiri), sesudah ACC terkunci, Ubah langsung = ACC, cek berpasangan.
 - Uji owner di staging: lihat langkah di laporan sesi.
 
-## Tahap 2 — Libur dadakan (belum dikerjakan)
+## Tahap 2a — Sabtu/Minggu per hari, peringatan monopoli, Tolak (branch `feat/hris-libur-2a`, migrasi hris `0094`)
+
+Keputusan owner 8 Des 2026 (dipecah dari tahap 2; tanpa uang):
+
+| Aturan | Isi |
+|---|---|
+| Akhir pekan (menolak) | `attendance.day_off_weekend_max` kini dihitung **per hari**: maks N libur Sabtu **dan** maks N libur Minggu per periode. Isi prod tetap 1 = maks 1 Sabtu + 1 Minggu. Berlaku langsung (periode berjalan juga), tanpa ubah data. Jarak 5 hari tetap → Sabtu+Minggu seminggu tetap ditolak. Ubah langsung kantor hanya mencatat "Dua Sabtu"/"Dua Minggu". |
+| Monopoli (hanya peringatan) | A: hari yang sama 7 hari sebelum/sesudahnya (lintas periode). B: Sabtu (atau Minggu) yang sama di periode sebelum/sesudahnya. Dihitung langsung dari libur berlaku (tanpa kolom baru) di `monopolyOf` (`rules/days-off.ts`). Pilih Libur: jendela wajib pilih "Ganti tanggal / Tetap simpan"; teks pola dicatat di audit `day_off.pick` (`after.monopoly`). Denda monopoli = 0 (owner), menyusul di 2b sebagai pengaturan. |
+| Peringatan saat ACC | Libur Cabang: nama bertanda ⚠️ (pola monopoli + catatan Ubah langsung). ACC satu-satu yang bertanda → "Libur ini melanggar aturan, tetap boleh?". ACC semua → daftar pelanggar + "ACC yang tidak melanggar saja" / "ACC semua". |
+| Tolak | Libur Menunggu ACC, tanggal belum lewat, bukan libur pengganti, bukan diri sendiri; hak `attendance.dayoff.change` (Kepala Toko/Gudang lingkup cabang, HR, Pemilik, GM); alasan wajib; status baru `REJECTED` (tidak dihapus); orangnya diberi tahu, memilih tanggal lain. Yang sudah ACC: Ubah langsung atau Cabut. |
+
+Panduan: teks seed `apps/hris/scripts/guide-seed/pages.ts` sudah diperbarui; isi **Panduan Karyawan di DB** (halaman
+"Memilih libur dan tukar libur", "Libur cabang") diperbarui terpisah sesudah rilis dengan izin owner.
+
+## Tahap 2b — Libur dadakan (belum dikerjakan)
 
 Keputusan owner 8 Des: hari ini/besok (lebih dekat dari batas terlambat) boleh dengan jendela peringatan "denda Rp5.000";
 langsung berlaku + pemberitahuan kantor; mengambil jatah (jatah penuh → wajib lepas satu libur lain); menggeser libur
