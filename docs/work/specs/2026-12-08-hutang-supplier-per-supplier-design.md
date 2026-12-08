@@ -43,6 +43,8 @@ Teknis:
 
 ## Uji owner Tahap 2
 
+Status: tayang staging 1af8e252, lolos uji owner di staging 2026-12-08; dirilis Backoffice 1.107.159 — tayang produksi, menunggu uji coba di toko.
+
 1. Buka layar kerja satu supplier yang punya ≥2 tagihan belum lunas. Centang 2 tagihan, isi uang kurang dari sisa → Pembagian mulai tagihan paling lama; Simpan → jendela "Uang kurang" → Ya, simpan. Cek Riwayat tiap tagihan dan sisa hutangnya.
 2. Isi uang lebih dari sisa tagihan dicentang → tidak bisa disimpan (pesan merah).
 3. Supplier dengan Saldo: centang "Potong Saldo Supplier dulu" + Isi pas → semua lunas; Riwayat tagihan tertua berisi 2 baris (Saldo Supplier + uang); saldo berkurang.
