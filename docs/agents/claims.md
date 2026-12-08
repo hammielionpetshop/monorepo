@@ -38,6 +38,7 @@ pengambil = sudah dipetakan, belum dikerjakan.
 
 | Branch | Siapa | Domain | Path utama | Mulai |
 |---|---|---|---|---|
+| feat/hris-tampilan-gaji-saya | Claude (sesi owner) | Gaji HRIS (Pendapatan Saya) | Tampilan Gaji Saya Opsi A+C + slip uang mingguan baru, tanpa migrasi: `apps/hris/modules/payroll/ui/{my-pay-screen,weekly-pay-slip}.tsx`, `apps/hris/modules/payroll/server/{my-pay,weekly-pay}.ts`, `apps/hris/modules/payroll/rules/my-pay*.ts` (+tes), fungsi baca jadwal di `apps/hris/modules/attendance/{index.ts,server/read.ts}`, `apps/hris/app/(app)/earnings/**`, Panduan Pendapatan Saya, `apps/hris/lib/new-features.ts`, `apps/hris/changelog.d/feat-hris-tampilan-gaji-saya.md`, spec 2026-12-08-hris-tampilan-gaji-saya-design.md | 2026-12-08 |
 | feat/hris-rampingkan-kantor | Claude (sesi owner) | Navigasi HRIS | Tahap 2 rampingkan menu: Kantor bagian HR (Persetujuan, Karyawan, Kehadiran, Toko & Kinerja) jadi menu bertab, tanpa migrasi: `apps/hris/lib/{nav,menu-hubs,new-features}.ts`, `apps/hris/lib/*.test.ts` menu, `apps/hris/components/{nav-links,menu-hub}.tsx`, `apps/hris/app/(app)/kantor/**` (halaman pengalih baru), teks letak menu di Panduan HRIS, `apps/hris/changelog.d/feat-hris-rampingkan-kantor.md`, spec rampingkan menu | 2026-12-08 |
 
 
