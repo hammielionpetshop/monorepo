@@ -666,6 +666,13 @@
       "when": 1796900000000,
       "tag": "0094_day_off_rejected",
       "breakpoints": true
+    },
+    {
+      "idx": 95,
+      "version": "7",
+      "when": 1797000000000,
+      "tag": "0095_day_off_sudden",
+      "breakpoints": true
     }
   ]
 }

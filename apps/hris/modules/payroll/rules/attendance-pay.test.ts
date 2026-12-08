@@ -189,3 +189,35 @@ describe('pulang cepat per jam (owner 4 Des 2026)', () => {
     expect(line(result, 'EARLY_LEAVE')).toBeUndefined();
   });
 });
+
+describe('denda libur dadakan dan monopoli (owner 8 Des 2026)', () => {
+  const rules: PayRules = { ...RISING, fines: { ...RISING.fines, dayOffSudden: 5000, dayOffMonopoly: 0 } };
+
+  it('satu denda per libur dadakan, bisa ditiadakan', () => {
+    const result = attendancePay(input({
+      rules, dayOffSudden: ['2026-10-30', '2026-11-10'],
+      waived: new Map([[waiverKey('FINE', '2026-11-10', 'DAY_OFF_SUDDEN'), 'Anak sakit']]),
+    }));
+    const fine = line(result, 'FINE')!;
+    expect(fine.details.map((d) => [d.workDate, d.amount, d.waive?.fineKind])).toEqual([
+      ['2026-10-30', 5000, 'DAY_OFF_SUDDEN'], ['2026-11-10', 0, 'DAY_OFF_SUDDEN'],
+    ]);
+    expect(fine.amount).toBe(5000);
+  });
+
+  it('nominal Rp0 (monopoli sekarang, dadakan sebelum 26 Des) tidak tampil di slip', () => {
+    const result = attendancePay(input({
+      rules: { ...rules, fines: { ...rules.fines, dayOffSudden: 0 } },
+      dayOffSudden: ['2026-10-30'], dayOffMonopoly: [{ workDate: '2026-11-06', text: 'Jumat dua minggu berturut-turut' }],
+    }));
+    expect(line(result, 'FINE')?.details ?? []).toEqual([]);
+  });
+
+  it('monopoli didenda bila nominalnya diisi', () => {
+    const result = attendancePay(input({
+      rules: { ...rules, fines: { ...rules.fines, dayOffMonopoly: 2000 } },
+      dayOffMonopoly: [{ workDate: '2026-11-06', text: 'Jumat dua minggu berturut-turut' }],
+    }));
+    expect(line(result, 'FINE')!.details[0]).toMatchObject({ amount: 2000, waive: { kind: 'FINE', fineKind: 'DAY_OFF_MONOPOLY' } });
+  });
+});

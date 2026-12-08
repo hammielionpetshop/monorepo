@@ -245,5 +245,5 @@ export const WORK_REQUEST_STATUS_LABELS = { REQUESTED: 'Diminta', READY: 'Siap m
 export const REPLACEMENT_STATUS_LABELS = { WAITING: 'Menunggu dipilih', CHOSEN: 'Dipilih', EXPIRED: 'Hangus' } as const;
 
 export const ORIGIN_LABELS = {
-  PICK: 'Dipilih sendiri', LATE: 'Dipilih terlambat', SWAP: 'Hasil tukar', DIRECT: 'Diubah kantor', REPLACEMENT: 'Libur pengganti',
+  PICK: 'Dipilih sendiri', LATE: 'Dipilih terlambat', SWAP: 'Hasil tukar', DIRECT: 'Diubah kantor', REPLACEMENT: 'Libur pengganti', SUDDEN: 'Libur dadakan',
 } as const;

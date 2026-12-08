@@ -16,7 +16,7 @@ const reason = z.string().max(500);
 const kind = z.enum(['DAY_OFF', 'SHIFT']);
 
 const bodySchema = z.discriminatedUnion('action', [
-  z.object({ action: z.literal('save'), periodStart: date, dates: z.array(date).max(20) }),
+  z.object({ action: z.literal('save'), periodStart: date, dates: z.array(date).max(20), sudden: z.boolean().optional() }),
   z.object({ action: z.literal('replacement'), id, date }),
   z.object({ action: z.literal('change'), pickId: id, date, reason }),
   z.object({ action: z.literal('revoke'), pickId: id, reason }),
