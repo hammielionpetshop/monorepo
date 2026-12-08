@@ -544,6 +544,9 @@ export const dayOffPicks = hrisSchema.table(
     endedByAccountId: integer('ended_by_account_id'),
     endReason: text('end_reason'),
     replacedById: integer('replaced_by_id'),
+    // ACC kantor (owner 8 Des 2026, migrasi 0093): kosong = Menunggu ACC (tetap berlaku, orangnya boleh geser sendiri); terisi = terkunci.
+    approvedAt: timestamp('approved_at', { withTimezone: true }),
+    approvedByAccountId: integer('approved_by_account_id'),
   },
   (t) => [
     uniqueIndex('day_off_picks_one_active_per_date').on(t.employeeId, t.offDate).where(sql`${t.status} = 'ACTIVE'`),
@@ -551,6 +554,7 @@ export const dayOffPicks = hrisSchema.table(
     index('day_off_picks_date_idx').on(t.offDate),
     check('day_off_picks_period_day', sql`extract(day from ${t.periodStart}) = 26`),
     check('day_off_picks_ended', sql`(${t.status} = 'ACTIVE') = (${t.endedAt} is null)`),
+    check('day_off_picks_approved_pair', sql`(${t.approvedAt} is null) = (${t.approvedByAccountId} is null)`),
   ],
 );
 
