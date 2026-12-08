@@ -113,6 +113,11 @@ interface TransactionDetailModalProps {
   canCloneToBulkSale?: boolean
   /** Dipanggil sesudah cara kirim diubah (mis. memuat ulang daftar). */
   onDeliveryChanged?: () => void
+  /**
+   * Hanya lihat: tombol yang mengubah data nota (Ubah/Pilih cara kirim) disembunyikan.
+   * Cetak/unduh tetap ada. Dipakai di Riwayat Pelunasan.
+   */
+  readOnly?: boolean
 }
 
 function formatRupiahInt(value: number): string {
@@ -151,6 +156,7 @@ export default function TransactionDetailModal({
   onClose,
   canCloneToBulkSale = false,
   onDeliveryChanged,
+  readOnly = false,
 }: TransactionDetailModalProps) {
   const [detail, setDetail] = useState<TransactionDetail | null>(null)
   const [changingDelivery, setChangingDelivery] = useState(false)
@@ -407,7 +413,7 @@ export default function TransactionDetailModal({
                           {saleDeliveryLabel(detail.deliveryMethod) ?? (
                             <span className="italic text-amber-700 dark:text-amber-400">Belum dipilih</span>
                           )}
-                          {detail.status === 'COMPLETED' && detail.customerId != null && detail.sourceIbtId == null && (
+                          {!readOnly && detail.status === 'COMPLETED' && detail.customerId != null && detail.sourceIbtId == null && (
                             <button
                               type="button"
                               onClick={() => setChangingDelivery(true)}
