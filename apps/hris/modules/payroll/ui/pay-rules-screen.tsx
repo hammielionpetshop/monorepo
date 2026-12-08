@@ -18,7 +18,7 @@ import { longDate, rupiah } from '../rules/salary';
 type Values = Record<string, unknown>;
 type Form = Record<string, string>;
 
-const MONEY = ['payroll.overtime_rate', 'payroll.late_rate', 'payroll.fine_forgot_in', 'payroll.fine_forgot_out', 'payroll.fine_forgot_return', 'payroll.fine_forgot_surcharge', 'payroll.fine_day_off_missing'];
+const MONEY = ['payroll.overtime_rate', 'payroll.late_rate', 'payroll.fine_forgot_in', 'payroll.fine_forgot_out', 'payroll.fine_forgot_return', 'payroll.fine_forgot_surcharge', 'payroll.fine_day_off_missing', 'payroll.fine_day_off_sudden', 'payroll.fine_day_off_monopoly'];
 const DECIMAL = ['payroll.training_multiplier', 'payroll.day_off_compensation'];
 const LADDERS = [
   ['payroll.ladder_permit_sick', 'Izin & sakit tanpa surat', 'Izin keperluan, izin duka, dan sakit tanpa surat dokter dihitung bersama.'],
@@ -30,7 +30,7 @@ const LABELS: Record<string, string> = {
   'payroll.ladder_permit_sudden': 'Izin mendadak', 'payroll.ladder_alpha': 'Alpha', 'payroll.sick_letter': 'Sakit dengan surat dokter',
   'payroll.training_multiplier': 'Training', 'payroll.day_off_compensation': 'Kompensasi libur', 'payroll.fine_forgot_in': 'Denda lupa absen masuk',
   'payroll.fine_forgot_out': 'Denda lupa absen pulang', 'payroll.fine_forgot_return': 'Denda lupa Selesai Istirahat',
-  'payroll.fine_forgot_surcharge': 'Tambahan denda mulai kejadian ke-5', 'payroll.fine_day_off_missing': 'Denda tidak memilih libur',
+  'payroll.fine_forgot_surcharge': 'Tambahan denda mulai kejadian ke-5', 'payroll.fine_day_off_missing': 'Denda tidak memilih libur', 'payroll.fine_day_off_sudden': 'Denda libur dadakan', 'payroll.fine_day_off_monopoly': 'Denda monopoli libur',
   'payroll.daily_divisor': 'Pembagi gaji harian',
 };
 
@@ -200,7 +200,7 @@ export function PayRulesScreen({ today, current, scheduled, history, choices, ca
         <Card>
           <h2 className="mb-2 font-semibold">Denda</h2>
           <div className="grid gap-3 sm:grid-cols-2">
-            {['payroll.fine_forgot_in', 'payroll.fine_forgot_out', 'payroll.fine_forgot_return', 'payroll.fine_forgot_surcharge', 'payroll.fine_day_off_missing'].map((key) => (
+            {['payroll.fine_forgot_in', 'payroll.fine_forgot_out', 'payroll.fine_forgot_return', 'payroll.fine_forgot_surcharge', 'payroll.fine_day_off_missing', 'payroll.fine_day_off_sudden', 'payroll.fine_day_off_monopoly'].map((key) => (
               <Field key={key} id={key} label={`${LABELS[key]} (Rp)`}><Input id={key} inputMode="numeric" value={form[key]} onChange={set(key)} disabled={disabled} /></Field>
             ))}
           </div>

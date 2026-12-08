@@ -1,14 +1,14 @@
 import { and, eq, gte, inArray, lte, ne, sql } from 'drizzle-orm';
 import {
-  attendanceDays, attendanceRecords, attendanceReviews, clarificationEventLinks, clarificationEvents, clarifications, dayOffMissingMarks, dayOffWorkRequests,
+  attendanceDays, attendanceRecords, attendanceReviews, clarificationEventLinks, clarificationEvents, clarifications, dayOffMissingMarks, dayOffPicks, dayOffWorkRequests,
   overtimeClaims, overtimeDays,
 } from '@petshop/hris-db/schema/attendance';
 import { requests } from '@petshop/hris-db/schema/requests';
 import { db } from '@/lib/db';
 import { wibDate } from '../rules/attendance';
 import type { ForgotKind } from '../rules/clarification';
-import { marksCount } from '../rules/days-off';
-import { payPeriodOf } from '../rules/review';
+import { marksCount, monopolyOf } from '../rules/days-off';
+import { payPeriodOf, shiftPeriod } from '../rules/review';
 import type { IsoDate } from '../rules/schedule';
 import { payClarificationFacts, type PayEarlyLeave, type PayForgot } from './clarification';
 import { overtimeByDay } from './overtime';
@@ -28,6 +28,10 @@ export type PayFacts = {
   overtime: { workDate: IsoDate; hours: number }[];
   forgot: PayForgot[];
   dayOffMissing: boolean;
+  /** Libur dadakan berlaku yang tanggalnya sudah tiba (owner 8 Des 2026). */
+  dayOffSudden: IsoDate[];
+  /** Libur berlaku yang tanggalnya sudah tiba dan mengulang pola monopoli dari libur sebelumnya (owner 8 Des 2026). */
+  dayOffMonopoly: { workDate: IsoDate; text: string }[];
   /** Diminta masuk di hari libur (tidak dibatalkan) dan apakah benar-benar masuk. */
   workRequests: { workDate: IsoDate; present: boolean }[];
   /** Hadir di hari libur yang dipilih (dengan atau tanpa diminta masuk). */
@@ -41,8 +45,8 @@ export async function payFacts(employeeId: number, periodStart: IsoDate, now: Da
   const today = wibDate(now);
   const until = period.end < today ? period.end : today;
   const days = await payDayCards(employeeId, period, now);
-  if (!days) return { tracked: false, days: [], lateExplained: [], earlyLeave: [], overtime: [], forgot: [], dayOffMissing: false, workRequests: [], dayOffWorked: [] };
-  const [clarification, overtime, missing, requests] = await Promise.all([
+  if (!days) return { tracked: false, days: [], lateExplained: [], earlyLeave: [], overtime: [], forgot: [], dayOffMissing: false, dayOffSudden: [], dayOffMonopoly: [], workRequests: [], dayOffWorked: [] };
+  const [clarification, overtime, missing, requests, picks] = await Promise.all([
     payClarificationFacts(employeeId, period.start, period.end),
     overtimeByDay([employeeId], period.start, period.end),
     db.select({ id: dayOffMissingMarks.id }).from(dayOffMissingMarks)
@@ -51,7 +55,14 @@ export async function payFacts(employeeId: number, periodStart: IsoDate, now: Da
       eq(dayOffWorkRequests.employeeId, employeeId), ne(dayOffWorkRequests.status, 'CANCELLED'),
       gte(dayOffWorkRequests.workDate, period.start), lte(dayOffWorkRequests.workDate, until),
     )),
+    // Libur berlaku dari periode sebelumnya (pola monopoli melihat ke belakang) sampai hari ini.
+    db.select({ offDate: dayOffPicks.offDate, origin: dayOffPicks.origin }).from(dayOffPicks).where(and(
+      eq(dayOffPicks.employeeId, employeeId), eq(dayOffPicks.status, 'ACTIVE'),
+      gte(dayOffPicks.offDate, shiftPeriod(period.start, -1)), lte(dayOffPicks.offDate, until),
+    )),
   ]);
+  const regularDates = picks.filter((pick) => pick.origin !== 'REPLACEMENT').map((pick) => pick.offDate);
+  const happened = (date: IsoDate) => date >= period.start && date <= until;
   const present = new Set(days.filter((day) => day.status === 'PRESENT').map((day) => day.workDate));
   return {
     tracked: true,
@@ -64,6 +75,12 @@ export async function payFacts(employeeId: number, periodStart: IsoDate, now: Da
       .sort((a, b) => (a.workDate < b.workDate ? -1 : 1)),
     forgot: clarification.forgot,
     dayOffMissing: missing.length > 0 && marksCount(period.start),
+    dayOffSudden: picks.filter((pick) => pick.origin === 'SUDDEN' && happened(pick.offDate)).map((pick) => pick.offDate).sort(),
+    dayOffMonopoly: regularDates.filter(happened).sort().flatMap((date) => {
+      // Hanya libur yang MENGULANG pola (pasangannya lebih awal), supaya satu pola dihitung sekali.
+      const hit = monopolyOf(date, regularDates).find((row) => row.with < date);
+      return hit ? [{ workDate: date, text: hit.text }] : [];
+    }),
     workRequests: requests.map((row) => ({ workDate: row.workDate, present: present.has(row.workDate) })).sort((a, b) => (a.workDate < b.workDate ? -1 : 1)),
     dayOffWorked: days.filter((day) => day.status === 'PRESENT' && day.tags.includes(DAY_OFF_WORK_TAG)).map((day) => day.workDate).sort(),
   };

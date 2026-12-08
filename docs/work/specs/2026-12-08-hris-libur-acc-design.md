@@ -62,9 +62,27 @@ Keputusan owner 8 Des 2026 (dipecah dari tahap 2; tanpa uang):
 Panduan: teks seed `apps/hris/scripts/guide-seed/pages.ts` sudah diperbarui; isi **Panduan Karyawan di DB** (halaman
 "Memilih libur dan tukar libur", "Libur cabang") diperbarui terpisah sesudah rilis dengan izin owner.
 
-## Tahap 2b — Libur dadakan (belum dikerjakan)
+## Tahap 2b — Libur dadakan
 
 Keputusan owner 8 Des: hari ini/besok (lebih dekat dari batas terlambat) boleh dengan jendela peringatan "denda Rp5.000";
 langsung berlaku + pemberitahuan kantor; mengambil jatah (jatah penuh → wajib lepas satu libur lain); menggeser libur
 yang sudah di-ACC lewat dadakan tetap kena denda; denda masuk slip mulai periode 26 Des 2026–25 Jan 2027 (sebelumnya
 tanpa denda); nominal jadi pengaturan HRIS (pola `payroll.fine_day_off_missing`); batas libur bersamaan per cabang tetap.
+
+Jawaban owner 8 Des (lanjutan): denda monopoli = pengaturan, sekarang Rp0 (hanya peringatan); denda dadakan batal bila
+kantor mencabut/menolak.
+
+Implementasi (branch `feat/hris-libur-2b`, migrasi hris `0095_day_off_sudden`):
+
+| Bagian | Isi |
+|---|---|
+| Kapan dadakan | Fase sesudah jendela tutup (`LATE`), tanggal `hari ini ≤ tanggal < hari ini + attendance.day_off_late_min_days`. Hari ini hanya bila belum ada absen masuk (`attendance_records` IN). Di jendela terbuka tidak ada libur dadakan. |
+| Pilih Libur | Kalender menandai tanggal dadakan kuning "Dadakan · denda". Simpan → jendela wajib pilih "Ganti tanggal / Tetap ambil libur dadakan" (sebelum jendela monopoli). Server hanya menerima tanggal dadakan bila `sudden: true`; tanpa itu ditolak "Terlalu dekat dari hari ini" seperti sebelumnya. |
+| Jatah penuh | Libur lain dilepas dulu. Libur yang sudah di-ACC (tanggal belum tiba) boleh dilepas sendiri hanya bila diganti libur dadakan yang benar-benar tersimpan dalam simpan yang sama (jumlah ≥ libur ACC yang dilepas); bila tidak, tidak ada yang berubah. |
+| Catatan | Asal (`day_off_origin`) baru `SUDDEN` "Libur dadakan"; status Menunggu ACC seperti libur lain. Kepala cabang (pemegang `attendance.dayoff.change` lingkup cabang) diberi notifikasi. Libur Cabang: tanda ⚠️ "Libur dadakan…" ikut pertanyaan "tetap boleh?" saat ACC. Audit `day_off.pick` mencatat `after.sudden`. |
+| Denda dadakan | `payroll.fine_day_off_sudden`: Rp0 berlaku 26 Okt 2026, Rp5.000 berlaku 26 Des 2026 (dibaca per periode gaji seperti angka gaji lain). Dihitung dari libur `SUDDEN` berstatus ACTIVE yang tanggalnya sudah tiba (`pay-facts.dayOffSudden`); ditolak/dicabut/Ubah langsung/ditukar sebelum tanggalnya = tidak lagi ACTIVE/asal lain = tanpa denda. Jenis peniadaan `DAY_OFF_SUDDEN`. |
+| Denda monopoli | `payroll.fine_day_off_monopoly` Rp0. Dihitung per libur biasa yang sudah tiba dan MENGULANG pola dari libur lebih awal (`monopolyOf` dengan pasangan lebih awal), sehingga satu pasangan dihitung sekali. Jenis peniadaan `DAY_OFF_MONOPOLY`. Nominal Rp0 = tidak tampil di slip. |
+| Aturan Potongan | Kartu "Denda libur dadakan" dan "Denda monopoli libur"; keduanya bisa diubah di Pengaturan Potongan & Lembur. |
+
+Panduan: seed `pages.ts` — "Memilih libur dan tukar libur" bagian baru "Libur dadakan (hari ini atau besok)", "Libur cabang"
+satu butir libur dadakan. Panduan Karyawan di DB produksi diperbarui terpisah dengan izin owner.

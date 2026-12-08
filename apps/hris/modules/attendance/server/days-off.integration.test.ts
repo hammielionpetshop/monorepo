@@ -339,4 +339,35 @@ describe.skipIf(!ADMIN_URL)('L3e: Libur dan Tukar', () => {
     // Sesudah ditolak orangnya bisa memilih tanggal lain lagi.
     expect(await save(ids.gina, [nextP(8), nextP(14), nextP(20)], late)).toMatchObject({ ok: true, data: { accepted: [nextP(14)] } });
   });
+
+  it('tahap 2b (owner 8 Des 2026): libur dadakan hanya lewat konfirmasi; boleh menggantikan libur ACC; bertanda SUDDEN dan kepala cabang diberi tahu', async () => {
+    const late = wibInstant(nextP(1), '09:00');
+    const saveSudden = async (dates: string[]) => daysOff.saveMyDaysOff(await actorOf(ids.gina), { periodStart: P, dates, sudden: true }, late);
+    const screen = await daysOff.myDaysOffScreen(await actorOf(ids.gina), P, late);
+    if (!screen.tracked) throw new Error('Gina harus berjatah libur');
+    expect(screen.days.filter((day) => day.sudden).map((day) => day.date)).toEqual([nextP(1), nextP(2)]);
+    expect(screen).toMatchObject({ editable: true, checkedInToday: false });
+
+    // Tanpa konfirmasi: ditolak seperti biasa, dan libur ACC (nextP(20)) tidak bisa dilepas.
+    expect(await save(ids.gina, [nextP(8), nextP(14), nextP(20), nextP(2)], late))
+      .toMatchObject({ ok: true, data: { accepted: [], rejected: [{ date: nextP(2), reason: 'Terlalu dekat dari hari ini' }] } });
+    expect(await save(ids.gina, [nextP(8), nextP(14), nextP(2)], late)).toMatchObject({ ok: false, status: 409 });
+    // Tanggal biasa (bukan dadakan) tidak bisa menggantikan libur ACC.
+    expect(await saveSudden([nextP(8), nextP(14), nextP(6)])).toMatchObject({ ok: false, status: 409 });
+    expect(await pickId(ids.gina, nextP(20))).toBeDefined();
+
+    // Dengan konfirmasi: nextP(2) menggantikan libur ACC nextP(20).
+    expect(await saveSudden([nextP(8), nextP(14), nextP(2)]))
+      .toMatchObject({ ok: true, data: { accepted: [nextP(2)], released: [nextP(20)], sudden: [nextP(2)] } });
+    const [{ origin, approved }] = await sql`
+      select origin, approved_at is not null as approved from hris.day_off_picks where employee_id = ${ids.gina} and off_date = ${nextP(2)} and status = 'ACTIVE'`;
+    expect([origin, approved]).toEqual(['SUDDEN', false]);
+    const notes = await sql`select count(*)::int as n from hris.notifications where recipient_account_id = ${ids.foreignHead + 1000} and title like 'Libur dadakan%'`;
+    expect(notes[0].n).toBe(1);
+    const suddenPick = (await pickId(ids.gina, nextP(2)))!;
+    const branch = await daysOff.branchDaysOffScreen(await actorOf(ids.foreignHead), { branchId: depan, periodStart: P }, late);
+    const shown = branch.days.flatMap((day) => day.people).find((person) => person.pickId === suddenPick)!;
+    expect(shown.origin).toBe('Libur dadakan');
+    expect(shown.warnings.some((text) => text.startsWith('Libur dadakan'))).toBe(true);
+  });
 });
