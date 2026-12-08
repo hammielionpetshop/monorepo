@@ -21,7 +21,7 @@ export {
 } from './server/end-of-day';
 export { PROBLEM_STATUSES, type ProblemStatus } from './rules/end-of-day';
 export {
-  answerSwap, branchDaysOffScreen, cancelSwap, cancelWorkRequest, changeDayOff, chooseReplacement, createWorkRequest, dayOffAttention,
+  answerSwap, approveDaysOff, branchDaysOffScreen, cancelSwap, cancelWorkRequest, changeDayOff, chooseReplacement, createWorkRequest, dayOffAttention,
   myDaysOffScreen, plannedWorkDays, readyToWork, revokeDayOff, runDaysOffDaily, saveMyDaysOff, sendSwap, swapOptions, swapScreen, workRequestScreen,
   type DayOffCard,
 } from './server/days-off';

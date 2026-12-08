@@ -5,6 +5,13 @@ Semua perubahan HRIS yang sudah dirilis ke produksi. Ditulis otomatis oleh
 Perubahan yang sudah tayang di staging tetapi belum dirilis tampil di halaman **Apa yang baru**
 sebagai "Sedang diuji".
 
+## [1.24.2] - 2026-12-08
+
+### Fixed
+- Pilih Libur: jendela "Sebagian tanggal ditolak" tidak lagi langsung hilang sesudah Simpan, jadi alasan tiap tanggal yang ditolak bisa dibaca.
+- Pilih Libur: melepas tanggal libur langsung membuka tanggal di dekatnya (jarak antar libur dan jatah akhir pekan dihitung dari pilihan yang sedang dicentang), tidak perlu Simpan dua kali untuk menggeser libur.
+- Tanda "tidak memilih libur" dan dendanya baru berlaku mulai periode 26 Des – 25 Jan. Tanda periode 26 Nov – 25 Des diabaikan karena jendela memilihnya sudah tutup sebelum HRIS dipakai.
+
 ## [1.24.1] - 2026-12-08
 
 ### Changed

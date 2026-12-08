@@ -170,6 +170,15 @@ async function quotaOf(person: Member, periodStart: IsoDate, book: RuleBook, exe
 const regular = (pick: PickRow) => pick.origin !== 'REPLACEMENT';
 
 /**
+ * Libur yang boleh dilepas/digeser sendiri (owner 8 Des 2026): belum di-ACC kantor dan tanggalnya belum tiba.
+ * Berlaku di jendela terbuka maupun sesudah tutup; yang sudah di-ACC hanya lewat tukar atau kantor.
+ */
+const selfMovable = (pick: PickRow, today: IsoDate) => pick.approvedAt == null && pick.offDate > today;
+
+const shortDay = (date: IsoDate) =>
+  new Date(`${date}T00:00:00Z`).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+
+/**
  * Rencana hari kerja satu orang, untuk perkiraan uang mingguan di Pendapatan Saya (owner 8 Des 2026): tanggal yang BUKAN
  * libur terpilih, hari tutup cabang, atau izin/sakit/cuti berlaku. `unpickedDaysOff` = sisa jatah libur periode yang belum
  * dipilih, sehingga perkiraan bisa kelebihan sebanyak itu. Null = orangnya tidak diabsen QR (tidak bisa diperkirakan).
@@ -215,7 +224,7 @@ function longDate(date: IsoDate): string {
 // ---- Pilih Libur (KEH-L26) ----
 
 export type CalendarDay = {
-  date: IsoDate; weekend: boolean; mine: { origin: string; replacement: boolean } | null; block: string | null;
+  date: IsoDate; weekend: boolean; mine: { origin: string; replacement: boolean; approved: boolean } | null; block: string | null;
   friends: string[]; closed: boolean; outside: boolean;
 };
 
@@ -261,7 +270,8 @@ export async function myDaysOffScreen(actor: Actor, periodInput: string | null, 
     closedDates: closed, takenByOthers: takenByOthers(state, me.employeeId), caps: state.caps,
     rules: { weekendMax: rules.weekendMax, minGapDays: gap },
   };
-  const editable = phase === 'OPEN' || (phase === 'LATE' && regularInPeriod.length < quota);
+  const movable = regularInPeriod.filter((pick) => selfMovable(pick, today));
+  const editable = phase === 'OPEN' || (phase === 'LATE' && (regularInPeriod.length < quota || movable.length > 0));
   // Tanda per tanggal tanpa libur biasa orang itu di periode ini: jarak dan jatah akhir pekan terhadap pilihan
   // di periode ini dihitung layar dari pilihan yang sedang dicentang, sehingga melepas tanggal langsung membuka
   // tanggal di dekatnya. Server tetap memeriksa ulang semuanya saat Simpan.
@@ -271,7 +281,7 @@ export async function myDaysOffScreen(actor: Actor, periodInput: string | null, 
     const block = mine ? null : dateBlock(date, shown);
     return {
       date, weekend: isWeekend(date), closed: closed.has(date), outside: false,
-      mine: mine ? { origin: ORIGIN_LABELS[mine.origin], replacement: mine.origin === 'REPLACEMENT' } : null,
+      mine: mine ? { origin: ORIGIN_LABELS[mine.origin], replacement: mine.origin === 'REPLACEMENT', approved: mine.approvedAt != null } : null,
       block: block ? DATE_BLOCK_LABELS[block] : null,
       friends: state.offOn(date).filter((pick) => pick.employeeId !== me.employeeId).map((pick) => nameMap.get(pick.employeeId) ?? '-'),
     };
@@ -283,7 +293,8 @@ export async function myDaysOffScreen(actor: Actor, periodInput: string | null, 
     weekendMax: rules.weekendMax, minGap: gap,
     weekendUsed: regularInPeriod.filter((pick) => isWeekend(pick.offDate)).length,
     myDates: regularInPeriod.map((pick) => pick.offDate),
-    lockedDates: phase === 'OPEN' ? [] : regularInPeriod.map((pick) => pick.offDate),
+    lockedDates: regularInPeriod.filter((pick) => !selfMovable(pick, today)).map((pick) => pick.offDate),
+    approvedDates: regularInPeriod.filter((pick) => pick.approvedAt != null).map((pick) => pick.offDate),
     neighbours: myPicks.filter((pick) => regular(pick) && (pick.offDate < start || pick.offDate > end)).map((pick) => pick.offDate),
     marked: mark.length > 0 && marksCount(periodStart),
     days,
@@ -323,8 +334,8 @@ async function replacementOptions(me: Member, workDate: IsoDate, chooseBy: IsoDa
 export type SaveDaysOffResult = { accepted: IsoDate[]; released: IsoDate[]; rejected: { date: IsoDate; reason: string }[] };
 
 /**
- * Simpan pilihan libur satu periode (KEH-131 s.d. 135). Jendela terbuka: `dates` = seluruh pilihan baru (yang hilang dilepas).
- * Sesudah tutup: hanya menambah lewat jalur terlambat. Tanggal yang tertolak disebut; sisanya tetap tersimpan.
+ * Simpan pilihan libur satu periode (KEH-131 s.d. 135). `dates` = seluruh pilihan baru (yang hilang dilepas, hanya bila belum
+ * di-ACC kantor dan belum tiba). Sesudah tutup: tanggal baru lewat jalur terlambat. Tanggal yang tertolak disebut; sisanya tetap tersimpan.
  */
 export async function saveMyDaysOff(actor: Actor, input: { periodStart: IsoDate; dates: IsoDate[] }, now: Date = new Date()): Promise<ServiceResult<SaveDaysOffResult>> {
   const today = wibDate(now);
@@ -348,10 +359,16 @@ export async function saveMyDaysOff(actor: Actor, input: { periodStart: IsoDate;
     const closed = await closedDatesOf(me.branchId, start, end, tx);
     const myPicks = await activePicks([me.employeeId], addDays(start, -gap), addDays(end, gap), tx);
     const current = myPicks.filter((pick) => regular(pick) && pick.offDate >= start && pick.offDate <= end);
-    // Sesudah jendela tutup tidak ada lepas sendiri (KEH-133): yang sudah ada tetap.
-    const release = phase === 'OPEN' ? current.filter((pick) => !desired.includes(pick.offDate)) : [];
-    if (phase === 'LATE' && current.some((pick) => !desired.includes(pick.offDate))) {
-      return fail(409, 'Sesudah jendela tutup, libur yang sudah dipilih tidak bisa dilepas. Tukar dengan teman atau minta kepala cabang.');
+    // Lepas sendiri hanya libur yang belum di-ACC kantor dan belum tiba (owner 8 Des 2026, menggantikan KEH-133
+    // "sesudah tutup tidak ada lepas sendiri"). Yang sudah di-ACC: tukar dengan teman atau minta kantor.
+    const release = current.filter((pick) => !desired.includes(pick.offDate));
+    const approved = release.filter((pick) => pick.approvedAt != null);
+    if (approved.length) {
+      return fail(409, `Libur ${approved.map((pick) => shortDay(pick.offDate)).join(', ')} sudah di-ACC kantor, jadi tidak bisa dilepas sendiri. Tukar dengan teman atau minta kepala cabang.`);
+    }
+    const started = release.filter((pick) => pick.offDate <= today);
+    if (started.length) {
+      return fail(409, `Libur ${started.map((pick) => shortDay(pick.offDate)).join(', ')} sudah berjalan atau lewat, jadi tidak bisa dilepas.`);
     }
     const keep = current.filter((pick) => !release.includes(pick));
     // Tanggal yang berisi izin, sakit, atau cuti berlaku tidak bisa menjadi libur (spec L3f §3).
@@ -458,7 +475,11 @@ export async function branchDaysOffScreen(actor: Actor, input: { branchId: numbe
   const periodStart = periods.includes(input.periodStart ?? '') ? input.periodStart! : current;
   const base = {
     branches: branches.map(({ id, name }) => ({ id, name })), branchId: branch?.id ?? null, periods, periodStart, today,
-    days: [] as { date: IsoDate; weekend: boolean; closed: boolean; cap: number; people: { pickId: number; employeeId: number; name: string; origin: string; editable: boolean; work: string | null }[] }[],
+    days: [] as { date: IsoDate; weekend: boolean; closed: boolean; cap: number; people: {
+      pickId: number; employeeId: number; name: string; origin: string; editable: boolean; work: string | null; approved: boolean; approvable: boolean;
+    }[] }[],
+    /** Libur Menunggu ACC yang boleh di-ACC pelihat ini (tanggal belum lewat), untuk tombol ACC semua. */
+    pendingIds: [] as number[],
     missing: [] as { employeeId: number; name: string; quota: number; picked: number; marked: boolean }[],
     swaps: [] as { id: number; kind: string; from: string; to: string; fromDate: IsoDate; toDate: IsoDate; at: string }[],
     swapCounts: [] as { name: string; count: number }[],
@@ -491,13 +512,17 @@ export async function branchDaysOffScreen(actor: Actor, input: { branchId: numbe
   ]);
   const swapNames = await names(swaps.flatMap((row) => [row.fromEmployeeId, row.toEmployeeId]));
   const editableFor = (person: Member, date: IsoDate) => date >= today && person.employeeId !== actor.personId;
+  const approvableFor = (pick: PickRow, person: Member) => regular(pick) && pick.approvedAt == null && editableFor(person, pick.offDate)
+    && can(actor, 'attendance.dayoff.change', targetOf(person));
   const memberOf = (id: number) => people.find((person) => person.employeeId === id)!;
   const asOf = end < today ? end : start > today ? start : today;
   const quotaMembers = (state.membersByDate.get(asOf) ?? state.everyone).filter(visible);
   const counts = new Map<number, number>();
   for (const row of swaps) for (const id of [row.fromEmployeeId, row.toEmployeeId]) counts.set(id, (counts.get(id) ?? 0) + 1);
+  const shownPicks = state.picks.filter((pick) => visibleIds.has(pick.employeeId) && pick.offDate >= start && pick.offDate <= end);
   return {
     ...base,
+    pendingIds: shownPicks.filter((pick) => approvableFor(pick, memberOf(pick.employeeId))).map((pick) => pick.id),
     days: periodDates(periodStart).map((date) => ({
       date, weekend: isWeekend(date), closed: closed.has(date), cap: state.caps.get(date) ?? 1,
       people: state.offOn(date).filter((pick) => visibleIds.has(pick.employeeId)).map((pick) => {
@@ -505,6 +530,7 @@ export async function branchDaysOffScreen(actor: Actor, input: { branchId: numbe
         return {
           pickId: pick.id, employeeId: pick.employeeId, name: nameMap.get(pick.employeeId) ?? '-', origin: ORIGIN_LABELS[pick.origin],
           editable: editableFor(memberOf(pick.employeeId), date), work: work ? WORK_REQUEST_STATUS_LABELS[work.status] : null,
+          approved: pick.approvedAt != null, approvable: approvableFor(pick, memberOf(pick.employeeId)),
         };
       }),
     })),
@@ -568,6 +594,8 @@ export async function changeDayOff(actor: Actor, input: { pickId: number; date: 
       employeeId: person.employeeId, periodStart: newPeriod, offDate: input.date,
       origin: pick.origin === 'REPLACEMENT' ? 'REPLACEMENT' : 'DIRECT', replacementId: pick.replacementId,
       createdByAccountId: actor.accountId, note,
+      // Diubah kantor = sudah di-ACC kantor (owner 8 Des 2026).
+      approvedAt: new Date(), approvedByAccountId: actor.accountId,
     }).returning({ id: dayOffPicks.id });
     await tx.update(dayOffPicks).set({
       status: 'REPLACED', endedAt: new Date(), endedByAccountId: actor.accountId, endReason: reason.reason, replacedById: row.id,
@@ -608,6 +636,51 @@ export async function revokeDayOff(actor: Actor, input: { pickId: number; reason
       body: `${reason.reason}. Pilih tanggal lain di Pilih Libur.`, link: '/days-off',
     }, actor.accountId);
     return { ok: true as const, data: { id: pick.id } };
+  });
+}
+
+/**
+ * ACC libur (owner 8 Des 2026): kepala cabang/HR/Pemilik/GM (hak `attendance.dayoff.change`) mengunci libur pilihan orang lain.
+ * Sebelum ACC libur tetap berlaku dan orangnya boleh menggeser sendiri; sesudah ACC hanya lewat tukar atau kantor.
+ * Libur pengganti, libur sendiri, libur yang sudah lewat, dan yang sudah di-ACC dilewati (dihitung `skipped`).
+ */
+export async function approveDaysOff(actor: Actor, input: { pickIds: number[] }, now: Date = new Date()): Promise<ServiceResult<{ approved: number; skipped: number }>> {
+  const today = wibDate(now);
+  const ids = [...new Set(input.pickIds)];
+  if (!ids.length) return fail(400, 'Pilih libur yang akan di-ACC.');
+  const book = await ruleBook();
+  const picks = await db.select().from(dayOffPicks).where(and(inArray(dayOffPicks.id, ids), eq(dayOffPicks.status, 'ACTIVE')));
+  const membersByDate = new Map<IsoDate, Member[]>();
+  const allowed: { pick: PickRow; person: Member }[] = [];
+  for (const pick of picks) {
+    if (!regular(pick) || pick.approvedAt != null || pick.offDate < today) continue;
+    if (!membersByDate.has(pick.offDate)) membersByDate.set(pick.offDate, await membersOn(pick.offDate, book));
+    const person = membersByDate.get(pick.offDate)!.find((row) => row.employeeId === pick.employeeId);
+    if (!person || person.employeeId === actor.personId || !can(actor, 'attendance.dayoff.change', targetOf(person))) continue;
+    allowed.push({ pick, person });
+  }
+  if (!allowed.length) return fail(409, 'Tidak ada libur yang bisa Anda ACC (sudah di-ACC, sudah lewat, atau bukan wewenang Anda).');
+  return db.transaction(async (tx) => {
+    const approvedAt = new Date();
+    const done = await tx.update(dayOffPicks).set({ approvedAt, approvedByAccountId: actor.accountId }).where(and(
+      inArray(dayOffPicks.id, allowed.map((row) => row.pick.id)), eq(dayOffPicks.status, 'ACTIVE'), isNull(dayOffPicks.approvedAt),
+    )).returning({ id: dayOffPicks.id });
+    const doneIds = new Set(done.map((row) => row.id));
+    const byPerson = new Map<number, IsoDate[]>();
+    for (const { pick } of allowed) {
+      if (!doneIds.has(pick.id)) continue;
+      byPerson.set(pick.employeeId, [...(byPerson.get(pick.employeeId) ?? []), pick.offDate].sort());
+    }
+    for (const [employeeId, dates] of byPerson) {
+      await recordAudit(tx, {
+        actorAccountId: actor.accountId, entity: 'employee', entityId: employeeId, action: 'day_off.approve', after: { dates },
+      });
+      await notifyPeople(tx, [employeeId], {
+        kind: 'attendance.day_off', title: `Libur Anda ${dates.map(shortDay).join(', ')} sudah di-ACC kantor`,
+        body: 'Tanggal ini terkunci. Bila perlu digeser, tukar dengan teman atau hubungi kepala cabang.', link: '/days-off',
+      }, actor.accountId);
+    }
+    return { ok: true as const, data: { approved: doneIds.size, skipped: ids.length - doneIds.size } };
   });
 }
 
@@ -789,13 +862,16 @@ export async function answerSwap(actor: Actor, input: { id: number; accept: bool
       ))).limit(1);
       if (clash.length) return fail(409, STALE_SWAP);
       // KEH-136: tukar satu cabang tidak mengubah jumlah libur per tanggal (KEH-34 terjaga), dan tidak diperiksa KEH-35.
+      // Status ACC ikut libur lama masing-masing: tukar tidak membuka kunci libur yang sudah di-ACC (owner 8 Des 2026).
       const [forFrom] = await tx.insert(dayOffPicks).values({
         employeeId: row.fromEmployeeId, periodStart: periodStartOf(row.toDate), offDate: row.toDate, origin: 'SWAP',
         createdByAccountId: actor.accountId, swapInvitationId: row.id,
+        approvedAt: fromPick.approvedAt, approvedByAccountId: fromPick.approvedByAccountId,
       }).returning({ id: dayOffPicks.id });
       const [forTo] = await tx.insert(dayOffPicks).values({
         employeeId: row.toEmployeeId, periodStart: periodStartOf(row.fromDate), offDate: row.fromDate, origin: 'SWAP',
         createdByAccountId: actor.accountId, swapInvitationId: row.id,
+        approvedAt: toPick.approvedAt, approvedByAccountId: toPick.approvedByAccountId,
       }).returning({ id: dayOffPicks.id });
       for (const [old, next] of [[fromPick, forFrom.id], [toPick, forTo.id]] as const) {
         await tx.update(dayOffPicks).set({ status: 'REPLACED', endedAt: answeredAt, endedByAccountId: actor.accountId, endReason: 'Tukar libur', replacedById: next })

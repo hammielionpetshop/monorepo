@@ -652,6 +652,13 @@
       "when": 1796700000000,
       "tag": "0092_salary_settlements",
       "breakpoints": true
+    },
+    {
+      "idx": 93,
+      "version": "7",
+      "when": 1796800000000,
+      "tag": "0093_day_off_approval",
+      "breakpoints": true
     }
   ]
 }

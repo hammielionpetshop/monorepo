@@ -20,7 +20,7 @@ export default async function BranchDaysOffPage({ searchParams }: { searchParams
   const absent = tab === 'absent' && data.branchId ? await absenceCalendar(actor, data.branchId, data.periodStart) : [];
   return (
     <>
-      <PageHeader title="Libur Cabang" description="Siapa libur kapan, yang belum memilih, dan tukar yang terjadi." />
+      <PageHeader title="Libur Cabang" description="Siapa libur kapan, ACC libur, yang belum memilih, dan tukar yang terjadi." />
       <BranchDaysOffScreen {...data} tab={tab} absent={absent} />
     </>
   );

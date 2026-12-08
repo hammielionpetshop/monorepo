@@ -285,4 +285,33 @@ describe.skipIf(!ADMIN_URL)('L3e: Libur dan Tukar', () => {
     expect(head.missing.some((row) => row.employeeId === ids.dedi)).toBe(true);
     expect(head.canRevoke).toBe(false);
   });
+
+  it('ACC libur (owner 8 Des 2026): sebelum ACC boleh geser sendiri sesudah jendela tutup; ACC hanya kepala cabangnya; sesudah ACC terkunci', async () => {
+    expect(await save(ids.gina, [nextP(3), nextP(13)])).toMatchObject({ ok: true, data: { accepted: [nextP(3), nextP(13)] } });
+    const late = wibInstant(nextP(1), '09:00');
+    // Belum di-ACC: lepas nextP(13) lalu pilih nextP(20) lewat jalur terlambat.
+    expect(await save(ids.gina, [nextP(3), nextP(20)], late)).toMatchObject({ ok: true, data: { released: [nextP(13)], accepted: [nextP(20)] } });
+    const moved = (await pickId(ids.gina, nextP(20)))!;
+    const screen = await daysOff.myDaysOffScreen(await actorOf(ids.gina), P, late);
+    expect(screen).toMatchObject({ tracked: true, editable: true, lockedDates: [], approvedDates: [] });
+
+    expect(await daysOff.approveDaysOff(await actorOf(ids.head), { pickIds: [moved] }, late)).toMatchObject({ ok: false, status: 409 }); // cabang lain
+    expect(await daysOff.approveDaysOff(await actorOf(ids.gina), { pickIds: [moved] }, late)).toMatchObject({ ok: false, status: 409 }); // diri sendiri
+    const branch = await daysOff.branchDaysOffScreen(await actorOf(ids.foreignHead), { branchId: depan, periodStart: P }, late);
+    expect(branch.pendingIds).toContain(moved);
+    expect(await daysOff.approveDaysOff(await actorOf(ids.foreignHead), { pickIds: [moved] }, late)).toMatchObject({ ok: true, data: { approved: 1, skipped: 0 } });
+    expect(await daysOff.approveDaysOff(await actorOf(ids.foreignHead), { pickIds: [moved] }, late)).toMatchObject({ ok: false, status: 409 }); // sudah ACC
+
+    const locked = await save(ids.gina, [nextP(3)], late);
+    expect(locked).toMatchObject({ ok: false, status: 409 });
+    if (!locked.ok) expect(locked.error).toContain('sudah di-ACC kantor');
+    expect(await daysOff.myDaysOffScreen(await actorOf(ids.gina), P, late)).toMatchObject({ lockedDates: [nextP(20)], approvedDates: [nextP(20)] });
+
+    // Ubah langsung oleh kantor = sudah ACC.
+    const changed = await daysOff.changeDayOff(await actorOf(ids.foreignHead), { pickId: (await pickId(ids.gina, nextP(3)))!, date: nextP(8), reason: REASON }, late);
+    expect(changed).toMatchObject({ ok: true });
+    const [{ approved }] = await sql`select approved_at is not null as approved from hris.day_off_picks where employee_id = ${ids.gina} and off_date = ${nextP(8)} and status = 'ACTIVE'`;
+    expect(approved).toBe(true);
+    await expect(sql`update hris.day_off_picks set approved_by_account_id = null where id = ${moved}`).rejects.toThrow();
+  });
 });

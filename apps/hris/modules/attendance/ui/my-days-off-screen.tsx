@@ -7,19 +7,20 @@ import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Field, Select } from '@/components/ui/field';
 import { PeriodCalendar, type CalendarCell } from '@/components/ui/period-calendar';
+import { NewBadge } from '@/components/ui/new-badge';
 import { Alert, Badge, Card } from '@/components/ui/surface';
 import { useToast } from '@/components/ui/toast';
 import { postJson } from '@/lib/post-json';
 import { cn } from '@/lib/cn';
 
 type Day = {
-  date: string; weekend: boolean; mine: { origin: string; replacement: boolean } | null; block: string | null; friends: string[]; closed: boolean;
+  date: string; weekend: boolean; mine: { origin: string; replacement: boolean; approved: boolean } | null; block: string | null; friends: string[]; closed: boolean;
 };
 
 type Props = {
   today: string; periodStart: string; periodEnd: string; periods: string[]; phase: 'BEFORE' | 'OPEN' | 'LATE' | 'OVER';
   window: { opens: string; closes: string }; quota: number; picked: number; editable: boolean; late: boolean; earliest: string;
-  weekendMax: number; minGap: number; myDates: string[]; lockedDates: string[]; neighbours: string[]; marked: boolean; days: Day[];
+  weekendMax: number; minGap: number; myDates: string[]; lockedDates: string[]; approvedDates: string[]; neighbours: string[]; marked: boolean; days: Day[];
   requests: { id: number; workDate: string; label: string; status: string; statusLabel: string; by: string; reason: string }[];
   replacements: {
     id: number; workDate: string; chooseBy: string; status: string; statusLabel: string; chosenDate: string | null; movable: boolean;
@@ -85,7 +86,7 @@ export function MyDaysOffScreen(props: Props) {
     if (!data) return;
     const rejected = (data.rejected as { date: string; reason: string }[]) ?? [];
     setResult({ rejected });
-    toast(rejected.length ? 'Sebagian tanggal tersimpan.' : 'Libur Anda tersimpan. Berlaku mulai sekarang.', rejected.length ? 'info' : 'ok');
+    toast(rejected.length ? 'Sebagian tanggal tersimpan.' : 'Libur Anda tersimpan. Berlaku mulai sekarang, menunggu ACC kantor.', rejected.length ? 'info' : 'ok');
     setStep(1);
     router.refresh();
   }
@@ -102,7 +103,7 @@ export function MyDaysOffScreen(props: Props) {
     const pickable = props.editable && !replacement && (chosen || (!block && selected.length < props.quota)) && !props.lockedDates.includes(day.date);
     return {
       date: day.date,
-      label: replacement ? 'Pengganti' : chosen ? 'Libur' : day.closed ? 'Hari tutup' : block,
+      label: replacement ? 'Pengganti' : chosen ? (props.approvedDates.includes(day.date) ? 'Libur · ACC' : 'Libur') : day.closed ? 'Hari tutup' : block,
       tone: chosen || replacement ? 'selected' : block ? 'muted' : undefined,
       names: day.friends,
       disabled: !pickable,
@@ -165,10 +166,30 @@ export function MyDaysOffScreen(props: Props) {
         <p className="text-sm">Terisi {props.picked} dari {props.quota}{props.quota < 4 ? ` (jatah Anda periode ini ${props.quota} hari)` : ''}</p>
         <p className="text-sm text-ink-muted">
           {props.phase === 'BEFORE' && `Jendela memilih dibuka ${shortDate(props.window.opens)}.`}
-          {props.phase === 'OPEN' && `Ditutup ${shortDate(props.window.closes)} pukul 23.59. Selama terbuka, tanggal bebas digeser.`}
-          {props.phase === 'LATE' && 'Jendela sudah ditutup. Libur yang sudah dipilih terkunci; geser lewat Tukar dengan teman.'}
+          {props.phase === 'OPEN' && `Ditutup ${shortDate(props.window.closes)} pukul 23.59. Libur yang belum di-ACC kantor bebas digeser.`}
+          {props.phase === 'LATE' && `Jendela sudah ditutup. Libur yang belum di-ACC kantor masih bisa digeser; tanggal baru paling cepat ${shortDate(props.earliest)}.`}
           {props.phase === 'OVER' && 'Periode ini sudah lewat.'}
         </p>
+        {props.myDates.length > 0 && (
+          <div className="space-y-1 pt-1 text-sm" data-testid="day-off-approval">
+            <p className="flex items-center gap-2 font-medium">Status ACC kantor <NewBadge feature="fitur/libur-acc" /></p>
+            <ul className="space-y-0.5">
+              {props.myDates.map((date) => (
+                <li key={date} className="flex flex-wrap items-center gap-2">
+                  <span className="w-28">{shortDate(date)}</span>
+                  {props.approvedDates.includes(date)
+                    ? <Badge tone="ok">Sudah ACC · terkunci</Badge>
+                    : props.lockedDates.includes(date)
+                      ? <Badge tone="info">Menunggu ACC · sudah berjalan</Badge>
+                      : <Badge tone="warn">Menunggu ACC · masih bisa digeser</Badge>}
+                </li>
+              ))}
+            </ul>
+            {props.approvedDates.length > 0 && (
+              <p className="text-xs text-ink-muted">Libur yang sudah di-ACC hanya bisa digeser lewat Tukar dengan teman atau minta kepala cabang.</p>
+            )}
+          </div>
+        )}
         {props.late && props.picked < props.quota && (
           <Alert tone="warn">
             Jatah libur Anda belum lengkap.{props.marked ? ' Tanda tidak memilih libur sudah dicatat.' : ''} Pilih tanggal paling cepat {shortDate(props.earliest)}.
@@ -178,7 +199,9 @@ export function MyDaysOffScreen(props: Props) {
 
       {step === 1 && (
         <>
-          <p className="text-sm text-ink-muted">Ketuk tanggal untuk memilih (sampai {props.quota}). Nama di bawah tanggal = teman satu cabang yang libur.</p>
+          <p className="text-sm text-ink-muted">
+            Ketuk tanggal untuk memilih (sampai {props.quota}); ketuk lagi untuk melepas selama belum di-ACC kantor. Nama di bawah tanggal = teman satu cabang yang libur.
+          </p>
           <PeriodCalendar cells={cells} onPick={props.editable ? toggle : undefined} today={props.today} />
           <div className="flex flex-wrap gap-2">
             {props.editable && <Button disabled={!changed} onClick={() => { setError(null); setStep(2); }}>Lanjut periksa</Button>}
