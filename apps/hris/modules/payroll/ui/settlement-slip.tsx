@@ -50,7 +50,7 @@ export function SettlementSlipView({ name, code, branchName, positionName, range
             <tr><td className="pt-3 font-semibold">Diterima sekarang ({rupiah(income)} − {rupiah(alreadyPaid)} − {rupiah(deducted)})</td><td className="pt-3 text-right font-semibold tabular-nums">{rupiah(amount)}</td></tr>
           </tfoot>
         </table>
-        <p className="mt-4">Dibayar {paid.moneyDate} lewat {paid.method} dari {paid.place}{paid.accountTail ? ` ke rekening •••${paid.accountTail}` : ''} oleh {paid.by}.</p>
+        <p className="mt-4">Dibayar {paid.moneyDate}, {paid.method}{paid.accountTail ? ` ke rekening •••${paid.accountTail}` : ''} oleh {paid.by}.</p>
         <p className="mt-2 text-xs">Ini gaji penuh untuk hari kerja di atas. Sisa gaji {periodName} dibayar sebagai gaji bulanan tanggal {monthlyPayText}; slip gaji bulanan mengurangkan jumlah ini sehingga potongan di atas tidak dipotong dua kali.</p>
         <p className="mt-6 text-xs">Dicetak {printedAt}</p>
       </section>
