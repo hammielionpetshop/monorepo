@@ -43,7 +43,7 @@ export function WeeklyPaySlipView({ name, code, branchName, positionName, week, 
           <tfoot><tr><td className="py-1 font-semibold">Jumlah</td><td className="py-1">{days} hari</td><td /><td className="py-1 text-right font-semibold tabular-nums">{rupiah(amount)}</td></tr></tfoot>
         </table>
         <p className="mt-4">
-          {forfeited ? <>Tidak dibayar: berhenti tanpa pemberitahuan (uang mingguan hangus).</> : paid ? <>Dibayar {paid.moneyDate} lewat {paid.method} dari {paid.place}{paid.accountTail ? ` ke rekening •••${paid.accountTail}` : ''} oleh {paid.by}.</> : <>Belum dibayar (angka masih bisa berubah mengikuti absen).</>}
+          {forfeited ? <>Tidak dibayar: berhenti tanpa pemberitahuan (uang mingguan hangus).</> : paid ? <>Dibayar {paid.moneyDate}, {paid.method}{paid.accountTail ? ` ke rekening •••${paid.accountTail}` : ''} oleh {paid.by}.</> : <>Belum dibayar (angka masih bisa berubah mengikuti absen).</>}
         </p>
         {inMonthly.map((t) => <p key={t} className="mt-2 text-sm">{t}</p>)}
         <p className="mt-2 text-xs">Uang mingguan adalah bagian dari gaji bulan itu, tidak ada potongan di slip ini. Semua potongan diambil dari gaji bulanan; sisa gaji dibayar sebagai gaji bulanan tanggal 1 (lihat slip gaji bulanan).</p>
