@@ -193,4 +193,37 @@ describe.skipIf(!ADMIN_URL)('LT3b: Antar sendiri', () => {
     // Lewat 23.59 tanggal 7: TRX-B (Kirim Besok, belum terkirim) ditandai; TRX-A sudah Foto 3; TRX-OLD sebelum tanggal mulai.
     expect([...(await lg.selfDeliveryPhotoGaps(list, at('00:30', '2026-11-08')))]).toEqual([idOf('TRX-B')]);
   });
+
+  it('absen Pulang tanpa Foto 3 (owner 9 Des 2026): lunas & semua Foto 2 → ditutup otomatis; ada tujuan belum → tetap berjalan', async () => {
+    const { db } = await import('@/lib/db');
+    const kasir = await actorOf(ids.kasir);
+    vi.setSystemTime(at('10:10'));
+    const made = await lg.startSelfTrip(kasir, { transactionIds: [pos.b] }, jpeg());
+    expect(made.ok).toBe(true);
+    const id = made.ok ? made.data.id : 0;
+    const [stop] = await sql`select id from logistics.self_trip_stops where trip_id = ${id}`;
+    vi.setSystemTime(at('10:15'));
+    expect((await lg.selfStopOutcome(kasir, id, Number(stop.id), { outcome: 'DELIVERED' }, jpeg(), null)).ok).toBe(true);
+    vi.setSystemTime(at('17:00'));
+    const note = await db.transaction((tx) => lg.selfTripAtClockOut(ids.kasir, ids.kasir + 1000, tx));
+    expect(note).toMatch(/lupa Foto 3/);
+    const [trip] = await sql`select status, close_reason, closed_by_employee_id from logistics.self_trips where id = ${id}`;
+    expect(trip).toMatchObject({ status: 'CLOSED', closed_by_employee_id: ids.kasir });
+    expect(await lg.runningSelfTripNumber(ids.kasir)).toBeNull();
+    const screen = await lg.selfDeliveryScreen(kasir);
+    expect(screen!.recent.find((t) => t.id === id)).toMatchObject({ statusLabel: 'Ditutup otomatis (lupa Foto 3)', closed: { auto: true } });
+    // Masuk berikutnya: peringatan diulang (ditutup sesudah Masuk 08.00).
+    expect(await db.transaction((tx) => lg.selfTripReminderAtClockIn(ids.kasir, tx))).toMatch(/lupa Foto 3 untuk perjalanan antar AS-/);
+
+    // Pramu: tujuan belum Foto 2 → tetap berjalan, Kepala Toko diberi tahu.
+    const [row] = await sql`insert into petshop.transactions (trx_number, payable_amount, created_at, branch_id, customer_id, status, revision, delivery_method)
+      values ('TRX-C', 90000, '2026-11-06 03:00:00'::text::timestamp, 2, ${pos.maju}, 'COMPLETED', 1, 'BRANCH_COURIER') returning id`;
+    const started = await lg.startSelfTrip(await actorOf(ids.pramu), { transactionIds: [Number(row.id)] }, jpeg());
+    expect(started.ok).toBe(true);
+    expect(await db.transaction((tx) => lg.selfTripAtClockOut(ids.pramu, ids.pramu + 1000, tx))).toMatch(/1 tujuan belum Foto 2/);
+    expect(await lg.runningSelfTripNumber(ids.pramu)).toMatch(/^AS-/);
+    const [told] = await sql`select count(*)::int as n from hris.notifications where kind = 'logistics.self_forgot' and recipient_account_id = ${ids.kt + 1000}`;
+    expect(told.n).toBe(1);
+    expect(await db.transaction((tx) => lg.selfTripReminderAtClockIn(ids.pramu, tx))).toMatch(/masih berjalan/);
+  });
 });

@@ -7,7 +7,7 @@ import { db } from '@/lib/db';
 import { can, getOrgLookup, hasAction, recordAudit, type Actor, type ServiceResult, type Tx } from '@/modules/access';
 import { activeHrisAccounts } from '@/modules/accounts';
 import { removeStoredBytes, saveUpload } from '@/modules/files';
-import { runningSelfTripNumber } from '@/modules/logistics';
+import { selfTripAtClockOut, selfTripReminderAtClockIn } from '@/modules/logistics';
 import { notify } from '@/modules/notifications';
 import { checkReason, settingOn } from '@/modules/settings';
 import {
@@ -641,6 +641,7 @@ export async function submitAttendance(actor: Actor, input: SubmitInput, now: Da
   let notifyChosen: { shift: string } | null = null;
   let notifySwap: { from: string; to: string; reason: string } | null = null;
   let warning: string | null = null;
+  let selfTripNote: string | null = null;
   let earlyLeave: { workDate: IsoDate; reason: string } | null = null;
   const outcome = await db.transaction(async (tx): Promise<ServiceResult<{ recordId: number; at: Date }>> => {
     await lockPerson(tx, person.employeeId);
@@ -669,6 +670,8 @@ export async function submitAttendance(actor: Actor, input: SubmitInput, now: Da
         shiftId: shift.data.shiftId, shiftVersionId: shift.data.hours?.id ?? null, shiftSource: shift.data.source,
         lateMinutes: applies && shift.data.hours ? lateMinutes(fresh.workDate, shift.data.hours.startTime, now) : null,
       }).returning({ id: attendanceDays.id });
+      // Diulang saat Masuk: lupa Foto 3 sejak Masuk sebelumnya / perjalanan yang masih berjalan (dibaca sebelum Masuk ini dicatat).
+      selfTripNote = await selfTripReminderAtClockIn(person.employeeId, tx);
       const [record] = await tx.insert(attendanceRecords).values({ dayId: created.id, kind: 'IN', branchId, recordedAt: now, ...point }).returning({ id: attendanceRecords.id });
       if (shift.data.source === 'SWAP_CHOSEN') {
         const from = shift.data.scheduled ?? '-';
@@ -705,8 +708,6 @@ export async function submitAttendance(actor: Actor, input: SubmitInput, now: Da
       if (await branchClosedOn(branchId, fresh.workDate, tx)) return fail(409, 'Hari ini cabang tutup.');
       const gate = await dayOffGate(person.employeeId, fresh.workDate, tx);
       if (gate.dayOff && gate.requestId == null) return fail(409, DAY_OFF_TEXT);
-      const trip = await runningSelfTripNumber(person.employeeId, tx);
-      if (trip) return fail(409, `Perjalanan antar ${trip} masih berjalan. Ambil Foto 3 (kembali di cabang) dulu.`);
       const shift = await shiftForIn(person, attempt, fresh.workDate, tx);
       if (!shift.ok) return shift;
       const hours = shift.data.hours;
@@ -716,6 +717,7 @@ export async function submitAttendance(actor: Actor, input: SubmitInput, now: Da
         earlyLeaveMinutes: hours ? earlyLeaveMinutes(fresh.workDate, hours.startTime, hours.endTime, now) : null,
       }).returning({ id: attendanceDays.id });
       const [record] = await tx.insert(attendanceRecords).values({ dayId: created.id, kind: 'OUT', branchId, recordedAt: now, ...point }).returning({ id: attendanceRecords.id });
+      selfTripNote = await selfTripAtClockOut(person.employeeId, actor.accountId, tx);
       warning = `Anda pulang tanpa absen Masuk. ${TEGURAN} Jelaskan di menu Perlu Dijelaskan dan isi jam masuk Anda yang sebenarnya; tanpa penjelasan hari ini dihitung alpha.`;
       return { ok: true, data: { recordId: record.id, at: now } };
     }
@@ -736,9 +738,6 @@ export async function submitAttendance(actor: Actor, input: SubmitInput, now: Da
     // Pulang
     // Lupa Selesai Istirahat: Pulang tetap dicatat; besoknya muncul di Perlu Dijelaskan (lupa Selesai Istirahat).
     const missedReturn = Boolean(records.BREAK && !records.RETURN);
-    // Pulang ditolak selama perjalanan antar sendiri masih berjalan (LOG-110, spec LT1 §15.2).
-    const selfTrip = await runningSelfTripNumber(person.employeeId, tx);
-    if (selfTrip) return fail(409, `Perjalanan antar ${selfTrip} masih berjalan. Ambil Foto 3 (kembali di cabang) dulu.`);
     const minOut = await settingOn<number>('attendance.min_out_minutes', current.workDate, {}, tx);
     const opens = earliestOut(records.IN.recordedAt, minOut);
     if (now < opens) {
@@ -754,6 +753,8 @@ export async function submitAttendance(actor: Actor, input: SubmitInput, now: Da
     }
     if (early && earlyReason) earlyLeave = { workDate: current.workDate, reason: earlyReason };
     if (missedReturn) warning = `Anda pulang tanpa absen Selesai Istirahat. ${TEGURAN} Jelaskan di menu Perlu Dijelaskan.`;
+    // Antar sendiri belum Foto 3 tidak lagi menahan Pulang (owner 9 Des 2026): ditutup otomatis atau tetap berjalan + peringatan.
+    selfTripNote = await selfTripAtClockOut(person.employeeId, actor.accountId, tx);
     return { ok: true, data: { recordId: record.id, at: now } };
   });
   if (!outcome.ok) return outcome;
@@ -764,6 +765,7 @@ export async function submitAttendance(actor: Actor, input: SubmitInput, now: Da
     const swap = notifySwap as { from: string; to: string };
     warning = `Anda masuk shift ${swap.to}, bukan jadwal ${swap.from}. Alasan Anda dikirim ke kepala cabang & HR.`;
   }
+  if (selfTripNote) warning = [warning, selfTripNote].filter(Boolean).join(' ');
   const filed = earlyLeave as { workDate: IsoDate; reason: string } | null;
   return { ok: true, data: { recordId: outcome.data.recordId, message, ...(warning ? { warning } : {}), ...(filed ? { earlyLeave: filed } : {}) } };
 }
