@@ -5,6 +5,9 @@
  */
 export type StockSourceKind = 'SUPPLIER' | 'BRANCH' | 'UNKNOWN'
 
+/** Warna asal di layar: biru supplier, oranye kiriman cabang, abu-abu tanpa asal (contoh disetujui owner 2026-12-09). */
+export const SOURCE_COLOR: Record<StockSourceKind, string> = { SUPPLIER: '#38bdf8', BRANCH: '#fb923c', UNKNOWN: '#64748b' }
+
 export type StockSourceLine = {
   branchId: number
   productId: number
