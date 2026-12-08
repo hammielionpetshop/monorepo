@@ -1,6 +1,8 @@
 import type { NavIconName } from '@/components/nav-links';
 import type { ActionName } from '@/modules/access';
-import { MENU_HUBS, PAYROLL_HUBS, SELF_HUBS, hubNavAction, type MenuHub } from './menu-hubs';
+import { APPROVAL_ACTIONS, MENU_HUBS, OFFICE_HUBS, PAYROLL_HUBS, SELF_HUBS, hubNavAction, type MenuHub } from './menu-hubs';
+
+export { APPROVAL_ACTIONS };
 
 /**
  * Daftar menu HRIS, dikelompokkan. Satu tempat; tiap modul menambah barisnya di kelompok yang sesuai.
@@ -26,12 +28,6 @@ export type NavCountKey = 'approvals' | 'notifications' | 'clarifications' | 'ov
 export type NavCounts = Partial<Record<NavCountKey, number>>;
 
 /**
- * Tindakan "putuskan"/"periksa" semua jenis pengajuan (pemegang salah satunya melihat menu Persetujuan).
- * Ditulis di sini karena berkas ini ikut ke browser; tes menyamakannya dengan `deciderActions()` di modul requests.
- */
-export const APPROVAL_ACTIONS: ActionName[] = ['identity_change.decide', 'position_settings.approve', 'relocation.decide', 'absence.decide', 'clarification.decide', 'overtime.decide', 'salary.change', 'deduction.approve', 'bonus.approve_free', 'payslip.reopen', 'payslip_objection.decide', 'payslip_objection.decide_owner', 'advance.decide', 'advance.review', 'fine.decide', 'unloading.decide', 'announcement.rule.approve'];
-
-/**
  * Kelompok tanpa `label` selalu terbuka (tidak bisa dilipat). `side` = bagian menu (permintaan owner 2026-12-08):
  * 'self' = menu pribadi (Saya), 'office' = mengelola orang lain (Kantor), 'both' = tampil di keduanya.
  */
@@ -49,6 +45,7 @@ function hubItem(hub: MenuHub, extra: Partial<NavItem> = {}): NavItem {
 }
 
 const selfHub = (id: string, extra?: Partial<NavItem>) => hubItem(SELF_HUBS.find((hub) => hub.id === id)!, extra);
+const officeHub = (id: string) => hubItem(OFFICE_HUBS.find((hub) => hub.id === id)!);
 
 export const NAV_GROUPS: NavGroup[] = [
   {
@@ -88,13 +85,35 @@ export const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
-    id: 'office',
-    label: 'Kantor',
+    // Kantor tahap 2 (permintaan owner 2026-12-08): Persetujuan selalu terbuka di atas menu Kantor.
+    id: 'inbox',
+    side: 'office',
+    items: [officeHub('kantor-persetujuan')],
+  },
+  {
+    id: 'employees',
+    label: 'Karyawan',
+    items: [officeHub('kantor-karyawan'), officeHub('kantor-pelamar')],
+  },
+  {
+    id: 'attendance',
+    label: 'Kehadiran',
     items: [
-      { href: '/approvals', label: 'Persetujuan', icon: 'check', action: APPROVAL_ACTIONS, count: 'approvals' },
-      { href: '/tasks', label: 'Tugas', icon: 'list', action: ['task.manage', 'task.progress.view', 'rack.view', 'task.flag.review', 'task.invalid.set'] },
-      { href: '/performance', label: 'Rapor', icon: 'table', action: 'performance.report.view' },
-      { href: '/performance/promo', label: 'Penjualan Promo', icon: 'list', action: ['promo.manage', 'promo.rate.set', 'promo.view'] },
+      officeHub('kantor-jadwal'),
+      officeHub('kantor-periksa'),
+      officeHub('kantor-rekap'),
+      officeHub('kantor-pantau'),
+      { href: '/attendance/problem-reports', label: 'Laporan Masalah', icon: 'shield', action: 'attendance.problem.read' },
+      // Pindah ke Pengaturan › Cabang di tahap Pengaturan.
+      { href: '/attendance/qr', label: 'Lokasi & QR Cabang', icon: 'grid', action: 'attendance.location.view' },
+    ],
+  },
+  {
+    id: 'office',
+    label: 'Toko & Kinerja',
+    items: [
+      officeHub('kantor-tugas'),
+      officeHub('kantor-rapor'),
       { href: '/stock/guards', label: 'Penjaga Produk', icon: 'users', action: ['product_guard.view', 'product_guard.manage', 'product_guard.split'] },
       { href: '/meeting-notes/office', label: 'Catatan Rapat', icon: 'list', action: 'meeting.manage' },
       { href: '/announcements', label: 'Pengumuman', icon: 'bell', action: ['announcement.view', 'announcement.emergency.send', 'announcement.rule.draft', 'announcement.rule.publish'] },
@@ -133,40 +152,6 @@ export const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
-    id: 'employees',
-    label: 'Karyawan',
-    items: [
-      { href: '/employees', label: 'Karyawan', icon: 'users', action: ['employee.list', 'employee.directory'] },
-      { href: '/employees/onboarding', label: 'Formulir Data Karyawan', icon: 'check', action: ['onboarding.decide', 'onboarding.correct'], count: 'onboarding' },
-      { href: '/recruitment', label: 'Pelamar Kerja', icon: 'inbox', action: 'recruitment.manage', count: 'recruitment' },
-      { href: '/recruitment/posting', label: 'Pengaturan Lowongan', icon: 'list', action: 'recruitment.manage' },
-    ],
-  },
-  {
-    id: 'attendance',
-    label: 'Kehadiran',
-    items: [
-      { href: '/attendance/schedule', label: 'Jadwal & Shift', icon: 'calendar', action: 'attendance.schedule.view' },
-      { href: '/attendance/days-off', label: 'Libur Cabang', icon: 'calendar', action: 'attendance.dayoff.view' },
-      { href: '/attendance/work-requests', label: 'Minta Masuk di Hari Libur', icon: 'inbox', action: 'attendance.dayoff.request_work' },
-      { href: '/attendance/on-behalf', label: 'Isikan Pengajuan atas Nama', icon: 'user', action: 'absence.submit_for' },
-      { href: '/attendance/closed-days', label: 'Hari Tutup', icon: 'list', action: 'attendance.closure.view' },
-      { href: '/attendance/qr', label: 'Lokasi & QR Cabang', icon: 'grid', action: 'attendance.location.view' },
-      { href: '/attendance/assistance', label: 'Daftar Perbantuan', icon: 'users', action: 'attendance.assist.view' },
-      { href: '/attendance/todays-photos', label: 'Foto Absen Hari Ini', icon: 'user', action: 'attendance.photo.view' },
-      { href: '/attendance/trip-attendance', label: 'Absen Trip', icon: 'truck', action: 'attendance.trip.view' },
-      { href: '/attendance/review', label: 'Tinjau Absen', icon: 'shield', action: 'attendance.review.view' },
-      { href: '/attendance/corrections', label: 'Koreksi Absen', icon: 'sliders', action: ['attendance.correction.create', 'attendance.correction.view'] },
-      { href: '/attendance/day-notes', label: 'Catatan Hari Kerja', icon: 'list', action: 'attendance.recap.view' },
-      { href: '/attendance/recap', label: 'Rekap Kehadiran', icon: 'table', action: 'attendance.recap.view' },
-      { href: '/attendance/clarifications', label: 'Perlu Dijelaskan Tim', icon: 'shield', action: 'clarification.team.view' },
-      { href: '/attendance/overtime', label: 'Lembur Tim', icon: 'table', action: 'overtime.team.view' },
-      { href: '/attendance/missed-clock-in-habits', label: 'Kebiasaan Lupa Absen', icon: 'table', action: 'clarification.habit.view' },
-      { href: '/attendance/handovers', label: 'Serah Terima Tim', icon: 'inbox', action: 'attendance.handover.view' },
-      { href: '/attendance/problem-reports', label: 'Laporan Masalah', icon: 'shield', action: 'attendance.problem.read' },
-    ],
-  },
-  {
     id: 'settings',
     label: 'Pengaturan',
     items: [
@@ -178,9 +163,6 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: '/settings/go-live-readiness', label: 'Siap Pindah', icon: 'list', action: 'migration.readiness_view' },
       { href: '/settings/request-types', label: 'Jenis Pengajuan', icon: 'list', action: 'request_types.view' },
       { href: '/settings/report-guides', label: 'Pedoman Lapor', icon: 'list', action: 'report_guide.manage' },
-      { href: '/settings/task-titles', label: 'Judul Tugas', icon: 'list', action: ['task.title.manage', 'task.manage'] },
-      { href: '/settings/racks', label: 'Daftar Rak', icon: 'list', action: ['rack.manage', 'rack.view'] },
-      { href: '/settings/performance', label: 'Kriteria Rapor', icon: 'sliders', action: ['performance.criteria.manage', 'performance.report.view', 'measured_bonus.view'] },
       { href: '/settings/money-sources', label: 'Sumber Uang', icon: 'list', action: 'payment_sources.manage' },
     ],
   },

@@ -215,7 +215,7 @@ export function NoteEditorView({ editor }: { editor: NoteEditor }) {
               <ul className="list-disc space-y-1 pl-5">
                 {editor.existingTasks.map((t) => <li key={t.taskId}>{t.title} · {t.targets.join(', ')} · tenggat {dateText(t.dueDate)} · {t.label}</li>)}
               </ul>
-              <p className="text-xs text-ink-muted">Ubah tenggat dan hentikan lewat Kantor › Tugas.</p>
+              <p className="text-xs text-ink-muted">Ubah tenggat dan hentikan lewat Kantor › Tugas Tim.</p>
             </div>
           )}
           <p className="text-sm text-ink-muted">{revising ? 'Tambah tugas baru bila perlu.' : 'Boleh kosong.'} Setiap baris menjadi tugas sekali jalan di Tugas Saya saat catatan terbit.</p>
