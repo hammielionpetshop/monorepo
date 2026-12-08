@@ -603,6 +603,13 @@
       "when": 1796627619969,
       "tag": "0085_so_office_count",
       "breakpoints": true
+    },
+    {
+      "idx": 86,
+      "version": "7",
+      "when": 1796700000000,
+      "tag": "0086_month_end_positions",
+      "breakpoints": true
     }
   ]
 }
