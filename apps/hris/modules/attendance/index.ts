@@ -22,7 +22,7 @@ export {
 export { PROBLEM_STATUSES, type ProblemStatus } from './rules/end-of-day';
 export {
   answerSwap, branchDaysOffScreen, cancelSwap, cancelWorkRequest, changeDayOff, chooseReplacement, createWorkRequest, dayOffAttention,
-  myDaysOffScreen, readyToWork, revokeDayOff, runDaysOffDaily, saveMyDaysOff, sendSwap, swapOptions, swapScreen, workRequestScreen,
+  myDaysOffScreen, plannedWorkDays, readyToWork, revokeDayOff, runDaysOffDaily, saveMyDaysOff, sendSwap, swapOptions, swapScreen, workRequestScreen,
   type DayOffCard,
 } from './server/days-off';
 export { MyDaysOffScreen } from './ui/my-days-off-screen';

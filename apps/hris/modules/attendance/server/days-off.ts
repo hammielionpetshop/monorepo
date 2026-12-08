@@ -169,6 +169,41 @@ async function quotaOf(person: Member, periodStart: IsoDate, book: RuleBook, exe
 
 const regular = (pick: PickRow) => pick.origin !== 'REPLACEMENT';
 
+/**
+ * Rencana hari kerja satu orang, untuk perkiraan uang mingguan di Pendapatan Saya (owner 8 Des 2026): tanggal yang BUKAN
+ * libur terpilih, hari tutup cabang, atau izin/sakit/cuti berlaku. `unpickedDaysOff` = sisa jatah libur periode yang belum
+ * dipilih, sehingga perkiraan bisa kelebihan sebanyak itu. Null = orangnya tidak diabsen QR (tidak bisa diperkirakan).
+ */
+export async function plannedWorkDays(
+  employeeId: number, periodStart: IsoDate, dates: readonly IsoDate[], now: Date = new Date(),
+): Promise<{ dates: IsoDate[]; unpickedDaysOff: number } | null> {
+  const sorted = [...new Set(dates)].sort();
+  const today = wibDate(now);
+  const on = sorted.length && sorted[0] > today ? sorted[0] : today;
+  const [placement] = await db.execute<{ branch_id: number; position_id: number; department_id: number; employee_name: string }>(
+    sql`select branch_id, position_id, department_id, employee_name from hris.placements_on(${on}::date) where active and employee_id = ${employeeId}`,
+  );
+  if (!placement) return null;
+  const book = await ruleBook();
+  const me: Member = {
+    employeeId, name: placement.employee_name, branchId: Number(placement.branch_id), positionId: Number(placement.position_id),
+    departmentId: Number(placement.department_id),
+  };
+  if (book.mode(me.positionId, on) !== 'QR') return null;
+  const period = periodRange(periodStart);
+  const [picks, closed, absent, quota] = await Promise.all([
+    activePicks([employeeId], period.start, period.end),
+    sorted.length ? closedDatesOf(me.branchId, sorted[0], sorted[sorted.length - 1]) : Promise.resolve(new Set<IsoDate>()),
+    sorted.length ? absenceDateKeys([employeeId], sorted[0], sorted[sorted.length - 1]) : Promise.resolve(new Set<string>()),
+    book.quota(me.positionId, on) > 0 ? quotaOf(me, periodStart, book) : Promise.resolve(0),
+  ]);
+  const off = new Set(picks.map((pick) => pick.offDate));
+  return {
+    dates: sorted.filter((date) => !off.has(date) && !closed.has(date) && !absent.has(`${employeeId}|${date}`)),
+    unpickedDaysOff: Math.max(0, quota - picks.filter(regular).length),
+  };
+}
+
 function blockLabel(block: DateBlock | 'QUOTA'): string {
   return block === 'QUOTA' ? 'Jatah libur sudah penuh' : DATE_BLOCK_LABELS[block];
 }

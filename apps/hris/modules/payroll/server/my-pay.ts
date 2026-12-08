@@ -2,7 +2,7 @@ import { and, asc, desc, eq, inArray, lte, ne } from 'drizzle-orm';
 import { bonusEntries, bonusTypes, offSlipClaims, payslipLines, payslipPayments, payslipSteps, payslips } from '@petshop/hris-db/schema/payroll';
 import { db } from '@/lib/db';
 import type { Actor } from '@/modules/access';
-import { slipHoldFacts, unexplainedDays } from '@/modules/attendance';
+import { plannedWorkDays, slipHoldFacts, unexplainedDays } from '@/modules/attendance';
 import { todayWib } from '@/modules/employees';
 import { LINE_LABELS, type LineKey } from '../rules/attendance-pay';
 import { BONUS_STATUS_LABELS, entryKindLabel, type BonusStatus } from '../rules/bonus';
@@ -11,11 +11,14 @@ import {
 } from '../rules/my-pay';
 import { CLAIM_STATUS_LABELS, type ClaimStatus } from '../rules/off-slip';
 import { PAYSLIP_FROM, type SlipLine } from '../rules/payslip';
-import { addPeriods, longDate, periodEndOf, periodStartOf, type IsoDate } from '../rules/salary';
+import { addDays, addPeriods, longDate, monthlyTotal, packageOn, periodEndOf, periodStartOf, type IsoDate } from '../rules/salary';
+import { buildMonthPlan, type PlanWeekInput } from '../rules/my-pay-plan';
+import { STAFF_WEEKLY_FROM, staffWeekOf } from '../rules/weekly-pay';
 import { computeAttendancePay } from './attendance-pay';
-import { loadPeriodPeople, type PayrollPerson } from './data';
+import { loadPackages, loadPeriodPeople, type PayrollPerson } from './data';
 import { objectionLinksFor } from './other-deductions';
 import { dueOf, plannedPayDateOf } from './payment';
+import { monthlyPayDate } from './pay-date';
 import { slipPhrase } from './slip-period';
 import { currentWeek } from './weekly-slip';
 import { isWeeklyKind, parsePeriodKey, weekKey } from '../rules/wage-week';
@@ -180,6 +183,63 @@ async function hitungan(bundle: SlipBundle, now: Date): Promise<HitunganLine[] |
   }));
 }
 
+type MyWeekly = NonNullable<Awaited<ReturnType<typeof myWeeklyPays>>>;
+
+/**
+ * Tampilan Gaji Saya (owner 8 Des 2026, desain "Opsi A + C"), hanya untuk orang bergaji 2 jenis: gaji utama sebulan, yang
+ * diterima sebulan (hitungan PENUH seperti layar kantor, bukan "s.d. hari ini"), dan jadwal kapan uangnya diterima.
+ * Minggu yang belum lewat diperkirakan dari rencana kerja (jadwal dikurangi libur terpilih, hari tutup, izin/cuti).
+ */
+async function monthPlan(bundle: SlipBundle, weekly: MyWeekly, now: Date) {
+  if (weekly.rate <= 0) return null;
+  const { slip, person } = bundle;
+  const periodStart = slip.periodStart;
+  const periodEnd = periodEndOf(periodStart);
+  const today = todayWib(now);
+  const full = bundle.upTo ? (await slipContent(slip, person, now)).view : bundle.view;
+  // Semua minggu Selasa–Senin yang menyentuh periode ini; yang sudah mulai memakai baris myWeeklyPays.
+  const weeks: PlanWeekInput[] = [];
+  const first = periodStart > STAFF_WEEKLY_FROM ? periodStart : STAFF_WEEKLY_FROM;
+  for (let w = staffWeekOf(first); w.start <= periodEnd; w = staffWeekOf(addDays(w.end, 1))) {
+    const row = weekly.rows.find((r) => r.weekStart === w.start);
+    if (!row && w.start <= today) continue;
+    weeks.push({ week: w, row: row ? { state: row.state, stateLabel: row.stateLabel, days: row.days, amount: row.amount, presentDates: row.presentDates } : null });
+  }
+  const future: IsoDate[] = [];
+  for (let d = today > periodStart ? today : periodStart; d <= periodEnd; d = addDays(d, 1)) future.push(d);
+  const [plannedDays, packages, payDate] = await Promise.all([
+    future.length ? plannedWorkDays(person.id, periodStart, future, now) : Promise.resolve({ dates: [], unpickedDaysOff: 0 }),
+    loadPackages([person.id]),
+    slip.status === 'CLOSED' ? dueOf(slip) : monthlyPayDate(periodStart),
+  ]);
+  const pkg = packageOn(packages.get(person.id) ?? [], periodStart) ?? packageOn(packages.get(person.id) ?? [], periodEnd);
+  const plan = buildMonthPlan({
+    periodStart, periodEnd, today, rate: weekly.rate, weeks,
+    planned: plannedDays ? new Set(plannedDays.dates) : null,
+    settlements: full.weekly.filter((l) => l.sourceKey.startsWith('settle:')).map((l) => ({ label: l.label, amount: l.amount, date: l.details.date ?? periodEnd })),
+    monthTotal: full.totals.income - full.totals.taken,
+    monthEstimate: slip.status === 'ESTIMATE',
+    payDate: payDate ?? null,
+    monthPaid: bundle.payment != null,
+  });
+  const base = full.income.find((l) => l.lineKind === 'BASE');
+  return {
+    ...plan,
+    main: pkg ? monthlyTotal(pkg.lines) : base?.amount ?? 0,
+    rate: weekly.rate,
+    periodText: `${longDate(periodStart)} – ${longDate(periodEnd)}`,
+    baseAmount: base?.amount ?? 0,
+    /** Gaji utama dihitung sebagian (masuk/berhenti di tengah periode). */
+    baseNote: base && base.details.days?.length ? base.details.days[0].text : null,
+    income: full.income.filter((l) => l.lineKind !== 'BASE' && l.amount !== 0).map((l) => ({ key: l.sourceKey, label: l.label, amount: l.amount })),
+    deductions: full.deductions.map((g) => ({ key: g.group, label: g.label, amount: g.lines.reduce((s, l) => s + l.taken, 0) })).filter((d) => d.amount > 0),
+    carried: full.totals.carried,
+    unpickedDaysOff: plannedDays?.unpickedDaysOff ?? 0,
+    unplannable: plannedDays == null,
+    slipId: slip.id,
+  };
+}
+
 /** GAJ-L39 Pendapatan Saya: satu periode 26–25, kepala tiga angka, lima tab. Null = tidak punya slip. */
 export async function myPayScreen(actor: Actor | null, periodInput: string | null, now: Date = new Date()) {
   if (!actor) return null;
@@ -223,6 +283,7 @@ export async function myPayScreen(actor: Actor | null, periodInput: string | nul
       hasSalary: bundle.hasSalary, upToText: bundle.upTo ? longDate(bundle.upTo) : null,
     } : null,
     weekly,
+    plan: bundle && weekly && !parsed.weekly && bundle.hasSalary ? await monthPlan(bundle, weekly, now) : null,
     claims: claims.map(({ claim, payment }) => ({
       id: claim.id, label: claim.label, amount: claim.amount, status: CLAIM_STATUS_LABELS[claim.status as ClaimStatus],
       paymentText: payment ? paymentText(payment) : null,
