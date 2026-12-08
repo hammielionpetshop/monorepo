@@ -519,7 +519,8 @@ export const relocationPrompts = hrisSchema.table(
 // libur yang dilepas, digeser, atau dicabut berganti status; status hanya berubah dari keadaan awalnya.
 
 export const dayOffOrigin = hrisSchema.enum('day_off_origin', ['PICK', 'LATE', 'SWAP', 'DIRECT', 'REPLACEMENT']);
-export const dayOffStatus = hrisSchema.enum('day_off_status', ['ACTIVE', 'REPLACED', 'REVOKED']);
+// REJECTED = ditolak kantor sebelum ACC (owner 8 Des 2026, migrasi 0094); orangnya memilih tanggal lain.
+export const dayOffStatus = hrisSchema.enum('day_off_status', ['ACTIVE', 'REPLACED', 'REVOKED', 'REJECTED']);
 export const swapKind = hrisSchema.enum('swap_kind', ['DAY_OFF', 'SHIFT']);
 export const swapStatus = hrisSchema.enum('swap_status', ['PENDING', 'ACCEPTED', 'REJECTED', 'EXPIRED', 'CANCELLED']);
 export const workRequestStatus = hrisSchema.enum('work_request_status', ['REQUESTED', 'READY', 'CANCELLED']);
