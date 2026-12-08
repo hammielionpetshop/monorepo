@@ -62,6 +62,10 @@ export function CaptureButton() {
                 dan aset <strong>saat ini juga</strong>. Catatan tidak bisa diubah atau dihapus. Catatan otomatis
                 akhir bulan tetap tersimpan; catatan ini menjadi catatan tambahan.
               </p>
+              <p className="rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">
+                Hanya ingin melihat keadaan sekarang? Tutup jendela ini dan pakai <strong>Lihat Posisi Saat Ini</strong>
+                {' '}— tidak disimpan.
+              </p>
               <label className="block space-y-1">
                 <span className="font-medium">Alasan <span className="text-destructive">*</span></span>
                 <textarea
