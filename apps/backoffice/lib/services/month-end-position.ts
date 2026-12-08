@@ -1,4 +1,9 @@
-import { db, monthEndPositions, sql, eq, and } from '@/lib/db'
+import {
+  db, monthEndPositions, monthEndPositionStocks, monthEndPositionCancellations, productUomConversions, unitsOfMeasure,
+  sql, eq, and, inArray,
+} from '@/lib/db'
+import type { UomUnit } from '@/lib/uom-breakdown'
+import { formatPositionQty } from './month-end-position-qty'
 import { dueAutoPositionDate, isLateAutoCapture, wibDate } from '@/lib/month-end-position-time'
 
 /**
@@ -113,6 +118,80 @@ async function buildSummary(tx: Tx): Promise<PositionSummary> {
   }
 }
 
+/** Satu baris stok cabang × produk, sama bentuknya untuk catatan tersimpan dan Lihat Posisi Saat Ini. */
+export type PositionStockLine = {
+  branchId: number
+  productId: number
+  branchName: string
+  productName: string
+  sku: string | null
+  baseUomCode: string | null
+  productActive: boolean
+  qtyBase: number
+  value: number
+  qtyZeroCost: number
+  /** Jumlah dalam satuan besar, mis. "66 BAL 50 PCS". */
+  qtyDisplay: string
+}
+
+/** Satuan per produk (satuan dasar + semua konversi) — cara yang sama dengan layar Nilai & Stok Produk. */
+export async function loadProductUnits(
+  executor: Pick<typeof db, 'select'>,
+  base: { productId: number; baseUomId: number | null; baseUomCode: string | null }[],
+): Promise<Map<number, UomUnit[]>> {
+  const units = new Map<number, UomUnit[]>()
+  for (const b of base) {
+    if (!units.has(b.productId)) units.set(b.productId, [{ uomId: b.baseUomId ?? 0, code: b.baseUomCode ?? '', ratio: 1 }])
+  }
+  const ids = [...units.keys()]
+  for (let i = 0; i < ids.length; i += 1000) {
+    const rows = await executor
+      .select({ productId: productUomConversions.productId, uomId: unitsOfMeasure.id, code: unitsOfMeasure.code, ratio: productUomConversions.ratio })
+      .from(productUomConversions)
+      .innerJoin(unitsOfMeasure, eq(productUomConversions.uomId, unitsOfMeasure.id))
+      .where(inArray(productUomConversions.productId, ids.slice(i, i + 1000)))
+    for (const r of rows) units.get(r.productId)?.push({ uomId: r.uomId, code: r.code, ratio: r.ratio })
+  }
+  return units
+}
+
+async function buildStockLines(tx: Tx): Promise<PositionStockLine[]> {
+  const rows = await tx.execute<{
+    branch_id: number; product_id: number; branch_name: string; product_name: string; sku: string | null
+    base_uom_id: number | null; base_uom_code: string | null; active: boolean; qty: string; value: string; zero_qty: string
+  }>(sql`
+    select b.branch_id, b.product_id, br.name as branch_name, p.name as product_name, p.sku,
+      p.base_uom_id, u.code as base_uom_code, p.is_active as active,
+      sum(b.qty_remaining)::text as qty, sum(b.qty_remaining::bigint * b.cost_price)::text as value,
+      sum(case when b.cost_price = 0 then b.qty_remaining else 0 end)::text as zero_qty
+    from petshop.product_stock_batches b
+      join petshop.products p on p.id = b.product_id
+      join petshop.branches br on br.id = b.branch_id
+      left join petshop.units_of_measure u on u.id = p.base_uom_id
+    where b.qty_remaining > 0
+    group by b.branch_id, b.product_id, br.name, p.name, p.sku, p.base_uom_id, u.code, p.is_active`)
+
+  const units = await loadProductUnits(tx, rows.map((r) => ({
+    productId: n(r.product_id), baseUomId: r.base_uom_id, baseUomCode: r.base_uom_code,
+  })))
+  return rows.map((r) => {
+    const qtyBase = n(r.qty)
+    return {
+      branchId: n(r.branch_id),
+      productId: n(r.product_id),
+      branchName: r.branch_name,
+      productName: r.product_name,
+      sku: r.sku,
+      baseUomCode: r.base_uom_code,
+      productActive: r.active,
+      qtyBase,
+      value: n(r.value),
+      qtyZeroCost: n(r.zero_qty),
+      qtyDisplay: formatPositionQty(qtyBase, units.get(n(r.product_id)) ?? []),
+    }
+  })
+}
+
 export type CaptureInput =
   | { kind: 'AUTOMATIC'; positionDate: string; now?: Date }
   | { kind: 'MANUAL'; takenBy: number; reason: string; now?: Date }
@@ -135,6 +214,7 @@ export async function captureMonthEndPosition(input: CaptureInput): Promise<{ id
       if (exists) return null
     }
     const summary = await buildSummary(tx)
+    const lines = await buildStockLines(tx)
     const [header] = await tx.insert(monthEndPositions).values({
       positionDate,
       kind: input.kind,
@@ -145,20 +225,47 @@ export async function captureMonthEndPosition(input: CaptureInput): Promise<{ id
       summary,
     }).returning({ id: monthEndPositions.id })
 
-    await tx.execute(sql`
-      insert into petshop.month_end_position_stocks
-        (position_id, branch_id, product_id, branch_name, product_name, sku, base_uom_code, product_active, qty_base, value, qty_zero_cost)
-      select ${header.id}, b.branch_id, b.product_id, br.name, p.name, p.sku, u.code, p.is_active,
-        sum(b.qty_remaining), sum(b.qty_remaining::bigint * b.cost_price),
-        sum(case when b.cost_price = 0 then b.qty_remaining else 0 end)
-      from petshop.product_stock_batches b
-        join petshop.products p on p.id = b.product_id
-        join petshop.branches br on br.id = b.branch_id
-        left join petshop.units_of_measure u on u.id = p.base_uom_id
-      where b.qty_remaining > 0
-      group by b.branch_id, b.product_id, br.name, p.name, p.sku, u.code, p.is_active`)
+    for (let i = 0; i < lines.length; i += 500) {
+      await tx.insert(monthEndPositionStocks).values(lines.slice(i, i + 500).map((l) => ({ positionId: header.id, ...l })))
+    }
     return header
   }, { isolationLevel: 'repeatable read' })
+}
+
+/**
+ * Lihat Posisi Saat Ini (permintaan owner 2026-12-09): hitungan yang sama dengan catatan, satu potret database,
+ * tetapi TIDAK disimpan — boleh dibuka sesering apa pun.
+ */
+export async function previewMonthEndPosition(): Promise<{ summary: PositionSummary; lines: PositionStockLine[] }> {
+  return db.transaction(async (tx) => {
+    const summary = await buildSummary(tx)
+    const lines = await buildStockLines(tx)
+    return { summary, lines }
+  }, { isolationLevel: 'repeatable read', accessMode: 'read only' })
+}
+
+export class MonthEndPositionCancelError extends Error {}
+
+/**
+ * Batalkan catatan MANUAL (salah tekan/coba-coba). Catatan aslinya tetap ada dan terlihat dicoret; catatan
+ * otomatis tidak bisa dibatalkan (dijaga juga oleh trigger migrasi 0087).
+ */
+export async function cancelMonthEndPosition(input: { positionId: number; cancelledBy: number; reason: string }) {
+  const reason = input.reason.trim()
+  if (!reason) throw new MonthEndPositionCancelError('Alasan wajib diisi')
+  return db.transaction(async (tx) => {
+    const [position] = await tx.select({ kind: monthEndPositions.kind }).from(monthEndPositions)
+      .where(eq(monthEndPositions.id, input.positionId)).for('update')
+    if (!position) throw new MonthEndPositionCancelError('Catatan tidak ditemukan')
+    if (position.kind !== 'MANUAL') throw new MonthEndPositionCancelError('Catatan otomatis tidak bisa dibatalkan')
+    const [already] = await tx.select({ id: monthEndPositionCancellations.id }).from(monthEndPositionCancellations)
+      .where(eq(monthEndPositionCancellations.positionId, input.positionId))
+    if (already) throw new MonthEndPositionCancelError('Catatan ini sudah dibatalkan')
+    const [row] = await tx.insert(monthEndPositionCancellations)
+      .values({ positionId: input.positionId, cancelledBy: input.cancelledBy, reason })
+      .returning({ id: monthEndPositionCancellations.id })
+    return row
+  })
 }
 
 /** Jalan bila produksi, atau `MONTH_END_POSITION_AUTO=true`; `false` mematikan. Sama dengan pola tutup shift otomatis. */

@@ -14,9 +14,14 @@ function Example({ f, n }: { f: string; n: number }) {
     <div className="space-y-3 text-sm">
       <div className="flex items-center justify-between gap-2">
         <div className="font-semibold">Posisi Akhir Bulan</div>
-        <Spot {...s('capture')} className="px-1">
-          <span className="rounded-md bg-primary px-2 py-1 text-xs text-primary-foreground">Catat Posisi Sekarang</span>
-        </Spot>
+        <div className="flex items-center gap-2">
+          <Spot {...s('live')} className="px-1">
+            <span className="rounded-md border border-border px-2 py-1 text-xs">Lihat Posisi Saat Ini</span>
+          </Spot>
+          <Spot {...s('capture')} className="px-1">
+            <span className="rounded-md bg-primary px-2 py-1 text-xs text-primary-foreground">Catat Posisi Sekarang</span>
+          </Spot>
+        </div>
       </div>
       <div className="overflow-x-auto rounded-lg border border-border bg-card">
         <table className="w-full min-w-[760px] text-xs">
@@ -66,6 +71,21 @@ function Example({ f, n }: { f: string; n: number }) {
               <td className={`${td} text-right tabular-nums`}><span className="opacity-60">{rp(395_000_000)}</span></td>
               <td className={`${td} text-right tabular-nums`}><span className="opacity-60">{rp(2_650_000_000)}</span></td>
               <td className={td} />
+            </tr>
+            <tr className="border-t border-border bg-muted/40">
+              <td className={td}><span className="text-muted-foreground line-through opacity-60">12 Januari 2027</span></td>
+              <td className={td}>
+                <Spot {...s('cancel')} className="px-1">
+                  <span className="rounded-md border border-blue-500/20 bg-blue-500/10 px-1.5 py-0.5 text-blue-700">Manual</span>
+                  <span className="ml-1 rounded-md border border-destructive/30 bg-destructive/10 px-1.5 py-0.5 text-destructive">Dibatalkan</span>
+                  <span className="mt-1 block text-destructive">Dibatalkan oleh Owner Contoh: salah tekan</span>
+                </Spot>
+              </td>
+              <td className={`${td} text-muted-foreground`}><span className="opacity-60">12/01/2027 09.15 WIB<span className="block">Owner Contoh</span></span></td>
+              <td className={`${td} text-right tabular-nums`}><span className="line-through opacity-60">{rp(1_710_000_000)}</span></td>
+              <td className={`${td} text-right tabular-nums`}><span className="line-through opacity-60">{rp(398_000_000)}</span></td>
+              <td className={`${td} text-right tabular-nums`}><span className="line-through opacity-60">{rp(2_680_000_000)}</span></td>
+              <td className={`${td} text-right`}><span className="opacity-60 text-primary underline">Rincian</span></td>
             </tr>
           </tbody>
         </table>
@@ -117,7 +137,18 @@ const STEPS: GuideStep[] = [
     body: (
       <>
         <p>Buka <strong>Rincian</strong> untuk melihat semua angka (harta, kewajiban, dan catatan yang tidak dihitung) serta stok per cabang. Klik nama cabang lalu cari produk untuk melihat jumlah dan nilai modalnya pada tanggal itu.</p>
+        <p>Jumlah ditulis dalam <strong>satuan besar</strong> (contoh: 66 BAL 50 PCS), dengan jumlah satuan terkecilnya di bawahnya (= 6.650 PCS). Satuan besar disimpan saat dicatat, jadi tetap sama walau isi per dus/bal produk diganti kemudian.</p>
         <p>Uang di kas &amp; bank, setoran yang belum masuk, dan gaji yang belum dibayar tidak disalin di sini karena web Finance bisa menghitungnya untuk tanggal mana pun.</p>
+      </>
+    ),
+  },
+  {
+    focus: 'live',
+    title: 'Lihat Posisi Saat Ini (tidak disimpan)',
+    body: (
+      <>
+        <p>Klik <strong>Lihat Posisi Saat Ini</strong> untuk melihat keadaan detik ini dengan tampilan yang sama seperti Rincian: harta, kewajiban, dan stok per cabang.</p>
+        <p>Hasilnya <strong>tidak disimpan</strong> dan tidak masuk daftar, jadi boleh dibuka kapan saja dan sesering apa pun. Muat ulang halaman untuk menghitung lagi.</p>
       </>
     ),
   },
@@ -131,7 +162,7 @@ const STEPS: GuideStep[] = [
           <li>Tulis alasannya (wajib, minimal 5 huruf), misalnya &quot;sesudah SO besar Gudang&quot;.</li>
           <li>Klik <strong>Catat</strong>. Halaman Rincian catatan baru langsung terbuka.</li>
         </ol>
-        <p>Pakai bila perlu patokan di tengah bulan, atau bila catatan otomatis ternyata salah (misalnya SO besar baru selesai sesudah tanggal 1).</p>
+        <p>Pakai bila perlu patokan yang <strong>disimpan</strong> di tengah bulan, atau bila catatan otomatis ternyata salah (misalnya SO besar baru selesai sesudah tanggal 1). Catatan manual boleh dibuat berkali-kali; catatan otomatis tetap satu kali sebulan.</p>
       </>
     ),
   },
@@ -142,6 +173,21 @@ const STEPS: GuideStep[] = [
       <>
         <p>Semua catatan, otomatis maupun manual, dikunci database: tidak bisa diubah atau dihapus. Untuk membetulkan, buat <strong>catatan manual</strong> baru dengan alasan. Catatan lama tetap ada sehingga keduanya bisa dibandingkan.</p>
         <p>Halaman <strong>Cek Akhir Bulan</strong> akan memakai catatan-catatan ini untuk menghitung harta bersih dan membandingkannya dari bulan ke bulan. Halaman itu dibuat di tahap berikutnya.</p>
+      </>
+    ),
+  },
+  {
+    focus: 'cancel',
+    title: 'Batalkan catatan manual yang salah',
+    body: (
+      <>
+        <ol className="ml-5 list-decimal">
+          <li>Klik <strong>Batalkan</strong> di baris catatan manual (atau di halaman Rinciannya).</li>
+          <li>Tulis alasannya (wajib, minimal 5 huruf), misalnya &quot;salah tekan&quot;.</li>
+          <li>Klik <strong>Batalkan catatan</strong>.</li>
+        </ol>
+        <p>Catatan tidak hilang: tetap terlihat <strong>dicoret</strong> dengan tanda <span className="text-destructive">Dibatalkan</span>, siapa yang membatalkan, dan alasannya. Catatan yang dibatalkan tidak dipakai sebagai patokan. Pembatalan tidak bisa diurungkan.</p>
+        <p>Hanya catatan <strong>manual</strong> yang bisa dibatalkan. Catatan otomatis tidak punya tombol Batalkan.</p>
       </>
     ),
   },

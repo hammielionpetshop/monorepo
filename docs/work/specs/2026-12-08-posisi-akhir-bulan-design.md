@@ -50,3 +50,23 @@ kolom tabel, Rincian, Catat Posisi Sekarang, tidak bisa diubah/dihapus.
 - Integrasi DB lokal: `lib/services/month-end-position.integration.test.ts` (nilai batch, modal 0, alasan wajib,
   satu otomatis per tanggal, tanggal otomatis tidak sah ditolak, ubah/hapus ditolak).
 - Uji owner di staging: buka menu, baca Panduan, Catat Posisi Sekarang, cek Rincian per cabang = layar Nilai & Stok.
+
+## Lanjutan uji owner (2026-12-09, migrasi petshop `0087`)
+
+Temuan owner di staging: jumlah di Rincian tertulis dalam satuan terkecil ("6.600 PCS") — minta satuan besar.
+Pertanyaan owner: apakah sebulan hanya sekali, bagaimana bila salah tekan, bagaimana bila hanya ingin melihat.
+Keputusan owner (jawaban per nomor):
+
+1. **Satuan besar disimpan saat dicatat** (pilihan A): kolom `month_end_position_stocks.qty_display`, dipecah
+   terbesar → terkecil dengan `breakdownQty` (rumus Nilai & Stok Produk), bagian 0 tidak ditulis ("66 BAL",
+   "66 BAL 50 PCS"). Jumlah satuan terkecil tetap tampil kecil di bawahnya. Catatan sebelum 0087 (kolom kosong)
+   dihitung dengan isi per satuan saat halaman dibuka.
+2. **Lihat Posisi Saat Ini** (`/reports/month-end-position/live`): hitungan sama (REPEATABLE READ, read only),
+   tampilan sama dengan Rincian (`_components/position-view.tsx`), **tidak disimpan**.
+3. **Batalkan catatan manual** (pilihan B): tabel `month_end_position_cancellations` (satu per catatan, alasan wajib,
+   Owner/GM). Catatan asli tetap ada dan tampil dicoret "Dibatalkan" + siapa + alasan; tidak dipakai sebagai
+   patokan. Trigger menolak pembatalan catatan AUTOMATIC dan menolak ubah/hapus pembatalan.
+4. Catatan manual tetap boleh berkali-kali (Owner/GM); catatan otomatis tetap satu kali sebulan.
+
+Panduan menu diperbarui (langkah Lihat Posisi Saat Ini, Batalkan, satuan besar). `finance_app` diberi SELECT tabel
+pembatalan. Tes: unit `month-end-position-qty.test.ts` 3, integrasi 7 (termasuk tidak menyimpan & pembatalan).

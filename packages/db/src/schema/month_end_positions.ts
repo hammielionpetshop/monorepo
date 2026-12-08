@@ -38,6 +38,19 @@ export const monthEndPositionStocks = petshop.table('month_end_position_stocks',
   qtyBase: bigint('qty_base', { mode: 'number' }).notNull(),
   value: bigint('value', { mode: 'number' }).notNull(),
   qtyZeroCost: bigint('qty_zero_cost', { mode: 'number' }).default(0).notNull(),
+  /** Jumlah dalam satuan besar saat dicatat, mis. "66 BAL 5 PCS" (migrasi 0087). Kosong = catatan sebelum 0087. */
+  qtyDisplay: varchar('qty_display', { length: 160 }),
 }, (t) => [
   unique('month_end_position_stocks_unique').on(t.positionId, t.branchId, t.productId),
+]);
+
+/** Pembatalan catatan MANUAL (migrasi 0087): catatan asli tetap ada, ditandai Dibatalkan. Tidak diubah/dihapus. */
+export const monthEndPositionCancellations = petshop.table('month_end_position_cancellations', {
+  id: serial('id').primaryKey(),
+  positionId: integer('position_id').references(() => monthEndPositions.id).notNull(),
+  cancelledAt: timestamp('cancelled_at').defaultNow().notNull(),
+  cancelledBy: integer('cancelled_by').references(() => users.id).notNull(),
+  reason: text('reason').notNull(),
+}, (t) => [
+  unique('month_end_position_cancellations_unique').on(t.positionId),
 ]);

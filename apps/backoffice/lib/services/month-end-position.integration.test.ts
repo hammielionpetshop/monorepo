@@ -1,10 +1,13 @@
 import { randomUUID } from 'node:crypto'
 import { beforeAll, describe, expect, it } from 'vitest'
 import {
-  db, branches, roles, users, unitsOfMeasure, products, monthEndPositions, monthEndPositionStocks, eq, and, sql,
+  db, branches, roles, users, unitsOfMeasure, products, productUomConversions, monthEndPositions, monthEndPositionStocks,
+  monthEndPositionCancellations, eq, and, sql,
 } from '../db'
 import { StockService } from './stock-service'
-import { captureMonthEndPosition, type PositionSummary } from './month-end-position'
+import {
+  cancelMonthEndPosition, captureMonthEndPosition, previewMonthEndPosition, type PositionSummary,
+} from './month-end-position'
 
 // Posisi Akhir Bulan: stok per cabang × produk = Σ sisa batch × modal batch (rumus Nilai & Stok Produk),
 // catatan tidak bisa diubah/dihapus, dan catatan otomatis hanya satu per tanggal.
@@ -21,6 +24,8 @@ beforeAll(async () => {
   const uomId = (await db.insert(unitsOfMeasure).values({ code: `P${run}`, name: 'PCS tes', isBase: true }).returning())[0].id
   productA = (await db.insert(products).values({ name: `Posisi A ${run}`, baseUomId: uomId, defaultCostPrice: 100 }).returning())[0].id
   productB = (await db.insert(products).values({ name: `Posisi B ${run}`, baseUomId: uomId, defaultCostPrice: 0 }).returning())[0].id
+  const balId = (await db.insert(unitsOfMeasure).values({ code: `B${run}`, name: 'BAL tes', isBase: false }).returning())[0].id
+  await db.insert(productUomConversions).values({ productId: productA, uomId: balId, ratio: 10 })
   await db.transaction(async (tx) => {
     await StockService.addStock(tx, branchId, productA, uomId, '10', '1000')
     await StockService.addStock(tx, branchId, productA, uomId, '5', '1200')
@@ -37,6 +42,9 @@ describe('Posisi Akhir Bulan (DB lokal)', () => {
     const byProduct = new Map(rows.map((r) => [r.productId, r]))
     expect(byProduct.get(productA)).toMatchObject({ qtyBase: 15, value: 16_000, qtyZeroCost: 0, productName: `Posisi A ${run}` })
     expect(byProduct.get(productB)).toMatchObject({ qtyBase: 4, value: 0, qtyZeroCost: 4 })
+    // Satuan besar disimpan saat dicatat (BAL = 10 PCS).
+    expect(byProduct.get(productA)?.qtyDisplay).toBe(`1 B${run} 5 P${run}`)
+    expect(byProduct.get(productB)?.qtyDisplay).toBe(`4 P${run}`)
 
     const [header] = await db.select().from(monthEndPositions).where(eq(monthEndPositions.id, created!.id))
     expect(header.kind).toBe('MANUAL')
@@ -72,5 +80,35 @@ describe('Posisi Akhir Bulan (DB lokal)', () => {
     await expect(db.update(monthEndPositions).set({ reason: 'ubah' }).where(eq(monthEndPositions.id, one.id))).rejects.toThrow()
     await expect(db.delete(monthEndPositionStocks).where(eq(monthEndPositionStocks.positionId, one.id))).rejects.toThrow()
     await expect(db.delete(monthEndPositions).where(eq(monthEndPositions.id, one.id))).rejects.toThrow()
+  })
+
+  it('Lihat Posisi Saat Ini menghitung sama tetapi tidak menyimpan', async () => {
+    const [{ before }] = await db.execute<{ before: string }>(sql`select count(*)::text as before from petshop.month_end_positions`)
+    const { summary, lines } = await previewMonthEndPosition()
+    const a = lines.find((l) => l.branchId === branchId && l.productId === productA)
+    expect(a).toMatchObject({ qtyBase: 15, value: 16_000, qtyDisplay: `1 B${run} 5 P${run}` })
+    expect(summary.stock.branches.find((b) => b.branchId === branchId)).toMatchObject({ value: 16_000, lines: 2 })
+    const [{ after }] = await db.execute<{ after: string }>(sql`select count(*)::text as after from petshop.month_end_positions`)
+    expect(after).toBe(before)
+  })
+
+  it('catatan manual bisa dibatalkan sekali dengan alasan; otomatis tidak bisa; pembatalan terkunci', async () => {
+    const manual = await captureMonthEndPosition({ kind: 'MANUAL', takenBy: userId, reason: 'salah tekan tes' })
+    await expect(cancelMonthEndPosition({ positionId: manual!.id, cancelledBy: userId, reason: '  ' })).rejects.toThrow('Alasan wajib')
+    await cancelMonthEndPosition({ positionId: manual!.id, cancelledBy: userId, reason: 'salah tekan' })
+    await expect(cancelMonthEndPosition({ positionId: manual!.id, cancelledBy: userId, reason: 'lagi' })).rejects.toThrow('sudah dibatalkan')
+    // Catatan asli tetap ada.
+    expect(await db.select().from(monthEndPositions).where(eq(monthEndPositions.id, manual!.id))).toHaveLength(1)
+
+    const [auto] = await db.select({ id: monthEndPositions.id }).from(monthEndPositions)
+      .where(eq(monthEndPositions.kind, 'AUTOMATIC')).limit(1)
+    await expect(cancelMonthEndPosition({ positionId: auto.id, cancelledBy: userId, reason: 'coba batal' })).rejects.toThrow('otomatis')
+    // Penjaga database juga menolak bila layanan dilewati.
+    await expect(db.insert(monthEndPositionCancellations).values({ positionId: auto.id, cancelledBy: userId, reason: 'langsung' })).rejects.toThrow()
+
+    await expect(db.update(monthEndPositionCancellations).set({ reason: 'ubah' })
+      .where(eq(monthEndPositionCancellations.positionId, manual!.id))).rejects.toThrow()
+    await expect(db.delete(monthEndPositionCancellations)
+      .where(eq(monthEndPositionCancellations.positionId, manual!.id))).rejects.toThrow()
   })
 })
