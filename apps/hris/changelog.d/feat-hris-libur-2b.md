@@ -1,4 +1,4 @@
-<!-- tayang: 2026-12-08 20:00 -->
+<!-- tayang: 2026-12-08 20:09 -->
 ### Added
 - Pilih Libur: **libur dadakan**. Sesudah jendela ditutup, hari ini (bila belum absen masuk) dan besok bisa dipilih dengan tanda kuning "Dadakan · denda" dan jendela peringatan "Ganti tanggal / Tetap ambil libur dadakan". Libur langsung berlaku dan kepala cabang diberi tahu.
 - Bila jatah penuh, satu libur lain (juga yang sudah di-ACC) boleh dilepas untuk diganti libur dadakan.
