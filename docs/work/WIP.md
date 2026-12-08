@@ -156,7 +156,8 @@ Owner menjawab daftar uji (skenario tidak dirinci):
 
 - **Posisi Akhir Bulan** (`feat/bo-posisi-akhir-bulan`, migrasi petshop 0086, Tahap 1 rangkaian Cek Akhir Bulan):
   tayang staging 2026-12-08; temuan uji owner 2026-12-09 (satuan besar, Lihat Posisi Saat Ini, Batalkan catatan
-  manual, migrasi petshop 0087) **tayang staging — menunggu uji owner**. Harus tayang produksi sebelum 31 Des 2026
+  manual, migrasi petshop 0087) dan asal stok per supplier (migrasi petshop 0088: kolom Asal, tanda "N supplier",
+  ringkasan Nilai stok per supplier) **tayang staging — menunggu uji owner**. Harus tayang produksi sebelum 31 Des 2026
   (catatan otomatis pertama 1 Jan 2027 00.05 WIB). Spec `docs/work/specs/2026-12-08-posisi-akhir-bulan-design.md`.
 - Rilis lama **tayang produksi — menunggu uji owner**: 1.107.113 (Grooming Ditahan + shortcut langkah
   Pengiriman) dan 1.107.106 (rincian Minus Kasir per cabang). HRIS L2a (komponen & kerangka tampilan,
