@@ -306,6 +306,25 @@ LT1a **hanya membaca** kasir dan menyimpan data pengiriman toko. Tidak ada tabel
 
 **Hak:** `logistics.delivery_note.view` (Kepala Gudang, Marketing, Finance), `logistics.store.view` (Kepala Gudang, Marketing, Finance), `logistics.store.manage` (Kepala Gudang, Marketing). Pemilik/GM semuanya. Hak `manage`/`decide` surat jalan menyusul di LT1b.
 
+### 12.4 Mulai pakai Surat Jalan (Logistik Tahap 2, disetujui owner 2026-12-09)
+
+Masalah: kasir sudah wajib memilih cara kirim sejak 4 Nov, padahal Logistik belum dipakai. Akibatnya ratusan nota truk lama menumpuk di Menunggu dikirim. Bayar ≠ sudah dikirim, karena ada toko yang membayar di muka.
+
+- **Tanggal mulai pakai** disimpan di `logistics.config.go_live_on` (migrasi `logistics` 0021). Pemilik/GM mengatur atau mengosongkannya di kotak paling atas halaman Surat Jalan. **Kosong = perilaku lama** (tab peralihan tidak tampil). Bukan pengaturan bertanggal HRIS, supaya tidak perlu kunci migrasi `hris`.
+- Nota/PO **sebelum** tanggal itu yang masih Menunggu dan belum dicek (`delivery_notes.cutover_checked_at` kosong):
+  - nota yang sudah lunas, tanpa piutang, atau sudah dicicil (dari view `pos_customer_debts`) masuk tab **Selesai sebelum Logistik**. Tab ini hanya tampilan; tidak ada yang ditulis.
+  - nota yang belum dibayar sama sekali dan PO Internal `IN_TRANSIT` masuk tab **Perlu dicek**.
+  - Keduanya tidak bisa dicentang ke trip (`waitingNotes`) dan tidak dihitung di "menunggu" Data Toko.
+- **Perlu dicek**: centang banyak sekaligus (hak `logistics.delivery_note.decide`), lalu pilih salah satu:
+  - **Sudah dikirim di luar sistem** (alasan wajib ≥ 5 huruf) → status `DELIVERED`, kejadian `OUTSIDE_DELIVERED`, tanda "Di luar sistem" di tab Terkirim.
+  - **Belum dikirim** (catatan boleh kosong) → `WAITING`, kejadian `CUTOVER_WAITING`.
+  - Tab Selesai sebelum Logistik hanya punya **Belum dikirim**.
+  - Semua centangan disimpan bersama: kalau satu nota gagal, semuanya ditolak.
+- **Kembalikan** (hak yang sama): kejadian terakhir `OUTSIDE_DELIVERED` / `CUTOVER_WAITING` dibatalkan, nota kembali ke tab peralihan, kejadian `CUTOVER_UNDONE`.
+- **Sesudah** tanggal mulai: pembayaran tidak menutup surat jalan. Nota lunas di Menunggu / Dalam perjalanan / Perlu keputusan diberi tanda **Sudah dibayar di muka**. Bila umurnya lebih dari `config.paid_late_days` hari (bawaan 3, bisa diubah 1–30), tandanya menjadi **Lunas, belum dikirim?**. Tagihan driver tetap dari sisa piutang, jadi nota lunas tidak ditagih.
+- **Jalan keluar**: kosongkan tanggal → semua nota lama yang belum dicek kembali ke Menunggu dikirim. Nota yang sudah dicek tetap pada pilihannya; pilihan yang salah dibatalkan dengan Kembalikan. Kasir tidak pernah ditulis.
+- Halaman Surat Jalan belum punya tombol Panduan; pembuatan Panduan ditawarkan ke owner (aturan Panduan menu).
+
 ## 13. LT1b dipecah tiga (owner 2026-11-04)
 
 Owner menyetujui LT1b dikerjakan dan diuji dalam tiga bagian: kantor dulu, lalu HP driver, lalu uang dan laporan di toko.

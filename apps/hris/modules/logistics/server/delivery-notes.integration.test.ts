@@ -179,6 +179,47 @@ describe.skipIf(!ADMIN_URL)('LT1a: Surat Jalan dan Data Toko dari kasir', () => 
     expect(data.rows[0].route).toBeTruthy();
   });
 
+  it('mulai pakai (spec LT1 §12.4): nota lama dibelah, dicentang sekaligus, bisa dikembalikan, tanggal bisa dikosongkan', async () => {
+    const kg = await actorOf(ids.kg);
+    const owner = await actorOf(ids.owner);
+    const tab = (t: 'TO_CHECK' | 'PRE_LIVE' | 'WAITING' | 'DELIVERED') => ({ tab: t, originId: null, routeId: null, q: '' });
+    expect((await lg.deliveryNotesScreen(kg, filter('WAITING')))!.tabs.map((t) => t.status)).not.toContain('TO_CHECK');
+    expect(await lg.setGoLive(kg, '2026-11-05', 3)).toMatchObject({ ok: false, status: 403 });
+    expect(await lg.setGoLive(owner, '2026-13-40', 3)).toMatchObject({ ok: false, status: 400 });
+    expect((await lg.setGoLive(owner, '2026-11-05', 3)).ok).toBe(true);
+
+    // TRX-1 (4 Nov) tanpa piutang = sudah dibayar → Selesai sebelum Logistik; dengan piutang belum dibayar → Perlu dicek.
+    expect((await lg.deliveryNotesScreen(kg, tab('PRE_LIVE')))!.rows.map((r) => r.number)).toEqual(['TRX-1']);
+    await sql`insert into petshop.customer_debts (customer_id, transaction_id, total_amount, paid_amount, remaining_amount) values (${pos.sinar}, ${pos.t1}, 150000, 0, 150000)`;
+    const check = (await lg.deliveryNotesScreen(kg, tab('TO_CHECK')))!;
+    expect(check.rows.map((r) => r.number)).toEqual(['TRX-1']);
+    expect(Object.fromEntries(check.tabs.map((t) => [t.status, t.count]))).toMatchObject({ TO_CHECK: 1, PRE_LIVE: 0, WAITING: 2 });
+    const waiting = (await lg.deliveryNotesScreen(kg, tab('WAITING')))!;
+    expect(waiting.rows.map((r) => [r.number, r.paid])).toEqual([['IBT-1', null], ['TRX-2', 'PAID']]);
+
+    expect(await lg.checkCutoverNotes(kg, [`S${pos.t1}`], 'OUTSIDE', 'abc')).toMatchObject({ ok: false, status: 400 });
+    expect(await lg.checkCutoverNotes(kg, [`S${pos.t1}`, `S${pos.t2}`], 'OUTSIDE', 'diantar sebelum sistem')).toMatchObject({ ok: false, status: 409 });
+    expect(await sql`select 1 from logistics.delivery_notes`).toHaveLength(0);
+    expect(await lg.checkCutoverNotes(kg, [`S${pos.t1}`], 'OUTSIDE', 'diantar sebelum sistem')).toMatchObject({ ok: true, data: { count: 1 } });
+    const delivered = (await lg.deliveryNotesScreen(kg, tab('DELIVERED')))!.rows;
+    expect(delivered.map((r) => [r.number, r.event?.kind, r.canUndoCutover])).toEqual([['TRX-1', 'OUTSIDE_DELIVERED', true]]);
+    expect(await lg.checkCutoverNotes(kg, [`S${pos.t1}`], 'WAITING', '')).toMatchObject({ ok: false, status: 409 });
+
+    expect((await lg.undoCutover(kg, delivered[0].noteId!)).ok).toBe(true);
+    expect((await lg.deliveryNotesScreen(kg, tab('TO_CHECK')))!.rows.map((r) => r.number)).toEqual(['TRX-1']);
+    expect((await lg.checkCutoverNotes(kg, [`S${pos.t1}`], 'WAITING', '')).ok).toBe(true);
+    expect((await lg.deliveryNotesScreen(kg, tab('WAITING')))!.rows.map((r) => r.number)).toEqual(['TRX-1', 'IBT-1', 'TRX-2']);
+    expect((await sql`select kind from logistics.delivery_note_events order by id`).map((e) => e.kind))
+      .toEqual(['OUTSIDE_DELIVERED', 'CUTOVER_UNDONE', 'CUTOVER_WAITING']);
+
+    // Jalan keluar: kosongkan tanggal → tab peralihan hilang, antrean seperti biasa.
+    expect((await lg.setGoLive(owner, null, 3)).ok).toBe(true);
+    const back = (await lg.deliveryNotesScreen(kg, tab('WAITING')))!;
+    expect(back.tabs.map((t) => t.status)).not.toContain('TO_CHECK');
+    expect(back.rows.map((r) => [r.number, r.paid])).toEqual([['TRX-1', null], ['IBT-1', null], ['TRX-2', null]]);
+    await sql`delete from petshop.customer_debts`;
+  });
+
   it('view kasir hanya bisa dibaca; data toko tidak bisa dihapus', async () => {
     await expect(sql`update logistics.pos_customers set name = 'X' where id = ${pos.sinar}`).rejects.toThrow(/hanya bisa dibaca/);
     await expect(sql`delete from logistics.pos_truck_sales`).rejects.toThrow(/hanya bisa dibaca/);

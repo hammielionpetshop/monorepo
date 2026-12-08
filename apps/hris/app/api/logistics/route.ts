@@ -7,6 +7,7 @@ import {
   removeCrew, reopenNote, retryVisit, reviewOutside, saveRoute, saveVehicle, setFleetActive, setGarageBranch, turnFenceOff, turnFenceOn, unmarkReady, updateDraft,
   assignReturnPickup, cancelReturnPickup, createReturnPickup, releaseReturnPickup,
   checkDeposit, recordDepositUse, refundDeposit, applyDeposit, voidDeposit,
+  checkCutoverNotes, setGoLive, undoCutover,
 } from '@/modules/logistics';
 import { valueTripWagesAfter } from '@/lib/trip-wage-sync';
 
@@ -37,6 +38,10 @@ const bodySchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('retry_visit'), tripId: id, visitId: id }),
   z.object({ action: z.literal('decide_note'), noteId: id, decision: z.enum(['RESEND', 'DROP']), reason }),
   z.object({ action: z.literal('reopen_note'), noteId: id }),
+  // Logistik Tahap 2 (spec LT1 §12.4): tanggal mulai pakai + centang nota lama sekaligus.
+  z.object({ action: z.literal('set_go_live'), goLiveOn: z.string().max(10).nullable(), paidLateDays: z.number().int() }),
+  z.object({ action: z.literal('check_cutover'), keys: z.array(z.string().max(12)).max(300), decision: z.enum(['OUTSIDE', 'WAITING']), reason }),
+  z.object({ action: z.literal('undo_cutover'), noteId: id }),
   // LT5a (spec LT1 §17.1 butir 9): tinjau kiriman di luar titik toko.
   z.object({ action: z.literal('review_outside'), kind: z.enum(['TRUCK', 'SELF']), targetId: id, verdict: z.enum(['OK', 'NOT_OK']), reason: reason.nullable().optional() }),
   z.object({ action: z.literal('close_condition'), reportId: id, note: z.string().max(300).nullable().optional() }),
@@ -103,6 +108,9 @@ export async function POST(req: Request) {
       case 'retry_visit': return retryVisit(actor, body.tripId, body.visitId);
       case 'decide_note': return decideNote(actor, body.noteId, body.decision, body.reason);
       case 'reopen_note': return reopenNote(actor, body.noteId);
+      case 'set_go_live': return setGoLive(actor, body.goLiveOn, body.paidLateDays);
+      case 'check_cutover': return checkCutoverNotes(actor, body.keys, body.decision, body.reason);
+      case 'undo_cutover': return undoCutover(actor, body.noteId);
       case 'review_outside': return reviewOutside(actor, body.kind, body.targetId, body.verdict, body.reason ?? null);
       case 'close_condition': return closeCondition(actor, body.reportId, body.note ?? null);
       case 'decide_visit_report': return decideVisitReport(actor, body.reportId, body);

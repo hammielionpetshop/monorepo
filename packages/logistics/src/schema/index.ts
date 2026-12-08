@@ -262,6 +262,15 @@ export const config = logisticsSchema.table(
     id: integer('id').primaryKey().default(1),
     /** Cabang HRIS yang titik + radiusnya dipakai Sampai Garasi. Kosong = belum diatur (Sampai Garasi ditolak). */
     garageBranchId: integer('garage_branch_id'),
+    /**
+     * Tanggal mulai pakai Surat Jalan (Logistik Tahap 2, owner 2026-12-09). Kosong = belum dipakai: antrean seperti biasa.
+     * Terisi: nota sebelum tanggal ini dibagi "Selesai sebelum Logistik" (sudah dibayar/dicicil) dan "Perlu dicek" (belum dibayar).
+     */
+    goLiveOn: date('go_live_on', { mode: 'string' }),
+    /** Nota lunas yang belum terkirim sekian hari diberi tanda "Lunas, belum dikirim?". */
+    paidLateDays: integer('paid_late_days').notNull().default(3),
+    goLiveByAccountId: integer('go_live_by_account_id'),
+    goLiveAt: timestamp('go_live_at', { withTimezone: true }),
     updatedByAccountId: integer('updated_by_account_id'),
     updatedAt: timestamp('updated_at', { withTimezone: true }),
   },
@@ -396,6 +405,8 @@ export const deliveryNotes = logisticsSchema.table(
     /** Nominal kasir saat terakhir masuk trip, pembanding "berubah di kasir". */
     amountAtTrip: integer('amount_at_trip'),
     revisionAtTrip: integer('revision_at_trip'),
+    /** Nota sebelum tanggal mulai pakai yang sudah dicek admin (tab Perlu dicek): dikirim di luar sistem / belum dikirim. */
+    cutoverCheckedAt: timestamp('cutover_checked_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }),
   },
@@ -590,7 +601,7 @@ export const deliveryNoteEvents = logisticsSchema.table(
   },
   (t) => [
     index('delivery_note_events_note_idx').on(t.noteId),
-    check('delivery_note_events_kind', sql`${t.kind} in ('ON_TRIP', 'RELEASED', 'TRIP_CANCELLED', 'TRIP_CLOSED', 'LOADED', 'NOT_READY', 'DELIVERED', 'TOMORROW', 'FAILED', 'RETRY', 'RESENT', 'DROPPED', 'REOPENED', 'PENDING_CLOSED', 'KASIR_CHANGED', 'KASIR_KEPT')`),
+    check('delivery_note_events_kind', sql`${t.kind} in ('ON_TRIP', 'RELEASED', 'TRIP_CANCELLED', 'TRIP_CLOSED', 'LOADED', 'NOT_READY', 'DELIVERED', 'TOMORROW', 'FAILED', 'RETRY', 'RESENT', 'DROPPED', 'REOPENED', 'PENDING_CLOSED', 'KASIR_CHANGED', 'KASIR_KEPT', 'OUTSIDE_DELIVERED', 'CUTOVER_WAITING', 'CUTOVER_UNDONE')`),
   ],
 );
 
