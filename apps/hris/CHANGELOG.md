@@ -5,10 +5,26 @@ Semua perubahan HRIS yang sudah dirilis ke produksi. Ditulis otomatis oleh
 Perubahan yang sudah tayang di staging tetapi belum dirilis tampil di halaman **Apa yang baru**
 sebagai "Sedang diuji".
 
-## [1.22.1] - 2026-12-08
+## [1.24.1] - 2026-12-08
 
 ### Changed
 - **Slip Uang Mingguan** dan **slip Pelunasan Gaji**: kalimat bayar tidak lagi menyebut sumber uang kantor (brankas/rekening kantor). Cukup tanggal, cara bayar, dan siapa yang membayar, misalnya "Dibayar 8 Desember 2026, tunai oleh Fauzan Rahman." Sumber uang tetap tercatat dan tampil di daftar pembayaran kantor.
+
+## [1.24.0] - 2026-12-08
+
+### Changed
+- Menu **Kantor** dirampingkan (tahap 2): menu yang urusannya sama digabung jadi satu menu bertab. Halamannya tetap sama, hanya letaknya yang berubah.
+  - **Persetujuan** (selalu di atas): tab Menunggu Keputusan dan Isikan atas Nama.
+  - **Karyawan**: menu Karyawan (tab Daftar Karyawan, Formulir Data Karyawan) dan Pelamar Kerja (Pengaturan Lowongan lewat tombol Pengaturan).
+  - **Kehadiran**: Jadwal Cabang (Jadwal & Shift, Libur Cabang, Minta Masuk di Hari Libur, Hari Tutup, Perbantuan), Periksa Absen (Tinjau Absen, Foto Hari Ini, Absen Trip, Koreksi Absen), Rekap Kehadiran (Rekap, Catatan Hari Kerja, Serah Terima Tim), dan Pantau Tim (Perlu Dijelaskan Tim, Lembur Tim, Kebiasaan Lupa Absen).
+  - **Toko & Kinerja**: Tugas Tim (Daftar Tugas, Kemajuan Tim, Kerapian Display, Periksa Laporan Akhir, Laporan Bertanda; Judul Tugas dan Daftar Rak lewat tombol Pengaturan) dan Rapor (Rapor, Penjualan Promo; Kriteria Rapor lewat tombol Pengaturan).
+- Tiap tab tetap mengikuti hak akses masing-masing: tab yang tidak boleh Anda buka tidak muncul.
+
+## [1.23.0] - 2026-12-08
+
+### Changed
+- Pendapatan Saya › Ringkasan (karyawan bergaji mingguan + bulanan): kotak "Gaji utama Anda" (gaji sebulan dan tarif uang mingguan), kartu "Yang Anda terima bulan ini" (gaji utama + bonus − potongan = diterima dalam sebulan, dibagi uang mingguan dan gaji bulanan), dan jadwal "Kapan uangnya diterima" tiap Selasa sampai gaji bulanan tanggal 1. Minggu yang belum lewat diperkirakan dari jadwal kerja (tanda ±).
+- Slip Uang Mingguan: rumus "hari hadir × tarif", kotak tanggal hadir (dicoret = tidak hadir), dan untuk slip milik sendiri bagian "Hubungan dengan gaji sebulan".
 
 ## [1.22.0] - 2026-12-08
 

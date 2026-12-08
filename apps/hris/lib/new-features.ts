@@ -9,6 +9,16 @@
  *   rilis produksi di branch rilis.
  */
 export const NEW_FEATURES: Record<string, string> = {
+  // Kantor tahap 2: Persetujuan, Karyawan, Kehadiran, Toko & Kinerja jadi menu bertab (owner 8 Des 2026; tanggal = tayang staging)
+  '/kantor/persetujuan': '2026-12-08',
+  '/kantor/karyawan': '2026-12-08',
+  '/kantor/pelamar': '2026-12-08',
+  '/kantor/jadwal-cabang': '2026-12-08',
+  '/kantor/periksa-absen': '2026-12-08',
+  '/kantor/rekap-kehadiran': '2026-12-08',
+  '/kantor/pantau-tim': '2026-12-08',
+  '/kantor/tugas-tim': '2026-12-08',
+  '/kantor/rapor': '2026-12-08',
   // Saya: menu pribadi digabung jadi menu bertab + tombol Saya | Kantor (owner 8 Des 2026; tanggal = tayang staging)
   '/saya/tugas': '2026-12-08',
   '/saya/jadwal': '2026-12-08',
@@ -21,6 +31,8 @@ export const NEW_FEATURES: Record<string, string> = {
   '/penggajian/staf': '2026-12-08',
   '/penggajian/driver': '2026-12-08',
   '/penggajian/lepas': '2026-12-08',
+  // Tampilan Gaji Saya Opsi A + C: gaji utama, diterima sebulan, jadwal tiap Selasa + tanggal 1 (owner 8 Des 2026; tanggal = tayang staging)
+  'fitur/gaji-saya-sebulan': '2026-12-08',
   // Gaji 2 jenis tahap 4: uang mingguan di Pendapatan Saya + Buku Panduan 3 menu gaji (owner 7 Des 2026; tanggal = tayang staging)
   'fitur/uang-mingguan-saya': '2026-12-07', // kartu Uang mingguan + slip mingguan sendiri di Pendapatan Saya
   // Pelamar Kerja: link/QR lamaran umum + cek status + Pengaturan Lowongan (owner 7 Des 2026; tanggal = tayang staging)

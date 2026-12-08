@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MENU_HUBS, PAYROLL_HUBS, SELF_HUBS, allowedHubHrefs, hubNavAction, hubPlaces, hubSearchLabel, hubsForHrefs, pickPlace, visibleHubs } from './menu-hubs';
+import { MENU_HUBS, OFFICE_HUBS, PAYROLL_HUBS, SELF_HUBS, allowedHubHrefs, hubNavAction, hubPlaces, hubSearchLabel, hubsForHrefs, pickPlace, visibleHubs } from './menu-hubs';
 import { isActivePath } from './nav';
 
 const all = () => true;
@@ -22,7 +22,7 @@ describe('menu bertab Penggajian', () => {
   it('halaman di luar Penggajian tidak ikut walau berawalan /payroll', () => {
     expect(place('/payroll/comparison')).toBeNull();
     expect(place('/settings/money-sources')).toBeNull();
-    expect(place('/employees')).toBeNull();
+    expect(place('/employees')?.[0]).toBe('kantor-karyawan');
   });
 
   it('halaman bersama mengikuti menu yang terakhir dibuka', () => {
@@ -62,9 +62,9 @@ describe('menu bertab Saya', () => {
   it('halaman kantor tidak ikut menu Saya', () => {
     expect(place('/meeting-notes/office')).toBeNull();
     expect(place('/guides/manage')).toBeNull();
-    expect(place('/tasks')).toBeNull();
     expect(place('/stock/guards')).toBeNull();
-    expect(place('/attendance/overtime')).toBeNull();
+    expect(place('/tasks')?.[0]).toBe('kantor-tugas');
+    expect(place('/attendance/overtime')?.[0]).toBe('kantor-pantau');
   });
 
   it('Kantor › Tugas tidak menyala di Tugas Saya', () => {
@@ -81,7 +81,45 @@ describe('menu bertab Saya', () => {
   });
 
   it('nama kelompok Cari menu', () => {
+    expect(hubSearchLabel(OFFICE_HUBS.find((hub) => hub.id === 'kantor-periksa')!)).toBe('Kehadiran › Periksa Absen');
+    expect(hubSearchLabel(OFFICE_HUBS[0])).toBe('Kantor › Persetujuan');
     expect(hubSearchLabel(SELF_HUBS[0])).toBe('Saya › Tugas Saya');
     expect(hubSearchLabel(PAYROLL_HUBS[0])).toBe('Penggajian › Gajian Staf');
+  });
+});
+
+describe('menu bertab Kantor (tahap 2)', () => {
+  it('halaman kantor lama masuk tab yang benar', () => {
+    expect(place('/approvals/12')?.slice(0, 3)).toEqual(['kantor-persetujuan', false, 'Menunggu Keputusan']);
+    expect(place('/attendance/on-behalf')?.slice(0, 3)).toEqual(['kantor-persetujuan', false, 'Isikan atas Nama']);
+    expect(place('/employees/15')?.slice(0, 3)).toEqual(['kantor-karyawan', false, 'Daftar Karyawan']);
+    expect(place('/employees/onboarding')?.slice(0, 3)).toEqual(['kantor-karyawan', false, 'Formulir Data Karyawan']);
+    expect(place('/recruitment/posting/print')?.slice(0, 3)).toEqual(['kantor-pelamar', true, 'Lowongan']);
+    expect(place('/attendance/days-off')?.slice(0, 3)).toEqual(['kantor-jadwal', false, 'Libur Cabang']);
+    expect(place('/attendance/trip-attendance')?.slice(0, 3)).toEqual(['kantor-periksa', false, 'Absen Trip']);
+    expect(place('/attendance/handovers')?.slice(0, 3)).toEqual(['kantor-rekap', false, 'Serah Terima Tim']);
+    expect(place('/tasks/new')?.slice(0, 3)).toEqual(['kantor-tugas', false, 'Daftar Tugas']);
+    expect(place('/settings/racks')?.slice(0, 3)).toEqual(['kantor-tugas', true, 'Daftar Rak']);
+    expect(place('/performance/12/correct')?.slice(0, 3)).toEqual(['kantor-rapor', false, 'Rapor']);
+    expect(place('/performance/promo')?.slice(0, 3)).toEqual(['kantor-rapor', false, 'Penjualan Promo']);
+    expect(place('/settings/performance/targets')?.slice(0, 3)).toEqual(['kantor-rapor', true, 'Kriteria Rapor']);
+  });
+
+  it('halaman milik menu lain tidak tertukar', () => {
+    expect(place('/tasks/mine')?.[0]).toBe('saya-tugas');
+    expect(place('/employees/casual-workers')?.[0]).toBe('gajian-lepas');
+    expect(place('/attendance/problem-reports')).toBeNull();
+    expect(place('/attendance/qr')).toBeNull();
+  });
+
+  it('hak tiap halaman sama dengan menu lamanya', () => {
+    const kepalaToko = visibleHubs((a) => ['attendance.schedule.view', 'attendance.review.view', 'rack.view'].includes(a), OFFICE_HUBS);
+    expect(kepalaToko.map((hub) => [hub.id, hub.tabs.map((t) => t.label), hub.settings.map((t) => t.label)])).toEqual([
+      ['kantor-jadwal', ['Jadwal & Shift'], []],
+      ['kantor-periksa', ['Tinjau Absen'], []],
+      ['kantor-tugas', ['Kerapian Display'], ['Daftar Rak']],
+    ]);
+    expect(visibleHubs(() => false, OFFICE_HUBS)).toEqual([]);
+    expect(OFFICE_HUBS.every((hub) => hubNavAction(hub)?.length)).toBe(true);
   });
 });
