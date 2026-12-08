@@ -1,30 +1,12 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { digitsOnly, formatRupiahInput } from '@/lib/number-input'
 import type { Option } from './types'
 import { ProofPhotoField } from '@/components/ui/proof-photo-field'
 import { isNonCashMethod } from '@/lib/proof-photo'
 import { NewBadge } from '@/components/ui/new-badge'
-
-interface SourcePlace {
-  id: number
-  name: string
-  kind: 'CASH' | 'BANK'
-  branchName: string | null
-  bankName: string | null
-  accountNumber: string | null
-}
-
-const SOURCE_KEY = 'supplier-pay-source'
-
-function readRememberedSource(): Record<string, number> {
-  try {
-    return JSON.parse(localStorage.getItem(SOURCE_KEY) ?? '{}') as Record<string, number>
-  } catch {
-    return {}
-  }
-}
+import { useMoneySource } from './use-money-source'
 
 const rupiah = (n: number) => `Rp ${n.toLocaleString('id-ID')}`
 
@@ -68,37 +50,7 @@ export function SupplierPaymentDialog({
   const showsPhoto = !useCredit && isNonCashMethod(paymentMethods.find(m => m.name === payMethod))
   const [submitting, setSubmitting] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
-  const [places, setPlaces] = useState<SourcePlace[] | null>(null)
-  const [placesError, setPlacesError] = useState<string | null>(null)
-  const [sourceId, setSourceId] = useState('')
-  // Tunai → tempat jenis Tunai; non-tunai → Rekening (aturan sama dengan server).
-  const neededKind = isNonCashMethod(paymentMethods.find(m => m.name === payMethod)) ? 'BANK' : 'CASH'
-  const sourceOptions = (places ?? []).filter(p => p.kind === neededKind)
-
-  useEffect(() => {
-    let cancelled = false
-    fetch('/api/bo/supplier-payables/money-places')
-      .then(async res => {
-        const data = await res.json()
-        if (cancelled) return
-        if (!res.ok) setPlacesError(data.error ?? 'Gagal memuat Tempat Uang')
-        else setPlaces(data as SourcePlace[])
-      })
-      .catch(() => { if (!cancelled) setPlacesError('Gagal memuat Tempat Uang') })
-    return () => { cancelled = true }
-  }, [])
-
-  // Pilihan terakhir per jenis diingat di peramban ini sebagai bawaan.
-  useEffect(() => {
-    if (!payMethod || !places) return
-    const remembered = readRememberedSource()[neededKind]
-    const options = places.filter(p => p.kind === neededKind)
-    setSourceId(prev => {
-      if (options.some(p => String(p.id) === prev)) return prev
-      if (remembered && options.some(p => p.id === remembered)) return String(remembered)
-      return options.length === 1 ? String(options[0].id) : ''
-    })
-  }, [payMethod, places, neededKind])
+  const { places, placesError, sourceId, setSourceId, neededKind, sourceOptions, rememberSource } = useMoneySource(paymentMethods, payMethod)
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -134,13 +86,7 @@ export function SupplierPaymentDialog({
         setFormError(data.error ?? 'Terjadi kesalahan')
         return
       }
-      if (!useCredit) {
-        try {
-          localStorage.setItem(SOURCE_KEY, JSON.stringify({ ...readRememberedSource(), [neededKind]: Number(sourceId) }))
-        } catch {
-          // penyimpanan peramban tidak tersedia — bawaan tidak diingat
-        }
-      }
+      if (!useCredit) rememberSource()
       onSaved(
         amount >= target.remaining
           ? `Pembayaran dicatat — ${target.poNumber} lunas`

@@ -73,7 +73,7 @@ export default async function SupplierPayableWorkPage({
         supplierCredits={supplierCredits}
         today={todayWibDate()}
         initialSearch={null}
-        workScope={{ supplierId: supplier.id, supplierName: supplier.name, branchName }}
+        workScope={{ supplierId: supplier.id, supplierName: supplier.name, branchId, branchName }}
       />
     </div>
   )
