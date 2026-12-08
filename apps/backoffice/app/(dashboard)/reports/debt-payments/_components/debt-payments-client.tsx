@@ -10,6 +10,7 @@ import { usePersistedFilterState } from '@/components/ui/use-persisted-filter-st
 import type { DebtPaymentRow, BranchOption } from './types'
 import { ProofPhotoLink } from '@/components/ui/proof-photo-field'
 import { NewBadge } from '@/components/ui/new-badge'
+import TransactionDetailModal from '../../../transactions/_components/transaction-detail-modal'
 
 interface Props {
   rows: DebtPaymentRow[]
@@ -59,6 +60,8 @@ export default function DebtPaymentsClient({
   const [end, setEnd] = useState(endDate)
 
   const [voidingRow, setVoidingRow] = useState<DebtPaymentRow | null>(null)
+  // Nomor nota yang sedang dilihat di jendela detail (hanya lihat, tetap di halaman ini).
+  const [viewTrxNumber, setViewTrxNumber] = useState<string | null>(null)
   const [voidReason, setVoidReason] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
@@ -224,21 +227,20 @@ export default function DebtPaymentsClient({
     {
       accessorKey: 'trxNumber',
       header: () => (
-        <span className="inline-flex items-center gap-1.5" title="Klik nomor nota untuk membuka detailnya di tab baru">
-          Nota Asal <NewBadge feature="fitur/pelunasan-nota-klik" />
+        <span className="inline-flex items-center gap-1.5" title="Klik nomor nota untuk melihat isinya">
+          Nota Asal <NewBadge feature="fitur/pelunasan-nota-popup" />
         </span>
       ),
       cell: ({ row }) =>
         row.original.trxNumber ? (
-          <a
-            href={`/transactions?trx=${encodeURIComponent(row.original.trxNumber)}`}
-            target="_blank"
-            rel="noopener noreferrer"
+          <button
+            type="button"
+            onClick={() => setViewTrxNumber(row.original.trxNumber)}
             className="font-mono text-xs text-primary hover:underline"
-            title="Buka detail nota di tab baru"
+            title="Lihat isi nota"
           >
             {row.original.trxNumber}
-          </a>
+          </button>
         ) : (
           <span className="font-sans italic text-xs text-muted-foreground">
             {row.original.debtNote ?? 'Hutang manual'}
@@ -513,6 +515,14 @@ export default function DebtPaymentsClient({
             </div>
           </div>
         </div>
+      )}
+
+      {viewTrxNumber && (
+        <TransactionDetailModal
+          trxNumber={viewTrxNumber}
+          onClose={() => setViewTrxNumber(null)}
+          readOnly
+        />
       )}
     </div>
   )
