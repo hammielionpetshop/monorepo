@@ -19,7 +19,7 @@ import { closeSlips, reopenSlip, writeOffOther, writeOffReceivable } from '@/mod
 import { cancelPayment, paySlips } from '@/modules/payroll';
 import { cancelOffSlipPayment, payOffSlipClaim } from '@/modules/payroll';
 import { correctPastSalary, linkFix, objectionTypeForSlip } from '@/modules/payroll';
-import { cancelWeeklyPay, payWeekly, saveWeeklySetup } from '@/modules/payroll';
+import { cancelSettlement, cancelWeeklyPay, paySettlement, payWeekly, saveWeeklySetup } from '@/modules/payroll';
 import { cancelSetting, loadRows } from '@/modules/settings';
 import { announcementChoiceSchema, toAnnounceChoice } from '@/modules/announcements';
 import { db } from '@/lib/db';
@@ -39,6 +39,8 @@ const bodySchema = z.discriminatedUnion('kind', [
   // Gaji 2 jenis tahap 2: bayar & batal bayar uang mingguan staf.
   z.object({ kind: z.literal('weekly_pay'), weekStart: z.string().max(10), employeeIds: z.array(id).min(1).max(300), sourceId: id, moneyDate: z.string().max(10), dateReason: reason.nullable().optional(), proofFileId: z.string().max(64).nullable().optional() }),
   z.object({ kind: z.literal('weekly_pay_cancel'), id, reason }),
+  z.object({ kind: z.literal('settle_pay'), upTo: z.string().max(10), employeeIds: z.array(id).min(1).max(300), sourceId: id, moneyDate: z.string().max(10), dateReason: reason.nullable().optional(), proofFileId: z.string().max(64).nullable().optional() }),
+  z.object({ kind: z.literal('settle_cancel'), id, reason }),
   z.object({ kind: z.literal('component_save'), id: id.optional(), name: z.string().max(100), sortOrder: z.number().int() }),
   z.object({ kind: z.literal('component_active'), id, active: z.boolean() }),
   z.object({ kind: z.literal('standard_save'), standardKind: z.enum(['TRAINING', 'EMPLOYEE']), branchId: z.number().int().positive().nullable().optional(), effectiveFrom: z.string().max(10), lines, reason }),
@@ -143,6 +145,8 @@ export async function POST(req: Request) {
     case 'component_active': return respond(await setComponentTypeActive(actor, body.id, body.active));
     case 'weekly_pay': return respond(await payWeekly(actor, body, announceToOwners));
     case 'weekly_pay_cancel': return respond(await cancelWeeklyPay(actor, body.id, body.reason, announceToOwners));
+    case 'settle_pay': return respond(await paySettlement(actor, body, announceToOwners));
+    case 'settle_cancel': return respond(await cancelSettlement(actor, body.id, body.reason, announceToOwners));
     case 'weekly_setup_save': return respond(await saveWeeklySetup(actor, { effectiveFrom: body.effectiveFrom, reason: body.reason, rows: body.rows }, announceToOwners));
     case 'standard_save': return respond(await saveStandard(actor, { kind: body.standardKind, branchId: body.branchId, effectiveFrom: body.effectiveFrom, lines: body.lines, reason: body.reason }));
     // L4b: Tiadakan Potongan dan Potongan & Lembur (spec L4b §3.1, §3.4).

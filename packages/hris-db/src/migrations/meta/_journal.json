@@ -645,6 +645,13 @@
       "when": 1796627900000,
       "tag": "0091_so_office_count_view",
       "breakpoints": true
+    },
+    {
+      "idx": 92,
+      "version": "7",
+      "when": 1796700000000,
+      "tag": "0092_salary_settlements",
+      "breakpoints": true
     }
   ]
 }

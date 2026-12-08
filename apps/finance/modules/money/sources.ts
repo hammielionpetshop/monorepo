@@ -114,11 +114,12 @@ async function backofficeLines(sql: Sql, to: string): Promise<LineRow[]> {
       and (sp.paid_at at time zone 'UTC' at time zone 'Asia/Jakarta')::date between ${START_DATE}::date and ${to}::date`;
 }
 
-/** Baris HRIS: gaji, kasbon, pelunasan kasbon tunai, bongkaran, uang kembali bongkaran. */
+/** Baris HRIS: gaji (slip, uang mingguan, pelunasan), kasbon, pelunasan kasbon tunai, bongkaran, uang kembali bongkaran. */
 async function hrisLines(sql: Sql, to: string): Promise<LineRow[]> {
   if (!(await hasTable(sql, 'hris.pay_batches'))) return [];
   // Tabel baru (HRIS migrasi 0086): dilewati bila belum ada atau hak bacanya belum diberikan (roles.sql belum diterapkan).
   const weekly = await canRead(sql, 'hris.weekly_pay_payments');
+  const settle = await canRead(sql, 'hris.salary_settlements');
   return sql<LineRow[]>`
     select pp.money_place_id as place_id, to_char(pp.money_date, 'YYYY-MM-DD') as date, -sum(pp.amount)::int as amount,
       'PAYROLL' as kind, null as grp,
@@ -135,6 +136,14 @@ async function hrisLines(sql: Sql, to: string): Promise<LineRow[]> {
     from hris.weekly_pay_payments wp
     where wp.status = 'ACTIVE' and wp.money_date between ${START_DATE}::date and ${to}::date
     group by wp.money_place_id, wp.money_date, wp.batch_id` : sql``}
+
+    ${settle ? sql`union all
+    -- Pelunasan gaji s.d. tanggal (penggajian tahap 2): satu baris per sekali Bayar.
+    select ss.money_place_id, to_char(ss.money_date, 'YYYY-MM-DD'), -sum(ss.amount)::int, 'PAYROLL', null,
+      'Pelunasan gaji — ' || count(*) || ' orang', 'HRIS', 'sb:' || ss.batch_id
+    from hris.salary_settlements ss
+    where ss.status = 'ACTIVE' and ss.money_date between ${START_DATE}::date and ${to}::date
+    group by ss.money_place_id, ss.money_date, ss.batch_id` : sql``}
 
     union all
     select h.money_place_id, to_char(h.money_date, 'YYYY-MM-DD'), -h.amount, 'ADVANCE', null,

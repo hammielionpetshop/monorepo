@@ -59,6 +59,8 @@ BEGIN
     'hris.unloading_payments', 'hris.unloading_overpayment_uses', 'hris.unloading_overpayments',
     -- Uang mingguan staf (HRIS gaji 2 jenis tahap 2): uang keluar Tempat Uang.
     'hris.weekly_pay_payments',
+    -- Pelunasan gaji s.d. tanggal (HRIS penggajian tahap 2): uang keluar Tempat Uang.
+    'hris.salary_settlements',
     'logistics.vehicle_rental_payments', 'logistics.vehicles', 'logistics.fuel_expenses',
     -- Laba Rugi F2-6b: penjualan/retur/HPP setara BO, barang rusak, revisi harga internal, Pengeluaran Kasir,
     -- Biaya Rutin, slip gaji, bongkaran, garasi & trip Logistik.
