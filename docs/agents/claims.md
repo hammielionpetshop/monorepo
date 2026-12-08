@@ -38,7 +38,6 @@ pengambil = sudah dipetakan, belum dikerjakan.
 
 | Branch | Siapa | Domain | Path utama | Mulai |
 |---|---|---|---|---|
-| fix/hris-pilih-libur | Claude (sesi owner) | HRIS Kehadiran (libur) | Pilih Libur: alasan tolak tidak hilang, tanggal dekat terbuka saat melepas, tanda/denda tidak memilih libur mulai periode 26 Des; tanpa migrasi: `apps/hris/modules/attendance/{ui/my-days-off-screen.tsx,server/days-off.ts,server/pay-facts.ts,rules/days-off*.ts}`, `apps/hris/app/(app)/days-off/**`, `apps/hris/changelog.d/` | 2026-12-08 |
 | feat/bo-hutang-supplier-bayar-sekaligus | Claude (sesi owner) | Keuangan & kas (Hutang Supplier) | Hutang Supplier Tahap 2: bayar banyak tagihan sekaligus di layar kerja supplier+cabang (centang, dibagi dari tagihan paling lama, uang lebih ditolak, potong Saldo Supplier dulu); tanpa migrasi: `apps/backoffice/app/(dashboard)/purchase-orders/supplier-payables/**`, `apps/backoffice/app/api/bo/supplier-payables/pay-bulk/**`, `apps/backoffice/lib/supplier-payable-alloc*.ts`, `apps/backoffice/lib/new-features.ts`, `apps/backoffice/changelog.d/`, `docs/work/specs/2026-12-08-hutang-supplier-per-supplier-design.md` | 2026-12-08 |
 
 
