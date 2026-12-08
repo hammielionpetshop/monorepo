@@ -152,5 +152,8 @@ export { loadWeeklyRates, saveWeeklySetup, weeklySetupScreen, type WeeklySetupIn
 export { WeeklySetupScreen } from './ui/weekly-setup-screen';
 export { cancelWeeklyPay, myWeeklyPaySlip, openWeeklyPayProof, payWeekly, weeklyPayScreen, weeklyPaySlip, type WeeklyPayOutcome } from './server/weekly-pay';
 export { WeeklyPayScreen } from './ui/weekly-pay-screen';
+export { cancelSettlement, paySettlement, settlementScreen, settlementSlip, type SettlementOutcome } from './server/settlement';
+export { SettlementScreen } from './ui/settlement-screen';
+export { SettlementSlipView } from './ui/settlement-slip';
 export { WeeklyPaySlipView } from './ui/weekly-pay-slip';
 export { maxDailyRate, rateOn, weeklyRateProblem } from './rules/weekly-rate';

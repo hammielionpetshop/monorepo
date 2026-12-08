@@ -195,6 +195,53 @@ export const weeklyPayPayments = hrisSchema.table(
   ],
 );
 
+/**
+ * Pelunasan gaji s.d. tanggal (penggajian tahap 2, owner 7–8 Des 2026): gaji periode berjalan dibayar penuh sampai
+ * tanggal `up_to` (gaji × hari kalender ÷ hari periode + pendapatan lain − potongan − uang yang sudah diterima).
+ * Slip bulanan periode itu mengurangkannya seperti uang mingguan. Rincian slip saat dibayar disalin ke `lines`.
+ * Tidak dihapus: salah bayar dibatalkan (CANCELLED) beralasan.
+ */
+export const salarySettlements = hrisSchema.table(
+  'salary_settlements',
+  {
+    id: serial('id').primaryKey(),
+    employeeId: integer('employee_id').notNull().references(() => employees.id),
+    periodStart: date('period_start', { mode: 'string' }).notNull(),
+    upTo: date('up_to', { mode: 'string' }).notNull(),
+    batchId: integer('batch_id').notNull().references(() => payBatches.id),
+    /** Pendapatan slip s.d. `up_to`. */
+    income: integer('income').notNull(),
+    /** Uang mingguan & pelunasan sebelumnya yang sudah diterima (dikurangkan). */
+    alreadyPaid: integer('already_paid').notNull(),
+    /** Potongan yang terambil. */
+    deducted: integer('deducted').notNull(),
+    amount: integer('amount').notNull(),
+    /** Baris slip s.d. `up_to` saat dibayar (SlipLine[]). */
+    lines: jsonb('lines').notNull(),
+    moneyDate: date('money_date', { mode: 'string' }).notNull(),
+    method: text('method').notNull(),
+    /** Tempat Uang Back Office (view `hris.pos_money_places`, tanpa FK lintas schema). */
+    moneyPlaceId: integer('money_place_id').notNull(),
+    accountTail: text('account_tail'),
+    paidByAccountId: integer('paid_by_account_id').notNull(),
+    status: text('status').notNull().default('ACTIVE'),
+    cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
+    cancelledByAccountId: integer('cancelled_by_account_id'),
+    cancelReason: text('cancel_reason'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('salary_settlements_one_active').on(t.employeeId, t.periodStart, t.upTo).where(sql`${t.status} = 'ACTIVE'`),
+    index('salary_settlements_period_idx').on(t.periodStart, t.status),
+    index('salary_settlements_batch_idx').on(t.batchId),
+    check('salary_settlements_status', sql`${t.status} in ('ACTIVE', 'CANCELLED')`),
+    check('salary_settlements_method', sql`${t.method} in ('CASH', 'TRANSFER')`),
+    check('salary_settlements_amount', sql`${t.amount} > 0 and ${t.income} >= 0 and ${t.alreadyPaid} >= 0 and ${t.deducted} >= 0`),
+    check('salary_settlements_range', sql`${t.upTo} >= ${t.periodStart} and extract(day from ${t.periodStart}) = 26`),
+    check('salary_settlements_cancel_complete', sql`(${t.status} = 'CANCELLED') = (${t.cancelledAt} is not null and ${t.cancelReason} is not null)`),
+  ],
+);
+
 // Isi khas pengajuan "Usulan ubah gaji" (GAJ-62). Status di hris.requests; paket baru lahir saat disetujui.
 export const salaryChangeProposals = hrisSchema.table(
   'salary_change_proposals',

@@ -9,9 +9,11 @@ import { addDays, longDate, periodEndOf, type IsoDate } from '../rules/salary';
 import { rateOn } from '../rules/weekly-rate';
 import { STAFF_WEEKLY_FROM, datesText, weekLabel, type WeeklyPayLine } from '../rules/weekly-pay';
 import { loadWeeklyRates } from './weekly-rates';
+import { activeSettlementsOf, settledUpToByPeriod } from './settlement-data';
 
 // Gaji 2 jenis tahap 3: penghubung uang mingguan ↔ slip bulanan (spec docs/work/specs/2026-12-05-hris-gaji-mingguan-design.md).
 // - Slip bulanan mengurangkan uang mingguan yang BENAR-BENAR sudah dibayar untuk hari-hari periodenya.
+// - Pelunasan gaji s.d. tanggal (penggajian tahap 2) ikut dikurangkan dengan cara yang sama.
 // - Begitu slip bulanan suatu periode pernah ditutup, bagian minggu di periode itu tidak dibayar/dibatalkan lagi lewat
 //   Uang Mingguan: hari yang belum dibayar mingguan sudah ikut gaji bulanan.
 
@@ -39,6 +41,16 @@ export async function weeklyPaidForSlip(employeeId: number, periodStart: IsoDate
         days: parts.flatMap((l) => l.dates.map((d) => ({ workDate: d, text: `Hadir × ${l.dailyRate.toLocaleString('id-ID')}`, amount: l.dailyRate, note: null }))),
         link: `/payroll/weekly-pay?minggu=${row.weekStart}`,
       },
+    });
+  }
+  // Penggajian tahap 2: pelunasan gaji s.d. tanggal periode ini juga sudah diterima (urut sesudah uang mingguan).
+  for (const row of await activeSettlementsOf([employeeId], periodStart, executor)) {
+    out.push({
+      sourceKey: `settle:${row.id}`,
+      label: `Pelunasan gaji ${weekLabel({ start: row.periodStart, end: row.upTo })}`,
+      amount: row.amount,
+      date: row.moneyDate,
+      details: { text: `Gaji sampai ${longDate(row.upTo)}, dibayar ${longDate(row.moneyDate)}.`, link: `/payroll/settle/slip?id=${row.id}` },
     });
   }
   return out;
@@ -74,7 +86,9 @@ export async function weeklyInMonthlyNote(employeeId: number, periodStart: IsoDa
   if (!dates.length) return null;
   const statuses = await dayStatusesOf(employeeId, dates, now);
   const covered = new Set(paid.flatMap((p) => (p.details.days ?? []).map((d) => d.workDate)));
-  const unpaid = dates.filter((d) => statuses.get(d) === 'PRESENT' && !covered.has(d));
+  // Hari sampai tanggal pelunasan sudah dibayar lewat pelunasan gaji (penggajian tahap 2).
+  const settledUpTo = settledUpToByPeriod(await activeSettlementsOf([employeeId], periodStart), employeeId).get(periodStart) ?? null;
+  const unpaid = dates.filter((d) => statuses.get(d) === 'PRESENT' && !covered.has(d) && !(settledUpTo && d <= settledUpTo));
   if (!unpaid.length) return null;
   return {
     section: 'NOTE', group: null, sourceKey: 'weekly:in-monthly', lineKind: WEEKLY_IN_MONTHLY_KIND,
