@@ -4,10 +4,10 @@ import { useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { cn } from '@/lib/cn';
-import { groupCount, isActivePath, mobileBar, searchNav, type NavCounts, type NavGroup, type NavItem } from '@/lib/nav';
+import { groupCount, groupSide, isActivePath, itemCount, mobileBar, searchNav, type NavCounts, type NavGroup, type NavItem } from '@/lib/nav';
 import { Dialog } from './ui/dialog';
 import { useHub } from './menu-hub';
-import type { MenuHub } from '@/lib/menu-hubs';
+import { hubSearchLabel, type MenuHub } from '@/lib/menu-hubs';
 import { NewBadge, useIsNew, useNewKeys } from './ui/new-badge';
 
 /**
@@ -142,6 +142,29 @@ function NavIcon({ name, size = 20, className }: { name: NavIconName; size?: num
   );
 }
 
+// Bagian menu yang dipilih: Saya atau Kantor (permintaan owner 2026-12-08). Diingat per perangkat.
+const SIDE_KEY = 'hris-nav-side';
+type Side = 'self' | 'office';
+
+function readSide(): Side | null {
+  try {
+    const value = localStorage.getItem(SIDE_KEY);
+    return value === 'self' || value === 'office' ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveSide(side: Side) {
+  try {
+    localStorage.setItem(SIDE_KEY, side);
+  } catch {
+    // Penyimpanan diblokir: pilihan berlaku sampai halaman dimuat ulang.
+  }
+}
+
+const onSide = (group: NavGroup, side: Side) => groupSide(group) === 'both' || groupSide(group) === side;
+
 // Kelompok yang DIBUKA (permintaan owner 2026-12-02: bawaan tertutup supaya menu tidak ruwet). Diingat per perangkat.
 const OPEN_KEY = 'hris-nav-open';
 
@@ -168,16 +191,16 @@ function useItemActive() {
   return (pathname: string, item: NavItem) => (item.hub ? place?.hub.id === item.hub : isActivePath(pathname, item.href));
 }
 
-/** Untuk Cari menu: halaman di dalam tab ikut dicari ("Kasbon" menemukan Penggajian › Gajian Staf › Kasbon). */
+/** Untuk Cari menu: halaman di dalam tab ikut dicari ("Kasbon" menemukan Penggajian › Gajian Staf › Kasbon dan Saya › Gaji Saya › Kasbon Saya). */
 function hubSearchGroups(hubs: MenuHub[]): NavGroup[] {
   return hubs.map((hub) => {
     const items = new Map<string, NavItem>();
     for (const tab of [...hub.tabs, ...hub.settings]) {
       for (const link of tab.links) {
-        if (!items.has(link.href)) items.set(link.href, { href: link.href, label: link.label, icon: 'list', hub: hub.id });
+        if (!items.has(link.href)) items.set(link.href, { href: link.href, label: link.label, icon: 'list', hub: hub.id, inHub: true });
       }
     }
-    return { id: `hub-${hub.id}`, label: `Penggajian › ${hub.label}`, items: [...items.values()] };
+    return { id: `hub-${hub.id}`, label: hubSearchLabel(hub), side: 'both', items: [...items.values()] };
   });
 }
 
@@ -185,7 +208,7 @@ function NavLink({ item, pathname, onNavigate, counts }: { item: NavItem; pathna
   const itemActive = useItemActive();
   const { remember } = useHub();
   // Hasil Cari menu dari dalam tab (alamat halaman lama) tidak ikut menyala; menu bertab menyala menurut menunya.
-  const active = item.hub && !item.href.startsWith('/penggajian/') ? false : itemActive(pathname, item);
+  const active = item.inHub ? false : itemActive(pathname, item);
   return (
     <Link
       href={item.href}
@@ -203,7 +226,7 @@ function NavLink({ item, pathname, onNavigate, counts }: { item: NavItem; pathna
       {item.label}
       <span className="ml-auto flex items-center gap-1">
         <NewBadge feature={item.href} />
-        <CountBadge value={item.count ? counts?.[item.count] : undefined} />
+        <CountBadge value={itemCount(item, counts)} />
       </span>
     </Link>
   );
@@ -235,6 +258,28 @@ function NavTree({ groups, counts, idPrefix, onNavigate, autoFocus }: {
   const itemActive = useItemActive();
   const { hubs } = useHub();
 
+  // Tombol Saya | Kantor hanya untuk yang punya menu Kantor; karyawan biasa hanya melihat menu Saya.
+  const hasOffice = groups.some((group) => groupSide(group) === 'office');
+  const activeSide = groups.find((group) => groupSide(group) !== 'both' && group.items.some((item) => itemActive(pathname, item)));
+  const [chosen, setChosen] = useState<Side>('self');
+  useEffect(() => {
+    const stored = readSide();
+    if (stored) setChosen(stored);
+  }, []);
+  // Halaman yang sedang dibuka menentukan bagian (membuka halaman Kantor dari tautan menampilkan menu Kantor).
+  const pageSide = activeSide ? (groupSide(activeSide) as Side) : null;
+  useEffect(() => {
+    if (pageSide) {
+      setChosen(pageSide);
+      saveSide(pageSide);
+    }
+  }, [pageSide]);
+  const side: Side = hasOffice ? chosen : 'self';
+  function pickSide(next: Side) {
+    setChosen(next);
+    saveSide(next);
+  }
+
   // Baca kelompok yang dibuka; kelompok berisi halaman aktif selalu ikut dibuka.
   const activeGroup = groups.find((group) => group.label && group.items.some((item) => itemActive(pathname, item)))?.id;
   useEffect(() => {
@@ -251,7 +296,8 @@ function NavTree({ groups, counts, idPrefix, onNavigate, autoFocus }: {
   }
 
   const searching = query.trim() !== '';
-  const shown = searchNav(searching ? [...groups, ...hubSearchGroups(hubs)] : groups, query);
+  // Saat mencari, semua bagian ikut dicari.
+  const shown = searching ? searchNav([...groups, ...hubSearchGroups(hubs)], query) : groups.filter((group) => onSide(group, side));
   const done = () => {
     setQuery('');
     onNavigate?.();
@@ -272,6 +318,24 @@ function NavTree({ groups, counts, idPrefix, onNavigate, autoFocus }: {
           className="min-h-10 w-full rounded-lg border border-line bg-surface px-3 text-sm placeholder:text-ink-muted focus:border-brand-600 focus:outline-none"
         />
       </div>
+      {hasOffice && !searching && (
+        <div role="group" aria-label="Bagian menu" className="mx-1 grid grid-cols-2 gap-1 rounded-lg bg-canvas p-1">
+          {(['self', 'office'] as const).map((value) => (
+            <button
+              key={value}
+              type="button"
+              onClick={() => pickSide(value)}
+              aria-pressed={side === value}
+              className={cn(
+                'min-h-10 rounded-md text-sm font-semibold',
+                side === value ? 'bg-surface text-brand-700 shadow-sm' : 'text-ink-muted hover:text-ink',
+              )}
+            >
+              {value === 'self' ? 'Saya' : 'Kantor'}
+            </button>
+          ))}
+        </div>
+      )}
       {searching && shown.length === 0 && <p className="px-3 text-sm text-ink-muted">Tidak ada menu &ldquo;{query.trim()}&rdquo;.</p>}
       {shown.map((group) => {
         const listId = `${idPrefix}-group-${group.id}`;
@@ -326,7 +390,8 @@ export function BottomNav({ groups, counts }: { groups: NavGroup[]; counts?: Nav
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
   const { items, showMenu } = mobileBar(groups);
-  const activeInBar = items.some((item) => isActivePath(pathname, item.href));
+  const itemActive = useItemActive();
+  const activeInBar = items.some((item) => itemActive(pathname, item));
   const newKeys = useNewKeys();
   const newInMenu = groups.some((g) => g.items.some((item) => newKeys.has(item.href) && !items.includes(item)));
 
@@ -341,13 +406,13 @@ export function BottomNav({ groups, counts }: { groups: NavGroup[]; counts?: Nav
     <>
       <nav aria-label="Menu utama" className="fixed inset-x-0 bottom-0 z-40 flex border-t border-line bg-surface md:hidden">
         {items.map((item) => {
-          const active = isActivePath(pathname, item.href);
+          const active = itemActive(pathname, item);
           return (
             <Link key={item.href} href={item.href} aria-current={active ? 'page' : undefined} className={barButton(active)}>
               <span className="relative">
                 <NavIcon name={item.icon} />
-                {item.count && counts?.[item.count]
-                  ? <CountBadge value={counts[item.count]} className="absolute -right-3 -top-1.5" />
+                {itemCount(item, counts)
+                  ? <CountBadge value={itemCount(item, counts)} className="absolute -right-3 -top-1.5" />
                   : <NewDot feature={item.href} />}
               </span>
               {item.label}

@@ -1,7 +1,10 @@
 import type { ActionName } from '@/modules/access';
+import type { NavIconName } from '@/components/nav-links';
+import type { NavCountKey } from './nav';
 
 /**
- * Menu bertab (permintaan owner 2026-12-08: "slip terlalu tersebar", 31 menu gaji → Kantor › Penggajian › 3 menu).
+ * Menu bertab (permintaan owner 2026-12-08: "slip terlalu tersebar", 31 menu gaji → Kantor › Penggajian › 3 menu;
+ * lalu menu pribadi karyawan → Saya, lihat `SELF_HUBS`).
  * Satu menu samping membuka beberapa halaman lama lewat tab; alamat halaman TIDAK berubah, jadi tautan di
  * pemberitahuan, Buku Panduan, dan penjaga hak di tiap halaman tetap berlaku. Tab berisi lebih dari satu halaman
  * menampilkan baris pilihan kedua. Tombol Pengaturan di kanan atas membuka tab pengaturan menu itu.
@@ -27,7 +30,15 @@ export type MenuHub = {
   description: string;
   tabs: HubTab[];
   settings: HubTab[];
+  /** Kalimat di bawah judul halaman Pengaturan menu ini. */
+  settingsNote?: string;
+  /** Ikon di menu samping (bawaan: tabel). */
+  icon?: NavIconName;
+  /** Angka penanda di samping menu: jumlah angka halaman di dalamnya. */
+  count?: NavCountKey[];
 };
+
+const PAYROLL_SETTINGS_NOTE = 'Semua pengaturan gajian ini di satu tempat. Sumber Uang (dipakai juga Finance) tetap di menu Pengaturan.';
 
 export const PAYROLL_HUBS: MenuHub[] = [
   {
@@ -35,6 +46,7 @@ export const PAYROLL_HUBS: MenuHub[] = [
     href: '/penggajian/staf',
     label: 'Gajian Staf',
     crumb: 'Kantor › Penggajian',
+    settingsNote: PAYROLL_SETTINGS_NOTE,
     description: 'Semua orang bergaji bulanan (toko, gudang, office): uang mingguan tiap Selasa, gaji bulanan tanggal 1.',
     tabs: [
       {
@@ -114,6 +126,7 @@ export const PAYROLL_HUBS: MenuHub[] = [
     href: '/penggajian/driver',
     label: 'Gajian Driver & Kenek',
     crumb: 'Kantor › Penggajian',
+    settingsNote: PAYROLL_SETTINGS_NOTE,
     description: 'Slip mingguan driver dan kenek (minggu Jumat–Kamis, dibayar Sabtu): upah ritase, belanja, denda.',
     tabs: [
       {
@@ -142,6 +155,7 @@ export const PAYROLL_HUBS: MenuHub[] = [
     href: '/penggajian/lepas',
     label: 'Gajian Pekerja Lepas & Bongkar Muat',
     crumb: 'Kantor › Penggajian',
+    settingsNote: PAYROLL_SETTINGS_NOTE,
     description: 'Upah bongkar muat dibayar tunai hari itu: total kg × tarif per kg, dibagi rata ke peserta.',
     tabs: [
       { label: 'Bongkaran', links: [{ href: '/payroll/unloading', label: 'Laporan Bongkaran', action: ['unloading.view', 'unloading.create', 'unloading.decide'] }] },
@@ -153,14 +167,146 @@ export const PAYROLL_HUBS: MenuHub[] = [
   },
 ];
 
+/**
+ * Menu bertab bagian Saya (permintaan owner 2026-12-08: menu HRIS terlalu banyak; menu pribadi dipisah dari
+ * menu kantor). Hak tiap halaman sama dengan menu lamanya; halaman tanpa `action` boleh dibuka semua karyawan.
+ */
+export const SELF_HUBS: MenuHub[] = [
+  {
+    id: 'saya-tugas',
+    href: '/saya/tugas',
+    label: 'Tugas Saya',
+    crumb: 'Saya',
+    icon: 'list',
+    description: 'Tugas yang harus Anda kerjakan hari ini dan rapor kinerja Anda sendiri.',
+    tabs: [
+      { label: 'Tugas Hari Ini', links: [{ href: '/tasks/mine', label: 'Tugas Hari Ini', action: 'task.self.report' }] },
+      { label: 'Rapor Saya', links: [{ href: '/my-performance', label: 'Rapor Saya', action: 'performance.self.view' }] },
+    ],
+    settings: [],
+  },
+  {
+    id: 'saya-jadwal',
+    href: '/saya/jadwal',
+    label: 'Jadwal & Libur Saya',
+    crumb: 'Saya',
+    icon: 'calendar',
+    description: 'Jadwal shift Anda, memilih hari libur, dan tukar libur atau shift dengan teman.',
+    tabs: [
+      { label: 'Jadwal', links: [{ href: '/schedule', label: 'Jadwal Saya', action: 'attendance.my_schedule.view' }] },
+      { label: 'Pilih Libur', links: [{ href: '/days-off', label: 'Pilih Libur', action: 'attendance.self.check' }] },
+      { label: 'Tukar Libur & Shift', links: [{ href: '/swaps', label: 'Tukar Libur & Shift', action: 'attendance.self.check' }] },
+    ],
+    settings: [],
+  },
+  {
+    id: 'saya-hadir',
+    href: '/saya/kehadiran',
+    label: 'Kehadiran Saya',
+    crumb: 'Saya',
+    icon: 'history',
+    count: ['clarifications', 'overtime'],
+    description: 'Rekap absen Anda, kejadian yang perlu Anda jelaskan, lembur, dan serah terima.',
+    tabs: [
+      { label: 'Rekap', links: [{ href: '/my-attendance', label: 'Kehadiran Saya', action: 'attendance.my_recap.view' }] },
+      { label: 'Perlu Dijelaskan', links: [{ href: '/clarifications', label: 'Perlu Dijelaskan', action: 'attendance.self.check' }] },
+      { label: 'Lembur', links: [{ href: '/overtime', label: 'Lembur Saya', action: 'attendance.self.check' }] },
+      { label: 'Serah Terima', links: [{ href: '/handovers', label: 'Serah Terima Saya', action: 'attendance.self.check' }] },
+    ],
+    settings: [],
+  },
+  {
+    id: 'saya-pengajuan',
+    href: '/saya/pengajuan',
+    label: 'Pengajuan Saya',
+    crumb: 'Saya',
+    icon: 'inbox',
+    description: 'Semua pengajuan Anda: izin, sakit, cuti, surat dokter, dan sisa cuti.',
+    tabs: [
+      { label: 'Daftar Pengajuan', links: [{ href: '/requests', label: 'Pengajuan Saya' }] },
+      { label: 'Ajukan Izin / Sakit / Cuti', links: [{ href: '/absence/submit', label: 'Ajukan Izin, Sakit, Cuti', action: 'attendance.self.check' }] },
+      { label: 'Sisa Cuti', links: [{ href: '/leave', label: 'Sisa Cuti Saya', action: 'attendance.self.check' }] },
+      { label: 'Susulkan Surat Dokter', links: [{ href: '/absence/doctor-notes', label: 'Susulkan Surat Dokter', action: 'attendance.self.check' }] },
+    ],
+    settings: [],
+  },
+  {
+    id: 'saya-stok',
+    href: '/saya/stok',
+    label: 'Stok Saya',
+    crumb: 'Saya',
+    icon: 'check',
+    description: 'Produk yang Anda jaga, hitung SO, dan lapor barang rusak.',
+    tabs: [
+      { label: 'Produk Saya', links: [{ href: '/my-products', label: 'Produk Saya' }] },
+      { label: 'Hitung SO', links: [{ href: '/stock/count', label: 'Hitung SO' }] },
+      { label: 'Lapor Barang Rusak', links: [{ href: '/stock/damaged', label: 'Lapor Barang Rusak' }] },
+    ],
+    settings: [],
+  },
+  {
+    id: 'saya-gaji',
+    href: '/saya/gaji',
+    label: 'Gaji Saya',
+    crumb: 'Saya',
+    icon: 'table',
+    description: 'Pendapatan dan slip gaji Anda, serta kasbon Anda.',
+    tabs: [
+      { label: 'Pendapatan', links: [{ href: '/earnings', label: 'Pendapatan Saya', action: 'profile.view' }] },
+      { label: 'Kasbon', links: [{ href: '/advances', label: 'Kasbon Saya', action: 'profile.view' }] },
+    ],
+    settings: [],
+  },
+  {
+    id: 'saya-info',
+    href: '/saya/info',
+    label: 'Info & Aturan',
+    crumb: 'Saya',
+    icon: 'bell',
+    description: 'Semua bacaan untuk karyawan: catatan rapat, perubahan aturan, panduan, pedoman lapor, dan kabar aplikasi.',
+    tabs: [
+      // Catatan Rapat bagian kantor (/meeting-notes/office) bukan bagian tab ini.
+      { label: 'Catatan Rapat', links: [{ href: '/meeting-notes', label: 'Catatan Rapat', action: 'meeting.read', exact: true, under: [/^\/meeting-notes\/(?!office(\/|$))[^/]+$/] }] },
+      { label: 'Perubahan Aturan', links: [{ href: '/rule-board', label: 'Papan Perubahan Aturan' }] },
+      // Kelola Panduan (/guides/manage) milik kantor.
+      { label: 'Panduan Karyawan', links: [{ href: '/guides', label: 'Panduan Karyawan', exact: true, under: [/^\/guides\/(?!manage(\/|$)|report(\/|$))[^/]+(\/.*)?$/] }] },
+      { label: 'Pedoman Lapor', links: [{ href: '/guides/report', label: 'Pedoman Lapor' }] },
+      { label: 'Apa yang baru', links: [{ href: '/whats-new', label: 'Apa yang baru' }] },
+    ],
+    settings: [],
+  },
+];
+
+/** Semua menu bertab (Saya + Penggajian). */
+export const MENU_HUBS: MenuHub[] = [...SELF_HUBS, ...PAYROLL_HUBS];
+
+/** Nama kelompok untuk Cari menu, mis. "Penggajian › Gajian Staf" atau "Saya › Kehadiran Saya". */
+export function hubSearchLabel(hub: MenuHub): string {
+  return `${hub.crumb.split(' › ').at(-1)} › ${hub.label}`;
+}
+
+/** Menu bertab yang alamat menu sampingnya ini (untuk halaman pengalih). */
+export function hubByHref(href: string): MenuHub | null {
+  return MENU_HUBS.find((hub) => hub.href === href) ?? null;
+}
+
 /** Semua tindakan yang membuka paling tidak satu halaman di menu itu (untuk menu samping). */
 export function hubActions(hub: MenuHub): ActionName[] {
   const all = [...hub.tabs, ...hub.settings].flatMap((tab) => tab.links).flatMap((link) => (link.action ? (Array.isArray(link.action) ? link.action : [link.action]) : []));
   return [...new Set(all)];
 }
 
+/**
+ * Hak menu samping untuk menu bertab: cukup salah satu tindakan halaman di dalamnya; bila ada halaman tanpa
+ * tindakan (boleh untuk semua), menu tampil untuk semua. Kerangka aplikasi tetap menyaring lewat `hubHrefs`.
+ */
+export function hubNavAction(hub: MenuHub): ActionName[] | undefined {
+  const open = [...hub.tabs, ...hub.settings].some((tab) => tab.links.some((link) => !link.action));
+  return open ? undefined : hubActions(hub);
+}
+
 /** Menu bertab yang boleh dilihat: halaman yang tidak lolos `allowed` dibuang, tab kosong dibuang, menu kosong dibuang. */
-export function filterHubs(allowed: (link: HubLink) => boolean, hubs: MenuHub[] = PAYROLL_HUBS): MenuHub[] {
+export function filterHubs(allowed: (link: HubLink) => boolean, hubs: MenuHub[] = MENU_HUBS): MenuHub[] {
   const keep = (tabs: HubTab[]) => tabs.map((tab) => ({ ...tab, links: tab.links.filter(allowed) })).filter((tab) => tab.links.length > 0);
   return hubs
     .map((hub) => ({ ...hub, tabs: keep(hub.tabs), settings: keep(hub.settings) }))
@@ -168,19 +314,19 @@ export function filterHubs(allowed: (link: HubLink) => boolean, hubs: MenuHub[] 
 }
 
 /** Saringan menurut hak (dipakai server). */
-export function visibleHubs(canDo: (action: ActionName) => boolean, hubs: MenuHub[] = PAYROLL_HUBS): MenuHub[] {
+export function visibleHubs(canDo: (action: ActionName) => boolean, hubs: MenuHub[] = MENU_HUBS): MenuHub[] {
   return filterHubs((link) => !link.action || (Array.isArray(link.action) ? link.action : [link.action]).some(canDo), hubs);
 }
 
 /**
  * Alamat halaman yang boleh dibuka, untuk dikirim dari server ke browser (pola `under` berupa RegExp tidak bisa
- * dikirim sebagai props; browser menyusun ulang menu dari `PAYROLL_HUBS` dengan `hubsForHrefs`).
+ * dikirim sebagai props; browser menyusun ulang menu dari `MENU_HUBS` dengan `hubsForHrefs`).
  */
-export function allowedHubHrefs(canDo: (action: ActionName) => boolean, hubs: MenuHub[] = PAYROLL_HUBS): string[] {
+export function allowedHubHrefs(canDo: (action: ActionName) => boolean, hubs: MenuHub[] = MENU_HUBS): string[] {
   return [...new Set(visibleHubs(canDo, hubs).flatMap((hub) => [...hub.tabs, ...hub.settings]).flatMap((tab) => tab.links.map((link) => link.href)))];
 }
 
-export function hubsForHrefs(hrefs: string[], hubs: MenuHub[] = PAYROLL_HUBS): MenuHub[] {
+export function hubsForHrefs(hrefs: string[], hubs: MenuHub[] = MENU_HUBS): MenuHub[] {
   const set = new Set(hrefs);
   return filterHubs((link) => set.has(link.href), hubs);
 }

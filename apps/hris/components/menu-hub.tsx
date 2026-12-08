@@ -7,7 +7,7 @@ import { cn } from '@/lib/cn';
 import { hubLanding, hubPlaces, hubsForHrefs, pickPlace, type HubPlace, type MenuHub } from '@/lib/menu-hubs';
 
 /**
- * Menu bertab Penggajian (permintaan owner 2026-12-08). Halaman lama tetap di alamatnya; bilah ini tampil di atas
+ * Menu bertab Penggajian dan Saya (permintaan owner 2026-12-08, lihat lib/menu-hubs.ts). Halaman lama tetap di alamatnya; bilah ini tampil di atas
  * halaman yang termasuk salah satu tab. Halaman yang dipakai dua menu (Periode Slip, Jadwal Bayar, Jenis Upah)
  * mengikuti menu yang terakhir dibuka (diingat per tab browser).
  */
@@ -82,7 +82,7 @@ export function HubBar() {
           <p className="text-xs text-ink-muted">{hub.crumb} › {hub.label}{settings ? ' › Pengaturan' : ''}</p>
           <p className="mt-0.5 text-lg font-semibold">{settings ? `Pengaturan ${hub.label}` : hub.label}</p>
           <p className="mt-0.5 max-w-3xl text-sm text-ink-muted">
-            {settings ? 'Semua pengaturan gajian ini di satu tempat. Sumber Uang (dipakai juga Finance) tetap di menu Pengaturan.' : hub.description}
+            {settings ? hub.settingsNote ?? `Semua pengaturan ${hub.label} di satu tempat.` : hub.description}
           </p>
         </div>
         {toggleHref && (
