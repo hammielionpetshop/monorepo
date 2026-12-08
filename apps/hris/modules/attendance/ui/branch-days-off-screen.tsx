@@ -15,6 +15,7 @@ import { TabNav } from './tab-nav';
 
 type Person = {
   pickId: number; employeeId: number; name: string; origin: string; editable: boolean; work: string | null; approved: boolean; approvable: boolean;
+  warnings: string[];
 };
 type Props = {
   branches: { id: number; name: string }[]; branchId: number | null; periods: string[]; periodStart: string; today: string;
@@ -36,7 +37,7 @@ export function BranchDaysOffScreen(props: Props) {
   const router = useRouter();
   const toast = useToast();
   const [target, setTarget] = useState<{ person: Person; date: string } | null>(null);
-  const [mode, setMode] = useState<'menu' | 'change' | 'revoke'>('menu');
+  const [mode, setMode] = useState<'menu' | 'change' | 'revoke' | 'reject' | 'approve'>('menu');
   const [step, setStep] = useState(1);
   const [newDate, setNewDate] = useState('');
   const [reason, setReason] = useState('');
@@ -70,6 +71,11 @@ export function BranchDaysOffScreen(props: Props) {
     setApproveAll(false);
     router.refresh();
   }
+
+  // Libur Menunggu ACC yang melanggar aturan (pola monopoli dll.): ditanyakan dulu saat ACC (owner 8 Des 2026).
+  const pendingPeople = props.days.flatMap((day) => day.people.filter((person) => props.pendingIds.includes(person.pickId)).map((person) => ({ ...person, date: day.date })));
+  const warned = pendingPeople.filter((person) => person.warnings.length > 0);
+  const cleanIds = pendingPeople.filter((person) => !person.warnings.length).map((person) => person.pickId);
 
   if (!props.branchId) return <Alert tone="info">Belum ada cabang yang bisa Anda lihat.</Alert>;
 
@@ -122,9 +128,9 @@ export function BranchDaysOffScreen(props: Props) {
                       disabled={!person.editable || !(props.canChange || props.canRevoke || props.canRequestWork)}
                       onClick={() => open(person, day.date)}
                       className={`rounded-full border px-2 py-0.5 text-xs enabled:hover:border-brand-600 ${person.approved ? 'border-ok-fg' : 'border-dashed border-warn-fg'}`}
-                      title={`${person.origin} · ${person.approved ? 'Sudah ACC' : 'Menunggu ACC'}`}
+                      title={`${person.origin} · ${person.approved ? 'Sudah ACC' : 'Menunggu ACC'}${person.warnings.length ? ` · ${person.warnings.join('; ')}` : ''}`}
                     >
-                      {person.approved ? '✓ ' : ''}{person.name}{person.approved ? '' : ' · tunggu ACC'}{person.work ? ` · ${person.work}` : ''}
+                      {person.warnings.length > 0 ? '⚠️ ' : ''}{person.approved ? '✓ ' : ''}{person.name}{person.approved ? '' : ' · tunggu ACC'}{person.work ? ` · ${person.work}` : ''}
                     </button>
                   ))}
                 </li>
@@ -200,6 +206,12 @@ export function BranchDaysOffScreen(props: Props) {
             {mode === 'change' && step === 3 && (
               <Button loading={busy} onClick={() => target && submit({ action: 'change', pickId: target.person.pickId, date: newDate, reason }, 'Libur dipindah. Orangnya diberi tahu.')}>Simpan</Button>
             )}
+            {mode === 'approve' && (
+              <Button loading={busy} onClick={() => target && submit({ action: 'approve', pickIds: [target.person.pickId] }, 'Libur di-ACC. Orangnya diberi tahu.')}>Tetap ACC</Button>
+            )}
+            {mode === 'reject' && (
+              <Button variant="danger" loading={busy} data-check-required onClick={() => target && submit({ action: 'reject', pickId: target.person.pickId, reason }, 'Libur ditolak. Orangnya diberi tahu untuk memilih tanggal lain.')}>Tolak libur</Button>
+            )}
             {mode === 'revoke' && (
               <Button variant="danger" loading={busy} data-check-required onClick={() => target && submit({ action: 'revoke', pickId: target.person.pickId, reason }, 'Libur dicabut. Orangnya diberi tahu.')}>Cabut libur</Button>
             )}
@@ -209,9 +221,19 @@ export function BranchDaysOffScreen(props: Props) {
         {target && mode === 'menu' && (
           <div className="space-y-2">
             <p className="text-ink-muted">{target.person.origin} · {target.person.approved ? 'Sudah ACC (terkunci)' : 'Menunggu ACC (orangnya masih bisa menggeser sendiri)'}</p>
+            {target.person.warnings.length > 0 && (
+              <Alert tone="warn">
+                <ul className="list-disc pl-5">{target.person.warnings.map((text) => <li key={text}>{text}</li>)}</ul>
+              </Alert>
+            )}
             <div className="flex flex-wrap gap-2">
               {target.person.approvable && (
-                <Button loading={busy} onClick={() => submit({ action: 'approve', pickIds: [target.person.pickId] }, 'Libur di-ACC. Orangnya diberi tahu.')}>ACC</Button>
+                <Button loading={busy} onClick={() => (target.person.warnings.length
+                  ? setMode('approve')
+                  : submit({ action: 'approve', pickIds: [target.person.pickId] }, 'Libur di-ACC. Orangnya diberi tahu.'))}>ACC</Button>
+              )}
+              {target.person.approvable && (
+                <Button variant="secondary" onClick={() => { setError(null); setMode('reject'); }}>Tolak <NewBadge feature="fitur/libur-tolak-monopoli" /></Button>
               )}
               {props.canChange && <Button onClick={() => setMode('change')}>Ubah langsung</Button>}
               {props.canRevoke && <Button variant="secondary" onClick={() => setMode('revoke')}>Cabut</Button>}
@@ -235,6 +257,19 @@ export function BranchDaysOffScreen(props: Props) {
             <p className="text-ink-muted">Orangnya diberi tahu dan perubahan tercatat. Tidak berakibat apa pun baginya.</p>
           </div>
         )}
+        {mode === 'approve' && target && (
+          <div className="space-y-2">
+            <p className="font-medium">Libur ini melanggar aturan, tetap boleh?</p>
+            <ul className="list-disc pl-5">{target.person.warnings.map((text) => <li key={text}>{text}</li>)}</ul>
+            <p className="text-ink-muted">Sesudah di-ACC libur terkunci. Bila tidak boleh, kembali lalu pilih Tolak.</p>
+          </div>
+        )}
+        {mode === 'reject' && (
+          <div className="space-y-2">
+            <Field id="dl-reject" label="Alasan menolak" required><Textarea id="dl-reject" value={reason} onChange={(e) => setReason(e.target.value)} required /></Field>
+            <p className="text-ink-muted">Status menjadi Ditolak; tidak dihapus. Orangnya diberi tahu dan memilih tanggal lain di Pilih Libur.</p>
+          </div>
+        )}
         {mode === 'revoke' && (
           <div className="space-y-2">
             <Field id="dl-revoke" label="Alasan mencabut" required><Textarea id="dl-revoke" value={reason} onChange={(e) => setReason(e.target.value)} required /></Field>
@@ -247,15 +282,33 @@ export function BranchDaysOffScreen(props: Props) {
       <Dialog
         open={approveAll}
         onClose={() => setApproveAll(false)}
+        dismissible={false}
         title={`ACC ${props.pendingIds.length} libur?`}
         footer={(
           <>
             <Button variant="secondary" onClick={() => setApproveAll(false)}>Batal</Button>
-            <Button loading={busy} onClick={() => submit({ action: 'approve', pickIds: props.pendingIds }, 'Libur di-ACC. Orangnya diberi tahu.')}>Ya, ACC semua</Button>
+            {warned.length > 0 && cleanIds.length > 0 && (
+              <Button variant="secondary" loading={busy} onClick={() => submit({ action: 'approve', pickIds: cleanIds }, 'Libur yang tidak melanggar di-ACC. Orangnya diberi tahu.')}>
+                ACC yang tidak melanggar saja ({cleanIds.length})
+              </Button>
+            )}
+            <Button loading={busy} onClick={() => submit({ action: 'approve', pickIds: props.pendingIds }, 'Libur di-ACC. Orangnya diberi tahu.')}>
+              {warned.length ? `ACC semua (${props.pendingIds.length})` : 'Ya, ACC semua'}
+            </Button>
           </>
         )}
       >
         <p>Semua libur yang menunggu ACC di cabang dan periode ini akan dikunci. Karyawan tidak bisa lagi menggeser sendiri; bila perlu, pakai Ubah langsung.</p>
+        {warned.length > 0 && (
+          <div className="mt-3">
+            <Alert tone="warn">
+              <p className="font-medium">{warned.length} libur melanggar aturan, tetap boleh?</p>
+              <ul className="list-disc pl-5">
+                {warned.map((person) => <li key={person.pickId}>{person.name} · {shortDate(person.date)}: {person.warnings.join('; ')}</li>)}
+              </ul>
+            </Alert>
+          </div>
+        )}
         {error && <div className="mt-3"><Alert tone="danger">{error}</Alert></div>}
       </Dialog>
     </div>

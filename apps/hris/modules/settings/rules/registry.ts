@@ -550,9 +550,10 @@ export const SETTINGS = {
     viewAction: 'attendance.location.view', editAction: 'attendance.radius.update', review: 'OWNER_DIRECT',
   },
   'attendance.day_off_weekend_max': {
-    label: 'Libur akhir pekan per periode',
+    label: 'Libur Sabtu / Minggu per periode',
     module: 'attendance',
-    explain: 'Paling banyak sekian tanggal libur jatuh di Sabtu atau Minggu dalam satu periode.',
+    // Dihitung per hari sejak 8 Des 2026 (owner): isi 1 = maks 1 Sabtu DAN maks 1 Minggu per periode.
+    explain: 'Paling banyak sekian libur jatuh di hari Sabtu, dan sekian libur di hari Minggu, dalam satu periode (Sabtu dan Minggu dihitung terpisah).',
     type: { kind: 'integer', min: 0, max: 10 },
     unit: 'hari',
     targets: ['ALL'],

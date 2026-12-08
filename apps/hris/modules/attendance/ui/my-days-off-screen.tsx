@@ -12,6 +12,7 @@ import { Alert, Badge, Card } from '@/components/ui/surface';
 import { useToast } from '@/components/ui/toast';
 import { postJson } from '@/lib/post-json';
 import { cn } from '@/lib/cn';
+import { monopolyOf, weekendCounts, weekendDayOf } from '../rules/days-off';
 
 type Day = {
   date: string; weekend: boolean; mine: { origin: string; replacement: boolean; approved: boolean } | null; block: string | null; friends: string[]; closed: boolean;
@@ -20,7 +21,8 @@ type Day = {
 type Props = {
   today: string; periodStart: string; periodEnd: string; periods: string[]; phase: 'BEFORE' | 'OPEN' | 'LATE' | 'OVER';
   window: { opens: string; closes: string }; quota: number; picked: number; editable: boolean; late: boolean; earliest: string;
-  weekendMax: number; minGap: number; myDates: string[]; lockedDates: string[]; approvedDates: string[]; neighbours: string[]; marked: boolean; days: Day[];
+  weekendMax: number; minGap: number; history: string[]; myDates: string[]; lockedDates: string[]; approvedDates: string[]; neighbours: string[]; marked: boolean;
+  monopoly: Record<string, string[]>; days: Day[];
   requests: { id: number; workDate: string; label: string; status: string; statusLabel: string; by: string; reason: string }[];
   replacements: {
     id: number; workDate: string; chooseBy: string; status: string; statusLabel: string; chosenDate: string | null; movable: boolean;
@@ -29,7 +31,6 @@ type Props = {
 };
 
 const gapOf = (a: string, b: string) => Math.abs(Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`)) / 86_400_000;
-const isWeekend = (date: string) => [0, 6].includes(new Date(`${date}T00:00:00Z`).getUTCDay());
 
 function shortDate(date: string) {
   return new Date(`${date}T00:00:00Z`).toLocaleDateString('id-ID', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
@@ -53,6 +54,7 @@ export function MyDaysOffScreen(props: Props) {
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<{ rejected: { date: string; reason: string }[] } | null>(null);
   const [replacementChoice, setReplacementChoice] = useState<Record<number, string>>({});
+  const [monopolyAsk, setMonopolyAsk] = useState(false);
 
   async function send(body: Record<string, unknown>) {
     setBusy(true);
@@ -70,7 +72,8 @@ export function MyDaysOffScreen(props: Props) {
     if (day.block) return day.block;
     if (current.includes(day.date)) return null;
     if (current.some((date) => gapOf(date, day.date) < props.minGap)) return 'Terlalu dekat dengan libur lain';
-    if (isWeekend(day.date) && current.filter(isWeekend).length >= props.weekendMax) return 'Jatah akhir pekan terpakai';
+    const weekendDay = weekendDayOf(day.date);
+    if (weekendDay && weekendCounts(current)[weekendDay] >= props.weekendMax) return weekendDay === 'SAT' ? 'Jatah Sabtu terpakai' : 'Jatah Minggu terpakai';
     return null;
   }
 
@@ -91,7 +94,10 @@ export function MyDaysOffScreen(props: Props) {
     router.refresh();
   }
 
-  const weekendUsed = selected.filter(isWeekend).length;
+  const weekendUsed = weekendCounts(selected);
+  // Peringatan monopoli (owner 8 Des 2026): hanya tanggal BARU yang dipilih sekarang; tidak menolak, orangnya boleh tetap simpan.
+  const monopolyHits = selected.filter((date) => !props.myDates.includes(date))
+    .flatMap((date) => monopolyOf(date, [...props.history, ...selected]));
   const all = [...selected, ...props.neighbours].sort();
   const tooClose = all.some((date, index) => index > 0 && gapOf(all[index - 1], date) < props.minGap);
   const changed = selected.join() !== props.myDates.join();
@@ -182,6 +188,7 @@ export function MyDaysOffScreen(props: Props) {
                     : props.lockedDates.includes(date)
                       ? <Badge tone="info">Menunggu ACC · sudah berjalan</Badge>
                       : <Badge tone="warn">Menunggu ACC · masih bisa digeser</Badge>}
+                  {props.monopoly[date] && <span className="text-xs text-warn-fg">⚠️ {props.monopoly[date].join('; ')}</span>}
                 </li>
               ))}
             </ul>
@@ -218,15 +225,40 @@ export function MyDaysOffScreen(props: Props) {
             {selected.map((date) => <li key={date}>{shortDate(date)}</li>)}
             {!selected.length && <li>Tidak ada tanggal (semua dilepas)</li>}
           </ul>
-          <p className="text-sm">Akhir pekan: {weekendUsed} dari {props.weekendMax}</p>
+          <p className="text-sm">Sabtu: {weekendUsed.SAT} dari {props.weekendMax} · Minggu: {weekendUsed.SUN} dari {props.weekendMax}</p>
           <p className="text-sm">Jarak antar libur: {tooClose ? `kurang dari ${props.minGap} hari` : 'cukup'}</p>
-          {(weekendUsed > props.weekendMax || tooClose) && <Alert tone="warn">Tanggal yang melanggar aturan akan ditolak server saat disimpan.</Alert>}
+          {(weekendUsed.SAT > props.weekendMax || weekendUsed.SUN > props.weekendMax || tooClose) && (
+            <Alert tone="warn">Tanggal yang melanggar aturan akan ditolak server saat disimpan.</Alert>
+          )}
+          {monopolyHits.length > 0 && (
+            <Alert tone="warn">Pola libur Anda bisa dianggap memonopoli libur: {monopolyHits.map((hit) => `${shortDate(hit.date)} — ${hit.text}`).join('; ')}.</Alert>
+          )}
           <div className="flex gap-2">
             <Button variant="secondary" onClick={() => setStep(1)}>Kembali</Button>
-            <Button loading={busy} onClick={save}>Simpan</Button>
+            <Button loading={busy} onClick={() => (monopolyHits.length ? setMonopolyAsk(true) : save())}>Simpan</Button>
           </div>
         </Card>
       )}
+
+      <Dialog
+        open={monopolyAsk}
+        onClose={() => setMonopolyAsk(false)}
+        dismissible={false}
+        title="Peringatan: pola memonopoli libur"
+        footer={(
+          <>
+            <Button variant="secondary" onClick={() => { setMonopolyAsk(false); setStep(1); }}>Ganti tanggal</Button>
+            <Button loading={busy} onClick={async () => { setMonopolyAsk(false); await save(); }}>Tetap simpan</Button>
+          </>
+        )}
+      >
+        <ul className="list-disc pl-5">
+          {monopolyHits.map((hit) => <li key={`${hit.date}-${hit.with}`}>{shortDate(hit.date)}: {hit.text}</li>)}
+        </ul>
+        <p className="mt-2">
+          Libur tetap bisa disimpan, tetapi Anda bisa saja terkena denda karena memonopoli libur. Kepala cabang melihat tanda ini saat meng-ACC.
+        </p>
+      </Dialog>
 
       <Dialog open={result != null && result.rejected.length > 0} onClose={() => setResult(null)} title="Sebagian tanggal ditolak"
         footer={<Button onClick={() => setResult(null)}>OK, paham</Button>}>

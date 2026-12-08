@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  DAY_OFF_MARKS_FROM, acceptDates, branchCap, dateBlock, markDueAfter, marksCount, newcomerGraceEnds, periodRange, proratedQuota, swapAnswerBy, windowOf, windowPhase,
+  DAY_OFF_MARKS_FROM, acceptDates, branchCap, dateBlock, markDueAfter, marksCount, monopolyOf, newcomerGraceEnds, periodRange, proratedQuota, swapAnswerBy, windowOf, windowPhase,
   replacementChooseBy, type PickContext,
 } from './days-off';
 import { dayStatus } from './review';
@@ -39,10 +39,17 @@ describe('jarak dan akhir pekan (KEH-134, W31)', () => {
   it('jarak dihitung lintas periode: Sabtu 24 Okt dan Selasa 27 Okt ditolak', () => {
     expect(dateBlock('2026-10-27', context({ otherDates: ['2026-10-24'] }))).toBe('TOO_CLOSE');
   });
-  it('paling banyak 1 Sabtu atau Minggu per periode', () => {
-    const ctx = context({ otherDates: ['2026-10-31'] });
-    expect(dateBlock('2026-11-14', ctx)).toBe('WEEKEND_USED');
+  it('Sabtu dan Minggu dihitung terpisah: maks 1 Sabtu + 1 Minggu per periode (owner 8 Des 2026)', () => {
+    const ctx = context({ otherDates: ['2026-10-31'] }); // Sabtu
+    expect(dateBlock('2026-11-14', ctx)).toBe('SATURDAY_USED');
+    expect(dateBlock('2026-11-08', ctx)).toBeNull(); // Minggu masih boleh
     expect(dateBlock('2026-11-11', ctx)).toBeNull();
+    const both = context({ otherDates: ['2026-10-31', '2026-11-08'] });
+    expect(dateBlock('2026-11-22', both)).toBe('SUNDAY_USED');
+    expect(dateBlock('2026-11-21', both)).toBe('SATURDAY_USED');
+  });
+  it('Sabtu dan Minggu di minggu yang sama tetap ditolak oleh jarak', () => {
+    expect(dateBlock('2026-11-01', context({ otherDates: ['2026-10-31'] }))).toBe('TOO_CLOSE');
   });
   it('akhir pekan periode tetangga tidak memakai jatah periode ini', () => {
     expect(dateBlock('2026-11-07', context({ otherDates: ['2026-10-17'] }))).toBeNull();
@@ -135,5 +142,23 @@ describe('tanda tidak memilih libur (owner 8 Des 2026)', () => {
     expect(marksCount('2026-11-26')).toBe(false);
     expect(marksCount('2026-12-26')).toBe(true);
     expect(marksCount('2027-01-26')).toBe(true);
+  });
+});
+
+describe('peringatan monopoli libur (owner 8 Des 2026, hanya peringatan)', () => {
+  it('A: hari yang sama dua minggu berturut-turut, juga lintas periode', () => {
+    expect(monopolyOf('2026-11-13', ['2026-11-06']).map((hit) => hit.kind)).toEqual(['SAME_WEEKDAY']);
+    expect(monopolyOf('2026-11-13', ['2026-11-20'])[0].with).toBe('2026-11-20');
+    expect(monopolyOf('2026-10-27', ['2026-10-20']).map((hit) => hit.kind)).toEqual(['SAME_WEEKDAY']);
+    expect(monopolyOf('2026-11-13', ['2026-11-27'])).toEqual([]);
+  });
+  it('B: Sabtu (atau Minggu) yang sama di periode sebelum/sesudahnya', () => {
+    expect(monopolyOf('2026-11-14', ['2026-12-05']).map((hit) => hit.kind)).toEqual(['SAME_WEEKEND']);
+    expect(monopolyOf('2026-11-14', ['2026-10-17']).map((hit) => hit.kind)).toEqual(['SAME_WEEKEND']);
+    expect(monopolyOf('2026-11-14', ['2026-11-29'])).toEqual([]); // Minggu periode berikut ≠ Sabtu
+    expect(monopolyOf('2026-11-14', ['2027-01-02'])).toEqual([]); // dua periode sesudahnya
+  });
+  it('tanggal itu sendiri tidak dihitung', () => {
+    expect(monopolyOf('2026-11-14', ['2026-11-14'])).toEqual([]);
   });
 });
