@@ -20,6 +20,7 @@ import { accountNames, loadPeriodPeople, type PayrollPerson } from './data';
 import { wibTime } from './payslip';
 import { loadWeeklyRates } from './weekly-rates';
 import { lockedSlipPeriods } from './weekly-paid';
+import { activeSettlementsOf, settledUpToByPeriod } from './settlement-data';
 import { monthlyPayDate } from './pay-date';
 
 // Uang mingguan staf (gaji 2 jenis tahap 2): daftar per minggu Selasa–Senin, Bayar (Finance/Pemilik/GM), Batal bayar, slip.
@@ -73,7 +74,25 @@ async function computeFor(person: PayrollPerson, week: StaffWeek, rates: Awaited
     periodStart: l.periodStart, days: l.dates.length,
     text: `Kerja ${datesText(l.dates)} (${l.dates.length} hari, gaji ${periodName(l.periodStart)}) sudah dibayar lewat gaji bulanan tanggal ${longDate(await monthlyPayDate(l.periodStart))}, karena slip bulanannya sudah ditutup. Tidak dibayar lagi di uang mingguan.`,
   })));
-  const lines = computed.lines.map((l) => (locked.has(l.periodStart) ? { ...l, dates: [], amount: 0 } : l));
+  // Penggajian tahap 2: hari sampai tanggal pelunasan gaji sudah dibayar lewat pelunasan, tidak dibayar mingguan lagi.
+  const settledUpTo = settledUpToByPeriod(await activeSettlementsOf([person.id]), person.id);
+  for (const l of computed.lines) {
+    const upTo = settledUpTo.get(l.periodStart);
+    if (!upTo || locked.has(l.periodStart)) continue;
+    const covered = l.dates.filter((d) => d <= upTo);
+    if (!covered.length) continue;
+    inMonthly.push({
+      periodStart: l.periodStart, days: covered.length,
+      text: `Kerja ${datesText(covered)} (${covered.length} hari) sudah dibayar lewat pelunasan gaji sampai ${longDate(upTo)}. Tidak dibayar lagi di uang mingguan.`,
+    });
+  }
+  const lines = computed.lines.map((l) => {
+    if (locked.has(l.periodStart)) return { ...l, dates: [], amount: 0 };
+    const upTo = settledUpTo.get(l.periodStart);
+    if (!upTo) return l;
+    const dates = l.dates.filter((d) => d > upTo);
+    return dates.length === l.dates.length ? l : { ...l, dates, amount: dates.length * l.dailyRate };
+  });
   return {
     person, tracked, lines, days: lines.reduce((s, l) => s + l.dates.length, 0), amount: lines.reduce((s, l) => s + l.amount, 0),
     forfeited: forfeited(person.lastStatus), hasRate: computed.lines.some((l) => l.dailyRate > 0), inMonthly,
@@ -128,7 +147,7 @@ export async function weeklyPayScreen(actor: Actor | null, weekKeyInput: string 
     });
     const blocked = computed.forfeited ? 'Berhenti tanpa pemberitahuan: uang mingguan hangus.'
       : !computed.tracked ? 'Tidak diabsen di HRIS: hari hadir tidak bisa dihitung.'
-        : computed.amount <= 0 ? (computed.inMonthly.length ? 'Hari hadir minggu ini sudah ikut gaji bulanan (slipnya sudah ditutup).' : 'Tidak ada hari Hadir minggu ini.') : null;
+        : computed.amount <= 0 ? (computed.inMonthly.length ? 'Hari hadir minggu ini sudah dibayar lewat gaji bulanan atau pelunasan gaji.' : 'Tidak ada hari Hadir minggu ini.') : null;
     rows.push({
       employeeId: person.id, name: person.name, branchName: person.branchName, positionName: person.positionName,
       lines: computed.lines.map(lineView), days: computed.days, amount: computed.amount,
@@ -209,7 +228,7 @@ export async function payWeekly(actor: Actor | null, input: WeeklyPayInput, anno
     const computed = await computeFor(person, week, rates, now);
     if (computed.forfeited) { outcomes.push(out('FAILED', 'Berhenti tanpa pemberitahuan: uang mingguan hangus.')); continue; }
     if (!computed.tracked) { outcomes.push(out('FAILED', 'Tidak diabsen di HRIS.')); continue; }
-    if (computed.amount <= 0) { outcomes.push(out('FAILED', computed.inMonthly.length ? 'Hari hadir minggu ini sudah ikut gaji bulanan.' : 'Tidak ada hari Hadir minggu ini.')); continue; }
+    if (computed.amount <= 0) { outcomes.push(out('FAILED', computed.inMonthly.length ? 'Hari hadir minggu ini sudah dibayar lewat gaji bulanan atau pelunasan gaji.' : 'Tidak ada hari Hadir minggu ini.')); continue; }
     const periodsPaid = computed.lines.filter((l) => l.dates.length > 0).map((l) => l.periodStart);
     try {
       await db.transaction(async (tx) => {

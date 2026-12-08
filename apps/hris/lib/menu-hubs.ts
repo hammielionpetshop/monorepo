@@ -53,6 +53,7 @@ export const PAYROLL_HUBS: MenuHub[] = [
         label: 'Bayar Gaji',
         links: [
           { href: '/payroll/weekly-pay', label: 'Uang Mingguan (Selasa)', action: 'weekly_pay.pay' },
+          { href: '/payroll/settle', label: 'Pelunasan Gaji', action: 'payslip.pay' },
           { href: '/payroll/pay-schedule', label: 'Gaji Bulanan (Jadwal Bayar)', action: ['payslip.pay', 'pay_schedule.view'], under: ['/payroll/pay', '/payroll/off-slip'] },
         ],
       },
