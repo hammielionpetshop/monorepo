@@ -50,7 +50,7 @@ export function MyPayScreen({ data, tab }: { data: Data; tab: MyPayTab }) {
 
       <PayIssuesBox issues={data.issues} consequence={data.consequence} />
 
-      <div className="grid grid-cols-3 gap-2">
+      {!(tab === 'ringkasan' && data.plan) && <div className="grid grid-cols-3 gap-2">
         <Card className="p-3 sm:p-3">
           <p className="text-xs text-ink-muted">{data.slip?.upToText ? `Pendapatan s.d. ${data.slip.upToText}` : `Pendapatan periode ini${data.head.estimate ? ' (perkiraan)' : ''}`}</p>
           <p className="font-semibold tabular-nums">{rupiah(data.head.income)}</p>
@@ -64,7 +64,7 @@ export function MyPayScreen({ data, tab }: { data: Data; tab: MyPayTab }) {
           <p className="font-semibold tabular-nums">{rupiah(data.head.pending)}</p>
           {data.head.pending > 0 && data.head.pendingDue && <p className="text-xs text-ink-muted">jatuh bayar {data.head.pendingDue}</p>}
         </Card>
-      </div>
+      </div>}
 
       <nav className="flex flex-wrap gap-1" aria-label="Tab Pendapatan Saya">
         {MY_PAY_TABS.map((t) => (
@@ -84,6 +84,7 @@ export function MyPayScreen({ data, tab }: { data: Data; tab: MyPayTab }) {
 }
 
 function SummaryTab({ data }: { data: Data }) {
+  if (data.plan) return <PlanSummary plan={data.plan} claims={data.claims} />;
   if (!data.slip && !data.claims.length && !data.weekly?.rows.length) return <Empty what="pendapatan" />;
   const twoKinds = Boolean(data.weekly?.rows.length);
   return (
@@ -112,6 +113,101 @@ function SummaryTab({ data }: { data: Data }) {
           <p>{c.paymentText ?? 'Belum dibayar.'}</p>
         </Card>
       ))}
+    </div>
+  );
+}
+
+type Plan = NonNullable<Data['plan']>;
+
+const pm = (estimate: boolean) => (estimate ? '± ' : '');
+const money = (amount: number | null, estimate: boolean) => (amount == null ? '—' : `${pm(estimate)}${rupiah(amount)}`);
+
+/** Titik di jadwal: penuh = sudah diterima, cincin = berjalan/nanti, kotak = gaji bulanan. */
+function PlanDot({ status }: { status: Plan['rows'][number]['status'] }) {
+  const cls = status === 'DONE' ? 'rounded-full bg-ok-fg' : status === 'NOW' ? 'rounded-full border-2 border-ok-fg'
+    : status === 'WARN' ? 'rounded-full border-2 border-warn-fg' : status === 'MONTHLY' ? 'rounded-sm border-2 border-info-fg' : 'rounded-full border-2 border-line';
+  return <span aria-hidden="true" className={`mt-1 size-3 flex-none ${cls}`} />;
+}
+
+/**
+ * Tampilan Gaji Saya "Opsi A + C" (owner 8 Des 2026): gaji utama + cara bayarnya, yang diterima sebulan (dua bagian),
+ * dan jadwal tiap Selasa + gaji bulanan. Angka ± = perkiraan dari rencana kerja.
+ */
+function PlanSummary({ plan, claims }: { plan: Plan; claims: Data['claims'] }) {
+  const monthlyRow = plan.rows.find((r) => r.kind === 'MONTHLY');
+  return (
+    <div className="space-y-3">
+      <section className="space-y-1 rounded-card border border-ok-fg/30 bg-ok-bg p-4 text-ink">
+        <p className="flex items-center gap-2 text-sm text-ok-fg">Gaji utama Anda <NewBadge feature="fitur/gaji-saya-sebulan" /></p>
+        <p className="text-3xl font-bold leading-tight text-ok-fg tabular-nums">{rupiah(plan.main)} <span className="text-base font-medium">/ bulan</span></p>
+        <p className="text-sm">Sebagian dibayar tiap Selasa sebagai uang mingguan: <b>{rupiah(plan.rate)} × hari hadir</b>. Sisanya dibayar {monthlyRow?.date ? `tanggal ${Number(monthlyRow.date.slice(8, 10))}` : 'tanggal 1'}.</p>
+      </section>
+
+      <Card className="space-y-1.5 text-sm">
+        <p className="font-semibold">Yang Anda terima bulan ini</p>
+        <p className="text-ink-muted">Periode {plan.periodText}</p>
+        <p className="flex justify-between gap-2"><span>Gaji utama</span><span className="tabular-nums">{rupiah(plan.baseAmount)}</span></p>
+        {plan.baseNote && <p className="text-xs text-ink-muted">{plan.baseNote}</p>}
+        {plan.income.map((l) => <p key={l.key} className="flex justify-between gap-2"><span>+ {l.label}</span><span className="tabular-nums">{rupiah(l.amount)}</span></p>)}
+        {plan.deductions.map((d) => <p key={d.key} className="flex justify-between gap-2"><span>− {d.label}</span><span className="tabular-nums">{rupiah(d.amount)}</span></p>)}
+        <p className="flex items-baseline justify-between gap-2 border-t border-line pt-2">
+          <b>Diterima dalam sebulan</b><b className="text-xl tabular-nums">{money(plan.total.amount, plan.total.estimate)}</b>
+        </p>
+        {plan.carried > 0 && <p className="text-xs text-ink-muted">Sisa potongan {rupiah(plan.carried)} dibawa ke slip berikutnya.</p>}
+        <div className="grid grid-cols-2 gap-2 pt-1">
+          <div className="rounded-md bg-ok-bg p-2.5">
+            <p className="text-xs text-ink-muted">① Uang mingguan</p>
+            <p className="font-bold tabular-nums">{money(plan.weekly.amount, plan.weekly.estimate)}</p>
+            <p className="text-xs text-ink-muted">{plan.weekly.amount == null ? `${rupiah(plan.rate)} × hari hadir` : `${pm(plan.weekly.estimate)}${plan.weekly.days} hari × ${rupiah(plan.rate)}`}, tiap Selasa</p>
+          </div>
+          <div className="rounded-md bg-info-bg p-2.5">
+            <p className="text-xs text-ink-muted">② Gaji bulanan</p>
+            <p className="font-bold tabular-nums">{money(plan.monthly.amount, plan.monthly.estimate)}</p>
+            <p className="text-xs text-ink-muted">Sisanya{plan.monthly.date ? `, ${longDate(plan.monthly.date)}` : ''}</p>
+          </div>
+        </div>
+      </Card>
+
+      <Card className="text-sm">
+        <p className="mb-2 font-semibold">Kapan uangnya diterima</p>
+        <ul>
+          {plan.rows.map((r) => {
+            const href = r.kind === 'MONTHLY' ? `/earnings/payslips/${plan.slipId}` : r.weekStart ? `/earnings/weekly?minggu=${r.weekStart}` : null;
+            const body = (
+              <span className="flex gap-3 py-2">
+                <PlanDot status={r.status} />
+                <span className="flex flex-1 flex-col">
+                  <span className="flex justify-between gap-2"><b>{r.dateText}</b><span className={r.estimate ? 'tabular-nums' : 'font-semibold tabular-nums'}>{money(r.amount, r.estimate)}</span></span>
+                  <span className="text-ink-muted">
+                    {r.title}{r.detail ? ` · ${r.detail}` : ''}
+                    {r.statusLabel ? <> · <span className={r.status === 'DONE' ? 'font-semibold text-ok-fg' : r.status === 'WARN' ? 'font-semibold text-warn-fg' : ''}>{r.statusLabel}</span></> : null}
+                  </span>
+                </span>
+              </span>
+            );
+            return <li key={r.key} className="border-t border-line">{href ? <Link href={href} className="block hover:bg-canvas">{body}</Link> : body}</li>;
+          })}
+        </ul>
+        <p className="flex justify-between gap-2 border-t-2 border-ink pt-2 font-bold"><span>Jumlah sebulan</span><span className="tabular-nums">{money(plan.total.amount, plan.total.estimate)}</span></p>
+      </Card>
+
+      {claims.map((c) => (
+        <Card key={c.id} className="space-y-1 text-sm">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <p className="font-medium">Bayar di luar slip: {c.label}</p>
+            <Badge tone={c.paymentText ? 'ok' : 'info'}>{c.status}</Badge>
+          </div>
+          <p className="font-semibold tabular-nums">{rupiah(c.amount)}</p>
+          <p>{c.paymentText ?? 'Belum dibayar.'}</p>
+        </Card>
+      ))}
+
+      <p className="px-1 text-xs text-ink-muted">
+        Tanda ± = perkiraan bila hadir sesuai jadwal; berubah bila ada hari tidak hadir, bonus, atau potongan baru.
+        {plan.unpickedDaysOff > 0 && ` Anda belum memilih ${plan.unpickedDaysOff} hari libur periode ini, jadi perkiraan hari hadir bisa kelebihan.`}
+        {plan.unplannable && ' Hari hadir minggu mendatang belum bisa diperkirakan karena absen Anda tidak dihitung lewat HRIS.'}
+        {' '}Uang mingguan bukan tambahan gaji, melainkan bagian dari gaji utama yang dibayar lebih dulu. Ketuk satu baris untuk melihat slipnya.
+      </p>
     </div>
   );
 }
