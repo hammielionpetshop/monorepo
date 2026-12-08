@@ -14,6 +14,7 @@ import { ProofPhotoLink } from '@/components/ui/proof-photo-field'
 import { NewBadge } from '@/components/ui/new-badge'
 import { groupPayablesBySupplier, isPayable, isWaiting, isWaivable, remainingOf } from '../_lib/payable-state'
 import { SupplierGroupsTable } from './supplier-groups-table'
+import { SupplierBulkPayPanel } from './supplier-bulk-pay-panel'
 
 const ALL = 'ALL'
 const FILTERS_STORAGE_KEY = 'po-supplier-payables'
@@ -48,7 +49,7 @@ interface Props {
   /** Dari link "Lihat di Hutang Supplier" di detail PO (?q=No. PO). */
   initialSearch: string | null
   /** Layar kerja satu supplier di satu cabang: data sudah disaring server, filter supplier/cabang disembunyikan. */
-  workScope?: { supplierId: number; supplierName: string; branchName: string }
+  workScope?: { supplierId: number; supplierName: string; branchId: number; branchName: string }
 }
 
 type ViewMode = 'SUPPLIER' | 'BILL'
@@ -68,6 +69,8 @@ export function SupplierPayablesClient({ payables, canPay, canWaive, paymentMeth
   const [historyRow, setHistoryRow] = useState<SupplierPayable | null>(null)
   const [waivingRow, setWaivingRow] = useState<SupplierPayable | null>(null)
   const [successMsg, setSuccessMsg] = useState<string | null>(null)
+  // Tahap 2: centang tagihan untuk Bayar Sekaligus (layar kerja saja).
+  const [checked, setChecked] = useState<Set<number>>(() => new Set())
 
   useEffect(() => {
     if (!initialSearch) return
@@ -164,6 +167,28 @@ export function SupplierPayablesClient({ payables, canPay, canWaive, paymentMeth
     (s, p) => s + p.payments.filter(pay => pay.method === 'RETUR' || pay.method === 'BATAL RETUR').reduce((a, pay) => a + pay.amount, 0),
     0,
   )
+  const bulkEnabled = !!workScope && canPay
+  const payableOnes = useMemo(() => payables.filter(isPayable), [payables])
+  const selectedBills = useMemo(() => payableOnes.filter(p => checked.has(p.id)), [payableOnes, checked])
+
+  // Sesudah data dimuat ulang, buang centang tagihan yang sudah lunas/tertutup.
+  useEffect(() => {
+    setChecked(prev => {
+      const ids = new Set(payableOnes.map(p => p.id))
+      const next = new Set([...prev].filter(id => ids.has(id)))
+      return next.size === prev.size ? prev : next
+    })
+  }, [payableOnes])
+
+  const toggleChecked = useCallback((id: number) => {
+    setChecked(prev => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }, [])
+
   const creditBySupplier = new Map(supplierCredits.map(c => [c.supplierId, c.balance]))
   const visibleCredits = supplierCredits.filter(c =>
     workScope ? c.supplierId === workScope.supplierId : supplierFilter === ALL || c.supplierId === Number(supplierFilter)
@@ -175,6 +200,24 @@ export function SupplierPayablesClient({ payables, canPay, canWaive, paymentMeth
     if (key === 'OVERDUE') return overdueOnes.length
     if (key === 'WAITING') return waitingOnes.length
     return scoped.filter(p => p.status === key).length
+  }
+
+  const selectColumn: ColumnDef<SupplierPayable> = {
+    id: 'select',
+    header: '',
+    cell: ({ row }) => {
+      const p = row.original
+      if (!isPayable(p)) return null
+      return (
+        <input
+          type="checkbox"
+          checked={checked.has(p.id)}
+          onChange={() => toggleChecked(p.id)}
+          aria-label={`Centang ${p.poNumber} untuk Bayar Sekaligus`}
+          className="h-4 w-4 cursor-pointer"
+        />
+      )
+    },
   }
 
   const allColumns: ColumnDef<SupplierPayable>[] = [
@@ -356,7 +399,10 @@ export function SupplierPayablesClient({ payables, canPay, canWaive, paymentMeth
   ]
 
   const columns = workScope
-    ? allColumns.filter(c => !('accessorKey' in c) || (c.accessorKey !== 'supplierName' && c.accessorKey !== 'branchName'))
+    ? [
+        ...(bulkEnabled ? [selectColumn] : []),
+        ...allColumns.filter(c => !('accessorKey' in c) || (c.accessorKey !== 'supplierName' && c.accessorKey !== 'branchName')),
+      ]
     : allColumns
 
   return (
@@ -422,7 +468,9 @@ export function SupplierPayablesClient({ payables, canPay, canWaive, paymentMeth
         <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
           <p className="font-semibold">Saldo di Supplier (kelebihan retur)</p>
           <p className="text-xs text-emerald-800 mt-0.5">
-            Dipakai saat mencatat pembayaran tagihan supplier itu — pilih &quot;Bayar dari Saldo Supplier&quot;.
+            {workScope
+              ? 'Dipakai lewat "Potong Saldo Supplier dulu" di Bayar Sekaligus, atau "Bayar dari Saldo Supplier" di Catat Pembayaran per tagihan.'
+              : 'Dipakai saat mencatat pembayaran tagihan supplier itu — pilih "Bayar dari Saldo Supplier".'}
             {workScope && ' Saldo ini milik supplier untuk semua cabang: bila dipakai di sini, saldo di cabang lain ikut berkurang.'}
           </p>
           <ul className="mt-2 flex flex-wrap gap-x-6 gap-y-1">
@@ -433,6 +481,25 @@ export function SupplierPayablesClient({ payables, canPay, canWaive, paymentMeth
             ))}
           </ul>
         </div>
+      )}
+
+      {bulkEnabled && workScope && payableOnes.length > 0 && (
+        <SupplierBulkPayPanel
+          supplierId={workScope.supplierId}
+          branchId={workScope.branchId}
+          selected={selectedBills}
+          payableCount={payableOnes.length}
+          creditBalance={creditBySupplier.get(workScope.supplierId) ?? 0}
+          paymentMethods={paymentMethods}
+          today={today}
+          onSelectAll={() => setChecked(new Set(payableOnes.map(p => p.id)))}
+          onClear={() => setChecked(new Set())}
+          onSaved={(message) => {
+            setChecked(new Set())
+            setSuccessMsg(message)
+            router.refresh()
+          }}
+        />
       )}
 
       <div className={`flex flex-wrap items-center justify-between gap-3 ${bySupplier ? '' : 'border-b border-border'}`}>

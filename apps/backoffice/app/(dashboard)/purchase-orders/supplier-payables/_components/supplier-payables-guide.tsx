@@ -7,6 +7,8 @@ import { Guide, Menu, rp, Spot, type GuideStep } from '@/components/guide'
  * dan supplier-payables-client.tsx mode layar kerja — bila kolom/tombolnya diubah, ubah juga contoh ini.
  * Angka contoh: Supplier Contoh punya 3 tagihan di Toko Contoh A (Rp 4.500.000, 1 lewat jatuh tempo
  * Rp 1.500.000) dan 1 tagihan di Toko Contoh B (Rp 2.000.000); saldo di supplier Rp 250.000.
+ * Bayar Sekaligus (supplier-bulk-pay-panel.tsx): PO-TCA-0012 (sisa 1.500.000) + PO-TCA-0019 (sisa 1.800.000)
+ * dicentang = 3.300.000; saldo 250.000 dipotong dulu, uang 3.050.000 → keduanya lunas.
  */
 
 const th = 'px-2 py-1.5 font-medium'
@@ -154,6 +156,22 @@ function WorkExample({ f, n }: { f: string; n: number }) {
       <Spot {...s('credit')} as="div" className="rounded-lg border border-emerald-200 bg-emerald-50 p-2 text-xs text-emerald-900">
         <span className="font-semibold">Saldo di Supplier (kelebihan retur)</span> — Supplier Contoh: <span className="font-semibold">{rp(250_000)}</span>
       </Spot>
+      <Spot {...s('bulk')} as="div" className="rounded-lg border border-primary/30 bg-primary/5 p-2 text-xs space-y-1.5">
+        <div className="flex justify-between"><span className="font-semibold">Bayar Sekaligus</span><span className="text-primary">Centang semua (3)</span></div>
+        <div className="grid grid-cols-3 gap-2">
+          <div className="rounded border border-border bg-background p-1.5">Sisa tagihan dicentang<div className="font-semibold">{rp(3_300_000)}</div><div className="text-muted-foreground">2 tagihan</div></div>
+          <div className="col-span-2 space-y-1">
+            <div className="rounded border border-emerald-200 bg-emerald-50 px-1.5 py-1 text-emerald-900">☑ Potong Saldo Supplier dulu — tersedia {rp(250_000)}</div>
+            <div>Uang Dibayar <span className="rounded border border-border bg-background px-1.5 py-0.5">{rp(3_050_000)}</span> <span className="text-primary">Isi pas (lunasi semua)</span></div>
+          </div>
+        </div>
+        <div className="text-muted-foreground">Metode · Dibayar dari · No. Bukti · Tanggal · Keterangan · foto bukti</div>
+        <div className="rounded border border-border bg-background p-1.5">
+          PO-TCA-0012: saldo {rp(250_000)} + uang {rp(1_250_000)} → <span className="text-green-700">lunas</span><br />
+          PO-TCA-0019: uang {rp(1_800_000)} → <span className="text-green-700">lunas</span>
+        </div>
+        <div className="text-right"><span className="rounded-md bg-primary px-2 py-1 text-primary-foreground">Simpan Pembayaran</span></div>
+      </Spot>
       <Spot {...s('tabs')} as="div" className="flex flex-wrap gap-3 p-1 text-xs">
         <span className="border-b-2 border-primary font-medium text-primary">Belum Lunas 3</span>
         <span className="text-muted-foreground">Terlambat 1</span>
@@ -166,6 +184,7 @@ function WorkExample({ f, n }: { f: string; n: number }) {
         <table className="w-full min-w-[720px] text-xs">
           <thead className="text-muted-foreground">
             <tr className="border-b border-border">
+              <th className={th} />
               <th className={`${th} text-left`}>No. PO</th>
               <th className={`${th} text-left`}>Diterima</th>
               <th className={`${th} text-left`}>Jatuh Tempo</th>
@@ -177,6 +196,7 @@ function WorkExample({ f, n }: { f: string; n: number }) {
           </thead>
           <tbody>
             <tr className="border-b border-border">
+              <td className={td}><Spot {...s('check')} className="px-1">☑</Spot></td>
               <td className={td}><span className="opacity-50 font-mono">PO-TCA-0012</span></td>
               <td className={td}><span className="opacity-50">02 Nov 2026</span></td>
               <td className={td}>
@@ -191,6 +211,7 @@ function WorkExample({ f, n }: { f: string; n: number }) {
               </td>
             </tr>
             <tr>
+              <td className={td}><Spot {...s('check')} className="px-1">☑</Spot></td>
               <td className={td}><span className="opacity-50 font-mono">PO-TCA-0019</span></td>
               <td className={td}><span className="opacity-50">25 Nov 2026</span></td>
               <td className={td}><span className="opacity-50">25 Des 2026</span></td>
@@ -225,8 +246,37 @@ const WORK_STEPS: GuideStep[] = [
     title: 'Saldo di supplier',
     body: (
       <>
-        <p>Kelebihan retur barang ke supplier ini yang belum terpakai. Saldo bisa dipakai membayar tagihan: centang <strong>Bayar dari Saldo Supplier</strong> di jendela Catat Pembayaran. Tidak ada uang yang keluar.</p>
+        <p>Kelebihan retur barang ke supplier ini yang belum terpakai. Saldo bisa dipakai membayar tagihan: centang <strong>Potong Saldo Supplier dulu</strong> di kotak Bayar Sekaligus, atau <strong>Bayar dari Saldo Supplier</strong> di jendela Catat Pembayaran per tagihan. Untuk bagian yang dibayar saldo, tidak ada uang yang keluar.</p>
         <p>Saldo ini milik supplier untuk <strong>semua cabang</strong>: kalau dipakai di cabang ini, saldo yang terlihat di cabang lain ikut berkurang.</p>
+      </>
+    ),
+  },
+  {
+    focus: 'check',
+    title: 'Centang tagihan yang dibayar',
+    body: (
+      <>
+        <p><strong>Baru (8 Des 2026).</strong> Dikerjakan oleh <strong>Owner, GM, Kepala Toko, atau Finance</strong>. Centang kotak di kiri tagihan yang mau dibayar. Kotak hanya ada di tagihan yang bisa dibayar (bukan yang Menunggu Faktur, Lunas, atau Dihapus).</p>
+        <p>Tombol <strong>Centang semua</strong> di kotak Bayar Sekaligus mencentang semua tagihan yang bisa dibayar; <strong>Hapus centang</strong> mengosongkannya.</p>
+      </>
+    ),
+  },
+  {
+    focus: 'bulk',
+    title: 'Bayar Sekaligus',
+    body: (
+      <>
+        <p><strong>Baru (8 Des 2026).</strong> Satu kali simpan untuk banyak tagihan. Isi berurutan:</p>
+        <ol className="ml-5 list-decimal">
+          <li>Lihat <strong>Sisa tagihan dicentang</strong> — jumlah yang harus dibayar.</li>
+          <li>Bila supplier punya saldo, centang <strong>Potong Saldo Supplier dulu</strong> bila mau dipakai. Saldo dipotong lebih dulu ke tagihan paling lama.</li>
+          <li>Isi <strong>Uang Dibayar</strong> — uang yang benar-benar ditransfer/dibayar tunai. Tombol <strong>Isi pas</strong> mengisi jumlah yang melunasi semua tagihan dicentang (sesudah dipotong saldo). Bila saldo sudah cukup, biarkan kosong.</li>
+          <li>Pilih <strong>Metode Pembayaran</strong> dan <strong>Dibayar dari</strong> (brankas untuk tunai, rekening untuk transfer). Isi No. Bukti, foto bukti, dan Keterangan bila ada.</li>
+          <li>Periksa <strong>Pembagian</strong>: uang dibagi mulai dari tagihan paling lama; tiap baris menunjukkan lunas atau sisanya.</li>
+          <li>Tekan <strong>Simpan Pembayaran</strong>.</li>
+        </ol>
+        <p>Bila uang <strong>kurang</strong>, muncul jendela yang wajib dijawab: <strong>Periksa lagi</strong> atau <strong>Ya, simpan</strong> — tagihan yang belum tertutup tetap menjadi hutang. Bila uang <strong>lebih</strong> dari sisa tagihan dicentang, tidak bisa disimpan: kurangi nominal atau centang tagihan lain.</p>
+        <p>Akibat: tiap tagihan mendapat baris pembayaran sendiri di <strong>Riwayat</strong> (bisa dua baris: Saldo Supplier dan uang), uang tercatat keluar dari Tempat Uang yang dipilih, dan saldo supplier berkurang. Pembayaran tidak bisa diubah atau dihapus; bila salah catat, laporkan ke Owner/GM.</p>
       </>
     ),
   },
@@ -246,10 +296,10 @@ const WORK_STEPS: GuideStep[] = [
   },
   {
     focus: 'pay',
-    title: 'Catat Pembayaran',
+    title: 'Catat Pembayaran (per tagihan)',
     body: (
       <>
-        <p>Dikerjakan oleh <strong>Owner, GM, Kepala Toko, atau Finance</strong>. Satu tagihan dibayar satu per satu. Di jendela yang muncul isi:</p>
+        <p>Dikerjakan oleh <strong>Owner, GM, Kepala Toko, atau Finance</strong>. Untuk membayar satu tagihan saja; banyak tagihan lebih cepat lewat Bayar Sekaligus. Di jendela yang muncul isi:</p>
         <ol className="ml-5 list-decimal">
           <li><strong>Nominal</strong> — terisi sisa tagihan; ubah bila bayar sebagian.</li>
           <li><strong>Tanggal Bayar</strong> dan <strong>Metode Pembayaran</strong>.</li>
