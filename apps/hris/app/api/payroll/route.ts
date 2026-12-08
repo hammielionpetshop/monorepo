@@ -29,7 +29,9 @@ export const dynamic = 'force-dynamic';
 
 const id = z.number().int().positive();
 const lines = z.array(z.object({ componentTypeId: id, amount: z.number().int() })).max(30);
-const reason = z.string().max(500);
+// Tidak dikirim = kosong; layanan yang mewajibkan alasan menolaknya sendiri dengan pesan yang jelas
+// (layar pengaturan gaji tanpa kotak Alasan sejak 7 Des 2026).
+const reason = z.string().max(500).default('');
 
 const bodySchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('change'), employeeId: id, effectiveFrom: z.string().max(10), lines, reason }),
