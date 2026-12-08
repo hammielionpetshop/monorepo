@@ -467,10 +467,11 @@ export const SETTINGS_GUIDES: Record<string, SettingsGuide> = {
     example: 'Gaji total Rp3.000.000, tarif harian Rp60.000. Minggu ini Anda Hadir 6 hari → Selasa depan menerima Rp360.000 dan tampil "Sudah diterima". Di akhir periode, kalau uang mingguan yang sudah diterima Rp1.500.000 dan potongan Rp20.000, gaji bulanan tanggal 1 = Rp3.000.000 − Rp1.500.000 − Rp20.000 = Rp1.480.000.',
     steps: [
       'Pilih periode (26 s.d. 25), lalu tekan "Tampilkan".',
-      'Lihat tiga angka di atas: Pendapatan periode ini, Sudah diterima (termasuk uang mingguan), Belum diterima.',
-      'Di tab Ringkasan, kartu "Uang mingguan" menampilkan tiap minggu Selasa–Senin: sudah diterima tanggal berapa, atau akan dibayar Selasa kapan.',
-      'Ketuk satu minggu untuk melihat slip uang mingguannya: tanggal Hadir, tarif, dan cara bayar. Slip bisa dicetak atau disimpan sebagai PDF.',
-      'Ketuk kartu gaji bulanan untuk melihat sisa gaji yang dibayar tanggal 1, berikut potongannya.',
+      'Di tab Ringkasan, kotak hijau "Gaji utama Anda" menampilkan gaji sebulan dan tarif uang mingguan (tarif × hari hadir, tiap Selasa).',
+      'Kartu "Yang Anda terima bulan ini": gaji utama, ditambah bonus, dikurangi potongan = "Diterima dalam sebulan". Di bawahnya dua bagian: ① uang mingguan dan ② gaji bulanan (sisanya, tanggal 1).',
+      'Kartu "Kapan uangnya diterima": tiap Selasa dengan jumlah hari × tarif (Sudah diterima / Berjalan / nanti), lalu gaji bulanan tanggal 1. "Jumlah sebulan" sama dengan "Diterima dalam sebulan".',
+      'Ketuk satu Selasa untuk melihat slip uang mingguannya: hari hadir × tarif, tanggal hadir (yang dicoret = tidak hadir), dan hubungannya dengan gaji sebulan. Slip bisa dicetak atau disimpan sebagai PDF.',
+      'Ketuk baris gaji bulanan untuk melihat slip gaji bulanan berikut potongannya.',
     ],
     mistakes: [
       'Uang mingguan bukan tambahan gaji. Ini bagian dari gaji bulan itu yang dibayar lebih dulu.',
@@ -478,6 +479,7 @@ export const SETTINGS_GUIDES: Record<string, SettingsGuide> = {
       'Semua potongan diambil dari gaji bulanan, tidak dari uang mingguan.',
       'Bila kantor membayar pelunasan gaji di tengah periode, jumlahnya tampil sebagai sudah diterima dan gaji bulanan dikurangi jumlah itu.',
       'Angka minggu yang belum dibayar masih bisa berubah bila absen dibetulkan.',
+      'Tanda ± berarti perkiraan: minggu yang belum lewat dihitung dari jadwal kerja (dikurangi libur yang sudah dipilih, hari tutup, izin/cuti). Bila libur belum dipilih semua, perkiraan bisa kelebihan.',
       'Belum menerima padahal sudah lewat Selasa? Tanyakan ke Finance.',
     ],
   },

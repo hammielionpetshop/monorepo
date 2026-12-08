@@ -10,13 +10,13 @@ import { filesUploadedBy } from '@/modules/files';
 import { notify } from '@/modules/notifications';
 import { PAY_METHOD_LABELS, moneyDateProblem, tailDigits, type PayMethod } from '../rules/payment';
 import { reasonProblem } from '../rules/payslip';
-import { addDays, longDate, periodEndOf, periodName, rupiah, type IsoDate } from '../rules/salary';
+import { addDays, longDate, monthlyTotal, packageOn, periodEndOf, periodName, periodStartOf, rupiah, type IsoDate } from '../rules/salary';
 import { rateOn } from '../rules/weekly-rate';
 import {
   STAFF_WEEKLY_FROM, datesText, forfeited, isStaffWeekStart, lastEndedWeek, payOpen, previousWeek, staffWeekOf, weekLabel, weeklyPayLines,
   type StaffWeek, type WeeklyPayLine,
 } from '../rules/weekly-pay';
-import { accountNames, loadPeriodPeople, type PayrollPerson } from './data';
+import { accountNames, loadPackages, loadPeriodPeople, type PayrollPerson } from './data';
 import { wibTime } from './payslip';
 import { loadWeeklyRates } from './weekly-rates';
 import { lockedSlipPeriods } from './weekly-paid';
@@ -329,7 +329,45 @@ export const mySlipLink = (weekStart: IsoDate) => `/earnings/weekly?minggu=${wee
 export async function myWeeklyPaySlip(actor: Actor | null, weekStart: string, now: Date = new Date()) {
   if (!actor || !isStaffWeekStart(weekStart) || weekStart > todayWib(now)) return null;
   const data = await slipOf(actor.personId, weekStart, now, () => true);
-  return data && (data.paid || data.hasRate) ? data : null;
+  if (!data || !(data.paid || data.hasRate)) return null;
+  return { ...data, month: await monthLink(actor.personId, staffWeekOf(weekStart), data.unpaidByPeriod) };
+}
+
+/**
+ * Bagian "Hubungan dengan gaji sebulan" di slip mingguan MILIK SENDIRI (owner 8 Des 2026): gaji utama sebulan, uang mingguan
+ * periode itu sampai minggu ini, dan tanggal sisa gaji dibayar. Hanya untuk karyawannya sendiri (kantor tidak melihat gaji di sini).
+ */
+async function monthLink(employeeId: number, week: StaffWeek, unpaidByPeriod: ReadonlyMap<IsoDate, number>) {
+  const periodStart = periodStartOf(week.end);
+  const [packages, paid, payDate] = await Promise.all([
+    loadPackages([employeeId]),
+    db.select().from(weeklyPayPayments).where(and(eq(weeklyPayPayments.employeeId, employeeId), eq(weeklyPayPayments.status, 'ACTIVE'))),
+    monthlyPayDate(periodStart),
+  ]);
+  const pkg = packageOn(packages.get(employeeId) ?? [], periodStart) ?? packageOn(packages.get(employeeId) ?? [], periodEndOf(periodStart));
+  const soFar = paid.filter((p) => p.weekStart <= week.start)
+    .reduce((sum, p) => sum + (p.lines as WeeklyPayLine[]).filter((l) => l.periodStart === periodStart).reduce((s, l) => s + l.amount, 0), 0)
+    + (unpaidByPeriod.get(periodStart) ?? 0);
+  return { periodName: periodName(periodStart), main: pkg ? monthlyTotal(pkg.lines) : null, soFar, payDateText: longDate(payDate) };
+}
+
+/** Kotak tanggal satu minggu di slip mingguan: Hadir, tidak hadir (dicoret), atau belum lewat. */
+function weekGrid(week: StaffWeek, present: ReadonlySet<IsoDate>, today: IsoDate) {
+  const out: { date: IsoDate; text: string; state: 'PRESENT' | 'ABSENT' | 'LATER' }[] = [];
+  for (let d = week.start; d <= week.end; d = addDays(d, 1)) {
+    out.push({ date: d, text: shortDate(d), state: present.has(d) ? 'PRESENT' : d < today ? 'ABSENT' : 'LATER' });
+  }
+  return out;
+}
+
+const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+const shortDate = (d: IsoDate) => `${Number(d.slice(8, 10))} ${SHORT_MONTHS[Number(d.slice(5, 7)) - 1]}`;
+
+/** "11 hari hadir × Rp30.000" (dua tarif bila minggu terbelah dan tarifnya beda). */
+function formulaOf(lines: readonly WeeklyPayLine[]): string {
+  const byRate = new Map<number, number>();
+  for (const l of lines) if (l.dates.length) byRate.set(l.dailyRate, (byRate.get(l.dailyRate) ?? 0) + l.dates.length);
+  return [...byRate].map(([rate, days]) => `${days} hari hadir × ${rupiah(rate)}`).join(' + ');
 }
 
 async function slipOf(employeeId: number, weekStart: string, now: Date, allowed: (person: PayrollPerson) => boolean) {
@@ -355,6 +393,10 @@ async function slipOf(employeeId: number, weekStart: string, now: Date, allowed:
     hasRate: computed.hasRate,
     forfeited: !active && computed.forfeited,
     printedAt: wibTime(now),
+    formula: formulaOf(lines),
+    grid: weekGrid(week, new Set(lines.flatMap((l) => l.dates)), todayWib(now)),
+    /** Uang minggu ini yang BELUM dibayar per periode (untuk "uang mingguan sejauh ini"). */
+    unpaidByPeriod: new Map<IsoDate, number>(active ? [] : lines.map((l) => [l.periodStart, l.amount])),
   };
 }
 
@@ -375,6 +417,9 @@ export type MyWeeklyRow = {
   days: number; amount: number;
   /** Minggu ini terbelah dua periode gaji. */
   split: boolean;
+  /** Minggunya (Selasa–Senin, hari bayar) dan tanggal Hadir bagian periode ini (tampilan Gaji Saya, owner 8 Des 2026). */
+  week: StaffWeek;
+  presentDates: IsoDate[];
 };
 
 const STATE_LABELS: Record<MyWeeklyState, string> = {
@@ -404,12 +449,13 @@ export async function myWeeklyPays(personId: number, periodStart: IsoDate, now: 
   for (const week of weeks) {
     const split = week.start < periodStart || week.end > periodEnd;
     const paid = payments.find((p) => p.weekStart === week.start);
-    const base = { weekStart: week.start, label: weekLabel(week), split };
+    const base = { weekStart: week.start, label: weekLabel(week), split, week };
     if (paid) {
       const mine = (paid.lines as WeeklyPayLine[]).filter((l) => l.periodStart === periodStart);
       if (!mine.length) continue;
       rows.push({
         ...base, state: 'PAID', stateLabel: STATE_LABELS.PAID, days: mine.reduce((s, l) => s + l.dates.length, 0), amount: mine.reduce((s, l) => s + l.amount, 0),
+        presentDates: mine.flatMap((l) => l.dates),
         text: `Diterima ${longDate(paid.moneyDate)} lewat ${PAY_METHOD_LABELS[paid.method as PayMethod]}${paid.accountTail ? ` ke rekening •••${paid.accountTail}` : ''}.`,
       });
       continue;
@@ -434,11 +480,16 @@ export async function myWeeklyPays(personId: number, periodStart: IsoDate, now: 
       UNTRACKED: 'Hari Hadir tidak bisa dihitung karena absen Anda tidak tercatat di HRIS minggu ini.',
       NONE: 'Tidak ada hari Hadir di minggu ini.',
     }[state];
-    rows.push({ ...base, state, stateLabel: STATE_LABELS[state], days, amount: state === 'FORFEITED' || state === 'IN_MONTHLY' ? 0 : amount, text });
+    rows.push({
+      ...base, state, stateLabel: STATE_LABELS[state], days, amount: state === 'FORFEITED' || state === 'IN_MONTHLY' ? 0 : amount, text,
+      presentDates: state === 'FORFEITED' || state === 'IN_MONTHLY' ? [] : mine.flatMap((l) => l.dates),
+    });
   }
   const paidRows = rows.filter((r) => r.state === 'PAID');
   return {
     rows,
+    /** Tarif harian uang mingguan yang berlaku untuk periode ini. */
+    rate: rateOn(rates.get(personId) ?? [], periodStart)?.dailyRate ?? 0,
     received: paidRows.reduce((s, r) => s + r.amount, 0),
     coming: rows.filter((r) => r.state === 'PENDING' || r.state === 'RUNNING' || r.state === 'LATE').reduce((s, r) => s + r.amount, 0),
   };
