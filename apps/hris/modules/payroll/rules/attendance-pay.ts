@@ -21,7 +21,7 @@ export type PayRules = {
   sickLetter: SickLetter;
   training: number;
   compensation: number;
-  fines: Record<ForgotKind, number> & { surcharge: number; dayOffMissing: number };
+  fines: Record<ForgotKind, number> & { surcharge: number; dayOffMissing: number; dayOffSudden?: number; dayOffMonopoly?: number };
 };
 
 /** Mulai tanggal ini masuk di hari libur yang dipilih dibayar kompensasi tanpa harus diminta (gaji 2 jenis, awal periode Desember 2026). */
@@ -58,6 +58,10 @@ export type PayInput = {
   overtime: { workDate: IsoDate; hours: number }[];
   forgot: { eventId: number; kind: ForgotKind; workDate: IsoDate; nth: number }[];
   dayOffMissing: boolean;
+  /** Libur dadakan yang benar-benar terjadi (owner 8 Des 2026): satu denda per tanggal. */
+  dayOffSudden?: IsoDate[];
+  /** Libur yang mengulang pola monopoli (owner 8 Des 2026); didenda hanya bila nominalnya diisi. */
+  dayOffMonopoly?: { workDate: IsoDate; text: string }[];
   workRequests: { workDate: IsoDate; present: boolean }[];
   /** Hadir di hari libur yang dipilih, diminta atau tidak (kompensasi otomatis mulai `DAY_OFF_WORK_PAID_FROM`). */
   dayOffWorked?: IsoDate[];
@@ -70,7 +74,7 @@ export type PayInput = {
 export type EarlyLeaveFact = { workDate: IsoDate; minutes: number; shortHours: number; workMinutes: number; decision: 'APPROVED' | 'PENDING' | 'CUT' };
 
 export type LineKey = 'BASE' | 'LATE' | 'EARLY_LEAVE' | 'PERMIT_SICK' | 'SUDDEN' | 'ALPHA' | 'SICK_LETTER' | 'OVERTIME' | 'COMPENSATION' | 'FINE';
-export type FineKind = ForgotKind | 'DAY_OFF_MISSING';
+export type FineKind = ForgotKind | 'DAY_OFF_MISSING' | 'DAY_OFF_SUDDEN' | 'DAY_OFF_MONOPOLY';
 
 export type PayDetail = {
   workDate: IsoDate;
@@ -114,6 +118,7 @@ export const LINE_LABELS: Record<LineKey, string> = {
 
 export const FINE_LABELS: Record<FineKind, string> = {
   IN: 'Lupa absen masuk', OUT: 'Lupa absen pulang', RETURN: 'Lupa Selesai Istirahat', DAY_OFF_MISSING: 'Tidak memilih libur',
+  DAY_OFF_SUDDEN: 'Libur dadakan', DAY_OFF_MONOPOLY: 'Monopoli libur',
 };
 
 export const waiverKey = (kind: 'LATE' | 'FINE', workDate: IsoDate, fineKind: FineKind | null = null) =>
@@ -339,6 +344,22 @@ export function attendancePay(input: PayInput): PayResult {
       text: FINE_LABELS.DAY_OFF_MISSING, waive: { kind: 'FINE', fineKind: 'DAY_OFF_MISSING' },
     });
     fine.amount += amount;
+  }
+  // Libur dadakan dan monopoli (owner 8 Des 2026): nominal Rp0 = tidak tampil di slip.
+  const dayOffFines: { workDate: IsoDate; kind: 'DAY_OFF_SUDDEN' | 'DAY_OFF_MONOPOLY'; full: number; text: string }[] = [
+    ...(input.dayOffSudden ?? []).map((workDate) => ({ workDate, kind: 'DAY_OFF_SUDDEN' as const, full: rules.fines.dayOffSudden ?? 0, text: FINE_LABELS.DAY_OFF_SUDDEN })),
+    ...(input.dayOffMonopoly ?? []).map((row) => ({
+      workDate: row.workDate, kind: 'DAY_OFF_MONOPOLY' as const, full: rules.fines.dayOffMonopoly ?? 0, text: `${FINE_LABELS.DAY_OFF_MONOPOLY}: ${row.text}`,
+    })),
+  ].sort((a, b) => (a.workDate < b.workDate ? -1 : a.workDate > b.workDate ? 1 : 0));
+  for (const row of dayOffFines) {
+    if (!inRange(row.workDate) || row.full <= 0) continue;
+    const reason = input.waived.get(waiverKey('FINE', row.workDate, row.kind));
+    fine.details.push({
+      workDate: row.workDate, amount: reason ? 0 : row.full, full: row.full, waived: Boolean(reason), note: reason ? `Ditiadakan: ${reason}` : null,
+      text: row.text, waive: { kind: 'FINE', fineKind: row.kind },
+    });
+    fine.amount += reason ? 0 : row.full;
   }
   lines.push(fine);
   return finish();

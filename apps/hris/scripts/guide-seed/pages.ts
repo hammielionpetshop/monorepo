@@ -139,6 +139,14 @@ export const SEED_PAGES: SeedPage[] = [
       ] },
       { type: 'heading', text: 'Kalau terlambat memilih' },
       { type: 'paragraph', text: 'Sesudah jendela ditutup, Anda masih bisa memilih untuk hari yang paling cepat 2 hari dari hari ini, tetapi tercatat satu kali "tidak memilih libur" dan kena denda. Sampai Anda memilih, hari tidak masuk tanpa izin dicatat alpha. Orang baru yang mulai sesudah jendela ditutup diberi 3 hari kerja pertama untuk memilih tanpa denda.' },
+      { type: 'heading', text: 'Libur dadakan (hari ini atau besok)' },
+      { type: 'bullets', items: [
+        'Sesudah jendela ditutup, tanggal yang lebih dekat dari 2 hari (hari ini dan besok) bertanda kuning "Dadakan · denda" di kalender Saya › Pilih Libur. Hari ini hanya bisa bila Anda belum absen masuk.',
+        'Ketuk tanggal kuning, Lanjut periksa, lalu Simpan. Muncul jendela "Peringatan: libur dadakan": pilih Ganti tanggal untuk batal, atau Tetap ambil libur dadakan.',
+        'Libur dadakan langsung berlaku dan kepala cabang diberi tahu. Libur dadakan yang benar-benar terjadi kena denda per libur, dipotong di slip gaji (mulai periode 26 Desember 2026). Denda batal bila kantor menolak atau mencabutnya sebelum tanggalnya.',
+        'Bila jatah libur sudah penuh, lepas dulu satu libur lain (ketuk tanggalnya), lalu pilih tanggal dadakan. Libur yang sudah di-ACC kantor juga boleh dilepas dengan cara ini; dendanya tetap berlaku.',
+        'Semua aturan lain tetap: batas orang libur per hari di cabang, jarak antar libur, serta Sabtu dan Minggu.',
+      ] },
       { type: 'heading', text: 'Tukar libur atau tukar shift' },
       { type: 'bullets', items: [
         'Buka menu Saya › Tukar Libur & Shift, pilih teman satu cabang dan tanggalnya.',
@@ -418,6 +426,7 @@ export const SEED_PAGES: SeedPage[] = [
         'Libur pilihan karyawan langsung berlaku dengan status Menunggu ACC; selama belum di-ACC orangnya masih bisa menggeser sendiri. Tekan nama di Kalender lalu ACC, atau ACC semua. Sesudah ACC libur terkunci.',
         'Nama bertanda ⚠️ = liburnya melanggar aturan yang hanya diperingatkan (pola memonopoli libur). Saat ACC Anda ditanya "tetap boleh?"; ACC semua bisa memilih ACC yang tidak melanggar saja.',
         'Libur yang belum di-ACC bisa Anda Tolak dengan alasan; orangnya diberi tahu dan memilih tanggal lain. Libur yang sudah di-ACC dipindah lewat Ubah langsung.',
+        'Libur dadakan (dipilih untuk hari ini atau besok) langsung berlaku dan Anda diberi tahu lewat notifikasi. Di Kalender asalnya "Libur dadakan" dan bertanda ⚠️. Bila tetap terjadi, orangnya kena denda di slip; bila Anda Tolak, Ubah langsung, atau HR/pemilik mencabutnya sebelum tanggalnya, dendanya batal.',
         'Sistem sudah menjaga batas orang libur per hari, maks 1 Sabtu dan 1 Minggu per orang per periode, dan jarak antar libur.',
         'Kalau libur seseorang perlu dicabut, minta HR atau pemilik (dengan alasan).',
         'Hari tutup cabang (misalnya hari raya) dipasang pemilik atau HR. Pada hari tutup tidak ada yang alpha dan jatah libur tidak berkurang.',
