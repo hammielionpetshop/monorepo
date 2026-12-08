@@ -74,7 +74,7 @@ describe('navForWeb (F2-7b §3)', () => {
   it('web HRIS: tanpa kelompok Logistik dan Trip Saya; Absen Trip dan Gajian Driver (Upah Ritase) tetap', () => {
     const list = hrefs(navForWeb(NAV_GROUPS, 'hris', true));
     expect(list.some((href) => href.startsWith('/logistics') || href === '/my-trips')).toBe(false);
-    expect(list).toEqual(expect.arrayContaining(['/attendance/trip-attendance', '/penggajian/driver']));
+    expect(list).toEqual(expect.arrayContaining(['/kantor/periksa-absen', '/penggajian/driver']));
   });
 });
 

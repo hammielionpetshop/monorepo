@@ -4,7 +4,7 @@ import type { NavCountKey } from './nav';
 
 /**
  * Menu bertab (permintaan owner 2026-12-08: "slip terlalu tersebar", 31 menu gaji → Kantor › Penggajian › 3 menu;
- * lalu menu pribadi karyawan → Saya, lihat `SELF_HUBS`).
+ * lalu menu pribadi karyawan → Saya, lihat `SELF_HUBS`; lalu menu kantor, lihat `OFFICE_HUBS`).
  * Satu menu samping membuka beberapa halaman lama lewat tab; alamat halaman TIDAK berubah, jadi tautan di
  * pemberitahuan, Buku Panduan, dan penjaga hak di tiap halaman tetap berlaku. Tab berisi lebih dari satu halaman
  * menampilkan baris pilihan kedua. Tombol Pengaturan di kanan atas membuka tab pengaturan menu itu.
@@ -278,8 +278,163 @@ export const SELF_HUBS: MenuHub[] = [
   },
 ];
 
-/** Semua menu bertab (Saya + Penggajian). */
-export const MENU_HUBS: MenuHub[] = [...SELF_HUBS, ...PAYROLL_HUBS];
+/**
+ * Tindakan "putuskan"/"periksa" semua jenis pengajuan (pemegang salah satunya melihat menu Persetujuan).
+ * Ditulis di sini karena berkas ini ikut ke browser; tes menyamakannya dengan `deciderActions()` di modul requests.
+ */
+export const APPROVAL_ACTIONS: ActionName[] = ['identity_change.decide', 'position_settings.approve', 'relocation.decide', 'absence.decide', 'clarification.decide', 'overtime.decide', 'salary.change', 'deduction.approve', 'bonus.approve_free', 'payslip.reopen', 'payslip_objection.decide', 'payslip_objection.decide_owner', 'advance.decide', 'advance.review', 'fine.decide', 'unloading.decide', 'announcement.rule.approve'];
+
+/**
+ * Menu bertab bagian Kantor, tahap 2 (permintaan owner 2026-12-08): Persetujuan, Karyawan, Kehadiran, serta Toko
+ * & Kinerja digabung per urusan. Hak tiap halaman sama persis dengan menu lamanya; halaman di bawahnya (detail,
+ * buat baru, cetak) ikut tab lewat awalan alamat. Pengaturan, Akun, dan Logistik menyusul di tahap berikutnya.
+ */
+export const OFFICE_HUBS: MenuHub[] = [
+  {
+    id: 'kantor-persetujuan',
+    href: '/kantor/persetujuan',
+    label: 'Persetujuan',
+    crumb: 'Kantor',
+    icon: 'check',
+    count: ['approvals'],
+    description: 'Tempat memutuskan semua pengajuan karyawan, dan mengisikan pengajuan atas nama karyawan yang tidak bisa mengisi sendiri.',
+    tabs: [
+      { label: 'Menunggu Keputusan', links: [{ href: '/approvals', label: 'Persetujuan', action: APPROVAL_ACTIONS }] },
+      { label: 'Isikan atas Nama', links: [{ href: '/attendance/on-behalf', label: 'Isikan Pengajuan atas Nama', action: 'absence.submit_for' }] },
+    ],
+    settings: [],
+  },
+  {
+    id: 'kantor-karyawan',
+    href: '/kantor/karyawan',
+    label: 'Karyawan',
+    crumb: 'Kantor › Karyawan',
+    icon: 'users',
+    count: ['onboarding'],
+    description: 'Data induk semua karyawan dan formulir data karyawan baru yang menunggu diperiksa.',
+    tabs: [
+      // Pekerja Lepas (/employees/casual-workers) milik Penggajian › Gajian Pekerja Lepas & Bongkar Muat.
+      { label: 'Daftar Karyawan', links: [{ href: '/employees', label: 'Karyawan', action: ['employee.list', 'employee.directory'] }] },
+      { label: 'Formulir Data Karyawan', links: [{ href: '/employees/onboarding', label: 'Formulir Data Karyawan', action: ['onboarding.decide', 'onboarding.correct'] }] },
+    ],
+    settings: [],
+  },
+  {
+    id: 'kantor-pelamar',
+    href: '/kantor/pelamar',
+    label: 'Pelamar Kerja',
+    crumb: 'Kantor › Karyawan',
+    icon: 'inbox',
+    count: ['recruitment'],
+    description: 'Lamaran yang masuk lewat link atau QR lowongan: periksa, undang tes, dan terima.',
+    tabs: [
+      { label: 'Pelamar', links: [{ href: '/recruitment', label: 'Pelamar Kerja', action: 'recruitment.manage' }] },
+    ],
+    settings: [
+      { label: 'Lowongan', links: [{ href: '/recruitment/posting', label: 'Pengaturan Lowongan', action: 'recruitment.manage' }] },
+    ],
+    settingsNote: 'Lowongan, link, dan QR lamaran yang dibagikan ke calon karyawan.',
+  },
+  {
+    id: 'kantor-jadwal',
+    href: '/kantor/jadwal-cabang',
+    label: 'Jadwal Cabang',
+    crumb: 'Kantor › Kehadiran',
+    icon: 'calendar',
+    description: 'Jadwal shift tiap cabang, hari libur karyawan, permintaan masuk di hari libur, hari tutup, dan perbantuan antarcabang.',
+    tabs: [
+      { label: 'Jadwal & Shift', links: [{ href: '/attendance/schedule', label: 'Jadwal & Shift', action: 'attendance.schedule.view' }] },
+      { label: 'Libur Cabang', links: [{ href: '/attendance/days-off', label: 'Libur Cabang', action: 'attendance.dayoff.view' }] },
+      { label: 'Minta Masuk di Hari Libur', links: [{ href: '/attendance/work-requests', label: 'Minta Masuk di Hari Libur', action: 'attendance.dayoff.request_work' }] },
+      { label: 'Hari Tutup', links: [{ href: '/attendance/closed-days', label: 'Hari Tutup', action: 'attendance.closure.view' }] },
+      { label: 'Perbantuan', links: [{ href: '/attendance/assistance', label: 'Daftar Perbantuan', action: 'attendance.assist.view' }] },
+    ],
+    settings: [],
+  },
+  {
+    id: 'kantor-periksa',
+    href: '/kantor/periksa-absen',
+    label: 'Periksa Absen',
+    crumb: 'Kantor › Kehadiran',
+    icon: 'shield',
+    description: 'Memeriksa absen: tinjau absen, foto absen hari ini, absen trip driver dan kenek, serta koreksi absen.',
+    tabs: [
+      { label: 'Tinjau Absen', links: [{ href: '/attendance/review', label: 'Tinjau Absen', action: 'attendance.review.view' }] },
+      { label: 'Foto Hari Ini', links: [{ href: '/attendance/todays-photos', label: 'Foto Absen Hari Ini', action: 'attendance.photo.view' }] },
+      { label: 'Absen Trip', links: [{ href: '/attendance/trip-attendance', label: 'Absen Trip', action: 'attendance.trip.view' }] },
+      { label: 'Koreksi Absen', links: [{ href: '/attendance/corrections', label: 'Koreksi Absen', action: ['attendance.correction.create', 'attendance.correction.view'] }] },
+    ],
+    settings: [],
+  },
+  {
+    id: 'kantor-rekap',
+    href: '/kantor/rekap-kehadiran',
+    label: 'Rekap Kehadiran',
+    crumb: 'Kantor › Kehadiran',
+    icon: 'table',
+    description: 'Rekap kehadiran per orang per periode, catatan hari kerja, dan serah terima tim.',
+    tabs: [
+      { label: 'Rekap', links: [{ href: '/attendance/recap', label: 'Rekap Kehadiran', action: 'attendance.recap.view' }] },
+      { label: 'Catatan Hari Kerja', links: [{ href: '/attendance/day-notes', label: 'Catatan Hari Kerja', action: 'attendance.recap.view' }] },
+      { label: 'Serah Terima Tim', links: [{ href: '/attendance/handovers', label: 'Serah Terima Tim', action: 'attendance.handover.view' }] },
+    ],
+    settings: [],
+  },
+  {
+    id: 'kantor-pantau',
+    href: '/kantor/pantau-tim',
+    label: 'Pantau Tim',
+    crumb: 'Kantor › Kehadiran',
+    icon: 'users',
+    description: 'Memantau tim: kejadian yang belum dijelaskan, lembur tim, dan kebiasaan lupa absen. Keputusannya di menu Persetujuan.',
+    tabs: [
+      { label: 'Perlu Dijelaskan Tim', links: [{ href: '/attendance/clarifications', label: 'Perlu Dijelaskan Tim', action: 'clarification.team.view' }] },
+      { label: 'Lembur Tim', links: [{ href: '/attendance/overtime', label: 'Lembur Tim', action: 'overtime.team.view' }] },
+      { label: 'Kebiasaan Lupa Absen', links: [{ href: '/attendance/missed-clock-in-habits', label: 'Kebiasaan Lupa Absen', action: 'clarification.habit.view' }] },
+    ],
+    settings: [],
+  },
+  {
+    id: 'kantor-tugas',
+    href: '/kantor/tugas-tim',
+    label: 'Tugas Tim',
+    crumb: 'Kantor › Toko & Kinerja',
+    icon: 'list',
+    description: 'Tugas rutin dan tugas sekali jalan untuk tim, kemajuannya, kerapian display rak, dan laporan yang perlu diperiksa.',
+    tabs: [
+      // Tugas Saya (/tasks/mine) milik Saya; "Tugas baru" (/tasks/new) ikut daftar tugas.
+      { label: 'Daftar Tugas', links: [{ href: '/tasks', label: 'Tugas', action: ['task.manage', 'task.progress.view'], exact: true, under: ['/tasks/new'] }] },
+      { label: 'Kemajuan Tim', links: [{ href: '/tasks/progress', label: 'Kemajuan Tim', action: 'task.progress.view' }] },
+      { label: 'Kerapian Display', links: [{ href: '/tasks/racks', label: 'Kerapian Display', action: 'rack.view' }] },
+      { label: 'Periksa Laporan Akhir', links: [{ href: '/tasks/review', label: 'Periksa Laporan Akhir', action: ['task.final.review', 'task.manage'] }] },
+      { label: 'Laporan Bertanda', links: [{ href: '/tasks/flags', label: 'Laporan Bertanda', action: ['task.flag.review', 'task.invalid.set'] }] },
+    ],
+    settings: [
+      { label: 'Judul Tugas', links: [{ href: '/settings/task-titles', label: 'Judul Tugas', action: ['task.title.manage', 'task.manage'] }] },
+      { label: 'Daftar Rak', links: [{ href: '/settings/racks', label: 'Daftar Rak', action: ['rack.manage', 'rack.view'] }] },
+    ],
+    settingsNote: 'Daftar judul tugas yang bisa dipilih dan daftar rak tiap cabang.',
+  },
+  {
+    id: 'kantor-rapor',
+    href: '/kantor/rapor',
+    label: 'Rapor',
+    crumb: 'Kantor › Toko & Kinerja',
+    icon: 'table',
+    description: 'Rapor tiap orang per periode 26–25 dan penjualan produk promo untuk bonus karyawan.',
+    tabs: [
+      { label: 'Rapor', links: [{ href: '/performance', label: 'Rapor', action: 'performance.report.view' }] },
+      { label: 'Penjualan Promo', links: [{ href: '/performance/promo', label: 'Penjualan Promo', action: ['promo.manage', 'promo.rate.set', 'promo.view'] }] },
+    ],
+    settings: [
+      { label: 'Kriteria Rapor', links: [{ href: '/settings/performance', label: 'Kriteria Rapor', action: ['performance.criteria.manage', 'performance.report.view', 'measured_bonus.view'] }] },
+    ],
+    settingsNote: 'Kriteria penilaian rapor, target, ukuran, dan aturan Bonus Terukur.',
+  },
+];
+
+/** Semua menu bertab (Saya + Kantor + Penggajian). */
+export const MENU_HUBS: MenuHub[] = [...SELF_HUBS, ...OFFICE_HUBS, ...PAYROLL_HUBS];
 
 /** Nama kelompok untuk Cari menu, mis. "Penggajian › Gajian Staf" atau "Saya › Kehadiran Saya". */
 export function hubSearchLabel(hub: MenuHub): string {

@@ -151,7 +151,7 @@ export const SETTINGS_GUIDES: Record<string, SettingsGuide> = {
   },
   '/settings/task-titles': {
     title: 'Judul Tugas',
-    purpose: 'Daftar judul tugas yang bisa dipilih saat memberi tugas, beserta apakah tugas itu wajib disertai foto.',
+    purpose: 'Daftar judul tugas yang bisa dipilih saat memberi tugas, beserta apakah tugas itu wajib disertai foto. Letak: HRIS › Kantor › Tugas Tim › tombol Pengaturan › tab Judul Tugas.',
     analogy: 'Seperti menu tetap di warung: pelayan tinggal memilih, tidak perlu menulis ulang setiap kali.',
     example: 'Judul "Rapikan rak makanan kucing" dengan wajib foto. Saat Kepala Toko memberi tugas ini, karyawan harus mengirim foto rak yang sudah rapi sebagai bukti.',
     steps: [
@@ -166,7 +166,7 @@ export const SETTINGS_GUIDES: Record<string, SettingsGuide> = {
   },
   '/settings/racks': {
     title: 'Daftar Rak',
-    purpose: 'Daftar rak di tiap cabang, siapa penanggung jawabnya, dan jadwal pemeriksaan kerapiannya.',
+    purpose: 'Daftar rak di tiap cabang, siapa penanggung jawabnya, dan jadwal pemeriksaan kerapiannya. Letak: HRIS › Kantor › Tugas Tim › tombol Pengaturan › tab Daftar Rak.',
     analogy: 'Seperti jadwal piket kelas: setiap rak punya "petugas piket" yang bertanggung jawab.',
     example: 'Rak "A1 - Pasir kucing" di Toko A, penanggung jawab Sari, dicek kerapiannya tiap Senin.',
     steps: [
@@ -181,7 +181,7 @@ export const SETTINGS_GUIDES: Record<string, SettingsGuide> = {
   },
   '/settings/performance': {
     title: 'Kriteria Rapor',
-    purpose: 'Mengatur nilai rapor tiap jabatan per cabang: ukuran apa yang dinilai dan berapa bobotnya. Jumlah bobot harus 100%.',
+    purpose: 'Mengatur nilai rapor tiap jabatan per cabang: ukuran apa yang dinilai dan berapa bobotnya. Jumlah bobot harus 100%. Letak: HRIS › Kantor › Rapor › tombol Pengaturan › tab Kriteria Rapor.',
     analogy: 'Seperti rapor sekolah: Matematika 40%, Bahasa 30%, Olahraga 30%. Nilai akhir dihitung dari bobot itu.',
     example: 'Kasir di Toko A dinilai dari "Ketepatan kas" 50%, "Kehadiran" 30%, "Kerapian rak" 20% = 100%.',
     steps: [
