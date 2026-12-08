@@ -272,7 +272,7 @@ export const salaryChangeProposals = hrisSchema.table(
 // Gaji Bulanan L4b — peniadaan potongan telat dan denda kehadiran (spec L4b §2, GAJ-L10). Hitungan sendiri
 // tidak disimpan (dihitung saat dibaca); yang disimpan hanya keputusan Pemilik/GM. Batal = tanda, bukan hapus.
 export const payWaiverKind = hrisSchema.enum('pay_waiver_kind', ['LATE', 'FINE']);
-export const payWaiverFineKind = hrisSchema.enum('pay_waiver_fine_kind', ['IN', 'OUT', 'RETURN', 'DAY_OFF_MISSING']);
+export const payWaiverFineKind = hrisSchema.enum('pay_waiver_fine_kind', ['IN', 'OUT', 'RETURN', 'DAY_OFF_MISSING', 'DAY_OFF_SUDDEN', 'DAY_OFF_MONOPOLY']);
 
 export const payWaivers = hrisSchema.table(
   'pay_waivers',

@@ -27,7 +27,7 @@ const fail = (status: Fail['status'], error: string): Fail => ({ ok: false, stat
 export const PAY_RULE_KEYS = [
   'payroll.overtime_rate', 'payroll.late_rate', 'payroll.ladder_permit_sick', 'payroll.ladder_permit_sudden', 'payroll.ladder_alpha',
   'payroll.sick_letter', 'payroll.training_multiplier', 'payroll.day_off_compensation', 'payroll.fine_forgot_in', 'payroll.fine_forgot_out',
-  'payroll.fine_forgot_return', 'payroll.fine_forgot_surcharge', 'payroll.fine_day_off_missing', 'payroll.daily_divisor',
+  'payroll.fine_forgot_return', 'payroll.fine_forgot_surcharge', 'payroll.fine_day_off_missing', 'payroll.fine_day_off_sudden', 'payroll.fine_day_off_monopoly', 'payroll.daily_divisor',
 ] as const satisfies readonly SettingKey[];
 
 function toRules(values: Record<string, unknown>): PayRules {
@@ -40,6 +40,7 @@ function toRules(values: Record<string, unknown>): PayRules {
     fines: {
       IN: n('payroll.fine_forgot_in'), OUT: n('payroll.fine_forgot_out'), RETURN: n('payroll.fine_forgot_return'),
       surcharge: n('payroll.fine_forgot_surcharge'), dayOffMissing: n('payroll.fine_day_off_missing'),
+      dayOffSudden: n('payroll.fine_day_off_sudden'), dayOffMonopoly: n('payroll.fine_day_off_monopoly'),
     },
   };
 }
@@ -123,7 +124,7 @@ export async function computeAttendancePay(person: PayrollPerson, periodStart: I
     monthly: monthlyTotal(pkg.lines), period, workedFrom, workedUntil: until,
     ownerPosition: person.isOwnerPosition, training: person.workStatus === 'TRAINING', compensationApplies: compensation === 'YES',
     tracked: facts.tracked, days: facts.days as PayDay[], lateTolerance: tolerance, lateExplained: new Set(facts.lateExplained), earlyLeave: facts.earlyLeave,
-    overtime: facts.overtime, forgot: facts.forgot, dayOffMissing: facts.dayOffMissing, workRequests: facts.workRequests, dayOffWorked: facts.dayOffWorked, waived, rules,
+    overtime: facts.overtime, forgot: facts.forgot, dayOffMissing: facts.dayOffMissing, dayOffSudden: facts.dayOffSudden, dayOffMonopoly: facts.dayOffMonopoly, workRequests: facts.workRequests, dayOffWorked: facts.dayOffWorked, waived, rules,
   });
 }
 
@@ -370,6 +371,20 @@ export async function deductionRulesScreen(actor: Actor | null, now: Date = new 
   cards.push(
     { key: 'forgot', title: 'Denda lupa absen', text: `Lupa absen masuk ${rupiah(rules.fines.IN)}, lupa absen pulang ${rupiah(rules.fines.OUT)}, lupa Selesai Istirahat ${rupiah(rules.fines.RETURN)} per kejadian yang penjelasannya disetujui. Mulai kejadian ke-5 pada jenis yang sama ditambah ${rupiah(rules.fines.surcharge)}.`, example: `Lupa absen pulang ke-1 sampai ke-4: ${rupiah(rules.fines.OUT)}; ke-5: ${rupiah(rules.fines.OUT + rules.fines.surcharge)}`, next: nextText((r) => r.fines, (r) => `masuk ${rupiah(r.fines.IN)}, pulang ${rupiah(r.fines.OUT)}, Selesai Istirahat ${rupiah(r.fines.RETURN)}, tambahan ${rupiah(r.fines.surcharge)}`) },
     { key: 'day_off', title: 'Denda tidak memilih libur', text: `Tidak memilih libur sampai batasnya: ${rupiah(rules.fines.dayOffMissing)} sekali per periode.`, example: rupiah(rules.fines.dayOffMissing), next: null },
+    {
+      key: 'day_off_sudden', title: 'Denda libur dadakan',
+      text: `Libur yang dipilih untuk hari ini atau besok (lebih dekat dari batas terlambat): ${rupiah(rules.fines.dayOffSudden ?? 0)} per libur yang benar-benar terjadi. Batal bila kantor menolak, mencabut, atau mengubahnya sebelum tanggalnya.`,
+      example: rupiah(rules.fines.dayOffSudden ?? 0),
+      next: nextText((r) => r.fines.dayOffSudden ?? 0, (r) => rupiah(r.fines.dayOffSudden ?? 0)),
+    },
+    {
+      key: 'day_off_monopoly', title: 'Denda monopoli libur',
+      text: (rules.fines.dayOffMonopoly ?? 0) > 0
+        ? `Libur di hari yang sama dua minggu berturut-turut, atau Sabtu/Minggu yang sama dua periode berturut-turut: ${rupiah(rules.fines.dayOffMonopoly ?? 0)} per libur yang mengulang pola.`
+        : 'Libur di hari yang sama dua minggu berturut-turut, atau Sabtu/Minggu yang sama dua periode berturut-turut: sekarang hanya peringatan, tanpa denda.',
+      example: rupiah(rules.fines.dayOffMonopoly ?? 0),
+      next: nextText((r) => r.fines.dayOffMonopoly ?? 0, (r) => rupiah(r.fines.dayOffMonopoly ?? 0)),
+    },
   );
   // L4c-1 (spec L4c §3.8): contoh dihitung fungsi pembagian yang sama dengan hitungan sebenarnya.
   const sharing = me ? (await settingOn<string>('position.loss_sharing', today, { positionId: me.positionId })) === 'YES' && !me.isOwnerPosition : false;

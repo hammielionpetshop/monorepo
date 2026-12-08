@@ -16,13 +16,14 @@ import { monopolyOf, weekendCounts, weekendDayOf } from '../rules/days-off';
 
 type Day = {
   date: string; weekend: boolean; mine: { origin: string; replacement: boolean; approved: boolean } | null; block: string | null; friends: string[]; closed: boolean;
+  sudden: boolean;
 };
 
 type Props = {
   today: string; periodStart: string; periodEnd: string; periods: string[]; phase: 'BEFORE' | 'OPEN' | 'LATE' | 'OVER';
   window: { opens: string; closes: string }; quota: number; picked: number; editable: boolean; late: boolean; earliest: string;
   weekendMax: number; minGap: number; history: string[]; myDates: string[]; lockedDates: string[]; approvedDates: string[]; neighbours: string[]; marked: boolean;
-  monopoly: Record<string, string[]>; days: Day[];
+  monopoly: Record<string, string[]>; days: Day[]; suddenFine: number; checkedInToday: boolean;
   requests: { id: number; workDate: string; label: string; status: string; statusLabel: string; by: string; reason: string }[];
   replacements: {
     id: number; workDate: string; chooseBy: string; status: string; statusLabel: string; chosenDate: string | null; movable: boolean;
@@ -55,6 +56,7 @@ export function MyDaysOffScreen(props: Props) {
   const [result, setResult] = useState<{ rejected: { date: string; reason: string }[] } | null>(null);
   const [replacementChoice, setReplacementChoice] = useState<Record<number, string>>({});
   const [monopolyAsk, setMonopolyAsk] = useState(false);
+  const [suddenAsk, setSuddenAsk] = useState(false);
 
   async function send(body: Record<string, unknown>) {
     setBusy(true);
@@ -77,15 +79,18 @@ export function MyDaysOffScreen(props: Props) {
     return null;
   }
 
+  // Sesudah jendela tutup, libur yang sudah di-ACC (belum tiba) boleh dilepas untuk diganti libur dadakan (owner 8 Des 2026).
+  const locked = props.lockedDates.filter((date) => !(props.late && props.approvedDates.includes(date) && date > props.today));
+
   function toggle(date: string) {
-    if (props.lockedDates.includes(date)) return;
+    if (locked.includes(date)) return;
     const day = props.days.find((item) => item.date === date);
     setSelected((current) => current.includes(date) ? current.filter((item) => item !== date)
       : current.length >= props.quota || !day || liveBlock(day, current) ? current : [...current, date].sort());
   }
 
   async function save() {
-    const data = await send({ action: 'save', periodStart: props.periodStart, dates: selected });
+    const data = await send({ action: 'save', periodStart: props.periodStart, dates: selected, sudden: suddenNew.length > 0 });
     if (!data) return;
     const rejected = (data.rejected as { date: string; reason: string }[]) ?? [];
     setResult({ rejected });
@@ -101,16 +106,22 @@ export function MyDaysOffScreen(props: Props) {
   const all = [...selected, ...props.neighbours].sort();
   const tooClose = all.some((date, index) => index > 0 && gapOf(all[index - 1], date) < props.minGap);
   const changed = selected.join() !== props.myDates.join();
+  const suddenNew = selected.filter((date) => !props.myDates.includes(date) && props.days.find((day) => day.date === date)?.sudden);
+  const approvedReleased = props.approvedDates.filter((date) => !selected.includes(date));
+  const fineText = props.suddenFine > 0 ? `Rp${props.suddenFine.toLocaleString('id-ID')}` : null;
+  /** Urutan jendela: libur dadakan → pola monopoli → simpan. */
+  const afterSudden = () => (monopolyHits.length ? setMonopolyAsk(true) : save());
 
   const cells: CalendarCell[] = props.days.map((day) => {
     const chosen = selected.includes(day.date);
     const replacement = day.mine?.replacement;
     const block = liveBlock(day, selected);
-    const pickable = props.editable && !replacement && (chosen || (!block && selected.length < props.quota)) && !props.lockedDates.includes(day.date);
+    const pickable = props.editable && !replacement && (chosen || (!block && selected.length < props.quota)) && !locked.includes(day.date);
     return {
       date: day.date,
-      label: replacement ? 'Pengganti' : chosen ? (props.approvedDates.includes(day.date) ? 'Libur · ACC' : 'Libur') : day.closed ? 'Hari tutup' : block,
-      tone: chosen || replacement ? 'selected' : block ? 'muted' : undefined,
+      label: replacement ? 'Pengganti' : chosen ? (props.approvedDates.includes(day.date) ? 'Libur · ACC' : day.sudden ? 'Libur · dadakan' : 'Libur')
+        : day.closed ? 'Hari tutup' : block ?? (day.sudden ? 'Dadakan · denda' : null),
+      tone: chosen || replacement ? 'selected' : block ? 'muted' : day.sudden ? 'warn' : undefined,
       names: day.friends,
       disabled: !pickable,
     };
@@ -174,6 +185,13 @@ export function MyDaysOffScreen(props: Props) {
           {props.phase === 'BEFORE' && `Jendela memilih dibuka ${shortDate(props.window.opens)}.`}
           {props.phase === 'OPEN' && `Ditutup ${shortDate(props.window.closes)} pukul 23.59. Libur yang belum di-ACC kantor bebas digeser.`}
           {props.phase === 'LATE' && `Jendela sudah ditutup. Libur yang belum di-ACC kantor masih bisa digeser; tanggal baru paling cepat ${shortDate(props.earliest)}.`}
+          {props.phase === 'LATE' && (
+            <span className="mt-1 flex flex-wrap items-center gap-2">
+              <NewBadge feature="fitur/libur-dadakan" />
+              Lebih cepat dari itu (tanda kuning &quot;Dadakan&quot;) = libur dadakan{fineText ? `, kena denda ${fineText} per libur` : ', tanpa denda sampai periode 26 Des'}.
+              {props.checkedInToday ? ' Hari ini tidak bisa karena Anda sudah absen masuk.' : ''}
+            </span>
+          )}
           {props.phase === 'OVER' && 'Periode ini sudah lewat.'}
         </p>
         {props.myDates.length > 0 && (
@@ -193,7 +211,7 @@ export function MyDaysOffScreen(props: Props) {
               ))}
             </ul>
             {props.approvedDates.length > 0 && (
-              <p className="text-xs text-ink-muted">Libur yang sudah di-ACC hanya bisa digeser lewat Tukar dengan teman atau minta kepala cabang.</p>
+              <p className="text-xs text-ink-muted">Libur yang sudah di-ACC hanya bisa digeser lewat Tukar dengan teman, minta kepala cabang, atau diganti libur dadakan (kena denda).</p>
             )}
           </div>
         )}
@@ -230,15 +248,50 @@ export function MyDaysOffScreen(props: Props) {
           {(weekendUsed.SAT > props.weekendMax || weekendUsed.SUN > props.weekendMax || tooClose) && (
             <Alert tone="warn">Tanggal yang melanggar aturan akan ditolak server saat disimpan.</Alert>
           )}
+          {suddenNew.length > 0 && (
+            <Alert tone="warn">
+              Libur dadakan: {suddenNew.map(shortDate).join(', ')}{fineText ? ` — denda ${fineText} per libur` : ''}.
+              {approvedReleased.length > 0 && ` Menggantikan libur yang sudah di-ACC: ${approvedReleased.map(shortDate).join(', ')}.`}
+            </Alert>
+          )}
+          {approvedReleased.length > suddenNew.length && (
+            <Alert tone="warn">Libur yang sudah di-ACC hanya bisa dilepas bila diganti libur dadakan. Pilih tanggal dadakan (kuning) atau kembalikan libur ACC.</Alert>
+          )}
           {monopolyHits.length > 0 && (
             <Alert tone="warn">Pola libur Anda bisa dianggap memonopoli libur: {monopolyHits.map((hit) => `${shortDate(hit.date)} — ${hit.text}`).join('; ')}.</Alert>
           )}
           <div className="flex gap-2">
             <Button variant="secondary" onClick={() => setStep(1)}>Kembali</Button>
-            <Button loading={busy} onClick={() => (monopolyHits.length ? setMonopolyAsk(true) : save())}>Simpan</Button>
+            <Button loading={busy} onClick={() => (suddenNew.length ? setSuddenAsk(true) : afterSudden())}>Simpan</Button>
           </div>
         </Card>
       )}
+
+      <Dialog
+        open={suddenAsk}
+        onClose={() => setSuddenAsk(false)}
+        dismissible={false}
+        title="Peringatan: libur dadakan"
+        footer={(
+          <>
+            <Button variant="secondary" onClick={() => { setSuddenAsk(false); setStep(1); }}>Ganti tanggal</Button>
+            <Button loading={busy} onClick={async () => { setSuddenAsk(false); await afterSudden(); }}>Tetap ambil libur dadakan</Button>
+          </>
+        )}
+      >
+        <ul className="list-disc pl-5">
+          {suddenNew.map((date) => <li key={date}>{shortDate(date)}</li>)}
+        </ul>
+        <p className="mt-2">
+          {fineText
+            ? `Libur yang dipilih mendadak kena denda ${fineText} per libur, dipotong di slip gaji.`
+            : 'Libur yang dipilih mendadak kena denda mulai periode 26 Des; periode ini belum didenda.'}
+          {' '}Libur langsung berlaku dan kepala cabang diberi tahu. Denda batal bila kantor menolak atau mencabutnya sebelum tanggalnya.
+        </p>
+        {approvedReleased.length > 0 && (
+          <p className="mt-2">Libur yang sudah di-ACC ({approvedReleased.map(shortDate).join(', ')}) dilepas dan diganti libur dadakan ini; dendanya tetap berlaku.</p>
+        )}
+      </Dialog>
 
       <Dialog
         open={monopolyAsk}
