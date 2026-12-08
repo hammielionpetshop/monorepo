@@ -5,6 +5,11 @@ Semua perubahan HRIS yang sudah dirilis ke produksi. Ditulis otomatis oleh
 Perubahan yang sudah tayang di staging tetapi belum dirilis tampil di halaman **Apa yang baru**
 sebagai "Sedang diuji".
 
+## [1.20.1] - 2026-12-08
+
+### Fixed
+- Menyimpan atau membatalkan pengaturan kini berhasil lagi. Sebelumnya di langkah **Periksa** muncul "Data tidak valid." sejak kotak Alasan dihapus. Ini terjadi di Pengaturan umum (mis. batas telat yang wajib dijelaskan), radius Lokasi Absen, Potongan & Lembur, Tanggungan Kehilangan (persen kantor & Selisih SO), dan persen Jenis Bonus.
+
 ## [1.20.0] - 2026-12-08
 
 ### Changed
