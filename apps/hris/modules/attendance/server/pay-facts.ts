@@ -7,6 +7,7 @@ import { requests } from '@petshop/hris-db/schema/requests';
 import { db } from '@/lib/db';
 import { wibDate } from '../rules/attendance';
 import type { ForgotKind } from '../rules/clarification';
+import { marksCount } from '../rules/days-off';
 import { payPeriodOf } from '../rules/review';
 import type { IsoDate } from '../rules/schedule';
 import { payClarificationFacts, type PayEarlyLeave, type PayForgot } from './clarification';
@@ -62,7 +63,7 @@ export async function payFacts(employeeId: number, periodStart: IsoDate, now: Da
       .filter((row) => row.hours > 0)
       .sort((a, b) => (a.workDate < b.workDate ? -1 : 1)),
     forgot: clarification.forgot,
-    dayOffMissing: missing.length > 0,
+    dayOffMissing: missing.length > 0 && marksCount(period.start),
     workRequests: requests.map((row) => ({ workDate: row.workDate, present: present.has(row.workDate) })).sort((a, b) => (a.workDate < b.workDate ? -1 : 1)),
     dayOffWorked: days.filter((day) => day.status === 'PRESENT' && day.tags.includes(DAY_OFF_WORK_TAG)).map((day) => day.workDate).sort(),
   };

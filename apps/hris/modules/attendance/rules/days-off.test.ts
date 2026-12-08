@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  acceptDates, branchCap, dateBlock, markDueAfter, newcomerGraceEnds, periodRange, proratedQuota, swapAnswerBy, windowOf, windowPhase,
+  DAY_OFF_MARKS_FROM, acceptDates, branchCap, dateBlock, markDueAfter, marksCount, newcomerGraceEnds, periodRange, proratedQuota, swapAnswerBy, windowOf, windowPhase,
   replacementChooseBy, type PickContext,
 } from './days-off';
 import { dayStatus } from './review';
@@ -126,5 +126,14 @@ describe('status hari (KEH-81)', () => {
     expect(dayStatus(false, true, true)).toBe('CLOSED');
     expect(dayStatus(false, false, true)).toBe('DAY_OFF');
     expect(dayStatus(false, false, false)).toBe('UNDETERMINED');
+  });
+});
+
+describe('tanda tidak memilih libur (owner 8 Des 2026)', () => {
+  it('baru dihitung mulai periode 26 Des 2026; periode 26 Nov diabaikan', () => {
+    expect(DAY_OFF_MARKS_FROM).toBe('2026-12-26');
+    expect(marksCount('2026-11-26')).toBe(false);
+    expect(marksCount('2026-12-26')).toBe(true);
+    expect(marksCount('2027-01-26')).toBe(true);
   });
 });
