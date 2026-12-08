@@ -9,8 +9,8 @@ import { notify, type NotificationInput } from '@/modules/notifications';
 import { checkReason, loadRows, resolveSetting, type SettingKey } from '@/modules/settings';
 import { wibDate, wibInstant } from '../rules/attendance';
 import {
-  DATE_BLOCK_LABELS, DAY_OFF_MARKS_FROM, ORIGIN_LABELS, REPLACEMENT_STATUS_LABELS, SWAP_STATUS_LABELS, WORK_REQUEST_STATUS_LABELS,
-  acceptDates, branchCap, dateBlock, daysBetween, isWeekend, markDueAfter, periodDates, periodRange, periodStartOf, proratedQuota,
+  DATE_BLOCK_LABELS, ORIGIN_LABELS, REPLACEMENT_STATUS_LABELS, SWAP_STATUS_LABELS, WORK_REQUEST_STATUS_LABELS,
+  acceptDates, branchCap, dateBlock, daysBetween, isWeekend, markDueAfter, marksCount, periodDates, periodRange, periodStartOf, proratedQuota,
   swapAnswerBy, windowOf, windowPhase, type DateBlock, type DayOffRules, type WindowPhase,
 } from '../rules/days-off';
 import { shiftPeriod } from '../rules/review';
@@ -262,9 +262,13 @@ export async function myDaysOffScreen(actor: Actor, periodInput: string | null, 
     rules: { weekendMax: rules.weekendMax, minGapDays: gap },
   };
   const editable = phase === 'OPEN' || (phase === 'LATE' && regularInPeriod.length < quota);
+  // Tanda per tanggal tanpa libur biasa orang itu di periode ini: jarak dan jatah akhir pekan terhadap pilihan
+  // di periode ini dihitung layar dari pilihan yang sedang dicentang, sehingga melepas tanggal langsung membuka
+  // tanggal di dekatnya. Server tetap memeriksa ulang semuanya saat Simpan.
+  const shown = { ...context, otherDates: context.otherDates.filter((date) => date < start || date > end) };
   const days: CalendarDay[] = periodDates(periodStart).map((date) => {
     const mine = mineInPeriod.find((pick) => pick.offDate === date);
-    const block = mine ? null : dateBlock(date, context);
+    const block = mine ? null : dateBlock(date, shown);
     return {
       date, weekend: isWeekend(date), closed: closed.has(date), outside: false,
       mine: mine ? { origin: ORIGIN_LABELS[mine.origin], replacement: mine.origin === 'REPLACEMENT' } : null,
@@ -281,7 +285,7 @@ export async function myDaysOffScreen(actor: Actor, periodInput: string | null, 
     myDates: regularInPeriod.map((pick) => pick.offDate),
     lockedDates: phase === 'OPEN' ? [] : regularInPeriod.map((pick) => pick.offDate),
     neighbours: myPicks.filter((pick) => regular(pick) && (pick.offDate < start || pick.offDate > end)).map((pick) => pick.offDate),
-    marked: mark.length > 0,
+    marked: mark.length > 0 && marksCount(periodStart),
     days,
     requests: requests.map((row) => ({
       id: row.id, workDate: row.workDate, label: longDate(row.workDate), status: row.status,
@@ -472,7 +476,9 @@ export async function branchDaysOffScreen(actor: Actor, input: { branchId: numbe
   const [closed, nameMap, marks, requests, swaps, joined] = await Promise.all([
     closedDatesOf(branch.id, start, end),
     names(people.map((person) => person.employeeId)),
-    db.select().from(dayOffMissingMarks).where(and(eq(dayOffMissingMarks.periodStart, periodStart), inArray(dayOffMissingMarks.employeeId, [...visibleIds]))),
+    marksCount(periodStart)
+      ? db.select().from(dayOffMissingMarks).where(and(eq(dayOffMissingMarks.periodStart, periodStart), inArray(dayOffMissingMarks.employeeId, [...visibleIds])))
+      : Promise.resolve([]),
     db.select().from(dayOffWorkRequests).where(and(
       inArray(dayOffWorkRequests.employeeId, [...visibleIds]), gte(dayOffWorkRequests.workDate, start), lte(dayOffWorkRequests.workDate, end),
       ne(dayOffWorkRequests.status, 'CANCELLED'),
@@ -1070,7 +1076,7 @@ export async function runDaysOffDaily(now: Date = new Date()) {
 
   // 2. Tanda tidak memilih libur, satu per orang per periode (KEH-135, 140).
   const periodStart = periodStartOf(today);
-  if (periodStart >= DAY_OFF_MARKS_FROM) {
+  if (marksCount(periodStart)) {
     const rules = book.rules(periodStart);
     const { closes } = windowOf(periodStart, rules);
     const members = await membersOn(today, book);

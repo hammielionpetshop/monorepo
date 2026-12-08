@@ -14,7 +14,7 @@ export default async function MyDaysOffPage({ searchParams }: { searchParams: Pr
   return (
     <>
       <PageHeader title="Pilih Libur" description="Pilih sendiri tanggal libur tiap periode 26–25. Langsung berlaku tanpa persetujuan." />
-      {data.tracked ? <MyDaysOffScreen key={`${data.periodStart}-${data.myDates.join()}`} {...data} />
+      {data.tracked ? <MyDaysOffScreen key={data.periodStart} {...data} />
         : <EmptyState title="Libur pilihan tidak berlaku untuk jabatan Anda." />}
     </>
   );

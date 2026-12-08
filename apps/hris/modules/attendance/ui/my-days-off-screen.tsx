@@ -39,6 +39,14 @@ export function MyDaysOffScreen(props: Props) {
   const router = useRouter();
   const toast = useToast();
   const [selected, setSelected] = useState<string[]>(props.myDates);
+  // Sesudah Simpan halaman dimuat ulang: pilihan ikut data server tanpa memasang ulang layar,
+  // supaya jendela "Sebagian tanggal ditolak" tetap terbuka (sebelumnya langsung hilang).
+  const savedKey = props.myDates.join();
+  const [syncedKey, setSyncedKey] = useState(savedKey);
+  if (syncedKey !== savedKey) {
+    setSyncedKey(savedKey);
+    setSelected(props.myDates);
+  }
   const [step, setStep] = useState<1 | 2>(1);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -56,10 +64,20 @@ export function MyDaysOffScreen(props: Props) {
     return response.data ?? {};
   }
 
+  /** Tanda tanggal dari server ditambah aturan jarak & akhir pekan terhadap pilihan yang sedang dicentang. */
+  function liveBlock(day: Day, current: string[]): string | null {
+    if (day.block) return day.block;
+    if (current.includes(day.date)) return null;
+    if (current.some((date) => gapOf(date, day.date) < props.minGap)) return 'Terlalu dekat dengan libur lain';
+    if (isWeekend(day.date) && current.filter(isWeekend).length >= props.weekendMax) return 'Jatah akhir pekan terpakai';
+    return null;
+  }
+
   function toggle(date: string) {
     if (props.lockedDates.includes(date)) return;
+    const day = props.days.find((item) => item.date === date);
     setSelected((current) => current.includes(date) ? current.filter((item) => item !== date)
-      : current.length >= props.quota ? current : [...current, date].sort());
+      : current.length >= props.quota || !day || liveBlock(day, current) ? current : [...current, date].sort());
   }
 
   async function save() {
@@ -80,11 +98,12 @@ export function MyDaysOffScreen(props: Props) {
   const cells: CalendarCell[] = props.days.map((day) => {
     const chosen = selected.includes(day.date);
     const replacement = day.mine?.replacement;
-    const pickable = props.editable && !replacement && (chosen || (!day.block && selected.length < props.quota)) && !props.lockedDates.includes(day.date);
+    const block = liveBlock(day, selected);
+    const pickable = props.editable && !replacement && (chosen || (!block && selected.length < props.quota)) && !props.lockedDates.includes(day.date);
     return {
       date: day.date,
-      label: replacement ? 'Pengganti' : chosen ? 'Libur' : day.closed ? 'Hari tutup' : day.block,
-      tone: chosen || replacement ? 'selected' : day.block ? 'muted' : undefined,
+      label: replacement ? 'Pengganti' : chosen ? 'Libur' : day.closed ? 'Hari tutup' : block,
+      tone: chosen || replacement ? 'selected' : block ? 'muted' : undefined,
       names: day.friends,
       disabled: !pickable,
     };

@@ -1,6 +1,6 @@
 # Hutang Supplier per supplier (seperti layar Piutang)
 
-Status: Tahap 1 dikoding 2026-12-08 (branch `feat/bo-hutang-supplier-per-supplier`), tayang staging — menunggu uji owner.
+Status: Tahap 1 (branch `feat/bo-hutang-supplier-per-supplier`) tayang staging 65deb5ca, lolos uji owner 2026-12-08, rilis Backoffice 1.107.158 — tayang produksi, menunggu uji coba di toko.
 
 ## Keputusan owner (2026-12-08)
 
