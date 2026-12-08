@@ -9,6 +9,16 @@
  *   rilis produksi di branch rilis.
  */
 export const NEW_FEATURES: Record<string, string> = {
+  // Kantor tahap 2: Persetujuan, Karyawan, Kehadiran, Toko & Kinerja jadi menu bertab (owner 8 Des 2026; tanggal = tayang staging)
+  '/kantor/persetujuan': '2026-12-08',
+  '/kantor/karyawan': '2026-12-08',
+  '/kantor/pelamar': '2026-12-08',
+  '/kantor/jadwal-cabang': '2026-12-08',
+  '/kantor/periksa-absen': '2026-12-08',
+  '/kantor/rekap-kehadiran': '2026-12-08',
+  '/kantor/pantau-tim': '2026-12-08',
+  '/kantor/tugas-tim': '2026-12-08',
+  '/kantor/rapor': '2026-12-08',
   // Saya: menu pribadi digabung jadi menu bertab + tombol Saya | Kantor (owner 8 Des 2026; tanggal = tayang staging)
   '/saya/tugas': '2026-12-08',
   '/saya/jadwal': '2026-12-08',

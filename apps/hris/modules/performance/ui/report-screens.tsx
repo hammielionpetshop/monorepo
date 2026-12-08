@@ -93,7 +93,7 @@ export function ReportListView({ screen }: { screen: ReportListScreen }) {
       {screen.finalize.window.testMode && screen.finalize.can && <Alert tone="info" title="Mode uji staging">Periode berjalan juga bisa ditetapkan untuk dicoba; di produksi Tetapkan baru aktif mulai tanggal 29 sesudah periode berakhir.</Alert>}
       <p className="text-sm text-ink-muted"><Badge tone="warn">Perkiraan</Badge> berubah mengikuti data sampai rapor ditetapkan; <Badge tone="ok">Ditetapkan</Badge> tetap.</p>
       {screen.rows.length === 0 ? (
-        <EmptyState title="Belum ada rapor">Belum ada jabatan di cabang ini yang punya kriteria rapor untuk periode ini. Atur di Pengaturan › Kriteria Rapor.</EmptyState>
+        <EmptyState title="Belum ada rapor">Belum ada jabatan di cabang ini yang punya kriteria rapor untuk periode ini. Atur di Kantor › Rapor › tombol Pengaturan › Kriteria Rapor.</EmptyState>
       ) : (
         <Card>
           <div className="overflow-x-auto">
