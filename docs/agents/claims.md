@@ -38,7 +38,6 @@ pengambil = sudah dipetakan, belum dikerjakan.
 
 | Branch | Siapa | Domain | Path utama | Mulai |
 |---|---|---|---|---|
-| feat/hris-slip-tanpa-sumber | Claude (sesi owner) | Penggajian HRIS | Slip uang mingguan & slip pelunasan: kalimat bayar tanpa sumber uang (brankas/rekening kantor), cukup tanggal, cara, dan nama pembayar; tanpa migrasi: `apps/hris/modules/payroll/ui/{weekly-pay-slip,settlement-slip}.tsx`, `apps/hris/changelog.d/` | 2026-12-08 |
 | feat/hris-rampingkan-kantor | Claude (sesi owner) | Navigasi HRIS | Tahap 2 rampingkan menu: Kantor bagian HR (Persetujuan, Karyawan, Kehadiran, Toko & Kinerja) jadi menu bertab, tanpa migrasi: `apps/hris/lib/{nav,menu-hubs,new-features}.ts`, `apps/hris/lib/*.test.ts` menu, `apps/hris/components/{nav-links,menu-hub}.tsx`, `apps/hris/app/(app)/kantor/**` (halaman pengalih baru), teks letak menu di Panduan HRIS, `apps/hris/changelog.d/feat-hris-rampingkan-kantor.md`, spec rampingkan menu | 2026-12-08 |
 
 
