@@ -5,6 +5,12 @@ Semua perubahan HRIS yang sudah dirilis ke produksi. Ditulis otomatis oleh
 Perubahan yang sudah tayang di staging tetapi belum dirilis tampil di halaman **Apa yang baru**
 sebagai "Sedang diuji".
 
+## [1.23.0] - 2026-12-08
+
+### Changed
+- Pendapatan Saya › Ringkasan (karyawan bergaji mingguan + bulanan): kotak "Gaji utama Anda" (gaji sebulan dan tarif uang mingguan), kartu "Yang Anda terima bulan ini" (gaji utama + bonus − potongan = diterima dalam sebulan, dibagi uang mingguan dan gaji bulanan), dan jadwal "Kapan uangnya diterima" tiap Selasa sampai gaji bulanan tanggal 1. Minggu yang belum lewat diperkirakan dari jadwal kerja (tanda ±).
+- Slip Uang Mingguan: rumus "hari hadir × tarif", kotak tanggal hadir (dicoret = tidak hadir), dan untuk slip milik sendiri bagian "Hubungan dengan gaji sebulan".
+
 ## [1.22.0] - 2026-12-08
 
 ### Added
