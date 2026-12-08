@@ -15,6 +15,7 @@ export const NEW_FEATURES: Record<string, string> = {
   'fitur/transaksi-filter-kasir': '2026-10-31',
   'fitur/piutang-filter-periode': '2026-10-31',
   'fitur/piutang-per-pelanggan': '2026-12-05', // Laporan Piutang per pelanggan + layar kerja centang nota
+  'fitur/hutang-supplier-per-supplier': '2026-12-08', // Hutang Supplier per supplier + layar kerja supplier+cabang (tanggal disamakan dengan tanggal rilis produksi)
   'fitur/deposit-pelanggan': '2026-12-05', // Deposit Pelanggan 4a: Isi Deposit + lebih bayar jadi deposit + kolom Deposit
   'fitur/putihkan-piutang': '2026-12-05', // Putihkan sisa piutang (Owner/GM) + kolom Akumulasi Diputihkan
   'fitur/po-cari-produk': '2026-11-01', // kotak Cari Nama Produk di daftar Purchase Order
