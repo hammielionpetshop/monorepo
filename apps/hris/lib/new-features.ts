@@ -326,6 +326,7 @@ export const NEW_FEATURES: Record<string, string> = {
   '/payroll/weekly-rates': '2026-12-06', // Gaji 2 jenis tahap 1: isian gaji total + tarif harian uang mingguan di satu layar
   'fitur/libur-acc': '2026-12-08', // Libur Menunggu ACC: geser sendiri sebelum ACC (Pilih Libur) + tombol ACC di Libur Cabang
   'fitur/libur-tolak-monopoli': '2026-12-08', // Libur tahap 2a: tombol Tolak + peringatan monopoli di Libur Cabang
+  'fitur/libur-dadakan': '2026-12-08', // Libur tahap 2b: libur dadakan (hari ini/besok) dengan peringatan denda di Pilih Libur
 };
 
 function addDays(date: string, days: number): string {
