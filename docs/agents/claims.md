@@ -38,6 +38,7 @@ pengambil = sudah dipetakan, belum dikerjakan.
 
 | Branch | Siapa | Domain | Path utama | Mulai |
 |---|---|---|---|---|
+| feat/bo-pelunasan-nota-popup | Claude (sesi owner) | Laporan (pelunasan) | Riwayat Pelunasan: klik Nota Asal membuka jendela detail nota di halaman yang sama (hanya lihat, tanpa tombol ubah cara kirim), bukan tab baru; tanpa migrasi: `reports/debt-payments/_components/debt-payments-client.tsx`, `transactions/_components/transaction-detail-modal.tsx` (prop baca-saja), `lib/new-features.ts`, `apps/backoffice/changelog.d/feat-bo-pelunasan-nota-popup.md` | 2026-12-08 |
 | feat/hris-rampingkan-kantor | Claude (sesi owner) | Navigasi HRIS | Tahap 2 rampingkan menu: Kantor bagian HR (Persetujuan, Karyawan, Kehadiran, Toko & Kinerja) jadi menu bertab, tanpa migrasi: `apps/hris/lib/{nav,menu-hubs,new-features}.ts`, `apps/hris/lib/*.test.ts` menu, `apps/hris/components/{nav-links,menu-hub}.tsx`, `apps/hris/app/(app)/kantor/**` (halaman pengalih baru), teks letak menu di Panduan HRIS, `apps/hris/changelog.d/feat-hris-rampingkan-kantor.md`, spec rampingkan menu | 2026-12-08 |
 
 
