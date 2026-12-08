@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ageDays, backofficeLink, cleanStoreNote, compareQueue, queueOf, saleQueueStatus, transferQueueStatus } from './delivery-notes';
+import { ageDays, backofficeLink, cleanStoreNote, compareQueue, cutoverQueue, paidFlag, queueOf, saleQueueStatus, transferQueueStatus } from './delivery-notes';
 
 describe('aturan Surat Jalan LT1a', () => {
   it('status nota truk dari kasir', () => {
@@ -60,5 +60,38 @@ describe('aturan Surat Jalan LT1a', () => {
     expect(backofficeLink(undefined, 'SALE', { number: 'X', id: 1 })).toBeNull();
     expect(backofficeLink('bo.example.com', 'SALE', { number: 'X', id: 1 })).toBeNull();
     expect(backofficeLink('https://bo.example.com/path', 'SALE', { number: 'X', id: 1 })).toBeNull();
+  });
+});
+
+describe('Surat Jalan mulai pakai (spec LT1 §12.4)', () => {
+  const pre = (pay: 'NONE' | 'PART' | 'FULL', checked = false) => ({ preLive: true, checked, pay });
+
+  it('nota lama sudah dibayar/dicicil = Selesai sebelum Logistik; belum dibayar = Perlu dicek', () => {
+    expect(queueOf('SALE', 'COMPLETED', null, pre('FULL'))).toEqual({ status: 'PRE_LIVE', pendingVoid: false });
+    expect(queueOf('SALE', 'COMPLETED', null, pre('PART'))).toEqual({ status: 'PRE_LIVE', pendingVoid: false });
+    expect(queueOf('SALE', 'COMPLETED', null, pre('NONE'))).toEqual({ status: 'TO_CHECK', pendingVoid: false });
+    expect(queueOf('TRANSFER', 'IN_TRANSIT', null, pre('NONE'))).toEqual({ status: 'TO_CHECK', pendingVoid: false });
+  });
+
+  it('tanpa tanggal mulai, sudah dicek, atau sudah disentuh trip: antrean seperti biasa', () => {
+    expect(queueOf('SALE', 'COMPLETED', null)).toEqual({ status: 'WAITING', pendingVoid: false });
+    expect(queueOf('SALE', 'COMPLETED', null, { preLive: false, checked: false, pay: 'NONE' })).toEqual({ status: 'WAITING', pendingVoid: false });
+    expect(queueOf('SALE', 'COMPLETED', 'WAITING', pre('NONE', true))).toEqual({ status: 'WAITING', pendingVoid: false });
+    expect(queueOf('SALE', 'COMPLETED', 'ON_TRIP', pre('NONE'))).toEqual({ status: 'ON_TRIP', pendingVoid: false });
+    expect(queueOf('SALE', 'COMPLETED', 'DELIVERED', pre('FULL'))).toEqual({ status: 'DELIVERED', pendingVoid: false });
+  });
+
+  it('batal di kasir dan PO diterima cabang tetap menang di masa peralihan', () => {
+    expect(queueOf('SALE', 'VOIDED', null, pre('FULL'))).toEqual({ status: 'CANCELLED', pendingVoid: false });
+    expect(queueOf('TRANSFER', 'FULLY_RECEIVED', null, pre('NONE'))).toEqual({ status: 'RECEIVED', pendingVoid: false });
+  });
+
+  it('tanda lunas: lebih dari batas hari = Lunas, belum dikirim?', () => {
+    expect(paidFlag('FULL', 0, 3)).toBe('PAID');
+    expect(paidFlag('FULL', 3, 3)).toBe('PAID');
+    expect(paidFlag('FULL', 4, 3)).toBe('PAID_LATE');
+    expect(paidFlag('PART', 10, 3)).toBeNull();
+    expect(paidFlag('NONE', 10, 3)).toBeNull();
+    expect(cutoverQueue('SALE', undefined)).toBeNull();
   });
 });

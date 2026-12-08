@@ -327,6 +327,7 @@ export const NEW_FEATURES: Record<string, string> = {
   'fitur/libur-acc': '2026-12-08', // Libur Menunggu ACC: geser sendiri sebelum ACC (Pilih Libur) + tombol ACC di Libur Cabang
   'fitur/libur-tolak-monopoli': '2026-12-08', // Libur tahap 2a: tombol Tolak + peringatan monopoli di Libur Cabang
   'fitur/libur-dadakan': '2026-12-08', // Libur tahap 2b: libur dadakan (hari ini/besok) dengan peringatan denda di Pilih Libur
+  'fitur/surat-jalan-mulai-pakai': '2026-12-09', // Logistik Tahap 2: tanggal mulai pakai + tab Perlu dicek / Selesai sebelum Logistik di Surat Jalan
 };
 
 function addDays(date: string, days: number): string {

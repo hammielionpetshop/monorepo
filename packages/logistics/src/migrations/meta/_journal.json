@@ -148,6 +148,13 @@
       "when": 1794414258805,
       "tag": "0020_f2_5b_vehicle_rental",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796757593131,
+      "tag": "0021_lt6_surat_jalan_go_live",
+      "breakpoints": true
     }
   ]
 }

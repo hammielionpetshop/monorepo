@@ -12,6 +12,7 @@ import {
 } from '../rules/trip-notes';
 import { outsidePoint } from '../rules/store-points';
 import { FORBIDDEN, fail, peopleNames, type Executor } from './data';
+import { goLiveConfig, preLiveSql } from './go-live';
 import { pointsOf, type ApprovedPoint } from './store-points';
 import { loadPhotoStates, type LoadPhotoState } from './load-reports';
 import { moneyPhotoIds, openVisitBills, visitMoneyView, type VisitPaymentView, type VisitReportView } from './store-payments';
@@ -81,14 +82,16 @@ export async function liveNotesFor(keys: NoteKey[], executor: Executor = db): Pr
 export async function waitingNotes(limit = 300): Promise<LiveNote[]> {
   const today = wibDate(new Date());
   const from = String(await settingOn<string>('logistics.delivery_from', today));
+  // Nota lama sebelum mulai pakai yang belum dicek admin tidak bisa masuk trip (spec LT1 §12.4).
+  const { goLiveOn } = await goLiveConfig();
   const [sales, transfers] = await Promise.all([
     db.execute<SaleRow>(sql`select ${SALE_COLUMNS} from ${SALE_FROM}
       left join logistics.delivery_notes dn on dn.kind = 'SALE' and dn.doc_id = s.id
-      where s.trx_on >= ${from}::date and s.status = 'COMPLETED' and coalesce(dn.status, 'WAITING') = 'WAITING'
+      where s.trx_on >= ${from}::date and s.status = 'COMPLETED' and coalesce(dn.status, 'WAITING') = 'WAITING' and not ${preLiveSql(goLiveOn, sql`s.trx_on`)}
       order by s.trx_on, s.trx_number limit ${limit}`),
     db.execute<TransferRow>(sql`select ${TRANSFER_COLUMNS} from logistics.pos_truck_transfers t
       left join logistics.delivery_notes dn on dn.kind = 'TRANSFER' and dn.doc_id = t.id
-      where t.created_on >= ${from}::date and t.status = 'IN_TRANSIT' and coalesce(dn.status, 'WAITING') = 'WAITING'
+      where t.created_on >= ${from}::date and t.status = 'IN_TRANSIT' and coalesce(dn.status, 'WAITING') = 'WAITING' and not ${preLiveSql(goLiveOn, sql`t.created_on`)}
       order by t.created_on, t.ibt_number limit ${limit}`),
   ]);
   return [...sales.map(fromSale), ...transfers.map(fromTransfer)].sort(compareQueue);
@@ -111,7 +114,7 @@ export async function activeKeys(tx: Executor, tripId: number) {
 }
 
 export type NoteEventKind = 'ON_TRIP' | 'RELEASED' | 'TRIP_CANCELLED' | 'TRIP_CLOSED' | 'LOADED' | 'NOT_READY' | 'DELIVERED' | 'TOMORROW' | 'FAILED'
-  | 'RETRY' | 'RESENT' | 'DROPPED' | 'REOPENED' | 'PENDING_CLOSED';
+  | 'RETRY' | 'RESENT' | 'DROPPED' | 'REOPENED' | 'PENDING_CLOSED' | 'OUTSIDE_DELIVERED' | 'CUTOVER_WAITING' | 'CUTOVER_UNDONE';
 type EndOptions = {
   tripId: number; kind: NoteEventKind; reason: string | null; accountId: number | null; employeeId?: number | null; now: Date; tomorrow?: boolean;
   /** Status surat jalan sesudahnya: kembali Menunggu (bawaan), Terkirim, atau Perlu keputusan (LT1b-2a). */
