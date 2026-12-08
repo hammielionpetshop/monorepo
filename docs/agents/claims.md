@@ -38,7 +38,6 @@ pengambil = sudah dipetakan, belum dikerjakan.
 
 | Branch | Siapa | Domain | Path utama | Mulai |
 |---|---|---|---|---|
-| fix/hris-pengaturan-tanpa-alasan-api | Claude (sesi owner) | Pengaturan HRIS | `apps/hris/app/api/settings/route.ts` (alasan boleh kosong untuk simpan & batal) | 2026-12-08 |
 | feat/hris-pelunasan-gaji | Claude (sesi owner) | Penggajian HRIS | migrasi hris baru (tabel pelunasan gaji), `apps/hris/modules/payroll/**` (pelunasan, weekly-paid, weekly-pay), `apps/hris/app/api/payroll/**`, `apps/hris/app/(app)/payroll/**`, `apps/hris/lib/menu-hubs.ts`, `packages/hris-db/src/schema/payroll.ts`, `apps/finance/modules/money/sources.ts` | 2026-12-08 |
 
 
