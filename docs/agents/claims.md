@@ -38,7 +38,6 @@ pengambil = sudah dipetakan, belum dikerjakan.
 
 | Branch | Siapa | Domain | Path utama | Mulai |
 |---|---|---|---|---|
-| feat/bo-posisi-akhir-bulan | Claude (sesi owner) | Back Office laporan (Posisi Akhir Bulan: tampilan kolom Asal ide 1 — supplier utama + garis warna, tanpa migrasi) | `apps/backoffice/app/(dashboard)/reports/month-end-position/_components/**`, `docs/work/specs/2026-12-08-posisi-akhir-bulan-design.md` | 2026-12-09 |
 | feat/hris-surat-jalan-mulai-pakai | Claude (owner) | HRIS Logistik Surat Jalan (tanggal mulai pakai, tab Selesai sebelum Logistik / Perlu dicek, tanda dibayar di muka) | `apps/hris/modules/logistics/{server,rules,ui}/delivery-notes*`, `apps/hris/modules/logistics/index.ts`, `apps/hris/modules/settings/rules/registry.ts`, `apps/hris/app/**/logistics/delivery-notes/**`, `packages/logistics/src/schema/index.ts`, `packages/logistics/src/migrations/0021_*` + `meta/_journal.json`, `packages/hris-db/test-stubs/petshop-pos.sql`, spec LT1 §12 | 2026-12-09 |
 
 
