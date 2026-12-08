@@ -369,7 +369,7 @@ export const SEED_PAGES: SeedPage[] = [
     title: 'Jadwal & shift (untuk kepala cabang)',
     audience: 'head',
     blocks: [
-      { type: 'paragraph', text: 'Menu Kehadiran › Jadwal & Shift menampilkan jadwal orang di cabang Anda. Jam kerja milik cabang dan diubah pemilik atau HR.' },
+      { type: 'paragraph', text: 'Menu Kantor › Jadwal Cabang › tab Jadwal & Shift menampilkan jadwal orang di cabang Anda. Jam kerja milik cabang dan diubah pemilik atau HR.' },
       { type: 'heading', text: 'Giliran shift' },
       { type: 'bullets', items: [
         'Di cabang dengan dua shift, isi giliran awal sekali: siapa di kelompok pagi dan siapa di kelompok siang.',
@@ -379,7 +379,7 @@ export const SEED_PAGES: SeedPage[] = [
       { type: 'heading', text: 'Perubahan mendadak' },
       { type: 'bullets', items: [
         'Anda boleh mengubah shift atau libur seseorang langsung saat keadaan mendadak, dengan alasan. Orangnya diberi tahu dan perubahannya tercatat.',
-        'Butuh orang masuk di hari liburnya: buat permintaan di Kehadiran › Minta Masuk di Hari Libur dengan alasan. Orangnya menekan "Siap masuk" dan memilih libur pengganti.',
+        'Butuh orang masuk di hari liburnya: buat permintaan di Kantor › Jadwal Cabang › tab Minta Masuk di Hari Libur dengan alasan. Orangnya menekan "Siap masuk" dan memilih libur pengganti.',
         'Absen yang salah tidak Anda betulkan sendiri: minta HR lewat Koreksi Absen.',
       ] },
       { type: 'heading', text: 'Yang Anda lihat' },
@@ -390,7 +390,7 @@ export const SEED_PAGES: SeedPage[] = [
     title: 'Foto Absen Hari Ini',
     audience: 'head',
     blocks: [
-      { type: 'paragraph', text: 'Menu Kehadiran › Foto Absen Hari Ini menampilkan deretan foto absen orang di cabang Anda hari ini. HR dan pemilik melihat semua cabang.' },
+      { type: 'paragraph', text: 'Menu Kantor › Periksa Absen › tab Foto Hari Ini menampilkan deretan foto absen orang di cabang Anda hari ini. HR dan pemilik melihat semua cabang.' },
       { type: 'bullets', items: [
         'Pakai untuk memeriksa: apakah yang absen benar orangnya dan benar di cabang.',
         'Menu ini hanya untuk melihat. Foto tidak bisa diunduh, dan setiap pembukaan dicatat.',
@@ -403,7 +403,7 @@ export const SEED_PAGES: SeedPage[] = [
     title: 'Libur cabang',
     audience: 'head',
     blocks: [
-      { type: 'paragraph', text: 'Menu Kehadiran › Libur Cabang menampilkan siapa libur dan tidak masuk di cabang Anda.' },
+      { type: 'paragraph', text: 'Menu Kantor › Jadwal Cabang › tab Libur Cabang menampilkan siapa libur dan tidak masuk di cabang Anda.' },
       { type: 'heading', text: 'Isi layar' },
       { type: 'bullets', items: [
         'Kalender: libur yang dipilih tiap orang per tanggal.',
