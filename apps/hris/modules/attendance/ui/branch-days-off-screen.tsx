@@ -13,14 +13,16 @@ import { useToast } from '@/components/ui/toast';
 import { postJson } from '@/lib/post-json';
 import { TabNav } from './tab-nav';
 
-type Person = { pickId: number; employeeId: number; name: string; origin: string; editable: boolean; work: string | null };
+type Person = {
+  pickId: number; employeeId: number; name: string; origin: string; editable: boolean; work: string | null; approved: boolean; approvable: boolean;
+};
 type Props = {
   branches: { id: number; name: string }[]; branchId: number | null; periods: string[]; periodStart: string; today: string;
   days: { date: string; weekend: boolean; closed: boolean; cap: number; people: Person[] }[];
   missing: { employeeId: number; name: string; quota: number; picked: number; marked: boolean }[];
   swaps: { id: number; kind: string; from: string; to: string; fromDate: string; toDate: string; at: string }[];
   swapCounts: { name: string; count: number }[];
-  canChange: boolean; canRevoke: boolean; canRequestWork: boolean; selfId: number;
+  canChange: boolean; canRevoke: boolean; canRequestWork: boolean; selfId: number; pendingIds: number[];
   tab: 'calendar' | 'missing' | 'swaps' | 'absent';
   absent: { date: string; label: string; people: { name: string; status: string; kind: string | null; requestId: number | null }[] }[];
 };
@@ -29,7 +31,7 @@ function shortDate(date: string) {
   return new Date(`${date}T00:00:00Z`).toLocaleDateString('id-ID', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
 }
 
-/** KEH-L27 Libur Cabang: kalender, belum memilih, laporan tukar; ubah langsung, cabut, minta masuk. */
+/** KEH-L27 Libur Cabang: kalender, belum memilih, laporan tukar; ACC libur, ubah langsung, cabut, minta masuk. */
 export function BranchDaysOffScreen(props: Props) {
   const router = useRouter();
   const toast = useToast();
@@ -40,6 +42,7 @@ export function BranchDaysOffScreen(props: Props) {
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [approveAll, setApproveAll] = useState(false);
 
   const query = (patch: Record<string, string | number | null>) => {
     const params = new URLSearchParams();
@@ -64,6 +67,7 @@ export function BranchDaysOffScreen(props: Props) {
     if (!result.ok) return setError(result.error ?? 'Gagal menyimpan.');
     toast(result.data?.note ? `${message} Catatan: ${String(result.data.note)}.` : message, 'ok');
     setTarget(null);
+    setApproveAll(false);
     router.refresh();
   }
 
@@ -90,6 +94,16 @@ export function BranchDaysOffScreen(props: Props) {
         { key: 'absent', label: 'Tidak masuk', href: query({ tab: 'absent' }) },
       ]} />
 
+      {props.tab === 'calendar' && props.pendingIds.length > 0 && (
+        <Card className="flex flex-wrap items-center justify-between gap-3 border-l-4 border-l-warn-fg">
+          <div className="space-y-0.5">
+            <p className="flex items-center gap-2 font-semibold">Menunggu ACC: {props.pendingIds.length} libur <NewBadge feature="fitur/libur-acc" /></p>
+            <p className="text-sm text-ink-muted">Sebelum di-ACC, karyawan masih bisa menggeser liburnya sendiri. Sesudah di-ACC, libur terkunci.</p>
+          </div>
+          <Button onClick={() => { setError(null); setApproveAll(true); }}>ACC semua ({props.pendingIds.length})</Button>
+        </Card>
+      )}
+
       {props.tab === 'calendar' && (
         props.days.every((day) => !day.people.length) && !props.days.some((day) => day.closed)
           ? <Alert tone="info">Belum ada libur yang dipilih pada periode ini.</Alert>
@@ -107,10 +121,10 @@ export function BranchDaysOffScreen(props: Props) {
                       type="button"
                       disabled={!person.editable || !(props.canChange || props.canRevoke || props.canRequestWork)}
                       onClick={() => open(person, day.date)}
-                      className="rounded-full border border-line px-2 py-0.5 text-xs enabled:hover:border-brand-600"
-                      title={person.origin}
+                      className={`rounded-full border px-2 py-0.5 text-xs enabled:hover:border-brand-600 ${person.approved ? 'border-ok-fg' : 'border-dashed border-warn-fg'}`}
+                      title={`${person.origin} · ${person.approved ? 'Sudah ACC' : 'Menunggu ACC'}`}
                     >
-                      {person.name}{person.work ? ` · ${person.work}` : ''}
+                      {person.approved ? '✓ ' : ''}{person.name}{person.approved ? '' : ' · tunggu ACC'}{person.work ? ` · ${person.work}` : ''}
                     </button>
                   ))}
                 </li>
@@ -194,8 +208,11 @@ export function BranchDaysOffScreen(props: Props) {
       >
         {target && mode === 'menu' && (
           <div className="space-y-2">
-            <p className="text-ink-muted">{target.person.origin}</p>
+            <p className="text-ink-muted">{target.person.origin} · {target.person.approved ? 'Sudah ACC (terkunci)' : 'Menunggu ACC (orangnya masih bisa menggeser sendiri)'}</p>
             <div className="flex flex-wrap gap-2">
+              {target.person.approvable && (
+                <Button loading={busy} onClick={() => submit({ action: 'approve', pickIds: [target.person.pickId] }, 'Libur di-ACC. Orangnya diberi tahu.')}>ACC</Button>
+              )}
               {props.canChange && <Button onClick={() => setMode('change')}>Ubah langsung</Button>}
               {props.canRevoke && <Button variant="secondary" onClick={() => setMode('revoke')}>Cabut</Button>}
               {props.canRequestWork && !target.person.work && (
@@ -224,6 +241,21 @@ export function BranchDaysOffScreen(props: Props) {
             <p className="text-ink-muted">Status menjadi Dicabut; tidak dihapus. Orangnya bisa memilih lagi lewat jalur terlambat.</p>
           </div>
         )}
+        {error && <div className="mt-3"><Alert tone="danger">{error}</Alert></div>}
+      </Dialog>
+
+      <Dialog
+        open={approveAll}
+        onClose={() => setApproveAll(false)}
+        title={`ACC ${props.pendingIds.length} libur?`}
+        footer={(
+          <>
+            <Button variant="secondary" onClick={() => setApproveAll(false)}>Batal</Button>
+            <Button loading={busy} onClick={() => submit({ action: 'approve', pickIds: props.pendingIds }, 'Libur di-ACC. Orangnya diberi tahu.')}>Ya, ACC semua</Button>
+          </>
+        )}
+      >
+        <p>Semua libur yang menunggu ACC di cabang dan periode ini akan dikunci. Karyawan tidak bisa lagi menggeser sendiri; bila perlu, pakai Ubah langsung.</p>
         {error && <div className="mt-3"><Alert tone="danger">{error}</Alert></div>}
       </Dialog>
     </div>
