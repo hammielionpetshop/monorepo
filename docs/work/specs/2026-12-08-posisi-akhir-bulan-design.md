@@ -96,3 +96,7 @@ catatan sebelum 0088 tidak punya baris asal → tampil "asal stok tidak tercatat
 Tampilan rincian asal (uji owner 2026-12-09, pilihan A): rincian tidak lagi berupa daftar kecil di sel kolom Asal,
 tetapi baris "└ nama asal" di bawah baris produk (panah ▶/▼ di depan nama atau klik tanda "N asal"), jumlah & nilai
 sejajar kolom Jumlah dan Nilai modal (`_components/product-rows.tsx`). Tanpa migrasi.
+Uji owner berikutnya (2026-12-09): tanda kuning "N asal" dan deretan nama dinilai mengganggu; owner memilih **ide 1**
+dari contoh kanvas: kolom Asal = asal bernilai terbesar + "+N lainnya" (redup) + garis warna tipis (biru supplier,
+oranye kiriman cabang, abu-abu tanpa asal; `SOURCE_COLOR` di `month-end-position-sources.ts`); seluruh baris produk
+≥2 asal bisa diklik; rincian per asal di panel lebih gelap dengan warna, keterangan jenis, persen, jumlah & nilai.

@@ -148,7 +148,7 @@ const STEPS: GuideStep[] = [
     body: (
       <>
         <p>Di Rincian, bagian <strong>Nilai stok per supplier</strong> (klik untuk membuka) menunjukkan berapa nilai stok yang berasal dari tiap supplier, ditambah baris <strong>Kiriman dari &lt;cabang&gt;</strong> dan <strong>Tanpa asal</strong>. Jumlah semuanya sama dengan nilai stok semua cabang.</p>
-        <p>Di tabel produk ada kolom <strong>Asal</strong>. Produk yang sisa stoknya dari beberapa asal diberi tanda <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-xs font-medium text-amber-800">2 supplier</span> (atau &quot;2 asal&quot;). Klik tanda itu atau panah ▶ di depan nama produk: tiap asal muncul sebagai baris &quot;└ nama supplier&quot; di bawah produk, dengan jumlah dan nilai modalnya sejajar kolom Jumlah dan Nilai modal. Klik lagi untuk menutup.</p>
+        <p>Di tabel produk ada kolom <strong>Asal</strong>: nama asal dengan nilai terbesar, ditambah &quot;+1 lainnya&quot; bila sisa stoknya dari beberapa asal, dan garis warna tipis yang menunjukkan bagiannya (biru = supplier, oranye = kiriman cabang, abu-abu = tanpa asal). Produk seperti itu punya panah ▶ di depan namanya: klik barisnya untuk membuka rincian. Tiap asal tampil di bawah produk dengan persen, jumlah, dan nilai modalnya, sejajar kolom Jumlah dan Nilai modal. Klik lagi untuk menutup.</p>
         <ul className="ml-5 list-disc">
           <li><strong>Supplier</strong> = barang dari PO supplier yang masih tersisa.</li>
           <li><strong>Kiriman dari Gudang</strong> (atau cabang lain) = barang yang diterima dari cabang sendiri; supplier aslinya belum tercatat di kiriman.</li>

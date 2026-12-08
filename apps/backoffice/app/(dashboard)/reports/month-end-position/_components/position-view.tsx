@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import type { PositionStockLine, PositionSummary } from '@/lib/services/month-end-position'
-import type { StockSourceLine, SupplierTotal } from '@/lib/services/month-end-position-sources'
+import { SOURCE_COLOR, type StockSourceLine, type SupplierTotal } from '@/lib/services/month-end-position-sources'
 import { ProductRows } from './product-rows'
 import { formatNumber, formatRp } from './format'
 
@@ -173,6 +173,17 @@ export function PositionView({
               />
               <button type="submit" className="rounded-md border border-border px-3 py-1.5 text-sm hover:bg-muted">Cari</button>
             </form>
+            {sources && (
+              <div className="flex flex-wrap gap-4 text-xs text-muted-foreground">
+                {([['SUPPLIER', 'Supplier'], ['BRANCH', 'Kiriman cabang'], ['UNKNOWN', 'Tanpa asal']] as const).map(([k, label]) => (
+                  <span key={k} className="inline-flex items-center gap-1.5">
+                    <span className="h-2.5 w-2.5 rounded-sm" style={{ background: SOURCE_COLOR[k] }} aria-hidden="true" />
+                    {label}
+                  </span>
+                ))}
+                <span>· klik produk berpanah untuk melihat rincian asal</span>
+              </div>
+            )}
             <div className="overflow-x-auto rounded-lg border border-border bg-card">
               <table className="w-full min-w-[880px] text-sm">
                 <thead className="text-muted-foreground">

@@ -1,26 +1,51 @@
 'use client'
 
 import { Fragment, useState } from 'react'
-import { multiSourceBadge, sourceLabel } from '@/lib/services/month-end-position-sources'
+import { SOURCE_COLOR, sourceLabel, type StockSourceKind } from '@/lib/services/month-end-position-sources'
 import type { PositionViewLine, PositionViewSource } from './position-view'
 import { formatNumber, formatRp } from './format'
 
+const KIND_TEXT: Record<StockSourceKind, string> = {
+  SUPPLIER: 'Supplier',
+  BRANCH: 'Kiriman antar cabang',
+  UNKNOWN: 'SO, penyesuaian, atau stok lama',
+}
+
+function ShareBar({ sources, total }: { sources: PositionViewSource[]; total: number }) {
+  return (
+    <span className="flex h-1 max-w-[180px] overflow-hidden rounded-full bg-muted" aria-hidden="true">
+      {sources.map((src, i) => (
+        <span
+          key={i}
+          className={sources.length > 1 && i < sources.length - 1 ? 'border-r-2 border-card' : ''}
+          style={{ width: `${total > 0 ? (src.value / total) * 100 : 100 / sources.length}%`, background: SOURCE_COLOR[src.sourceKind] }}
+        />
+      ))}
+    </span>
+  )
+}
+
+function percent(value: number, total: number) {
+  if (total <= 0) return '-'
+  return `${((value / total) * 100).toLocaleString('id-ID', { maximumFractionDigits: 1 })}%`
+}
+
 /**
- * Baris produk Rincian Posisi. Produk dengan ≥2 asal punya panah ▶/▼ di depan nama; saat dibuka, tiap asal tampil
- * sebagai baris "└ nama asal" di bawahnya dengan jumlah & nilai sejajar kolom Jumlah dan Nilai modal
- * (pilihan A owner 2026-12-09).
+ * Baris produk Rincian Posisi (ide 1 owner 2026-12-09). Kolom Asal: asal bernilai terbesar + "+N lainnya" redup dan
+ * garis warna tipis. Produk ≥2 asal: seluruh baris bisa diklik (panah ▶); rincian tampil di panel lebih gelap
+ * di bawahnya, tiap asal dengan warna, keterangan, persen, jumlah & nilai sejajar kolom Jumlah dan Nilai modal.
  */
 export function ProductRows({
   products,
   sources,
 }: {
   products: PositionViewLine[]
-  /** [productId, asal][]; null = catatan sebelum asal stok dicatat (kolom Asal disembunyikan). */
+  /** [productId, asal urut nilai terbesar][]; null = catatan sebelum asal stok dicatat (kolom Asal disembunyikan). */
   sources: [number, PositionViewSource[]][] | null
 }) {
   const [open, setOpen] = useState<Set<number>>(() => new Set())
   const byProduct = new Map(sources ?? [])
-  const td = 'px-3 py-1.5'
+  const td = 'px-3 py-2.5'
   const toggle = (id: number) => setOpen((prev) => {
     const next = new Set(prev)
     if (next.has(id)) next.delete(id)
@@ -38,28 +63,38 @@ export function ProductRows({
     <>
       {products.map((p) => {
         const list = byProduct.get(p.productId) ?? []
-        const badge = sources ? multiSourceBadge(list) : null
-        const isOpen = badge != null && open.has(p.productId)
+        const multi = sources != null && list.length > 1
+        const isOpen = multi && open.has(p.productId)
+        const total = list.reduce((a, s) => a + s.value, 0)
         return (
           <Fragment key={p.productId}>
-            <tr className={`border-b border-border last:border-0 ${isOpen ? 'border-b-0' : ''}`}>
+            <tr
+              className={`border-b border-border ${multi ? 'cursor-pointer hover:bg-muted/40' : ''} ${isOpen ? 'bg-muted/40' : ''}`}
+              onClick={multi ? () => toggle(p.productId) : undefined}
+            >
               <td className={td}>
-                <div className="flex items-start gap-1.5">
-                  {badge ? (
+                <div className="flex items-start gap-2.5">
+                  {multi ? (
                     <button
                       type="button"
-                      onClick={() => toggle(p.productId)}
+                      onClick={(e) => { e.stopPropagation(); toggle(p.productId) }}
                       aria-expanded={isOpen}
                       aria-label={isOpen ? 'Tutup rincian asal' : 'Buka rincian asal'}
-                      className="mt-0.5 w-4 shrink-0 text-xs text-muted-foreground hover:text-foreground"
+                      className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
                     >
-                      {isOpen ? '▼' : '▶'}
+                      <svg
+                        width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2"
+                        strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"
+                        className={`transition-transform ${isOpen ? 'rotate-90' : ''}`}
+                      >
+                        <path d="M6 3.5 10.5 8 6 12.5" />
+                      </svg>
                     </button>
                   ) : (
-                    sources && <span className="w-4 shrink-0" />
+                    sources && <span className="w-6 shrink-0" />
                   )}
-                  <div>
-                    {p.productName}
+                  <div className="pt-0.5">
+                    <span className="font-medium">{p.productName}</span>
                     {!p.productActive && <span className="ml-1 text-xs text-muted-foreground">(nonaktif)</span>}
                     {p.qtyZeroCost > 0 && (
                       <span className="block text-xs text-amber-700">{formatNumber(p.qtyZeroCost)} {p.baseUomCode} bermodal 0</span>
@@ -70,42 +105,55 @@ export function ProductRows({
               <td className={`${td} text-muted-foreground`}>{p.sku ?? '-'}</td>
               {sources && (
                 <td className={td}>
-                  {badge ? (
-                    <button
-                      type="button"
-                      onClick={() => toggle(p.productId)}
-                      className="rounded bg-amber-500/15 px-1.5 py-0.5 text-xs font-medium text-amber-800 hover:bg-amber-500/25 dark:text-amber-300"
-                    >
-                      {badge}
-                    </button>
-                  ) : list[0] ? (
-                    <span className={list[0].sourceKind === 'SUPPLIER' ? '' : 'text-muted-foreground'}>{sourceLabel(list[0])}</span>
+                  {list[0] ? (
+                    <div className="space-y-1.5">
+                      <div className="truncate">
+                        <span className={list[0].sourceKind === 'SUPPLIER' ? '' : 'text-muted-foreground'}>{sourceLabel(list[0])}</span>
+                        {list.length > 1 && <span className="ml-1.5 text-muted-foreground">+{list.length - 1} lainnya</span>}
+                      </div>
+                      <ShareBar sources={list} total={total} />
+                    </div>
                   ) : (
                     <span className="text-muted-foreground">-</span>
                   )}
                 </td>
               )}
               <td className={`${td} text-right tabular-nums`}>
-                {p.qtyDisplay}
+                <span className="font-medium">{p.qtyDisplay}</span>
                 {p.qtyDisplay !== `${formatNumber(p.qtyBase)} ${p.baseUomCode ?? ''}`.trim() && (
                   <span className="block text-xs text-muted-foreground">= {formatNumber(p.qtyBase)} {p.baseUomCode}</span>
                 )}
               </td>
-              <td className={`${td} text-right tabular-nums`}>{formatRp(p.value)}</td>
+              <td className={`${td} text-right font-medium tabular-nums`}>{formatRp(p.value)}</td>
             </tr>
             {isOpen && list.map((src, i) => (
               <tr
                 key={i}
-                className={`bg-muted/30 text-xs text-muted-foreground ${i === list.length - 1 ? 'border-b border-border' : ''}`}
+                className={`bg-muted/20 text-sm ${i === 0 ? 'border-t border-dashed border-border' : ''} ${i === list.length - 1 ? 'border-b border-border' : ''}`}
               >
-                <td className="px-3 py-1 pl-9">
-                  <span className="mr-1.5 text-muted-foreground/70">└</span>
-                  <span className={src.sourceKind === 'SUPPLIER' ? 'text-foreground' : ''}>{sourceLabel(src)}</span>
+                <td className="px-3 py-2 pl-[3.25rem]">
+                  <div className="flex items-center gap-2.5">
+                    <span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: SOURCE_COLOR[src.sourceKind] }} aria-hidden="true" />
+                    <div>
+                      <div className="font-medium">{sourceLabel(src)}</div>
+                      <div className="text-xs text-muted-foreground">{KIND_TEXT[src.sourceKind]}</div>
+                    </div>
+                  </div>
                 </td>
                 <td />
-                <td />
-                <td className="px-3 py-1 text-right tabular-nums">{src.qtyDisplay}</td>
-                <td className="px-3 py-1 text-right tabular-nums">{formatRp(src.value)}</td>
+                <td className="px-3 py-2">
+                  <div className="flex items-center gap-2.5">
+                    <span className="h-1.5 max-w-[180px] flex-1 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+                      <span
+                        className="block h-full"
+                        style={{ width: `${total > 0 ? (src.value / total) * 100 : 0}%`, background: SOURCE_COLOR[src.sourceKind] }}
+                      />
+                    </span>
+                    <span className="w-12 text-right text-xs tabular-nums text-muted-foreground">{percent(src.value, total)}</span>
+                  </div>
+                </td>
+                <td className="px-3 py-2 text-right tabular-nums text-muted-foreground">{src.qtyDisplay}</td>
+                <td className="px-3 py-2 text-right tabular-nums text-muted-foreground">{formatRp(src.value)}</td>
               </tr>
             ))}
           </Fragment>
