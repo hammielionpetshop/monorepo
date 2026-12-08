@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { PAYROLL_HUBS, allowedHubHrefs, hubPlaces, hubsForHrefs, pickPlace, visibleHubs } from './menu-hubs';
+import { MENU_HUBS, PAYROLL_HUBS, SELF_HUBS, allowedHubHrefs, hubNavAction, hubPlaces, hubSearchLabel, hubsForHrefs, pickPlace, visibleHubs } from './menu-hubs';
+import { isActivePath } from './nav';
 
 const all = () => true;
 const place = (path: string, last: string | null = null) => {
-  const p = pickPlace(hubPlaces(path, PAYROLL_HUBS), last);
+  const p = pickPlace(hubPlaces(path, MENU_HUBS), last);
   return p ? [p.hub.id, p.settings, p.tab.label, p.link.href] : null;
 };
 
@@ -32,17 +33,55 @@ describe('menu bertab Penggajian', () => {
   });
 
   it('hak menyaring halaman, tab, dan menu', () => {
-    const finance = visibleHubs((a) => a === 'weekly_pay.pay');
+    const finance = visibleHubs((a) => a === 'weekly_pay.pay', PAYROLL_HUBS);
     expect(finance.map((h) => h.id)).toEqual(['gajian-staf']);
     expect(finance[0].tabs.map((t) => t.label)).toEqual(['Bayar Gaji']);
     expect(finance[0].settings).toEqual([]);
-    expect(visibleHubs(() => false)).toEqual([]);
+    expect(visibleHubs(() => false, PAYROLL_HUBS)).toEqual([]);
   });
 
   it('daftar alamat dari server menyusun ulang menu yang sama di browser', () => {
     const can = (a: string) => a === 'wage.rate.view' || a === 'unloading.view';
     const rebuilt = hubsForHrefs(allowedHubHrefs(can));
     expect(rebuilt.map((h) => [h.id, h.tabs.length, h.settings.length])).toEqual(visibleHubs(can).map((h) => [h.id, h.tabs.length, h.settings.length]));
-    expect(hubsForHrefs(allowedHubHrefs(all)).length).toBe(3);
+    expect(hubsForHrefs(allowedHubHrefs(all)).length).toBe(MENU_HUBS.length);
+  });
+});
+
+describe('menu bertab Saya', () => {
+  it('halaman pribadi masuk menu Saya yang benar', () => {
+    expect(place('/tasks/mine')).toEqual(['saya-tugas', false, 'Tugas Hari Ini', '/tasks/mine']);
+    expect(place('/clarifications')?.slice(0, 3)).toEqual(['saya-hadir', false, 'Perlu Dijelaskan']);
+    expect(place('/requests/12')?.slice(0, 3)).toEqual(['saya-pengajuan', false, 'Daftar Pengajuan']);
+    expect(place('/advances/submit')?.slice(0, 3)).toEqual(['saya-gaji', false, 'Kasbon']);
+    expect(place('/meeting-notes/5')?.slice(0, 3)).toEqual(['saya-info', false, 'Catatan Rapat']);
+    expect(place('/guides/12')?.slice(0, 3)).toEqual(['saya-info', false, 'Panduan Karyawan']);
+    expect(place('/guides/report')?.slice(0, 3)).toEqual(['saya-info', false, 'Pedoman Lapor']);
+  });
+
+  it('halaman kantor tidak ikut menu Saya', () => {
+    expect(place('/meeting-notes/office')).toBeNull();
+    expect(place('/guides/manage')).toBeNull();
+    expect(place('/tasks')).toBeNull();
+    expect(place('/stock/guards')).toBeNull();
+    expect(place('/attendance/overtime')).toBeNull();
+  });
+
+  it('Kantor › Tugas tidak menyala di Tugas Saya', () => {
+    expect(isActivePath('/tasks/mine', '/tasks')).toBe(false);
+    expect(isActivePath('/tasks/new', '/tasks')).toBe(true);
+  });
+
+  it('menu dengan halaman tanpa hak tampil untuk semua; lainnya ikut hak halamannya', () => {
+    const byId = (id: string) => SELF_HUBS.find((hub) => hub.id === id)!;
+    expect(hubNavAction(byId('saya-pengajuan'))).toBeUndefined();
+    expect(hubNavAction(byId('saya-gaji'))).toEqual(['profile.view']);
+    const plain = visibleHubs((a) => a === 'profile.view', SELF_HUBS).map((hub) => hub.id);
+    expect(plain).toEqual(['saya-pengajuan', 'saya-stok', 'saya-gaji', 'saya-info']);
+  });
+
+  it('nama kelompok Cari menu', () => {
+    expect(hubSearchLabel(SELF_HUBS[0])).toBe('Saya › Tugas Saya');
+    expect(hubSearchLabel(PAYROLL_HUBS[0])).toBe('Penggajian › Gajian Staf');
   });
 });
