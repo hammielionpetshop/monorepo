@@ -314,4 +314,29 @@ describe.skipIf(!ADMIN_URL)('L3e: Libur dan Tukar', () => {
     expect(approved).toBe(true);
     await expect(sql`update hris.day_off_picks set approved_by_account_id = null where id = ${moved}`).rejects.toThrow();
   });
+
+  it('tahap 2a (owner 8 Des 2026): pola monopoli hanya peringatan (tersimpan + tanda di Libur Cabang); Tolak hanya libur Menunggu ACC', async () => {
+    const late = wibInstant(nextP(1), '09:00');
+    // nextP(15) = hari yang sama dengan nextP(8) seminggu sesudahnya → tetap tersimpan.
+    expect(await save(ids.gina, [nextP(8), nextP(15), nextP(20)], late)).toMatchObject({ ok: true, data: { accepted: [nextP(15)], rejected: [] } });
+    const fresh = (await pickId(ids.gina, nextP(15)))!;
+    const branch = await daysOff.branchDaysOffScreen(await actorOf(ids.foreignHead), { branchId: depan, periodStart: P }, late);
+    const shown = branch.days.flatMap((day) => day.people).find((person) => person.pickId === fresh)!;
+    expect(shown.warnings.some((text) => text.startsWith('Pola monopoli'))).toBe(true);
+    const [audit] = await sql`select after from hris.audit_events where action = 'day_off.pick' and entity_id = ${ids.gina} order by id desc limit 1`;
+    expect((audit.after as { monopoly: string[] }).monopoly.length).toBeGreaterThan(0);
+
+    expect(await daysOff.rejectDayOff(await actorOf(ids.head), { pickId: fresh, reason: REASON }, late)).toMatchObject({ ok: false, status: 403 }); // cabang lain
+    expect(await daysOff.rejectDayOff(await actorOf(ids.gina), { pickId: fresh, reason: REASON }, late)).toMatchObject({ ok: false, status: 403 }); // diri sendiri
+    expect(await daysOff.rejectDayOff(await actorOf(ids.foreignHead), { pickId: (await pickId(ids.gina, nextP(20)))!, reason: REASON }, late))
+      .toMatchObject({ ok: false, status: 409 }); // sudah ACC → Ubah langsung/Cabut
+    expect(await daysOff.rejectDayOff(await actorOf(ids.foreignHead), { pickId: fresh, reason: REASON }, late)).toMatchObject({ ok: true });
+    const [{ status }] = await sql`select status from hris.day_off_picks where id = ${fresh}`;
+    expect(status).toBe('REJECTED');
+    expect(await daysOff.rejectDayOff(await actorOf(ids.foreignHead), { pickId: fresh, reason: REASON }, late)).toMatchObject({ ok: false, status: 404 });
+    const notes = await sql`select count(*)::int as n from hris.notifications where recipient_account_id = ${ids.gina + 1000} and title like '%ditolak kantor%'`;
+    expect(notes[0].n).toBe(1);
+    // Sesudah ditolak orangnya bisa memilih tanggal lain lagi.
+    expect(await save(ids.gina, [nextP(8), nextP(14), nextP(20)], late)).toMatchObject({ ok: true, data: { accepted: [nextP(14)] } });
+  });
 });

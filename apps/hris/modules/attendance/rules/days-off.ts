@@ -49,6 +49,61 @@ export function isWeekend(date: IsoDate): boolean {
   return day === 0 || day === 6;
 }
 
+/** 'SAT' / 'SUN' untuk Sabtu / Minggu, selain itu null. */
+export function weekendDayOf(date: IsoDate): 'SAT' | 'SUN' | null {
+  const day = new Date(`${date}T00:00:00Z`).getUTCDay();
+  return day === 6 ? 'SAT' : day === 0 ? 'SUN' : null;
+}
+
+/**
+ * Jumlah libur di Sabtu dan di Minggu dalam satu daftar tanggal. Aturan akhir pekan (owner 8 Des 2026) dihitung per hari:
+ * `weekendMax` = paling banyak sekian Sabtu DAN sekian Minggu per periode (isi 1 = maks 1 Sabtu + 1 Minggu).
+ */
+export function weekendCounts(dates: readonly IsoDate[]): { SAT: number; SUN: number } {
+  const counts = { SAT: 0, SUN: 0 };
+  for (const date of dates) {
+    const day = weekendDayOf(date);
+    if (day) counts[day] += 1;
+  }
+  return counts;
+}
+
+export const WEEKDAY_NAMES = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'] as const;
+
+export type MonopolyKind = 'SAME_WEEKDAY' | 'SAME_WEEKEND';
+
+export type MonopolyHit = { kind: MonopolyKind; date: IsoDate; with: IsoDate; text: string };
+
+const dayLabel = (date: IsoDate) =>
+  new Date(`${date}T00:00:00Z`).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+
+/**
+ * Pola "memonopoli libur" (owner 8 Des 2026) — hanya PERINGATAN, tidak menolak:
+ * A `SAME_WEEKDAY` = hari yang sama dua minggu berturut-turut (ada libur 7 hari sebelum/sesudahnya, boleh lintas periode);
+ * B `SAME_WEEKEND` = Sabtu (atau Minggu) di periode ini dan juga Sabtu (atau Minggu) di periode sebelum/sesudahnya.
+ * `others` = libur biasa orang itu yang lain (tanpa libur pengganti).
+ */
+export function monopolyOf(date: IsoDate, others: readonly IsoDate[]): MonopolyHit[] {
+  const hits: MonopolyHit[] = [];
+  const name = WEEKDAY_NAMES[new Date(`${date}T00:00:00Z`).getUTCDay()];
+  const rest = others.filter((other) => other !== date);
+  for (const near of [addDays(date, -7), addDays(date, 7)]) {
+    if (rest.includes(near)) {
+      hits.push({ kind: 'SAME_WEEKDAY', date, with: near, text: `${name} dua minggu berturut-turut (juga libur ${name} ${dayLabel(near)})` });
+    }
+  }
+  const day = weekendDayOf(date);
+  if (day) {
+    const own = periodStartOf(date);
+    for (const neighbour of [shiftPeriod(own, -1), shiftPeriod(own, 1)]) {
+      const { start, end } = periodRange(neighbour);
+      const same = rest.find((other) => other >= start && other <= end && weekendDayOf(other) === day);
+      if (same) hits.push({ kind: 'SAME_WEEKEND', date, with: same, text: `${name} dua periode berturut-turut (juga libur ${name} ${dayLabel(same)})` });
+    }
+  }
+  return hits;
+}
+
 function dayOfMonth(month: IsoDate, day: number): IsoDate {
   return `${month.slice(0, 8)}${String(day).padStart(2, '0')}`;
 }
@@ -83,7 +138,7 @@ export function branchCap(maxPerBranch: number, headcount: number): number {
   return Math.min(maxPerBranch, Math.max(1, headcount - 1));
 }
 
-export type DateBlock = 'PAST' | 'TOO_SOON' | 'CLOSED' | 'MINE' | 'FULL' | 'TOO_CLOSE' | 'WEEKEND_USED' | 'OUTSIDE';
+export type DateBlock = 'PAST' | 'TOO_SOON' | 'CLOSED' | 'MINE' | 'FULL' | 'TOO_CLOSE' | 'SATURDAY_USED' | 'SUNDAY_USED' | 'OUTSIDE';
 
 export const DATE_BLOCK_LABELS: Record<DateBlock, string> = {
   PAST: 'Sudah lewat',
@@ -92,7 +147,8 @@ export const DATE_BLOCK_LABELS: Record<DateBlock, string> = {
   MINE: 'Sudah libur',
   FULL: 'Penuh',
   TOO_CLOSE: 'Terlalu dekat dengan libur lain',
-  WEEKEND_USED: 'Jatah akhir pekan terpakai',
+  SATURDAY_USED: 'Jatah Sabtu terpakai',
+  SUNDAY_USED: 'Jatah Minggu terpakai',
   OUTSIDE: 'Di luar periode',
 };
 
@@ -123,9 +179,11 @@ export function dateBlock(date: IsoDate, context: PickContext): DateBlock | null
   if (context.closedDates.has(date)) return 'CLOSED';
   if ((context.takenByOthers.get(date) ?? 0) >= (context.caps.get(date) ?? 1)) return 'FULL';
   if (context.otherDates.some((other) => Math.abs(daysBetween(other, date)) < context.rules.minGapDays)) return 'TOO_CLOSE';
-  if (isWeekend(date)) {
-    const weekendCount = context.otherDates.filter((other) => other >= start && other <= end && isWeekend(other)).length;
-    if (weekendCount >= context.rules.weekendMax) return 'WEEKEND_USED';
+  // Akhir pekan dihitung per hari (owner 8 Des 2026): maks `weekendMax` Sabtu dan maks `weekendMax` Minggu per periode.
+  const weekendDay = weekendDayOf(date);
+  if (weekendDay) {
+    const used = weekendCounts(context.otherDates.filter((other) => other >= start && other <= end))[weekendDay];
+    if (used >= context.rules.weekendMax) return weekendDay === 'SAT' ? 'SATURDAY_USED' : 'SUNDAY_USED';
   }
   return null;
 }
