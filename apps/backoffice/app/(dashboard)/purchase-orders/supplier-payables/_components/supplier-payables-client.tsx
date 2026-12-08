@@ -12,9 +12,12 @@ import { SupplierPaymentDialog } from './supplier-payment-dialog'
 import { SupplierWaiveDialog } from './supplier-waive-dialog'
 import { ProofPhotoLink } from '@/components/ui/proof-photo-field'
 import { NewBadge } from '@/components/ui/new-badge'
+import { groupPayablesBySupplier, isPayable, isWaiting, isWaivable, remainingOf } from '../_lib/payable-state'
+import { SupplierGroupsTable } from './supplier-groups-table'
 
 const ALL = 'ALL'
 const FILTERS_STORAGE_KEY = 'po-supplier-payables'
+const WORK_STORAGE_KEY = 'po-supplier-payables-work'
 
 const STATUS_CONFIG: Record<string, { label: string; color: string }> = {
   UNPAID:  { label: 'Belum Bayar', color: 'bg-red-100 text-red-700' },
@@ -32,14 +35,6 @@ const TABS = [
   { key: 'all',     label: 'Semua' },
 ]
 
-const isOpen = (p: SupplierPayable) => p.status === 'UNPAID' || p.status === 'PARTIAL'
-// Harga faktur belum lengkap: nominalnya masih perkiraan, jadi dipisah dari hutang pasti dan
-// belum bisa dibayar (DP ditulis saat faktur diisi — keputusan owner).
-const isWaiting = (p: SupplierPayable) => isOpen(p) && p.pricePendingItems > 0
-const isPayable = (p: SupplierPayable) => isOpen(p) && p.pricePendingItems === 0
-// Bebaskan hutang hanya untuk tagihan final yang belum dibayar sama sekali (sama dengan server).
-const isWaivable = (p: SupplierPayable) => p.status === 'UNPAID' && p.paidAmount === 0 && p.pricePendingItems === 0
-const remainingOf = (p: SupplierPayable) => Math.max(p.totalAmount - p.paidAmount, 0)
 const rupiah = (n: number) => `Rp ${n.toLocaleString('id-ID')}`
 
 interface Props {
@@ -52,14 +47,22 @@ interface Props {
   today: string
   /** Dari link "Lihat di Hutang Supplier" di detail PO (?q=No. PO). */
   initialSearch: string | null
+  /** Layar kerja satu supplier di satu cabang: data sudah disaring server, filter supplier/cabang disembunyikan. */
+  workScope?: { supplierId: number; supplierName: string; branchName: string }
 }
 
-export function SupplierPayablesClient({ payables, canPay, canWaive, paymentMethods, supplierCredits, today, initialSearch }: Props) {
+type ViewMode = 'SUPPLIER' | 'BILL'
+
+export function SupplierPayablesClient({ payables, canPay, canWaive, paymentMethods, supplierCredits, today, initialSearch, workScope }: Props) {
   const router = useRouter()
-  const [activeTab, setActiveTab] = usePersistedFilterState(FILTERS_STORAGE_KEY, 'activeTab', 'OPEN')
-  const [branchFilter, setBranchFilter] = usePersistedFilterState(FILTERS_STORAGE_KEY, 'branchFilter', ALL)
-  const [supplierFilter, setSupplierFilter] = usePersistedFilterState(FILTERS_STORAGE_KEY, 'supplierFilter', ALL)
-  const [search, setSearch] = usePersistedFilterState(FILTERS_STORAGE_KEY, 'search', '')
+  const storageKey = workScope ? WORK_STORAGE_KEY : FILTERS_STORAGE_KEY
+  const [activeTab, setActiveTab] = usePersistedFilterState(storageKey, 'activeTab', 'OPEN')
+  const [branchFilter, setBranchFilter] = usePersistedFilterState(storageKey, 'branchFilter', ALL)
+  const [supplierFilter, setSupplierFilter] = usePersistedFilterState(storageKey, 'supplierFilter', ALL)
+  const [search, setSearch] = usePersistedFilterState(storageKey, 'search', '')
+  const [savedViewMode, setViewMode] = usePersistedFilterState<ViewMode>(FILTERS_STORAGE_KEY, 'viewMode', 'SUPPLIER')
+  const viewMode: ViewMode = workScope ? 'BILL' : savedViewMode
+  const bySupplier = viewMode === 'SUPPLIER'
 
   const [payingRow, setPayingRow] = useState<SupplierPayable | null>(null)
   const [historyRow, setHistoryRow] = useState<SupplierPayable | null>(null)
@@ -69,6 +72,7 @@ export function SupplierPayablesClient({ payables, canPay, canWaive, paymentMeth
   useEffect(() => {
     if (!initialSearch) return
     setSearch(initialSearch)
+    setViewMode('BILL')
     setActiveTab('all')
     setBranchFilter(ALL)
     setSupplierFilter(ALL)
@@ -126,6 +130,12 @@ export function SupplierPayablesClient({ payables, canPay, canWaive, paymentMeth
     [today]
   )
 
+  const groups = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    const all = groupPayablesBySupplier(scoped, today)
+    return q ? all.filter(g => g.supplierName.toLowerCase().includes(q)) : all
+  }, [scoped, today, search])
+
   const filtered = useMemo(() => {
     const byTab = scoped.filter(p =>
       activeTab === 'all' ? true
@@ -155,7 +165,9 @@ export function SupplierPayablesClient({ payables, canPay, canWaive, paymentMeth
     0,
   )
   const creditBySupplier = new Map(supplierCredits.map(c => [c.supplierId, c.balance]))
-  const visibleCredits = supplierCredits.filter(c => supplierFilter === ALL || c.supplierId === Number(supplierFilter))
+  const visibleCredits = supplierCredits.filter(c =>
+    workScope ? c.supplierId === workScope.supplierId : supplierFilter === ALL || c.supplierId === Number(supplierFilter)
+  )
 
   function tabCount(key: string) {
     if (key === 'all') return scoped.length
@@ -165,7 +177,7 @@ export function SupplierPayablesClient({ payables, canPay, canWaive, paymentMeth
     return scoped.filter(p => p.status === key).length
   }
 
-  const columns: ColumnDef<SupplierPayable>[] = [
+  const allColumns: ColumnDef<SupplierPayable>[] = [
     {
       accessorKey: 'poNumber',
       header: 'No. PO',
@@ -343,8 +355,33 @@ export function SupplierPayablesClient({ payables, canPay, canWaive, paymentMeth
     },
   ]
 
+  const columns = workScope
+    ? allColumns.filter(c => !('accessorKey' in c) || (c.accessorKey !== 'supplierName' && c.accessorKey !== 'branchName'))
+    : allColumns
+
   return (
     <div className="space-y-4">
+      {!workScope && (
+        <div className="inline-flex rounded-md border border-border p-0.5 bg-muted/40" role="group" aria-label="Tampilan daftar hutang supplier">
+          <button
+            type="button"
+            onClick={() => setViewMode('SUPPLIER')}
+            aria-pressed={bySupplier}
+            className={`px-3 py-1.5 text-sm rounded ${bySupplier ? 'bg-background shadow-sm font-medium text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
+          >
+            Per supplier <NewBadge feature="fitur/hutang-supplier-per-supplier" className="ml-1" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode('BILL')}
+            aria-pressed={!bySupplier}
+            className={`px-3 py-1.5 text-sm rounded ${!bySupplier ? 'bg-background shadow-sm font-medium text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
+          >
+            Per tagihan
+          </button>
+        </div>
+      )}
+
       {successMsg && (
         <div role="status" aria-live="polite" className="bg-green-50 border border-green-200 text-green-800 px-4 py-3 rounded-md text-sm">
           {successMsg}
@@ -386,6 +423,7 @@ export function SupplierPayablesClient({ payables, canPay, canWaive, paymentMeth
           <p className="font-semibold">Saldo di Supplier (kelebihan retur)</p>
           <p className="text-xs text-emerald-800 mt-0.5">
             Dipakai saat mencatat pembayaran tagihan supplier itu — pilih &quot;Bayar dari Saldo Supplier&quot;.
+            {workScope && ' Saldo ini milik supplier untuk semua cabang: bila dipakai di sini, saldo di cabang lain ikut berkurang.'}
           </p>
           <ul className="mt-2 flex flex-wrap gap-x-6 gap-y-1">
             {visibleCredits.map(c => (
@@ -397,7 +435,12 @@ export function SupplierPayablesClient({ payables, canPay, canWaive, paymentMeth
         </div>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border">
+      <div className={`flex flex-wrap items-center justify-between gap-3 ${bySupplier ? '' : 'border-b border-border'}`}>
+        {bySupplier ? (
+          <p className="text-xs text-muted-foreground">
+            Klik nama supplier untuk melihat cabangnya, lalu <span className="font-medium">Buka</span> untuk membayar tagihan supplier itu di cabang itu.
+          </p>
+        ) : (
         <div className="flex gap-1">
           {TABS.map(tab => (
             <button
@@ -414,15 +457,16 @@ export function SupplierPayablesClient({ payables, canPay, canWaive, paymentMeth
             </button>
           ))}
         </div>
+        )}
         <div className="flex flex-wrap items-center gap-2 mb-2">
           <input
             type="text"
             value={search}
             onChange={e => setSearch(e.target.value)}
-            placeholder="Cari no. PO, faktur, supplier..."
+            placeholder={bySupplier ? 'Cari nama supplier...' : workScope ? 'Cari no. PO, faktur...' : 'Cari no. PO, faktur, supplier...'}
             className="w-56 px-3 py-1.5 rounded-md border border-border bg-background text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
           />
-          {supplierOptions.length > 1 && (
+          {!workScope && supplierOptions.length > 1 && (
             <select
               value={supplierFilter}
               onChange={e => setSupplierFilter(e.target.value)}
@@ -433,7 +477,7 @@ export function SupplierPayablesClient({ payables, canPay, canWaive, paymentMeth
               {supplierOptions.map(s => <option key={s.id} value={String(s.id)}>{s.name}</option>)}
             </select>
           )}
-          {branchOptions.length > 1 && (
+          {!workScope && branchOptions.length > 1 && (
             <select
               value={branchFilter}
               onChange={e => setBranchFilter(e.target.value)}
@@ -447,13 +491,17 @@ export function SupplierPayablesClient({ payables, canPay, canWaive, paymentMeth
         </div>
       </div>
 
-      <DataTable
-        data={filtered}
-        resetPageKey={JSON.stringify([activeTab, branchFilter, supplierFilter, search])}
-        columns={columns}
-        emptyMessage="Tidak ada data untuk filter ini."
-        persistKey="po-supplier-payables"
-      />
+      {bySupplier ? (
+        <SupplierGroupsTable groups={groups} creditBySupplier={creditBySupplier} />
+      ) : (
+        <DataTable
+          data={filtered}
+          resetPageKey={JSON.stringify([activeTab, branchFilter, supplierFilter, search])}
+          columns={columns}
+          emptyMessage="Tidak ada data untuk filter ini."
+          persistKey={workScope ? 'po-supplier-payables-work' : 'po-supplier-payables'}
+        />
+      )}
 
       {payingRow && (
         <SupplierPaymentDialog
