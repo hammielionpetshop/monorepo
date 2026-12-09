@@ -10,6 +10,14 @@ export const SELF_TRIP_LABELS: Record<SelfTripStatus, string> = { RUNNING: 'Berj
 export const SELF_STOP_LABELS: Record<SelfStopStatus, string> = { OPEN: 'Belum', DELIVERED: 'Terkirim', TOMORROW: 'Kirim Besok', FAILED: 'Gagal' };
 export const SELF_STOP_TONES: Record<SelfStopStatus, 'info' | 'ok' | 'warn' | 'danger'> = { OPEN: 'info', DELIVERED: 'ok', TOMORROW: 'warn', FAILED: 'danger' };
 
+/** Alasan perjalanan yang ditutup otomatis saat PJ absen Pulang tanpa Foto 3 (owner 9 Des 2026). */
+export const SELF_AUTO_CLOSE_REASON = 'Lupa Foto 3: ditutup otomatis saat absen Pulang';
+
+/** Ditutup otomatis (bukan oleh kantor): penutupnya PJ sendiri dengan alasan baku. Kantor tidak bisa menutup perjalanan PJ-nya sendiri. */
+export function autoClosed(trip: { employeeId: number; closedByEmployeeId: number | null; closeReason: string | null }): boolean {
+  return trip.closeReason === SELF_AUTO_CLOSE_REASON && trip.closedByEmployeeId === trip.employeeId;
+}
+
 /** Paling banyak nota dalam satu perjalanan. */
 export const SELF_MAX_STOPS = 10;
 
