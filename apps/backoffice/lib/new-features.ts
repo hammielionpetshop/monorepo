@@ -132,7 +132,8 @@ export const NEW_FEATURES: Record<string, string> = {
   'fitur/promo-paket': '2026-12-03', // bentuk Paket Harga Spesial + kartu slot di form Promo, S3 promo slot
   'fitur/panduan-setoran': '2026-12-05', // tombol Panduan di semua tab & jendela Setoran + petunjuk di Riwayat Shift (rilis produksi 1.107.149)
   'fitur/panduan-uang-shift': '2026-12-05', // Buku Panduan bab Uang Shift Harian (rilis 1.107.152)
-  '/reports/month-end-position': '2026-12-20', // Posisi Akhir Bulan (ganti tanggal rilis produksi saat merge)
+  '/reports/month-end-position': '2026-12-09', // Posisi Akhir Bulan (rilis 1.107.160)
+  '/purchase-orders/supplier-payables/reconcile': '2026-12-09', // Cocokkan Hutang Supplier — GANTI ke tanggal rilis produksi
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000

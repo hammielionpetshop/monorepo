@@ -154,6 +154,7 @@ Owner menjawab daftar uji (skenario tidak dirinci):
 
 ## Menunggu uji owner
 
+- **Cocokkan Hutang Supplier** (Tahap 2 Cek Akhir Bulan, `feat/bo-cocokkan-hutang`, migrasi petshop `0089`, spec `docs/work/specs/2026-12-09-cocokkan-hutang-design.md`): kotak Cocokkan di layar kerja Hutang Supplier, tanda Cocok/Selisih di daftar, Batalkan beralasan, saklar Matikan/Nyalakan (exit plan), hak `payable.reconcile` Owner/GM, Panduan diperbarui. Status: **tayang staging — menunggu uji owner** (2026-12-09); tanggal badge `new-features` & "Baru (9 Des 2026)" di Panduan diganti tanggal rilis di branch rilis.
 - **Logistik exit plan tahap 1–5** (owner 2026-12-09: selesaikan semua tahap, lalu **satu rilis HRIS**; branch bertumpuk atas izin owner,
   rencana `D:\Kasir\LANJUT-logistik.md` di laptop owner): tahap 1 Antar Sendiri lupa Foto 3 (`feat/hris-antar-sendiri-lupa-foto3`, tanpa migrasi),
   tahap 2 Surat Jalan mulai pakai (`feat/hris-surat-jalan-mulai-pakai`, migrasi logistics 0021), tahap 3a Perlu dicatat di kasir dicentang

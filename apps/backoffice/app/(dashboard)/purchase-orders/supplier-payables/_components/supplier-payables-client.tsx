@@ -14,6 +14,7 @@ import { ProofPhotoLink } from '@/components/ui/proof-photo-field'
 import { NewBadge } from '@/components/ui/new-badge'
 import { groupPayablesBySupplier, isPayable, isWaiting, isWaivable, remainingOf } from '../_lib/payable-state'
 import { SupplierGroupsTable } from './supplier-groups-table'
+import type { LatestReconcile } from '@/lib/services/supplier-reconcile'
 import { SupplierBulkPayPanel } from './supplier-bulk-pay-panel'
 
 const ALL = 'ALL'
@@ -50,11 +51,13 @@ interface Props {
   initialSearch: string | null
   /** Layar kerja satu supplier di satu cabang: data sudah disaring server, filter supplier/cabang disembunyikan. */
   workScope?: { supplierId: number; supplierName: string; branchId: number; branchName: string }
+  /** Cocokkan Hutang: catatan terakhir per "supplierId:branchId"; tidak diisi = fitur mati / tanpa hak lihat. */
+  reconcileByPair?: Record<string, LatestReconcile>
 }
 
 type ViewMode = 'SUPPLIER' | 'BILL'
 
-export function SupplierPayablesClient({ payables, canPay, canWaive, paymentMethods, supplierCredits, today, initialSearch, workScope }: Props) {
+export function SupplierPayablesClient({ payables, canPay, canWaive, paymentMethods, supplierCredits, today, initialSearch, workScope, reconcileByPair }: Props) {
   const router = useRouter()
   const storageKey = workScope ? WORK_STORAGE_KEY : FILTERS_STORAGE_KEY
   const [activeTab, setActiveTab] = usePersistedFilterState(storageKey, 'activeTab', 'OPEN')
@@ -559,7 +562,7 @@ export function SupplierPayablesClient({ payables, canPay, canWaive, paymentMeth
       </div>
 
       {bySupplier ? (
-        <SupplierGroupsTable groups={groups} creditBySupplier={creditBySupplier} />
+        <SupplierGroupsTable groups={groups} creditBySupplier={creditBySupplier} reconcileByPair={reconcileByPair} />
       ) : (
         <DataTable
           data={filtered}
