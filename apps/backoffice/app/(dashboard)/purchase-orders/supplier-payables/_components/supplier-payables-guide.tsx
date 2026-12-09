@@ -9,6 +9,8 @@ import { Guide, Menu, rp, Spot, type GuideStep } from '@/components/guide'
  * Rp 1.500.000) dan 1 tagihan di Toko Contoh B (Rp 2.000.000); saldo di supplier Rp 250.000.
  * Bayar Sekaligus (supplier-bulk-pay-panel.tsx): PO-TCA-0012 (sisa 1.500.000) + PO-TCA-0019 (sisa 1.800.000)
  * dicentang = 3.300.000; saldo 250.000 dipotong dulu, uang 3.050.000 → keduanya lunas.
+ * Cocokkan Hutang (supplier-reconcile-section.tsx): per 30 Nov sistem 3.300.000, rekap supplier 3.000.000
+ * → Selisih Rp 300.000; daftar menampilkan "Selisih Rp 300.000 per 30 Nov" di baris Toko Contoh A.
  */
 
 const th = 'px-2 py-1.5 font-medium'
@@ -18,6 +20,9 @@ function ListExample({ f, n }: { f: string; n: number }) {
   const s = (id: string) => ({ id, focus: f, n })
   return (
     <div className="space-y-3 text-sm">
+      <Spot {...s('rectoggle')} as="div" className="p-1 text-right text-xs text-muted-foreground">
+        Fitur Cocokkan Hutang: <b className="text-emerald-700">Aktif</b> <span className="text-primary">Matikan</span>
+      </Spot>
       <Spot {...s('view')} className="p-1">
         <span className="inline-flex rounded-md border border-border bg-muted/40 p-0.5 text-xs">
           <span className="rounded bg-background px-2 py-1 font-medium shadow-sm">Per supplier</span>
@@ -64,6 +69,7 @@ function ListExample({ f, n }: { f: string; n: number }) {
             <tr className="border-b border-border">
               <td className={`${td} pl-8`}>
                 <Spot {...s('branch')} className="px-1">Toko Contoh A</Spot>
+                <Spot {...s('rectag')} className="px-1 block text-red-700 font-medium">Selisih {rp(300_000)} per 30 Nov</Spot>
               </td>
               <td className={`${td} text-right`}><Spot {...s('branch')} className="px-1">3</Spot></td>
               <td className={td}><Spot {...s('branch')} className="px-1">02 Nov 2026</Spot></td>
@@ -136,6 +142,26 @@ const LIST_STEPS: GuideStep[] = [
     ),
   },
   {
+    focus: 'rectag',
+    title: 'Tanda Cocok / Selisih',
+    body: (
+      <>
+        <p><strong>Baru (9 Des 2026).</strong> Di bawah nama cabang tertulis hasil <strong>Cocokkan dengan Rekap Supplier</strong> yang terakhir: hijau <strong>Cocok per …</strong> = sisa hutang di sistem sama dengan rekap supplier pada tanggal itu; merah <strong>Selisih Rp … per …</strong> = belum sama; abu-abu <strong>Belum dicocokkan</strong> = belum pernah dicocokkan.</p>
+        <p>Tanda ini hanya catatan. Hutang dan pembayaran tidak berubah karenanya. Cara mencocokkan ada di Panduan layar kerja (tombol Buka).</p>
+      </>
+    ),
+  },
+  {
+    focus: 'rectoggle',
+    title: 'Saklar fitur Cocokkan Hutang',
+    body: (
+      <>
+        <p><strong>Baru (9 Des 2026).</strong> Hanya terlihat oleh <strong>Owner dan GM</strong>. <strong>Matikan</strong> menyembunyikan tombol Cocokkan dan tanda Cocok/Selisih bila fitur ini bermasalah; ada jendela konfirmasi yang wajib dijawab.</p>
+        <p>Catatan yang sudah dibuat tetap tersimpan dan muncul lagi saat <strong>Nyalakan</strong> ditekan. Hutang dan pembayaran tidak terpengaruh.</p>
+      </>
+    ),
+  },
+  {
     focus: 'open',
     title: 'Buka layar kerja',
     body: (
@@ -152,6 +178,20 @@ function WorkExample({ f, n }: { f: string; n: number }) {
         <div className="text-xs text-primary">← Kembali ke Hutang Supplier</div>
         <div className="font-semibold">Hutang Supplier — Supplier Contoh</div>
         <div className="text-xs text-muted-foreground">Cabang Toko Contoh A · tagihan supplier ini di cabang ini saja</div>
+      </Spot>
+      <Spot {...s('reconcile')} as="div" className="rounded-lg border border-border bg-card p-2 text-xs space-y-1.5">
+        <div className="flex justify-between gap-2">
+          <div>
+            <div className="font-semibold">Cocokkan dengan Rekap Supplier</div>
+            <div><span className="rounded-full bg-red-100 px-2 py-0.5 font-semibold text-red-800">Selisih {rp(300_000)}</span> <span className="text-muted-foreground">per 30 Nov 2026 · dicatat Owner</span></div>
+          </div>
+          <span className="self-start rounded-md bg-primary px-2 py-1 text-primary-foreground">Cocokkan dengan Rekap Supplier</span>
+        </div>
+        <div className="grid grid-cols-5 gap-1 border-t border-border pt-1 text-muted-foreground">
+          <span>30 Nov 2026</span><span className="text-right">{rp(3_300_000)}</span><span className="text-right">{rp(3_000_000)}</span>
+          <span className="text-red-700">Selisih {rp(300_000)}</span>
+          <Spot {...s('reccancel')} className="px-1 text-right text-destructive">Batalkan</Spot>
+        </div>
       </Spot>
       <Spot {...s('credit')} as="div" className="rounded-lg border border-emerald-200 bg-emerald-50 p-2 text-xs text-emerald-900">
         <span className="font-semibold">Saldo di Supplier (kelebihan retur)</span> — Supplier Contoh: <span className="font-semibold">{rp(250_000)}</span>
@@ -230,6 +270,35 @@ function WorkExample({ f, n }: { f: string; n: number }) {
   )
 }
 
+const RECONCILE_STEP: GuideStep = {
+  focus: 'reconcile',
+  title: 'Cocokkan dengan Rekap Supplier',
+  body: (
+    <>
+      <p><strong>Baru (9 Des 2026).</strong> Dikerjakan oleh <strong>Owner atau GM</strong>. Tujuannya memastikan sisa hutang di sistem sama dengan rekap/tagihan dari supplier. Langkah:</p>
+      <ol className="ml-5 list-decimal">
+        <li>Tekan <strong>Cocokkan dengan Rekap Supplier</strong>. Muncul jendela yang hanya tertutup lewat tombol Batal atau Simpan.</li>
+        <li>Isi <strong>Per tanggal</strong> = tanggal yang tertulis di rekap supplier. Sistem menghitung sisa hutang <strong>pada akhir hari itu</strong>: nota sesudah tanggal itu tidak ikut, bayar sesudah tanggal itu belum mengurangi.</li>
+        <li>Ketik <strong>Sisa hutang menurut supplier</strong> dari rekap / WA supplier.</li>
+        <li>Lihat kotak <strong>Selisih</strong>. Hijau <strong>Cocok</strong> = sama. Merah: sistem lebih besar biasanya karena ada bayar yang belum dicatat; supplier lebih besar biasanya karena ada nota yang belum masuk sistem.</li>
+        <li>Tidak wajib: centang <strong>Ada di rekap?</strong> pada nota yang tertulis di rekap supplier, untuk mencari nota penyebab selisih. Bila No. Faktur supplier masih kosong, boleh diisi di kolomnya — tersimpan ke PO itu (No. Faktur yang sudah ada tidak ditimpa).</li>
+        <li>Bila masih ada selisih, <strong>Catatan</strong> wajib diisi (mis. dugaan penyebabnya). Foto rekap tidak wajib.</li>
+        <li>Tekan <strong>Simpan — Cocok</strong> (bila selisih 0) atau <strong>Simpan Catatan</strong>.</li>
+      </ol>
+      <p>Akibat: tercatat di riwayat kotak ini dan tanda di daftar Hutang Supplier. <strong>Hutang dan pembayaran tidak berubah.</strong> Selisih dibetulkan dengan <strong>Catat Pembayaran</strong> (tanggal boleh mundur), <strong>Bebaskan Hutang</strong>, atau Ubah Isi PO di detail PO, lalu cocokkan lagi.</p>
+      <p>Nota bertanda <strong>Perkiraan</strong> = harga fakturnya belum diisi, nilainya bisa berbeda dengan rekap supplier.</p>
+    </>
+  ),
+}
+
+const RECONCILE_CANCEL_STEP: GuideStep = {
+  focus: 'reccancel',
+  title: 'Batalkan catatan cocok',
+  body: (
+    <p><strong>Baru (9 Des 2026).</strong> Hanya <strong>Owner atau GM</strong>. Untuk catatan yang salah (mis. salah ketik angka rekap). Alasan wajib, minimal 5 huruf. Catatan tidak dihapus: tetap tampil dicoret dengan tulisan <strong>Dibatalkan</strong> dan alasannya. Tanda di daftar kembali ke catatan sebelumnya yang belum dibatalkan.</p>
+  ),
+}
+
 const WORK_STEPS: GuideStep[] = [
   {
     focus: 'head',
@@ -241,6 +310,8 @@ const WORK_STEPS: GuideStep[] = [
       </>
     ),
   },
+  RECONCILE_STEP,
+  RECONCILE_CANCEL_STEP,
   {
     focus: 'credit',
     title: 'Saldo di supplier',

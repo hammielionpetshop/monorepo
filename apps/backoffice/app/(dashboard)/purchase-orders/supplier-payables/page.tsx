@@ -5,6 +5,8 @@ import { db, paymentMethods, ne, asc } from '@/lib/db'
 import { SupplierPayablesClient } from './_components/supplier-payables-client'
 import { SupplierPayablesListGuide } from './_components/supplier-payables-guide'
 import { loadSupplierPayables } from './_lib/load-supplier-payables'
+import { SupplierReconcileToggle } from './_components/supplier-reconcile-toggle'
+import { isSupplierReconcileEnabled, latestReconcileByPair } from '@/lib/services/supplier-reconcile'
 
 export const dynamic = 'force-dynamic'
 
@@ -25,6 +27,10 @@ export default async function SupplierPayablesPage({
     .where(ne(paymentMethods.type, 'DEBT'))
     .orderBy(asc(paymentMethods.id))
 
+  const reconcileEnabled = await isSupplierReconcileEnabled()
+  const reconcileByPair = reconcileEnabled ? Object.fromEntries(await latestReconcileByPair()) : undefined
+  const canReconcile = hasPermission(payload, 'payable.reconcile')
+
   return (
     <div className="p-6 space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -35,7 +41,10 @@ export default async function SupplierPayablesPage({
             {payload.branchScope === 'ALL' ? ' — seluruh cabang.' : ` — cabang ${payload.branchName}.`}
           </p>
         </div>
-        <SupplierPayablesListGuide />
+        <div className="flex flex-col items-end gap-2">
+          <SupplierPayablesListGuide />
+          {canReconcile && <SupplierReconcileToggle enabled={reconcileEnabled} />}
+        </div>
       </div>
       <SupplierPayablesClient
         payables={payables}
@@ -45,6 +54,7 @@ export default async function SupplierPayablesPage({
         supplierCredits={supplierCredits}
         today={todayWibDate()}
         initialSearch={q ?? null}
+        reconcileByPair={reconcileByPair}
       />
     </div>
   )
