@@ -27,6 +27,7 @@ import { ReportFields, ReportForm, useReportDraft } from './report-form';
 import { StepHeader } from './step-header';
 import { PickupFlow, TripReturnPickups } from './return-pickups-ui';
 import { TripThread } from './trip-messages';
+import { TripWageLines, WeekWagesCard, type TripWagesView } from './my-trip-wages';
 import type { ThreadMessage } from '../server/trip-messages';
 import type { PickupOutcome } from '../rules/return-pickups';
 import type { ReturnPickupView } from '../server/return-pickups';
@@ -81,8 +82,8 @@ function returnsOf(delivery: Delivery | undefined): string[] {
  * Trip Saya (spec L6 §4, LT1 §13.3): Berangkat (trip Siap Kirim) → kunjungan → Foto bak kosong (Menuju Garasi) → Sampai Garasi
  * dengan foto amper → Laporan Pulang driver.
  */
-export function MyTripsScreen({ headline, trips, weekCount, weekStart, delivery, pendingReports, myId, pointAccuracyM, threads }: {
-  headline: string; trips: TripCard[]; weekCount: { ritase: number; shopping: number }; weekStart: string; threads: Record<number, ThreadMessage[]>;
+export function MyTripsScreen({ headline, trips, wages, delivery, pendingReports, myId, pointAccuracyM, threads }: {
+  headline: string; trips: TripCard[]; wages: TripWagesView | null; threads: Record<number, ThreadMessage[]>;
   delivery: Record<number, Delivery>; pendingReports: EndReportPending[]; myId: number; today?: string; pointAccuracyM: number;
 }) {
   const router = useRouter();
@@ -285,7 +286,7 @@ export function MyTripsScreen({ headline, trips, weekCount, weekStart, delivery,
       <Card>
         <p className="text-sm text-ink-muted">Hari ini</p>
         <p className="text-lg font-semibold">{headline}</p>
-        <p className="mt-1 text-sm text-ink-muted">Minggu ini (mulai Jumat {weekStart}): {weekCount.ritase} ritase, {weekCount.shopping} belanja.</p>
+        {wages && <WeekWagesCard wages={wages} />}
       </Card>
       {pendingReports.map((r) => (
         <Alert key={r.tripId} tone="warn" title={`Laporan Pulang menunggu: ${r.number}`}>
@@ -316,6 +317,7 @@ export function MyTripsScreen({ headline, trips, weekCount, weekStart, delivery,
               </p>
             )}
             {t.earlyFinish && <p className="text-sm text-ink-muted">Selesai lebih awal: {t.earlyFinish}</p>}
+            {wages && <TripWageLines lines={wages.byTrip[t.id]} done={t.status === 'DONE'} />}
             {t.shopping.length > 0 && (
               <ul className="space-y-2">
                 {t.shopping.map((s) => (

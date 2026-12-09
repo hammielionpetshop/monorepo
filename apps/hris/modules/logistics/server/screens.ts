@@ -11,7 +11,7 @@ import {
 } from '../rules/trip';
 import { activeFence, activePeople, garageBranchId, garagePoint, loadFleet, loadTrip, peopleNames } from './data';
 import { nextWeek, prevWeek, weekOf } from '../rules/week';
-import { loadWeekRegimes, wageWeekOf } from './week';
+import { loadWeekRegimes } from './week';
 import { draftNoteKeys, liveNotesFor, pickupPhotoIds, tripNotesView, waitingNotes, type LiveNote } from './trip-notes';
 import { ageDays } from '../rules/delivery-notes';
 import type { NoteKey } from '../rules/trip-notes';
@@ -214,13 +214,8 @@ export async function myTripsScreen(actor: Actor | null) {
     : doneToday.length
       ? `Pulang tercatat ${doneToday[doneToday.length - 1].finishedAt} (${doneToday[doneToday.length - 1].number})`
       : 'Belum berangkat';
-  const week = await wageWeekOf(today);
-  const wageRows = await db.select({ id: tripWages.id, kind: tripWages.kind, routeId: tripWages.routeId, cancelled: tripWages.cancelledAt })
-    .from(tripWages).where(and(eq(tripWages.employeeId, actor.personId), gte(tripWages.tripDate, week.start), lte(tripWages.tripDate, today)));
   return {
     today, headline, trips: list.filter((c) => c.status !== 'CANCELLED'), delivery: Object.fromEntries(delivery), pendingReports: await pendingEndReports(actor), myId: actor.personId,
-    weekCount: { ritase: wageRows.filter((w) => w.kind === 'RITASE' && !w.cancelled).length, shopping: wageRows.filter((w) => w.kind === 'SHOPPING' && !w.cancelled).length },
-    weekStart: week.start,
     threads: Object.fromEntries(threads), unread: await myUnreadMessages(actor.personId),
     pointAccuracyM: Number(await settingOn<number>('logistics.point_accuracy_m', today)),
   };
