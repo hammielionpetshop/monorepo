@@ -52,7 +52,7 @@ export function DepositChecks({ rows, canCheck }: { rows: PendingDepositView[]; 
           const value = actual[r.id] ?? String(r.amount);
           const differs = Number(value || 0) !== r.amount;
           return (
-            <li key={r.id} className="space-y-2 rounded-lg border border-line p-2 text-sm">
+            <li key={r.id} data-required-scope className="space-y-2 rounded-lg border border-line p-2 text-sm">
               <div className="flex items-start justify-between gap-2">
                 <span><b>{r.store}</b> · dilaporkan <b className="tabular-nums">{rupiah(r.amount)}</b></span>
                 {r.tripId && <Link className="text-xs underline" href={`/logistics/trips/${r.tripId}`}>{r.tripNumber}</Link>}
@@ -64,11 +64,11 @@ export function DepositChecks({ rows, canCheck }: { rows: PendingDepositView[]; 
                     <Input id={`dep-${r.id}`} inputMode="numeric" value={value} onChange={(e) => setActual({ ...actual, [r.id]: digits(e.target.value) })} className="w-36" />
                   </Field>
                   {differs && (
-                    <Field id={`dep-note-${r.id}`} label="Catatan (wajib bila beda)">
-                      <Input id={`dep-note-${r.id}`} value={note[r.id] ?? ''} onChange={(e) => setNote({ ...note, [r.id]: e.target.value })} maxLength={300} />
+                    <Field id={`dep-note-${r.id}`} label="Catatan (wajib bila beda)" required>
+                      <Input id={`dep-note-${r.id}`} value={note[r.id] ?? ''} onChange={(e) => setNote({ ...note, [r.id]: e.target.value })} maxLength={300} required minLength={5} />
                     </Field>
                   )}
-                  <Button size="sm" loading={busy} onClick={() => act({ action: 'check_deposit', id: r.id, actual: Number(value || 0), note: note[r.id] ?? null }, `Titipan ${r.store} diperiksa.`)}>
+                  <Button size="sm" loading={busy} data-check-required onClick={() => act({ action: 'check_deposit', id: r.id, actual: Number(value || 0), note: note[r.id] ?? null }, `Titipan ${r.store} diperiksa.`)}>
                     {differs ? 'Simpan (tidak cocok)' : 'Cocok'}
                   </Button>
                 </div>
