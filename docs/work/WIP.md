@@ -154,6 +154,11 @@ Owner menjawab daftar uji (skenario tidak dirinci):
 
 ## Menunggu uji owner
 
+- **Logistik exit plan tahap 1–5** (owner 2026-12-09: selesaikan semua tahap, lalu **satu rilis HRIS**; branch bertumpuk atas izin owner,
+  rencana `D:\Kasir\LANJUT-logistik.md` di laptop owner): tahap 1 Antar Sendiri lupa Foto 3 (`feat/hris-antar-sendiri-lupa-foto3`, tanpa migrasi),
+  tahap 2 Surat Jalan mulai pakai (`feat/hris-surat-jalan-mulai-pakai`, migrasi logistics 0021), tahap 3a Perlu dicatat di kasir dicentang
+  otomatis (`feat/hris-catat-kasir-otomatis`, di atas tahap 2, migrasi logistics 0022) **tayang staging — menunggu uji owner**. Berikutnya
+  tahap 3b (uang driver, lebih bayar, gagal semua, titipan vs Deposit Pelanggan), 4 (laporan kejadian pilih barang nota), 5 (rampingkan menu Logistik).
 - **Posisi Akhir Bulan** (`feat/bo-posisi-akhir-bulan`, migrasi petshop 0086, Tahap 1 rangkaian Cek Akhir Bulan):
   tayang staging 2026-12-08; temuan uji owner 2026-12-09 (satuan besar, Lihat Posisi Saat Ini, Batalkan catatan
   manual, migrasi petshop 0087) dan asal stok per supplier (migrasi petshop 0088: kolom Asal, tanda "N supplier",
