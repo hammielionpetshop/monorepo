@@ -1,11 +1,14 @@
 import { sql } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import { rupiah } from '../rules/rates';
-import { matchKasirRecords, type KasirEntry, type RecordHint, type RecordWant } from '../rules/kasir-records';
+import {
+  groupMoneyIns, matchDepositIns, matchKasirRecords, type DepositInWant, type KasirEntry, type KasirMoneyRow, type RecordHint, type RecordWant,
+} from '../rules/kasir-records';
 import { isUniqueViolation } from './data';
 
 // Tahap 3a "catat kasir otomatis" (owner 2026-12-09): "Perlu dicatat di kasir" dicentang sendiri bila catatan kasirnya
-// sudah ada. Kasir hanya dibaca lewat view logistics.pos_* (migrasi logistics 0022). Tombol manual tetap ada.
+// sudah ada. Kasir hanya dibaca lewat view logistics.pos_* (migrasi logistics 0022, 0023). Tombol manual tetap ada.
+// Tahap 3b: titipan masuk yang sudah diperiksa dicentang bila Isi Deposit Pelanggan bernominal sama ditemukan di kasir.
 
 const ids = (values: number[]) => sql.join((values.length ? values : [-1]).map((v) => sql`${v}`), sql`, `);
 
@@ -89,10 +92,53 @@ async function kasirEntries(transactionIds: number[]): Promise<{ entries: KasirE
   return { entries, used: new Set(usedRows.map((r) => r.key)) };
 }
 
+/** Tahap 3b: titipan masuk yang sudah diperiksa (uang diterima > 0) dan belum dicatat sebagai Isi Deposit di kasir. */
+async function waitingDepositIns(): Promise<DepositInWant[]> {
+  const rows = await db.execute<{ id: number; customer_id: number; actual_amount: number; checked_at: string }>(sql`
+    select id, customer_id, actual_amount, checked_at from logistics.store_deposits
+    where kind = 'IN' and checked_at is not null and actual_amount > 0 and recorded_at is null`);
+  return rows.map((r) => ({ id: Number(r.id), customerId: Number(r.customer_id), amount: Number(r.actual_amount), since: new Date(r.checked_at) }));
+}
+
+/** Uang masuk kasir (pelunasan + sisa Isi Deposit) toko-toko itu sejak titipan tertua diperiksa. */
+async function kasirMoneyRows(wants: DepositInWant[]): Promise<KasirMoneyRow[]> {
+  if (!wants.length) return [];
+  const customerIds = [...new Set(wants.map((w) => w.customerId))];
+  const since = new Date(Math.min(...wants.map((w) => w.since.getTime()))).toISOString();
+  const [payments, topUps] = await Promise.all([
+    db.execute<{ id: number; customer_id: number; created_by: number | null; created_at: string; amount: number; note: string | null }>(sql`
+      select id, customer_id, created_by, created_at, amount, note from logistics.pos_debt_payments
+      where not voided and customer_id in (${ids(customerIds)}) and created_at >= ${since}::timestamptz`),
+    db.execute<{ id: number; customer_id: number; created_by: number | null; created_at: string; amount: number }>(sql`
+      select id, customer_id, created_by, created_at, amount from logistics.pos_customer_deposits
+      where kind = 'TOPUP' and not voided and customer_id in (${ids(customerIds)}) and created_at >= ${since}::timestamptz`),
+  ]);
+  const at = (value: string) => new Date(value);
+  return [
+    ...payments.map((p) => ({
+      key: `PAY:${p.id}`, kind: 'PAY' as const, customerId: Number(p.customer_id), createdBy: p.created_by == null ? null : Number(p.created_by),
+      at: at(p.created_at), amount: Number(p.amount), note: p.note,
+    })),
+    ...topUps.map((t) => ({
+      key: `TOP:${t.id}`, kind: 'TOPUP' as const, customerId: Number(t.customer_id), createdBy: t.created_by == null ? null : Number(t.created_by),
+      at: at(t.created_at), amount: Number(t.amount), note: null,
+    })),
+  ];
+}
+
 async function matchWaiting() {
-  const wants = await waitingWants();
-  const { entries, used } = await kasirEntries([...new Set(wants.map((w) => w.transactionId))]);
-  return matchKasirRecords(wants, entries, used, rupiah);
+  const [wants, ins] = await Promise.all([waitingWants(), waitingDepositIns()]);
+  const [{ entries, used }, money] = await Promise.all([kasirEntries([...new Set(wants.map((w) => w.transactionId))]), kasirMoneyRows(ins)]);
+  const records = matchKasirRecords(wants, entries, used, rupiah);
+  // Pelunasan yang baru dipakai Pakai titipan (lama) tidak boleh dihitung lagi sebagai Isi Deposit.
+  const usedForIns = new Set([...used, ...records.matches.map((m) => m.key), ...await usedDepositKeys()]);
+  return { ...records, deposits: matchDepositIns(ins, groupMoneyIns(money), usedForIns, rupiah) };
+}
+
+async function usedDepositKeys(): Promise<string[]> {
+  const rows = await db.execute<{ key: string }>(sql`
+    select recorded_kasir_key as key from logistics.store_deposits where recorded_kasir_key like 'DEPIN:%'`);
+  return rows.map((r) => r.key);
 }
 
 /**
@@ -100,8 +146,20 @@ async function matchWaiting() {
  * ditandai Sudah dicatat otomatis (tanpa pencatat). Baris yang sudah dicatat orang lain di antara waktu baca dan tulis dilewati.
  */
 export async function runKasirRecordCheck(now: Date = new Date()) {
-  const { matches, hints } = await matchWaiting();
+  const { matches, hints, deposits } = await matchWaiting();
   let recorded = 0;
+  for (const match of deposits.matches) {
+    try {
+      const rows = await db.execute(sql`
+        update logistics.store_deposits set recorded_at = ${now.toISOString()}::timestamptz, recorded_auto = true, recorded_ref = ${match.ref},
+          recorded_kasir_key = ${match.key}
+        where id = ${match.id} and kind = 'IN' and checked_at is not null and recorded_at is null returning id`);
+      recorded += rows.length;
+    } catch (error) {
+      if (isUniqueViolation(error, 'store_deposits_kasir_key')) continue;
+      throw error;
+    }
+  }
   for (const match of matches) {
     const ref = match.ref;
     try {
@@ -120,12 +178,12 @@ export async function runKasirRecordCheck(now: Date = new Date()) {
       throw error;
     }
   }
-  return { recorded, unmatched: hints.length };
+  return { recorded, unmatched: hints.length + deposits.hints.length };
 }
 
-/** Tanda "Cocokkan" untuk layar Perlu dicatat di kasir: id keputusan / pemakaian titipan → teks. */
-export async function kasirRecordHints(): Promise<{ decisions: Map<number, string>; uses: Map<number, string> }> {
-  const { hints } = await matchWaiting();
+/** Tanda "Cocokkan" untuk layar Perlu dicatat di kasir: id keputusan / pemakaian titipan / titipan masuk → teks. */
+export async function kasirRecordHints(): Promise<{ decisions: Map<number, string>; uses: Map<number, string>; ins: Map<number, string> }> {
+  const { hints, deposits } = await matchWaiting();
   const pick = (want: (h: RecordHint) => boolean) => new Map(hints.filter(want).map((h) => [h.id, h.text]));
-  return { decisions: pick((h) => h.kind !== 'USE'), uses: pick((h) => h.kind === 'USE') };
+  return { decisions: pick((h) => h.kind !== 'USE'), uses: pick((h) => h.kind === 'USE'), ins: new Map(deposits.hints.map((h) => [h.id, h.text])) };
 }

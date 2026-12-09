@@ -154,13 +154,5 @@ export function cleanDeposit(bill: number, method: PaymentMethod, deposit: numbe
 }
 
 export type DepositKind = 'IN' | 'USE' | 'REFUND';
-export const DEPOSIT_KIND_LABELS: Record<DepositKind, string> = { IN: 'Titipan masuk', USE: 'Dipakai untuk nota', REFUND: 'Dikembalikan tunai' };
-
-/** Saldo titipan: titipan diperiksa (angka sebenarnya) − pemakaian − pengembalian yang tidak batal (big.js). */
-export function depositBalance(rows: { kind: DepositKind; amount: number; actualAmount: number | null; voided: boolean }[]): number {
-  return Number(rows.reduce((sum, r) => {
-    if (r.voided) return sum;
-    if (r.kind === 'IN') return r.actualAmount == null ? sum : sum.plus(r.actualAmount);
-    return sum.minus(r.amount);
-  }, new Big(0)));
-}
+/** USE / REFUND = data lama sebelum Tahap 3b (pakai / kembalikan sekarang lewat Deposit Pelanggan di BO). */
+export const DEPOSIT_KIND_LABELS: Record<DepositKind, string> = { IN: 'Titipan masuk', USE: 'Dipakai untuk nota (lama)', REFUND: 'Dikembalikan tunai (lama)' };

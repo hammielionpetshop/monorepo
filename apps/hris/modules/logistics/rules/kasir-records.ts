@@ -82,3 +82,63 @@ function refOf(kind: WantKind, entry: KasirEntry, rupiah: (n: number) => string)
   const what = kind === 'CUT' ? 'Putihkan piutang' : 'Pelunasan piutang';
   return `Otomatis: ${what} ${entry.number} ${rupiah(entry.amount)}`;
 }
+
+// Tahap 3b (owner 2026-12-09): titipan toko yang sudah diperiksa Finance dicatat sebagai Isi Deposit Pelanggan di kasir.
+// Satu Isi Deposit kasir bisa menjadi beberapa baris (pelunasan nota terbuka cabang itu dulu, sisanya TOPUP), semuanya
+// oleh orang yang sama pada jam transaksi DB yang sama → dikelompokkan jadi satu "uang masuk".
+
+/** Baris uang masuk kasir milik satu pelanggan: Pelunasan Piutang (PAY) atau sisa Isi Deposit (TOPUP). */
+export type KasirMoneyRow = { key: string; kind: 'PAY' | 'TOPUP'; customerId: number; createdBy: number | null; at: Date; amount: number; note: string | null };
+/** Satu uang masuk kasir (satu kali simpan). `deposit` = ada TOPUP atau pelunasan bercatatan bawaan Isi Deposit. */
+export type KasirMoneyIn = { key: string; customerId: number; at: Date; amount: number; members: string[]; deposit: boolean };
+/** Titipan masuk yang sudah diperiksa (nominal = uang diterima Finance), menunggu dicatat di kasir. */
+export type DepositInWant = { id: number; customerId: number; amount: number; since: Date };
+
+export const DEPOSIT_PAYMENT_NOTE = 'Dari isi deposit';
+
+export function groupMoneyIns(rows: KasirMoneyRow[]): KasirMoneyIn[] {
+  const groups = new Map<string, KasirMoneyIn>();
+  for (const row of rows) {
+    const key = `DEPIN:${row.customerId}:${row.createdBy ?? 0}:${row.at.getTime()}`;
+    const group = groups.get(key) ?? { key, customerId: row.customerId, at: row.at, amount: 0, members: [], deposit: false };
+    group.amount += row.amount;
+    group.members.push(row.key);
+    if (row.kind === 'TOPUP' || row.note?.trim() === DEPOSIT_PAYMENT_NOTE) group.deposit = true;
+    groups.set(key, group);
+  }
+  return [...groups.values()];
+}
+
+/**
+ * Cocokkan titipan masuk dengan uang masuk kasir toko itu yang dibuat sesudah diperiksa. Dicentang hanya bila tepat satu
+ * Isi Deposit bernominal sama. Selain itu tanda "Cocokkan": pelunasan biasa bernominal sama (bisa uang tagihan), atau Isi
+ * Deposit bernominal lain (mis. digabung dengan uang tagihan).
+ */
+export function matchDepositIns(
+  wants: DepositInWant[], groups: KasirMoneyIn[], used: ReadonlySet<string>, rupiah: (n: number) => string,
+): { matches: { id: number; key: string; ref: string }[]; hints: { id: number; text: string }[] } {
+  const taken = new Set(used);
+  const free = (g: KasirMoneyIn) => !taken.has(g.key) && !g.members.some((m) => taken.has(m));
+  const matches: { id: number; key: string; ref: string }[] = [];
+  const hints: { id: number; text: string }[] = [];
+  const ordered = [...wants].sort((a, b) => a.since.getTime() - b.since.getTime() || a.id - b.id);
+  for (const want of ordered) {
+    const open = groups.filter((g) => g.customerId === want.customerId && g.at.getTime() >= want.since.getTime() && free(g));
+    const exact = open.filter((g) => g.amount === want.amount);
+    const deposits = exact.filter((g) => g.deposit);
+    if (deposits.length === 1) {
+      taken.add(deposits[0].key);
+      matches.push({ id: want.id, key: deposits[0].key, ref: `Otomatis: Isi Deposit ${rupiah(deposits[0].amount)} di kasir` });
+      continue;
+    }
+    const list = (items: KasirMoneyIn[]) => items.map((g) => rupiah(g.amount)).join(', ');
+    if (deposits.length > 1) {
+      hints.push({ id: want.id, text: `Cocokkan: di kasir ada ${deposits.length} Isi Deposit yang sama (${list(deposits)}). Pilih sendiri lalu tandai Sudah dicatat.` });
+    } else if (exact.length) {
+      hints.push({ id: want.id, text: `Cocokkan: di kasir ada pelunasan ${list(exact)} untuk toko ini, bukan Isi Deposit. Periksa lalu tandai Sudah dicatat.` });
+    } else if (open.some((g) => g.deposit)) {
+      hints.push({ id: want.id, text: `Cocokkan: di kasir ada Isi Deposit ${list(open.filter((g) => g.deposit))}, nominal tidak sama. Periksa lalu tandai Sudah dicatat.` });
+    }
+  }
+  return { matches, hints };
+}

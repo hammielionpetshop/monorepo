@@ -15,7 +15,7 @@ export default async function DepositsPage() {
     <>
       <PageHeader
         title="Titipan Toko"
-        description="Uang lebih bayar / titip saja dari toko yang dipegang Gudang. Dipakai untuk melunasi nota lewat Pelunasan Piutang di kasir, atau dikembalikan tunai."
+        description="Uang lebih bayar / titip saja dari toko yang dibawa driver. Sesudah diperiksa dicatat sebagai Isi Deposit di kasir; saldonya Deposit Pelanggan kasir."
         actions={<NewBadge feature="/logistics/store-deposits" />}
       />
       <DepositsScreen {...data} />

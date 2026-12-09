@@ -1266,7 +1266,7 @@ export const storeDeposits = logisticsSchema.table(
     checkNote: text('check_note'),
     checkedByAccountId: integer('checked_by_account_id'),
     checkedAt: timestamp('checked_at', { withTimezone: true }),
-    /** USE sudah dicatat di kasir. */
+    /** USE / IN (Tahap 3b: titipan diperiksa → Isi Deposit Pelanggan di kasir) sudah dicatat di kasir. */
     recordedAt: timestamp('recorded_at', { withTimezone: true }),
     recordedByAccountId: integer('recorded_by_account_id'),
     recordedRef: text('recorded_ref'),
@@ -1292,7 +1292,7 @@ export const storeDeposits = logisticsSchema.table(
       and (${t.recordedByAccountId} is not null) = (${t.recordedAt} is not null and not ${t.recordedAuto})
       and (not ${t.recordedAuto} or (${t.recordedAt} is not null and ${t.recordedKasirKey} is not null))
       and (${t.recordedKasirKey} is null or ${t.recordedAt} is not null)
-      and (${t.recordedAt} is null or ${t.kind} = 'USE')`),
+      and (${t.recordedAt} is null or ${t.kind} = 'USE' or (${t.kind} = 'IN' and ${t.checkedAt} is not null and ${t.actualAmount} > 0))`),
     check('store_deposits_voided', sql`(${t.voidedAt} is null) = (${t.voidReason} is null) and (${t.voidedAt} is null) = (${t.voidedByAccountId} is null)
       and (${t.voidedAt} is null or (${t.kind} <> 'IN' and ${t.recordedAt} is null))`),
   ],
@@ -1362,5 +1362,28 @@ export const vehicleRentalPayments = logisticsSchema.table(
     check('vehicle_rental_payments_month', sql`extract(day from ${t.forMonth}) = 1`),
     check('vehicle_rental_payments_amount', sql`${t.amount} > 0 and ${t.tripCount} >= 0 and ${t.billedAmount} >= 0`),
     check('vehicle_rental_payments_cancel', sql`(${t.cancelledAt} is null) = (${t.cancelReason} is null)`),
+  ],
+);
+
+/**
+ * Tahap 3b catat kasir otomatis (owner 2026-12-09): kiriman "Batal kirim" (truk: kejadian DROPPED surat jalan; antar sendiri:
+ * tujuan berkeputusan DROP) yang notanya TIDAK perlu dibatalkan di kasir (mis. toko ambil sendiri). Jalan keluar daftar
+ * "Batalkan nota di kasir"; nota yang dibatalkan di kasir hilang sendiri tanpa baris di sini. Tidak dihapus.
+ */
+export const dropKasirKeeps = logisticsSchema.table(
+  'drop_kasir_keeps',
+  {
+    id: serial('id').primaryKey(),
+    /** TRUCK: `ref_id` = delivery_note_events.id (DROPPED); SELF: `ref_id` = self_trip_stops.id. */
+    source: text('source').notNull(),
+    refId: integer('ref_id').notNull(),
+    transactionId: integer('transaction_id').notNull(),
+    reason: text('reason').notNull(),
+    byAccountId: integer('by_account_id').notNull(),
+    at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('drop_kasir_keeps_ref').on(t.source, t.refId),
+    check('drop_kasir_keeps_source', sql`${t.source} in ('TRUCK', 'SELF') and length(${t.reason}) >= 5`),
   ],
 );
