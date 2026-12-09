@@ -60,7 +60,8 @@ export function TripNotesPanel({ visits, pickups, onRelease, onKeep, onPickup, o
                 <span className="text-ink-muted">({p.noteCount} surat jalan)</span>
                 <Badge tone={p.status === 'DONE' ? 'ok' : p.status === 'OPEN' ? 'info' : 'warn'}>{p.statusLabel}</Badge>
                 {p.reason && p.status !== 'DONE' && <span className="text-ink-muted">· {p.reason}</span>}
-                {p.photoUrl && <PhotoLink href={p.photoUrl} label="Foto barang" />}
+                {p.photos.length ? p.photos.map((f) => <PhotoLink key={f.url} href={f.url} label={f.label} />)
+                  : p.photoUrl && <PhotoLink href={p.photoUrl} label="Foto barang" />}
               </span>
               {onPickup && p.status === 'OPEN' && <Button size="sm" onClick={() => onPickup(p)}>Barang sudah diambil</Button>}
             </li>
@@ -81,7 +82,7 @@ export function TripNotesPanel({ visits, pickups, onRelease, onKeep, onPickup, o
                   <Badge tone={v.tone}>{v.statusLabel}</Badge>
                   {v.at && <span className="text-ink-muted">{v.at}{v.by ? ` · ${v.by}` : ''}</span>}
                   {v.reason && v.status !== 'OPEN' && <span className="text-ink-muted">· {v.reason}</span>}
-                  {v.photoUrl && <PhotoLink href={v.photoUrl} label="Foto" />}
+                  {v.photoUrls.map((url, i) => <PhotoLink key={url} href={url} label={v.photoUrls.length > 1 ? `Foto ${i + 1}` : 'Foto'} />)}
                 </span>
                 {onRelease && v.status === 'OPEN' && <Button size="sm" variant="ghost" onClick={() => onRelease(v)}>Lepas</Button>}
               </div>

@@ -1396,3 +1396,36 @@ export const dropKasirKeeps = logisticsSchema.table(
     check('drop_kasir_keeps_source', sql`${t.source} in ('TRUCK', 'SELF') and length(${t.reason}) >= 5`),
   ],
 );
+
+/**
+ * Foto tambahan trip (Perbaikan Logistik Tahap 3, owner 9 Des 2026). Foto pertama tetap di kolom asal (trip_visits.photo_file_id,
+ * trip_pickups.photo_file_id) supaya layar lama tetap jalan; tabel ini menampung sisanya:
+ * VISIT = foto bongkar / kunjungan ke-2 s.d. ke-10; SHOPPING_GOODS = foto barang belanja ke-1 s.d. ke-5 (foto nota supplier tetap
+ * di trip_shopping); PICKUP_NOTE = foto ambil barang di toko, satu per surat jalan (termasuk yang pertama). Tidak dihapus.
+ */
+export const tripPhotos = logisticsSchema.table(
+  'trip_photos',
+  {
+    id: serial('id').primaryKey(),
+    tripId: integer('trip_id').notNull().references(() => trips.id),
+    kind: text('kind').notNull(),
+    visitId: integer('visit_id').references(() => tripVisits.id),
+    shoppingId: integer('shopping_id').references(() => tripShopping.id),
+    pickupId: integer('pickup_id').references(() => tripPickups.id),
+    noteId: integer('note_id').references(() => deliveryNotes.id),
+    /** Urutan foto di langkahnya (1 = pertama). */
+    position: integer('position').notNull(),
+    fileId: uuid('file_id').notNull(),
+    takenByEmployeeId: integer('taken_by_employee_id').notNull(),
+    takenAt: timestamp('taken_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('trip_photos_trip_idx').on(t.tripId),
+    uniqueIndex('trip_photos_file_unique').on(t.fileId),
+    uniqueIndex('trip_photos_pickup_note_unique').on(t.pickupId, t.noteId).where(sql`${t.kind} = 'PICKUP_NOTE'`),
+    check('trip_photos_kind', sql`${t.kind} in ('VISIT', 'SHOPPING_GOODS', 'PICKUP_NOTE')`),
+    check('trip_photos_owner', sql`(${t.kind} = 'VISIT') = (${t.visitId} is not null) and (${t.kind} = 'SHOPPING_GOODS') = (${t.shoppingId} is not null)
+      and (${t.kind} = 'PICKUP_NOTE') = (${t.pickupId} is not null and ${t.noteId} is not null)`),
+    check('trip_photos_position', sql`${t.position} between 1 and 10`),
+  ],
+);

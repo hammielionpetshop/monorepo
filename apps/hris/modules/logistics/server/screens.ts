@@ -2,6 +2,7 @@ import { pickupOptions, returnPickupPhotoIds } from './return-pickups';
 import { and, desc, eq, gte, inArray, isNull, lte, or, sql } from 'drizzle-orm';
 import { photoPurges, photoViews, tripCrew, trips, tripWages } from '@petshop/logistics';
 import { db } from '@/lib/db';
+import { tripPhotoRows, tripPhotoUrl } from './trip-photos';
 import { can, getOrgLookup, type Actor } from '@/modules/access';
 import { settingOn } from '@/modules/settings';
 import {
@@ -144,7 +145,7 @@ export async function tripDetailScreen(actor: Actor | null, id: number) {
   const routeName = new Map(fleet.routes.map((r) => [r.id, r.name]));
   const t = loaded.trip;
   const canManage = can(actor, 'logistics.trip.manage');
-  const [delivery, endReport] = await Promise.all([tripNotesView(id), endReportOf(id)]);
+  const [delivery, endReport, extraPhotos] = await Promise.all([tripNotesView(id), endReportOf(id), tripPhotoRows(id)]);
   const photo = (file: string | null) => (file ? `/api/logistics/photo?trip=${t.id}&file=${file}` : null);
   return {
     card, delivery, endReport,
@@ -156,6 +157,7 @@ export async function tripDetailScreen(actor: Actor | null, id: number) {
     shopping: loaded.shopping.map((s) => ({
       id: s.id, name: routeName.get(s.routeId) ?? '-', status: s.status, doneAt: clock(s.doneAt), dropReason: s.dropReason,
       receiptUrl: s.receiptPhotoFileId ? `/api/logistics/photo?trip=${t.id}&file=${s.receiptPhotoFileId}` : null,
+      goodsUrls: extraPhotos.filter((x) => x.kind === 'SHOPPING_GOODS' && x.shoppingId === s.id).map((x) => tripPhotoUrl(t.id, x.fileId)),
     })),
     crewPhotoUrl: t.crewPhotoFileId ? `/api/logistics/photo?trip=${t.id}&file=${t.crewPhotoFileId}` : null,
     officeClose: t.officeClosedByAccountId ? {

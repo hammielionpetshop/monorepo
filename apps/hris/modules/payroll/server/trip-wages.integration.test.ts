@@ -130,7 +130,7 @@ describe.skipIf(!ADMIN_URL)('L7a: tarif ritase dan upah ritase', () => {
     at('08:00');
     expect((await lg.departTrip(await actorOf(ids.driver), tripId, jpeg(), null)).ok).toBe(true);
     const [shop] = await sql`select id from logistics.trip_shopping where trip_id = ${tripId}`;
-    expect((await lg.finishShopping(await actorOf(ids.driver), tripId, Number(shop.id), jpeg())).ok).toBe(true);
+    expect((await lg.finishShopping(await actorOf(ids.driver), tripId, Number(shop.id), jpeg(), [jpeg()])).ok).toBe(true);
     at('15:00');
     expect((await lg.headHome(await actorOf(ids.driver), tripId, jpeg(), null)).ok).toBe(true);
     expect((await lg.arriveTrip(await actorOf(ids.driver), tripId, GUDANG, jpeg())).ok).toBe(true);
