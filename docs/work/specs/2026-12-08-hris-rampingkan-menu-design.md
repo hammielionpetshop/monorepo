@@ -70,3 +70,29 @@ dibagi: tahap 2 bagian HR, tahap 3 Pengaturan & Akun, tahap 4 Logistik (punya we
 
 Tahap 3 Pengaturan & Akun (Cabang + Jam Kerja + Lokasi & QR, Jabatan & Hak Akses, Pengaturan Umum, Akun), tahap 4 Logistik; hak Finance & Marketing
 "Tanpa Gajian Staf" (tahap tersendiri, klaim sendiri); tampilan HP (bilah bawah kantor, Menu layar penuh).
+
+## Tahap 4 (rangkaian Logistik tahap 5) — menu Logistik kantor (owner 2026-12-09)
+
+Owner memilih usulan 8 menu. `LOGISTICS_HUBS` di `apps/hris/lib/menu-hubs.ts`, alamat menu `/logistics/<menu>`
+(tetap di web Logistik bila web dipisah; `app/(app)/logistics/[hub]/page.tsx` meneruskan ke tab pertama yang boleh dibuka).
+Bila web dipisah, web Logistik memuat hanya menu bertab Logistik dan web HRIS tanpa menu bertab Logistik.
+
+| Menu | Isi (tab) | Pengaturan |
+|---|---|---|
+| Dashboard Logistik | (menu tunggal) | |
+| Pengiriman | Trip, Surat Jalan, Jemput Retur, Barang Kembali | |
+| Antar Cabang | Laporan Muat Toko, Antar Sendiri, Antar Sendiri · Kantor | |
+| Uang Toko | Uang dari Toko, Terima Uang, Titipan Toko, Perlu dicatat di kasir | |
+| Toko | Data Toko, Laporan Toko, Di Luar Titik | |
+| Mobil | Bensin & Mobil, Sewa Mobil | Mobil & Rute |
+| Ritase | (menu tunggal) | |
+| Laporan Logistik | (menu tunggal) | |
+
+Hak tiap halaman sama dengan menu lamanya; alamat halaman tidak berubah. Tanpa migrasi. Halaman Logistik belum punya
+tombol Panduan; teks letak menu di halaman (Jemput Retur, Sewa Mobil, Mobil & Rute, Titipan Toko) ditulis letak baru.
+Tampilan driver/kenek "satu tombol besar" ditunda ke pekerjaan terpisah (owner 9 Des).
+
+Uji owner (staging, akun GM/Pemilik): (1) menu Logistik berisi 8 menu; (2) klik Pengiriman → terbuka Trip dengan
+tab Surat Jalan, Jemput Retur, Barang Kembali; (3) Mobil → tombol Pengaturan membuka Mobil & Rute; (4) buka tautan
+lama mis. pemberitahuan Jemput Retur → halaman terbuka dengan bilah tab Pengiriman; (5) Cari menu "titipan" menemukan
+Uang Toko › Titipan Toko; (6) "lihat sebagai" Kepala Toko: hanya tab yang menjadi haknya yang tampil.

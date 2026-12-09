@@ -45,7 +45,7 @@ export function DepositChecks({ rows, canCheck }: { rows: PendingDepositView[]; 
   return (
     <Card className="space-y-2">
       <h2 className="flex items-center gap-2 font-semibold">Titipan toko menunggu diperiksa ({rows.length}) <NewBadge feature="fitur/titipan-toko" /></h2>
-      <p className="text-xs text-ink-muted">Uang lebih bayar / titip saja dari driver. Sesudah diperiksa, catat sebagai <b>Isi Deposit</b> toko itu di kasir (menu Perlu dicatat di kasir). <Link className="underline" href="/logistics/store-deposits">Buka Titipan Toko</Link></p>
+      <p className="text-xs text-ink-muted">Uang lebih bayar / titip saja dari driver. Sesudah diperiksa, catat sebagai <b>Isi Deposit</b> toko itu di kasir (Logistik › Uang Toko › tab Perlu dicatat di kasir). <Link className="underline" href="/logistics/store-deposits">Buka Titipan Toko</Link></p>
       {error && <Alert tone="danger">{error}</Alert>}
       <ul className="space-y-2">
         {rows.map((r) => {
@@ -102,7 +102,7 @@ function EntryLine({ e, onVoid }: { e: DepositEntryView; onVoid?: (e: DepositEnt
   );
 }
 
-/** Halaman Logistik › Titipan Toko: saldo Deposit Pelanggan kasir (baca saja), menunggu diperiksa / dicatat, riwayat. */
+/** Halaman Logistik › Uang Toko › Titipan Toko: saldo Deposit Pelanggan kasir (baca saja), menunggu diperiksa / dicatat, riwayat. */
 export function DepositsScreen({ stores, canAct }: { stores: DepositStoreView[]; canAct: boolean }) {
   const { busy, error, act } = useAct();
   const [voiding, setVoiding] = useState<DepositEntryView | null>(null);

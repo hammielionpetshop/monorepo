@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MENU_HUBS, OFFICE_HUBS, PAYROLL_HUBS, SELF_HUBS, allowedHubHrefs, hubNavAction, hubPlaces, hubSearchLabel, hubsForHrefs, pickPlace, visibleHubs } from './menu-hubs';
+import { LOGISTICS_HUBS, MENU_HUBS, OFFICE_HUBS, PAYROLL_HUBS, SELF_HUBS, allowedHubHrefs, hubNavAction, hubPlaces, hubSearchLabel, hubsForHrefs, pickPlace, visibleHubs } from './menu-hubs';
 import { isActivePath } from './nav';
 
 const all = () => true;
@@ -121,5 +121,34 @@ describe('menu bertab Kantor (tahap 2)', () => {
     ]);
     expect(visibleHubs(() => false, OFFICE_HUBS)).toEqual([]);
     expect(OFFICE_HUBS.every((hub) => hubNavAction(hub)?.length)).toBe(true);
+  });
+});
+
+describe('menu bertab Logistik (tahap 5)', () => {
+  it('halaman Logistik lama masuk tab yang benar', () => {
+    expect(place('/logistics/trips/12')?.slice(0, 3)).toEqual(['logistik-pengiriman', false, 'Trip']);
+    expect(place('/logistics/delivery-notes')?.slice(0, 3)).toEqual(['logistik-pengiriman', false, 'Surat Jalan']);
+    expect(place('/logistics/self-delivery')?.slice(0, 3)).toEqual(['logistik-antar-cabang', false, 'Antar Sendiri']);
+    expect(place('/logistics/self-delivery/office')?.slice(0, 3)).toEqual(['logistik-antar-cabang', false, 'Antar Sendiri · Kantor']);
+    expect(place('/logistics/cashier-entries')?.slice(0, 3)).toEqual(['logistik-uang-toko', false, 'Perlu dicatat di kasir']);
+    expect(place('/logistics/off-site')?.slice(0, 3)).toEqual(['logistik-toko', false, 'Di Luar Titik']);
+    expect(place('/logistics/vehicles-routes')?.slice(0, 3)).toEqual(['logistik-mobil', true, 'Mobil & Rute']);
+  });
+
+  it('menu tunggal tidak ikut menu bertab', () => {
+    expect(place('/logistics/dashboard')).toBeNull();
+    expect(place('/logistics/trip-counts')).toBeNull();
+    expect(place('/logistics/reports')).toBeNull();
+  });
+
+  it('hak tiap halaman sama dengan menu lamanya', () => {
+    const viewer = visibleHubs((a) => a === 'logistics.trip.view', LOGISTICS_HUBS);
+    expect(viewer.map((hub) => [hub.id, hub.tabs.map((t) => t.label), hub.settings.map((t) => t.label)])).toEqual([
+      ['logistik-pengiriman', ['Trip', 'Jemput Retur', 'Barang Kembali'], []],
+      ['logistik-mobil', [], ['Mobil & Rute']],
+    ]);
+    expect(visibleHubs(() => false, LOGISTICS_HUBS)).toEqual([]);
+    expect(LOGISTICS_HUBS.every((hub) => hubNavAction(hub)?.length && hub.href.startsWith('/logistics/'))).toBe(true);
+    expect(hubSearchLabel(LOGISTICS_HUBS[0])).toBe('Logistik › Pengiriman');
   });
 });
