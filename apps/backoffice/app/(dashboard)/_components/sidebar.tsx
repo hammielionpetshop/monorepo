@@ -64,6 +64,7 @@ import {
   type LucideIcon,
   Armchair,
   Calculator,
+  CalendarCheck,
 } from 'lucide-react'
 
 interface NavItem {
@@ -154,6 +155,7 @@ const NAV_GROUPS: NavGroup[] = [
       { href: '/reports/ongkir', label: 'Riwayat Ongkir', icon: Bike, roles: ['OWNER', 'GM', 'MANAGER'] },
       { href: '/reports/discount-history', label: 'Riwayat Diskon', icon: Tag, roles: ['OWNER', 'GM'] },
       { href: '/reports/promo', label: 'Laporan Promo', icon: BadgePercent, roles: ['OWNER', 'GM'] },
+      { href: '/reports/month-end-position', label: 'Posisi Akhir Bulan', icon: CalendarCheck, roles: ['OWNER', 'GM'] },
     ],
   },
   {
