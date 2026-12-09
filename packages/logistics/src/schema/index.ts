@@ -751,8 +751,12 @@ export const reportDecisions = logisticsSchema.table(
     recordedAt: timestamp('recorded_at', { withTimezone: true }),
     recordedByAccountId: integer('recorded_by_account_id'),
     recordedRef: text('recorded_ref'),
+    /** Tahap 3a: dicentang otomatis oleh pemeriksa kasir (tanpa pencatat); `recorded_kasir_key` = catatan kasir yang dipakai. */
+    recordedAuto: boolean('recorded_auto').notNull().default(false),
+    recordedKasirKey: text('recorded_kasir_key'),
   },
   (t) => [
+    uniqueIndex('report_decisions_kasir_key').on(t.recordedKasirKey).where(sql`${t.recordedKasirKey} is not null`),
     uniqueIndex('report_decisions_current').on(t.reportId).where(sql`${t.replacedAt} is null`),
     index('report_decisions_unrecorded_idx').on(t.recordedAt),
     check('report_decisions_decision', sql`${t.decision} in ('CUT', 'RETURN_BO', 'NO_CUT')`),
@@ -762,7 +766,10 @@ export const reportDecisions = logisticsSchema.table(
       and (${t.decision} <> 'CUT' or ${t.noteId} is not null or ${t.transactionId} is not null)
       and (${t.noteId} is null or ${t.transactionId} is null)
       and (${t.decision} <> 'NO_CUT' or ${t.note} is not null)`),
-    check('report_decisions_recorded', sql`(${t.recordedAt} is null) = (${t.recordedByAccountId} is null) and (${t.recordedAt} is null) = (${t.recordedRef} is null)
+    check('report_decisions_recorded', sql`(${t.recordedAt} is null) = (${t.recordedRef} is null)
+      and (${t.recordedByAccountId} is not null) = (${t.recordedAt} is not null and not ${t.recordedAuto})
+      and (not ${t.recordedAuto} or (${t.recordedAt} is not null and ${t.recordedKasirKey} is not null))
+      and (${t.recordedKasirKey} is null or ${t.recordedAt} is not null)
       and (${t.recordedAt} is null or ${t.decision} <> 'NO_CUT')`),
   ],
 );
@@ -1263,6 +1270,9 @@ export const storeDeposits = logisticsSchema.table(
     recordedAt: timestamp('recorded_at', { withTimezone: true }),
     recordedByAccountId: integer('recorded_by_account_id'),
     recordedRef: text('recorded_ref'),
+    /** Tahap 3a: dicentang otomatis (Pelunasan Piutang kasir ditemukan); `recorded_kasir_key` = catatan kasir yang dipakai. */
+    recordedAuto: boolean('recorded_auto').notNull().default(false),
+    recordedKasirKey: text('recorded_kasir_key'),
     voidedAt: timestamp('voided_at', { withTimezone: true }),
     voidedByAccountId: integer('voided_by_account_id'),
     voidReason: text('void_reason'),
@@ -1277,7 +1287,11 @@ export const storeDeposits = logisticsSchema.table(
     check('store_deposits_checked', sql`(${t.checkedAt} is null) = (${t.actualAmount} is null) and (${t.checkedAt} is null) = (${t.checkedByAccountId} is null)
       and (${t.checkedAt} is null or ${t.kind} = 'IN') and (${t.actualAmount} is null or ${t.actualAmount} >= 0)
       and (${t.actualAmount} is null or ${t.actualAmount} = ${t.amount} or ${t.checkNote} is not null)`),
-    check('store_deposits_recorded', sql`(${t.recordedAt} is null) = (${t.recordedRef} is null) and (${t.recordedAt} is null) = (${t.recordedByAccountId} is null)
+    uniqueIndex('store_deposits_kasir_key').on(t.recordedKasirKey).where(sql`${t.recordedKasirKey} is not null`),
+    check('store_deposits_recorded', sql`(${t.recordedAt} is null) = (${t.recordedRef} is null)
+      and (${t.recordedByAccountId} is not null) = (${t.recordedAt} is not null and not ${t.recordedAuto})
+      and (not ${t.recordedAuto} or (${t.recordedAt} is not null and ${t.recordedKasirKey} is not null))
+      and (${t.recordedKasirKey} is null or ${t.recordedAt} is not null)
       and (${t.recordedAt} is null or ${t.kind} = 'USE')`),
     check('store_deposits_voided', sql`(${t.voidedAt} is null) = (${t.voidReason} is null) and (${t.voidedAt} is null) = (${t.voidedByAccountId} is null)
       and (${t.voidedAt} is null or (${t.kind} <> 'IN' and ${t.recordedAt} is null))`),

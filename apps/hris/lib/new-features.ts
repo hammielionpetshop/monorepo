@@ -328,6 +328,7 @@ export const NEW_FEATURES: Record<string, string> = {
   'fitur/libur-tolak-monopoli': '2026-12-08', // Libur tahap 2a: tombol Tolak + peringatan monopoli di Libur Cabang
   'fitur/libur-dadakan': '2026-12-08', // Libur tahap 2b: libur dadakan (hari ini/besok) dengan peringatan denda di Pilih Libur
   'fitur/surat-jalan-mulai-pakai': '2026-12-09', // Logistik Tahap 2: tanggal mulai pakai + tab Perlu dicek / Selesai sebelum Logistik di Surat Jalan
+  'fitur/catat-kasir-otomatis': '2026-12-09', // Logistik Tahap 3a: Perlu dicatat di kasir dicentang otomatis bila catatan kasir ditemukan
 };
 
 function addDays(date: string, days: number): string {

@@ -169,4 +169,32 @@ describe.skipIf(!ADMIN_URL)('A1: titipan toko', () => {
     expect(await lg.depositAttention(finance)).toEqual({ toCheck: 1, toRecord: 0 });
     await expect(sql`delete from logistics.store_deposits`).rejects.toThrow();
   });
+
+  it('Tahap 3a: pakai titipan dicentang otomatis bila Pelunasan Piutang kasir nominal sama ditemukan', async () => {
+    const finance = await actorOf(ids.finance);
+    const store = (await lg.depositsScreen(finance))!.stores.find((s) => s.customerId === pos.maju)!;
+    const trx = store.debts[0].transactionId;
+    expect((await lg.applyDeposit(finance, { customerId: pos.maju, transactionId: trx, amount: 10000 })).ok).toBe(true);
+    const [debt] = await sql`select id from petshop.customer_debts where transaction_id = ${trx}`;
+    const pay = async (amount: number, voided = false) => sql`
+      insert into petshop.debt_payments (debt_id, amount, payment_method_id, created_at, voided_at)
+      values (${debt.id}, ${amount}, 1, (now() at time zone 'UTC') + interval '1 minute', ${voided ? sql`now()` : null})`;
+    await pay(9000);
+    await pay(10000, true);
+    expect(await lg.runKasirRecordCheck()).toEqual({ recorded: 0, unmatched: 1 });
+    let uses = (await lg.depositUsesToRecord(finance))!;
+    expect(uses.waiting[0].hint).toContain('nominal tidak sama');
+    await pay(10000);
+    expect(await lg.runKasirRecordCheck()).toEqual({ recorded: 1, unmatched: 0 });
+    expect(await lg.runKasirRecordCheck()).toEqual({ recorded: 0, unmatched: 0 });
+    uses = (await lg.depositUsesToRecord(finance))!;
+    expect(uses.waiting).toEqual([]);
+    const auto = uses.done.find((u) => u.recorded?.auto)!;
+    expect(auto).toMatchObject({ amount: 10000, recorded: { auto: true } });
+    expect(auto.recorded!.ref).toMatch(/^Otomatis: Pelunasan piutang TRX-C Rp\s?10\.000$/);
+    expect(uses.done.filter((u) => u.recorded?.auto)).toHaveLength(1);
+    const [row] = await sql`select recorded_by_account_id, recorded_kasir_key from logistics.store_deposits where id = ${auto.id}`;
+    expect(row.recorded_by_account_id).toBeNull();
+    expect(row.recorded_kasir_key).toMatch(/^PAY:\d+$/);
+  });
 });

@@ -187,12 +187,12 @@ export function DepositUsesToRecord({ waiting, done }: { waiting: DepositUseView
   return (
     <Card className="space-y-2">
       <h2 className="flex items-center gap-2 font-semibold">Pakai titipan toko ({waiting.length}) <NewBadge feature="fitur/titipan-toko" /></h2>
-      <p className="text-xs text-ink-muted">Catat di kasir sebagai Pelunasan Piutang nota itu (uangnya titipan yang dipegang Gudang), lalu isi nomor / keterangan.</p>
+      <p className="text-xs text-ink-muted">Catat di kasir sebagai Pelunasan Piutang nota itu (uangnya titipan yang dipegang Gudang), nominal sama. Tiap 10 menit sistem memeriksa kasir dan mencentang sendiri bila pelunasannya ditemukan; bila tidak, isi nomor / keterangan lalu tekan Sudah dicatat.</p>
       {error && <Alert tone="danger">{error}</Alert>}
       <ul className="space-y-2">
         {waiting.map((w) => (
           <li key={w.id} className="flex flex-wrap items-end justify-between gap-2 rounded-lg border border-line p-2 text-sm">
-            <span><b>{w.store}</b> · {w.trxNumber} · <b className="tabular-nums">{rupiah(w.amount)}</b><span className="block text-xs text-ink-muted">{w.on} · {w.by}</span></span>
+            <span><b>{w.store}</b> · {w.trxNumber} · <b className="tabular-nums">{rupiah(w.amount)}</b><span className="block text-xs text-ink-muted">{w.on} · {w.by}</span>{w.hint && <span className="block text-xs text-warn-fg">{w.hint}</span>}</span>
             <span className="flex items-end gap-2">
               <Input aria-label="Nomor / keterangan" placeholder="No. pelunasan / keterangan" value={ref[w.id] ?? ''} onChange={(e) => setRef({ ...ref, [w.id]: e.target.value })} maxLength={100} className="w-48" />
               <Button size="sm" loading={busy} disabled={(ref[w.id] ?? '').trim().length < 3} onClick={() => act({ action: 'record_deposit_use', id: w.id, ref: ref[w.id] }, 'Tercatat di kasir.')}>Sudah dicatat</Button>
@@ -203,7 +203,7 @@ export function DepositUsesToRecord({ waiting, done }: { waiting: DepositUseView
       {done.length > 0 && (
         <details>
           <summary className="cursor-pointer text-xs text-ink-muted">30 terakhir yang sudah dicatat</summary>
-          <ul className="mt-1 space-y-1 text-xs">{done.map((d) => <li key={d.id}>{d.recorded?.on} · {d.store} · {d.trxNumber} · {rupiah(d.amount)} · {d.recorded?.ref}</li>)}</ul>
+          <ul className="mt-1 space-y-1 text-xs">{done.map((d) => <li key={d.id}>{d.recorded?.on} · {d.store} · {d.trxNumber} · {rupiah(d.amount)} · {d.recorded?.ref}{d.recorded?.auto ? ' (dicentang otomatis)' : ''}</li>)}</ul>
         </details>
       )}
     </Card>
