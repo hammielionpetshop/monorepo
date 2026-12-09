@@ -166,7 +166,7 @@ describe.skipIf(!ADMIN_URL)('LT3c: Antar sendiri kantor', () => {
     expect((await lg.selfStopOutcome(await actorOf(ids.pramu), tripId, Number(a.id), { outcome: 'DELIVERED', payment: { method: 'CASH' } }, jpeg(), null)).ok).toBe(true);
   });
 
-  it('belum kembali lewat 23.59 → tab Belum kembali + kartu Beranda; Tutup oleh kantor membuka absen Pulang, tunai tetap ke laci', async () => {
+  it('belum kembali lewat 23.59 → tab Belum kembali + kartu Beranda; Tutup oleh kantor: tunai tetap ke laci', async () => {
     const kasir = await actorOf(ids.kasir);
     const second = await lg.startSelfTrip(kasir, { transactionIds: [pos.b] }, jpeg());
     expect(second).toMatchObject({ ok: true });

@@ -8,13 +8,15 @@ import { settingOn } from '@/modules/settings';
 import { VISIT_REASONS, visitReason, type VisitOutcome } from '../rules/driver-trip';
 import { rupiah } from '../rules/rates';
 import {
-  GAP_REASONS, SELF_STOP_LABELS, SELF_TRIP_LABELS, cashLate, cashOf, cleanGapReason, gapMinutes, isVoided, photoDeadlinePassed, selfTripNumber,
+  GAP_REASONS, SELF_AUTO_CLOSE_REASON, SELF_STOP_LABELS, SELF_TRIP_LABELS, autoClosed, cashLate, cashOf, cleanGapReason, gapMinutes, isVoided, photoDeadlinePassed, selfTripNumber,
   stageWaitProblem, stopsProblem, type SelfStopStatus, type SelfTripStatus,
 } from '../rules/self-delivery';
 import { SELF_DECISION_LABELS, SELF_EVENT_LABELS, tripLate, type SelfDecision, type SelfEventKind } from '../rules/self-delivery-office';
 import { PAYMENT_LABELS, REPORT_LABELS, billOf, cleanPayment, cleanPromise, leftToCollect, type PaymentMethod, type ReportKind } from '../rules/store-payments';
 import { addDays, validPoint, wibClock, wibDate, type IsoDate } from '../rules/trip';
 import { FORBIDDEN, accountsOf, fail, isUniqueViolation, peopleNames, type Executor } from './data';
+import { noteItemsOf } from './note-items';
+import type { NoteItemOption } from '../rules/report-items';
 import { distanceFromPoint, pointsOf } from './store-points';
 
 // Antar sendiri di HP pengantar (spec LT1 §15.2, LT3b). Tugas antar dibaca hidup dari nota kasir "Diantar kurir cabang"
@@ -72,11 +74,75 @@ export async function onDuty(employeeId: number, now: Date, executor: Executor =
   return now < new Date(`${addDays(workDate, 1)}T${String(cutoff).padStart(2, '0')}:00:00+07:00`);
 }
 
-/** Nomor perjalanan antar sendiri yang masih berjalan milik orang ini (pintu untuk absen Pulang, LOG-110). */
+/** Nomor perjalanan antar sendiri yang masih berjalan milik orang ini (satu perjalanan berjalan per orang). */
 export async function runningSelfTripNumber(employeeId: number, executor: Executor = db): Promise<string | null> {
   const [row] = await executor.select({ number: selfTrips.number }).from(selfTrips)
     .where(and(eq(selfTrips.employeeId, employeeId), eq(selfTrips.status, 'RUNNING'))).limit(1);
   return row?.number ?? null;
+}
+
+/**
+ * Absen Pulang selama perjalanan antar sendiri belum Foto 3 (owner 9 Des 2026, mengganti penolakan LOG-110): Pulang
+ * tetap dicatat. Semua tujuan sudah Foto 2 dan nota yang Terkirim lunas di kasir → perjalanan ditutup otomatis bertanda
+ * lupa Foto 3 (tunai yang sudah dicatat tetap diterima laci). Selain itu perjalanan tetap berjalan dan pemegang hak
+ * kantor cabang itu diberi tahu. Mengembalikan peringatan untuk layar absen, atau null bila tidak ada perjalanan.
+ */
+export async function selfTripAtClockOut(employeeId: number, accountId: number, tx: Tx): Promise<string | null> {
+  const [trip] = await tx.select().from(selfTrips)
+    .where(and(eq(selfTrips.employeeId, employeeId), eq(selfTrips.status, 'RUNNING'))).for('update').limit(1);
+  if (!trip) return null;
+  const stops = await tx.select().from(selfTripStops).where(eq(selfTripStops.tripId, trip.id));
+  const open = stops.filter((s) => s.status === 'OPEN').length;
+  const delivered = stops.filter((s) => s.status === 'DELIVERED').map((s) => s.transactionId);
+  const bills = await billsOf(delivered, tx);
+  const unpaid = delivered.filter((id) => (bills.get(id) ?? 0) > 0).length;
+  const now = new Date();
+  if (open || unpaid) {
+    const why = [open ? `${open} tujuan belum Foto 2` : null, unpaid ? `${unpaid} nota belum lunas di kasir` : null].filter(Boolean).join(' dan ');
+    await notify(tx, (await branchAccounts(trip.branchId, MANAGE)).filter((a) => a !== accountId), {
+      kind: 'logistics.self_forgot', title: `Pengantar absen Pulang, perjalanan antar ${trip.number} belum Foto 3`,
+      body: `${why}. Perjalanan tetap berjalan: minta PJ menyelesaikannya, atau Tutup perjalanan dengan alasan.`,
+      link: '/logistics/self-delivery/office', entity: 'self_trip', entityId: trip.id,
+    }, accountId);
+    return `Perjalanan antar ${trip.number} belum Foto 3 (${why}). Perjalanan tetap berjalan: selesaikan di menu Antar Sendiri. Kepala Toko sudah diberi tahu.`;
+  }
+  const payments = await tx.select({ method: selfTripPayments.method, receivedAmount: selfTripPayments.receivedAmount })
+    .from(selfTripPayments).where(and(eq(selfTripPayments.tripId, trip.id), isNull(selfTripPayments.replacedAt)));
+  const cash = cashOf(payments);
+  await tx.update(selfTrips).set({
+    status: 'CLOSED', closedAt: now, closedByEmployeeId: employeeId, closedByAccountId: accountId, closeReason: SELF_AUTO_CLOSE_REASON, cashAmount: cash,
+  }).where(eq(selfTrips.id, trip.id));
+  await tx.insert(selfTripEvents).values({ tripId: trip.id, kind: 'CLOSED', reason: SELF_AUTO_CLOSE_REASON, byEmployeeId: employeeId, byAccountId: accountId, at: now });
+  if (cash > 0) {
+    await notify(tx, (await branchAccounts(trip.branchId, CASH)).filter((a) => a !== accountId), {
+      kind: 'logistics.self_cash', title: `Terima tunai ${rupiah(cash)} dari antar ${trip.number}`,
+      body: 'Pengantar lupa Foto 3; perjalanan ditutup otomatis saat absen Pulang. Hitung uangnya, masukkan ke laci, lalu tekan Sudah diterima.',
+      link: '/logistics/self-delivery/office?tab=CASH', entity: 'self_trip', entityId: trip.id,
+    }, accountId);
+  }
+  return `Anda lupa Foto 3 (kembali di cabang) untuk perjalanan antar ${trip.number}. Perjalanan ditutup otomatis.`
+    + `${cash > 0 ? ` Serahkan tunai ${rupiah(cash)} ke laci cabang.` : ''} Lain kali ambil Foto 3 sebelum absen Pulang.`;
+}
+
+/**
+ * Peringatan diulang saat absen Masuk (owner 9 Des 2026): perjalanan yang ditutup otomatis karena lupa Foto 3 sejak
+ * absen Masuk sebelumnya, dan perjalanan yang masih berjalan. Dipanggil sebelum absen Masuk hari ini dicatat.
+ */
+export async function selfTripReminderAtClockIn(employeeId: number, tx: Tx): Promise<string | null> {
+  const rows = await tx.execute<{ number: string; status: string }>(sql`
+    select t.number, t.status from logistics.self_trips t
+    where t.employee_id = ${employeeId} and (t.status = 'RUNNING' or (t.status = 'CLOSED' and t.closed_by_employee_id = t.employee_id
+      and t.close_reason = ${SELF_AUTO_CLOSE_REASON} and t.closed_at > coalesce((
+        select max(r.recorded_at) from hris.attendance_records r join hris.attendance_days d on d.id = r.day_id
+        where d.employee_id = ${employeeId} and r.kind = 'IN'), '-infinity'::timestamptz)))
+    order by t.started_at`);
+  const running = rows.filter((r) => r.status === 'RUNNING').map((r) => r.number);
+  const forgot = rows.filter((r) => r.status === 'CLOSED').map((r) => r.number);
+  const parts = [
+    forgot.length ? `Kemarin Anda lupa Foto 3 untuk perjalanan antar ${forgot.join(', ')} (ditutup otomatis). Ambil Foto 3 setiap kembali di cabang.` : null,
+    running.length ? `Perjalanan antar ${running.join(', ')} masih berjalan (belum Foto 3). Selesaikan di menu Antar Sendiri.` : null,
+  ];
+  return parts.filter(Boolean).join(' ') || null;
 }
 
 /** Akun karyawan aktif di cabang ini yang jabatannya memegang hak itu (tanpa Pemilik/GM full_access, agar tidak ramai). */
@@ -338,6 +404,8 @@ export type SelfStopView = {
   } | null;
   /** Lapor masalah / retur dari tujuan ini (spec LT1 §15.4 butir 3). */
   reports: SelfReportView[];
+  /** Isi nota tujuan Terkirim selama perjalanan berjalan: pilihan barang Lapor masalah (Logistik Tahap 4). */
+  items: NoteItemOption[];
   officeClosed: boolean; decision: { kind: SelfDecision; label: string; reason: string | null; at: string } | null; backofficeUrl: string | null;
   distanceM: number | null; mapUrl: string | null; hasPoint: boolean; pointPending: boolean; photoUrl: string | null; proofUrl: string | null;
 };
@@ -345,7 +413,7 @@ export type SelfTripView = {
   id: number; number: string; status: SelfTripStatus; statusLabel: string; branch: string; pj: string; employeeId: number;
   startedAt: string; returnedAt: string | null; gapReason: string | null; gapMinutes: number | null;
   cash: number; cashReceived: { by: string; at: string } | null; cashLate: boolean;
-  closed: { by: string; at: string; reason: string } | null; late: boolean; branchId: number;
+  closed: { by: string; at: string; reason: string; auto: boolean } | null; late: boolean; branchId: number;
   events: { kind: SelfEventKind; label: string; text: string; at: string }[];
   pickupUrl: string; returnUrl: string | null; stops: SelfStopView[];
 };
@@ -365,23 +433,27 @@ export async function tripViews(rows: (typeof selfTrips.$inferSelect)[], executo
       select id, self_stop_id, kind, note, close_note, carried_back from logistics.visit_reports where self_trip_id in (${ids(tripIds)}) order by id`),
   ]);
   const txIds = stops.map((s) => s.transactionId);
-  const [sales, bills, points] = await Promise.all([
+  const running = new Set(rows.filter((t) => t.status === 'RUNNING').map((t) => t.id));
+  const reportable = stops.filter((s) => running.has(s.tripId) && s.status === 'DELIVERED');
+  const [sales, bills, points, noteItems] = await Promise.all([
     txIds.length ? executor.execute<{ id: number; status: string; customer_phone: string | null; address: string | null }>(sql`
       select id, status, customer_phone, address from logistics.pos_courier_sales where id in (${ids(txIds)})`) : [],
     billsOf(stops.filter((s) => s.status === 'OPEN').map((s) => s.transactionId), executor),
     pointsOf(stops.map((s) => s.customerId).filter((c): c is number => c != null), executor),
+    noteItemsOf(reportable.map((s) => ({ kind: 'SALE' as const, docId: s.transactionId, number: s.trxNumber })), executor),
   ]);
   const sale = new Map(sales.map((s) => [Number(s.id), s]));
   const branchName = new Map(branches.map((b) => [Number(b.id), b.name]));
   const today = wibDate(new Date());
   return rows.map((t) => ({
-    id: t.id, number: t.number, status: t.status as SelfTripStatus, statusLabel: SELF_TRIP_LABELS[t.status as SelfTripStatus],
+    id: t.id, number: t.number, status: t.status as SelfTripStatus,
+    statusLabel: autoClosed(t) ? 'Ditutup otomatis (lupa Foto 3)' : SELF_TRIP_LABELS[t.status as SelfTripStatus],
     branch: branchName.get(t.branchId) ?? '-', pj: people.get(t.employeeId) ?? `#${t.employeeId}`, employeeId: t.employeeId,
     startedAt: stamp(t.startedAt)!, returnedAt: stamp(t.returnedAt), gapReason: t.gapReason, gapMinutes: t.gapMinutes,
     cash: t.cashAmount,
     cashReceived: t.cashReceivedAt ? { by: people.get(t.cashReceivedByEmployeeId ?? 0) ?? '-', at: stamp(t.cashReceivedAt)! } : null,
     cashLate: t.cashAmount > 0 && !t.cashReceivedAt && !!(t.returnedAt ?? t.closedAt) && cashLate(wibDate((t.returnedAt ?? t.closedAt)!), today),
-    closed: t.closedAt ? { by: people.get(t.closedByEmployeeId ?? 0) ?? '-', at: stamp(t.closedAt)!, reason: t.closeReason ?? '' } : null,
+    closed: t.closedAt ? { by: people.get(t.closedByEmployeeId ?? 0) ?? '-', at: stamp(t.closedAt)!, reason: t.closeReason ?? '', auto: autoClosed(t) } : null,
     late: t.status === 'RUNNING' && tripLate(wibDate(t.startedAt), today), branchId: t.branchId,
     events: events.filter((e) => e.tripId === t.id).map((e) => {
       const who = people.get(e.byEmployeeId) ?? '-';
@@ -390,7 +462,8 @@ export async function tripViews(rows: (typeof selfTrips.$inferSelect)[], executo
         ? `${people.get(e.fromEmployeeId ?? 0) ?? '-'} → ${people.get(e.toEmployeeId ?? 0) ?? '-'}`
         : stop ? `${stop.destinationName} (${stop.trxNumber})` : '';
       return {
-        kind: e.kind as SelfEventKind, label: SELF_EVENT_LABELS[e.kind as SelfEventKind], at: stamp(e.at)!,
+        kind: e.kind as SelfEventKind, at: stamp(e.at)!,
+        label: e.kind === 'CLOSED' && e.reason === SELF_AUTO_CLOSE_REASON && e.byEmployeeId === t.employeeId ? 'Ditutup otomatis' : SELF_EVENT_LABELS[e.kind as SelfEventKind],
         text: [detail, e.reason, `oleh ${who}`].filter(Boolean).join(' · '),
       };
     }),
@@ -413,6 +486,7 @@ export async function tripViews(rows: (typeof selfTrips.$inferSelect)[], executo
           id: Number(r.id), label: REPORT_LABELS[r.kind as ReportKind] ?? r.kind, note: r.note, closeNote: r.close_note, carriedBack: r.carried_back,
           photoUrl: `/api/logistics/self-photo?trip=${t.id}&kind=report&report=${r.id}`,
         })),
+        items: reportable.includes(s) ? noteItems.filter((i) => i.docId === s.transactionId) : [],
         officeClosed: s.officeClosed,
         decision: s.decision ? {
           kind: s.decision as SelfDecision, label: SELF_DECISION_LABELS[s.decision as SelfDecision], reason: s.decisionReason, at: stamp(s.decidedAt)!,

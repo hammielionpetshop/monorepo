@@ -140,7 +140,7 @@ describe.skipIf(!ADMIN_URL)('LT2a: barang kembali dan tertunda', () => {
     expect(await lg.addVisitReport(driver, tripId, sinar.id, { kind: 'RETURN', note: 'kedaluwarsa' }, jpeg())).toMatchObject({ ok: false, status: 400 });
     expect((await lg.addVisitReport(driver, tripId, sinar.id, { kind: 'RETURN', note: 'kedaluwarsa', items: RETURN_ITEMS }, jpeg())).ok).toBe(true);
     expect((await visitOf('Toko Sinar')).reports[0].items).toEqual([
-      { name: 'Royal Canin 2 kg', quantity: '2', unit: 'pcs' }, { name: 'Pasir', quantity: '1,5', unit: 'sak' },
+      { name: 'Royal Canin 2 kg', quantity: '2', unit: 'pcs', fromNote: false }, { name: 'Pasir', quantity: '1,5', unit: 'sak', fromNote: false },
     ]);
     const [report] = await sql`select owner_branch_id from logistics.visit_reports`;
     expect(Number(report.owner_branch_id)).toBe(1);

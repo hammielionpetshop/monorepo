@@ -121,3 +121,26 @@ CREATE TABLE IF NOT EXISTS petshop.stock_opname_items (
   -- SO verifikasi kantor Tahap 2a (petshop 0085): Hitung Kantor disaksikan + penghitung HRIS.
   office_counted_at timestamp, office_variance_qty integer, office_witnesses varchar(500), counted_by_hris_employee_id integer
 );
+-- Tahap 3a catat kasir otomatis (migrasi logistics 0022): Pelunasan & Putihkan Piutang untuk view logistics.pos_debt_payments,
+-- logistics.pos_debt_write_offs.
+ALTER TABLE petshop.debt_payments ADD COLUMN IF NOT EXISTS debt_id integer;
+ALTER TABLE petshop.debt_payments ADD COLUMN IF NOT EXISTS created_at timestamp NOT NULL DEFAULT now();
+CREATE TABLE IF NOT EXISTS petshop.customer_debt_write_offs (
+  id serial PRIMARY KEY, debt_id integer NOT NULL, customer_id integer NOT NULL, kind varchar(12) NOT NULL, amount integer NOT NULL,
+  reason text NOT NULL DEFAULT '-', created_at timestamp NOT NULL DEFAULT now(), voided_at timestamp
+);
+-- Tahap 3b catat kasir otomatis (migrasi logistics 0023): Deposit Pelanggan kasir untuk view logistics.pos_customer_deposits.
+CREATE TABLE IF NOT EXISTS petshop.customer_deposit_entries (
+  id serial PRIMARY KEY, customer_id integer NOT NULL, branch_id integer NOT NULL, kind varchar(12) NOT NULL, amount integer NOT NULL,
+  created_by integer, created_at timestamp NOT NULL DEFAULT now(), voided_at timestamp
+);
+ALTER TABLE petshop.debt_payments ADD COLUMN IF NOT EXISTS note varchar(255);
+-- Logistik Tahap 4 (migrasi logistics 0024): isi nota dan PO Internal untuk view logistics.pos_note_items.
+ALTER TABLE petshop.transaction_items ADD COLUMN IF NOT EXISTS product_id integer;
+ALTER TABLE petshop.transaction_items ADD COLUMN IF NOT EXISTS uom_id integer;
+ALTER TABLE petshop.transaction_items ADD COLUMN IF NOT EXISTS qty integer NOT NULL DEFAULT 1;
+ALTER TABLE petshop.inter_branch_transfer_items ADD COLUMN IF NOT EXISTS transfer_id integer;
+ALTER TABLE petshop.inter_branch_transfer_items ADD COLUMN IF NOT EXISTS product_id integer;
+ALTER TABLE petshop.inter_branch_transfer_items ADD COLUMN IF NOT EXISTS uom_id integer;
+ALTER TABLE petshop.inter_branch_transfer_items ADD COLUMN IF NOT EXISTS qty_requested integer NOT NULL DEFAULT 0;
+ALTER TABLE petshop.inter_branch_transfer_items ADD COLUMN IF NOT EXISTS qty_shipped integer NOT NULL DEFAULT 0;

@@ -6,6 +6,8 @@ import { Alert, Badge } from '@/components/ui/surface';
 import type { QueueStatus } from '../rules/delivery-notes';
 import { rupiah } from '../rules/rates';
 import type { NoteRow, NotesFilter } from '../server/delivery-notes';
+import { CutoverChecklist, CutoverUndo } from './cutover-checklist';
+import { GoLivePanel, type GoLiveInfo } from './go-live-panel';
 import { NoteDecision } from './note-decision';
 import { LoadPhotoBadge } from './load-photo-badge';
 
@@ -22,15 +24,18 @@ function href(filter: NotesFilter, tab: QueueStatus) {
 }
 
 /** Surat Jalan (spec LT1 §12): nota dan PO Internal bertanda truk Gudang, dibaca langsung dari kasir. */
-export function DeliveryNotesScreen({ tab, tabs, rows, truncated, from, hasBackoffice, origins, routes, filter, canStores, canDecide, reopenDays, pending }: {
+export function DeliveryNotesScreen({ tab, tabs, rows, truncated, from, today, hasBackoffice, origins, routes, filter, canStores, canDecide, reopenDays, pending, goLive }: {
   /** Tab Tertunda (spec LT1 §14.1 butir 3) di halaman sendiri. */
   pending: { total: number; red: number };
   tab: QueueStatus; tabs: { status: QueueStatus; label: string; count: number }[]; rows: NoteRow[]; truncated: boolean; from: string; today: string;
   hasBackoffice: boolean; origins: Option[]; routes: Option[]; filter: NotesFilter; canStores: boolean; canDecide: boolean; reopenDays: number;
+  goLive: GoLiveInfo;
 }) {
+  const cutoverTab = tab === 'TO_CHECK' || tab === 'PRE_LIVE';
   const decisionTab = tab === 'NEEDS_DECISION' || tab === 'DROPPED' || tab === 'DELIVERED';
   return (
     <div className="space-y-4">
+      <GoLivePanel goLive={goLive} today={today} />
       <nav className="flex flex-wrap gap-1" aria-label="Tab surat jalan">
         {tabs.map((t) => (
           <Link key={t.status} href={href(filter, t.status)} className={buttonClass({ variant: t.status === tab ? 'primary' : 'secondary', size: 'sm' })}>
@@ -75,15 +80,33 @@ export function DeliveryNotesScreen({ tab, tabs, rows, truncated, from, hasBacko
           {' '}<b>Batal</b> menghentikan pengiriman (batalkan juga notanya di kasir).
         </p>
       )}
+      {tab === 'TO_CHECK' && (
+        <p className="text-sm text-ink-muted">
+          Nota truk <b>belum dibayar</b> dan PO Internal yang masih di jalan, dibuat <b>sebelum {goLive.on}</b> (tanggal mulai pakai Logistik).
+          Centang yang sudah diantar lalu tekan <b>Sudah dikirim di luar sistem</b>; yang belum diantar tekan <b>Belum dikirim</b> supaya masuk antrean trip.
+        </p>
+      )}
+      {tab === 'PRE_LIVE' && (
+        <p className="text-sm text-ink-muted">
+          Nota truk sebelum {goLive.on} yang <b>sudah dibayar atau dicicil</b> di kasir, dianggap sudah dikirim sebelum Logistik dipakai.
+          Ada yang ternyata belum diantar? Centang lalu tekan <b>Belum dikirim</b>.
+        </p>
+      )}
       {tab === 'DROPPED' && <p className="text-sm text-ink-muted">Dibatalkan logistik. Pemilik atau GM bisa membuka lagi sampai {reopenDays} hari sesudah dibatalkan.</p>}
       {!hasBackoffice && <Alert tone="warn">Alamat Back Office belum diatur, jadi tombol Ubah tidak tampil. Buka Back Office › Transaksi lalu cari nomornya.</Alert>}
       {truncated && <Alert tone="warn">Daftar terlalu panjang; hanya 300 terlama per jenis yang ditampilkan. Persempit dengan saringan.</Alert>}
 
+      {cutoverTab ? (
+        <CutoverChecklist
+          mode={tab} canDecide={canDecide}
+          rows={rows.map((r) => ({ key: r.key, number: r.number, kind: r.kind, on: r.on, origin: r.origin, destination: r.destination, amount: r.amount, link: r.link }))}
+        />
+      ) : (
       <DataList
         rows={rows}
         rowKey={(r) => r.key}
         empty={{
-          WAITING: 'Tidak ada yang menunggu dikirim.', ON_TRIP: 'Tidak ada surat jalan di trip.', NEEDS_DECISION: 'Tidak ada yang perlu diputuskan.',
+          TO_CHECK: '', PRE_LIVE: '', WAITING: 'Tidak ada yang menunggu dikirim.', ON_TRIP: 'Tidak ada surat jalan di trip.', NEEDS_DECISION: 'Tidak ada yang perlu diputuskan.',
           DELIVERED: 'Belum ada yang terkirim.', RECEIVED: 'Belum ada PO Internal yang diterima.', CANCELLED: 'Tidak ada yang batal di kasir.', DROPPED: 'Tidak ada yang dibatalkan logistik.',
         }[tab]}
         columns={[
@@ -96,6 +119,9 @@ export function DeliveryNotesScreen({ tab, tabs, rows, truncated, from, hasBacko
                 {r.revised && <Badge tone="warn">Dikoreksi</Badge>}
                 {r.pendingVoid && <Badge tone="warn">Menunggu batal</Badge>}
                 {r.tomorrowCount > 0 && <Badge tone="warn">Pernah tertunda ×{r.tomorrowCount}</Badge>}
+                {r.paid === 'PAID' && <Badge tone="ok">Sudah dibayar di muka</Badge>}
+                {r.paid === 'PAID_LATE' && <Badge tone="warn">Lunas, belum dikirim?</Badge>}
+                {r.event?.kind === 'OUTSIDE_DELIVERED' && tab === 'DELIVERED' && <Badge tone="info">Di luar sistem</Badge>}
                 <LoadPhotoBadge load={r.load} />
               </span>
             ),
@@ -130,6 +156,10 @@ export function DeliveryNotesScreen({ tab, tabs, rows, truncated, from, hasBacko
               ? <NoteDecision noteId={r.noteId} number={r.number} mode={tab === 'NEEDS_DECISION' ? 'decide' : 'reopen'} link={r.link} />
               : null),
           }] : []),
+          ...((tab === 'DELIVERED' || tab === 'WAITING') && canDecide ? [{
+            key: 'undo', header: '',
+            render: (r: NoteRow) => (r.canUndoCutover && r.noteId ? <CutoverUndo noteId={r.noteId} number={r.number} /> : null),
+          }] : []),
           {
             key: 'link', header: '',
             render: (r) => (r.link
@@ -138,6 +168,7 @@ export function DeliveryNotesScreen({ tab, tabs, rows, truncated, from, hasBacko
           },
         ]}
       />
+      )}
     </div>
   );
 }

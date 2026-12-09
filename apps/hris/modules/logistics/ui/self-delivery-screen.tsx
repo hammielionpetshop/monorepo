@@ -53,7 +53,7 @@ export function SelfDeliveryScreen({ data }: { data: SelfDeliveryScreenData }) {
   // Lapor masalah / retur dan koreksi cara bayar oleh PJ sebelum Foto 3 (spec LT1 §15.4 butir 2, 3).
   if (step?.kind === 'report') {
     return (
-      <ReportForm destination={step.stop.destination} origins={[]} endpoint={API} fields={{ action: 'self_report', tripId: trip!.id, stopId: step.stop.id }}
+      <ReportForm destination={step.stop.destination} origins={[]} items={step.stop.items} endpoint={API} fields={{ action: 'self_report', tripId: trip!.id, stopId: step.stop.id }}
         hint="Finance yang memutuskan potong nota. Retur dibawa pulang ke cabang Anda." onDone={done} />
     );
   }
@@ -250,7 +250,9 @@ export function TripSummary({ trip, showPj = false, open = false, stopExtra }: {
         {trip.late && <> <Badge tone="danger">belum kembali lewat 23.59</Badge></>}
       </summary>
       <div className="mt-2 space-y-2">
-        {trip.closed && <p className="text-xs">Ditutup kantor oleh {trip.closed.by}, {trip.closed.at}: {trip.closed.reason}</p>}
+        {trip.closed && (trip.closed.auto
+          ? <Alert tone="warn">Lupa Foto 3: ditutup otomatis saat absen Pulang {trip.closed.at}. Lain kali ambil Foto 3 sebelum absen Pulang.</Alert>
+          : <p className="text-xs">Ditutup kantor oleh {trip.closed.by}, {trip.closed.at}: {trip.closed.reason}</p>)}
         {trip.events.length > 0 && (
           <ul className="space-y-0.5 text-xs text-ink-muted">
             {trip.events.map((e, i) => <li key={i}>{e.at} · {e.label}: {e.text}</li>)}
@@ -294,7 +296,7 @@ export function CashRow({ trip }: { trip: SelfTripView }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line p-2 text-sm">
       <span>
-        {trip.number} · {trip.pj} · {trip.closed ? `ditutup kantor ${trip.closed.at}` : `kembali ${trip.returnedAt}`} · <b className="tabular-nums">{rupiah(trip.cash)}</b>
+        {trip.number} · {trip.pj} · {trip.closed ? `${trip.closed.auto ? 'ditutup otomatis (lupa Foto 3)' : 'ditutup kantor'} ${trip.closed.at}` : `kembali ${trip.returnedAt}`} · <b className="tabular-nums">{rupiah(trip.cash)}</b>
         {trip.cashLate && <> <Badge tone="danger">lewat hari</Badge></>}
       </span>
       <Button size="sm" loading={busy} onClick={receive}>Sudah diterima</Button>

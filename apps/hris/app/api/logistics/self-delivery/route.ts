@@ -20,7 +20,7 @@ const itemsOf = (value: FormDataEntryValue | null) => {
   if (typeof value !== 'string' || value.length > 20_000) return null;
   try {
     const parsed: unknown = JSON.parse(value);
-    return Array.isArray(parsed) ? parsed.slice(0, 50).map((i) => ({ name: text(i?.name, 200), quantity: text(String(i?.quantity ?? ''), 20), unit: text(i?.unit, 40) })) : null;
+    return Array.isArray(parsed) ? parsed.slice(0, 80).map((i) => ({ ref: text(i?.ref, 20), name: text(i?.name, 200), quantity: text(String(i?.quantity ?? ''), 20), unit: text(i?.unit, 40) })) : null;
   } catch {
     return null;
   }

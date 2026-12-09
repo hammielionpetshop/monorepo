@@ -1,6 +1,6 @@
 import type { NavIconName } from '@/components/nav-links';
 import type { ActionName } from '@/modules/access';
-import { APPROVAL_ACTIONS, MENU_HUBS, OFFICE_HUBS, PAYROLL_HUBS, SELF_HUBS, hubNavAction, type MenuHub } from './menu-hubs';
+import { APPROVAL_ACTIONS, LOGISTICS_HUBS, MENU_HUBS, OFFICE_HUBS, PAYROLL_HUBS, SELF_HUBS, hubNavAction, type MenuHub } from './menu-hubs';
 
 export { APPROVAL_ACTIONS };
 
@@ -46,6 +46,7 @@ function hubItem(hub: MenuHub, extra: Partial<NavItem> = {}): NavItem {
 
 const selfHub = (id: string, extra?: Partial<NavItem>) => hubItem(SELF_HUBS.find((hub) => hub.id === id)!, extra);
 const officeHub = (id: string) => hubItem(OFFICE_HUBS.find((hub) => hub.id === id)!);
+const logisticsHub = (id: string) => hubItem(LOGISTICS_HUBS.find((hub) => hub.id === id)!);
 
 export const NAV_GROUPS: NavGroup[] = [
   {
@@ -129,26 +130,15 @@ export const NAV_GROUPS: NavGroup[] = [
     id: 'logistics',
     label: 'Logistik',
     items: [
+      // Logistik tahap 5 (permintaan owner 2026-12-09): 20 menu jadi 8, lihat LOGISTICS_HUBS di lib/menu-hubs.ts.
       { href: '/logistics/dashboard', label: 'Dashboard Logistik', icon: 'table', action: ['logistics.dashboard.view', 'logistics.money_check.do', 'logistics.store_payment.view', 'logistics.vehicle_followup.manage', 'logistics.fuel.record'] },
-      { href: '/logistics/trips', label: 'Trip', icon: 'truck', action: 'logistics.trip.view' },
+      logisticsHub('logistik-pengiriman'),
+      logisticsHub('logistik-antar-cabang'),
+      logisticsHub('logistik-uang-toko'),
+      logisticsHub('logistik-toko'),
+      logisticsHub('logistik-mobil'),
       { href: '/logistics/trip-counts', label: 'Ritase', icon: 'table', action: 'logistics.wage.view' },
-      { href: '/logistics/delivery-notes', label: 'Surat Jalan', icon: 'list', action: 'logistics.delivery_note.view' },
-      { href: '/logistics/stores', label: 'Data Toko', icon: 'users', action: 'logistics.store.view' },
-      { href: '/logistics/store-money', label: 'Uang dari Toko', icon: 'table', action: 'logistics.store_payment.view' },
-      { href: '/logistics/store-deposits', label: 'Titipan Toko', icon: 'table', action: ['logistics.money_check.do', 'logistics.store_payment.view'] },
-      { href: '/logistics/money-checks', label: 'Terima Uang', icon: 'table', action: ['logistics.money_check.do', 'logistics.store_payment.view', 'other_deduction.propose'] },
-      { href: '/logistics/store-reports', label: 'Laporan Toko', icon: 'list', action: 'logistics.delivery_note.view' },
-      { href: '/logistics/load-reports', label: 'Laporan Muat Toko', icon: 'list', action: ['logistics.load_report.create', 'logistics.load_report.view'] },
-      { href: '/logistics/self-delivery', label: 'Antar Sendiri', icon: 'truck', action: ['logistics.self_delivery.run', 'logistics.self_delivery.cash_receive', 'logistics.self_delivery.view'] },
-      { href: '/logistics/self-delivery/office', label: 'Antar Sendiri · Kantor', icon: 'list', action: ['logistics.self_delivery.view', 'logistics.self_delivery.manage'] },
-      { href: '/logistics/cashier-entries', label: 'Perlu dicatat di kasir', icon: 'list', action: 'logistics.note_cut.decide' },
-      { href: '/logistics/return-pickups', label: 'Jemput Retur', icon: 'truck', action: ['logistics.return_pickup.manage', 'logistics.trip.manage', 'logistics.trip.view'] },
-      { href: '/logistics/returned-goods', label: 'Barang Kembali', icon: 'truck', action: ['logistics.returned_goods.receive', 'logistics.trip.view'] },
-      { href: '/logistics/fuel', label: 'Bensin & Mobil', icon: 'truck', action: ['logistics.vehicle_followup.manage', 'logistics.fuel.record'] },
-      { href: '/logistics/off-site', label: 'Di Luar Titik', icon: 'list', action: 'logistics.outside_point.review' },
       { href: '/logistics/reports', label: 'Laporan Logistik', icon: 'table', action: 'logistics.report.view' },
-      { href: '/logistics/vehicle-rental', label: 'Sewa Mobil', icon: 'table', action: ['logistics.vehicle_rental.view', 'logistics.vehicle_rental.pay'] },
-      { href: '/logistics/vehicles-routes', label: 'Mobil & Rute', icon: 'list', action: ['logistics.fleet.manage', 'logistics.trip.view'] },
     ],
   },
   {

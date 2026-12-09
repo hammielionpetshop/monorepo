@@ -262,6 +262,15 @@ export const config = logisticsSchema.table(
     id: integer('id').primaryKey().default(1),
     /** Cabang HRIS yang titik + radiusnya dipakai Sampai Garasi. Kosong = belum diatur (Sampai Garasi ditolak). */
     garageBranchId: integer('garage_branch_id'),
+    /**
+     * Tanggal mulai pakai Surat Jalan (Logistik Tahap 2, owner 2026-12-09). Kosong = belum dipakai: antrean seperti biasa.
+     * Terisi: nota sebelum tanggal ini dibagi "Selesai sebelum Logistik" (sudah dibayar/dicicil) dan "Perlu dicek" (belum dibayar).
+     */
+    goLiveOn: date('go_live_on', { mode: 'string' }),
+    /** Nota lunas yang belum terkirim sekian hari diberi tanda "Lunas, belum dikirim?". */
+    paidLateDays: integer('paid_late_days').notNull().default(3),
+    goLiveByAccountId: integer('go_live_by_account_id'),
+    goLiveAt: timestamp('go_live_at', { withTimezone: true }),
     updatedByAccountId: integer('updated_by_account_id'),
     updatedAt: timestamp('updated_at', { withTimezone: true }),
   },
@@ -396,6 +405,8 @@ export const deliveryNotes = logisticsSchema.table(
     /** Nominal kasir saat terakhir masuk trip, pembanding "berubah di kasir". */
     amountAtTrip: integer('amount_at_trip'),
     revisionAtTrip: integer('revision_at_trip'),
+    /** Nota sebelum tanggal mulai pakai yang sudah dicek admin (tab Perlu dicek): dikirim di luar sistem / belum dikirim. */
+    cutoverCheckedAt: timestamp('cutover_checked_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }),
   },
@@ -590,7 +601,7 @@ export const deliveryNoteEvents = logisticsSchema.table(
   },
   (t) => [
     index('delivery_note_events_note_idx').on(t.noteId),
-    check('delivery_note_events_kind', sql`${t.kind} in ('ON_TRIP', 'RELEASED', 'TRIP_CANCELLED', 'TRIP_CLOSED', 'LOADED', 'NOT_READY', 'DELIVERED', 'TOMORROW', 'FAILED', 'RETRY', 'RESENT', 'DROPPED', 'REOPENED', 'PENDING_CLOSED', 'KASIR_CHANGED', 'KASIR_KEPT')`),
+    check('delivery_note_events_kind', sql`${t.kind} in ('ON_TRIP', 'RELEASED', 'TRIP_CANCELLED', 'TRIP_CLOSED', 'LOADED', 'NOT_READY', 'DELIVERED', 'TOMORROW', 'FAILED', 'RETRY', 'RESENT', 'DROPPED', 'REOPENED', 'PENDING_CLOSED', 'KASIR_CHANGED', 'KASIR_KEPT', 'OUTSIDE_DELIVERED', 'CUTOVER_WAITING', 'CUTOVER_UNDONE')`),
   ],
 );
 
@@ -662,7 +673,11 @@ export const tripEndReports = logisticsSchema.table(
   ],
 );
 
-/** Rincian barang retur yang dibawa pulang (spec LT1 §14.1 butir 2): nama + jumlah + satuan, diketik awak. Tidak dihapus. */
+/**
+ * Rincian barang laporan kejadian (spec LT1 §14.1 butir 2, Tahap 4 Logistik): nama + jumlah + satuan. Dipilih dari isi nota
+ * (`note_kind` + `note_item_id` = baris `logistics.pos_note_items`, nama/satuan disalin saat lapor) atau diketik awak untuk
+ * barang yang tidak ada di nota (asal kosong). Tidak dihapus.
+ */
 export const visitReportItems = logisticsSchema.table(
   'visit_report_items',
   {
@@ -671,12 +686,17 @@ export const visitReportItems = logisticsSchema.table(
     name: text('name').notNull(),
     quantity: numeric('quantity', { precision: 12, scale: 2 }).notNull(),
     unit: text('unit').notNull(),
+    /** SALE = `petshop.transaction_items.id`, TRANSFER = `petshop.inter_branch_transfer_items.id`; kosong = diketik. */
+    noteKind: text('note_kind'),
+    noteItemId: integer('note_item_id'),
+    productId: integer('product_id'),
   },
   (t) => [
     index('visit_report_items_report_idx').on(t.reportId),
     check('visit_report_items_name', sql`char_length(btrim(${t.name})) between 2 and 120`),
     check('visit_report_items_unit', sql`char_length(btrim(${t.unit})) between 1 and 20`),
     check('visit_report_items_quantity', sql`${t.quantity} > 0`),
+    check('visit_report_items_source', sql`(${t.noteKind} is null) = (${t.noteItemId} is null) and (${t.noteKind} is null or ${t.noteKind} in ('SALE', 'TRANSFER'))`),
   ],
 );
 
@@ -740,8 +760,12 @@ export const reportDecisions = logisticsSchema.table(
     recordedAt: timestamp('recorded_at', { withTimezone: true }),
     recordedByAccountId: integer('recorded_by_account_id'),
     recordedRef: text('recorded_ref'),
+    /** Tahap 3a: dicentang otomatis oleh pemeriksa kasir (tanpa pencatat); `recorded_kasir_key` = catatan kasir yang dipakai. */
+    recordedAuto: boolean('recorded_auto').notNull().default(false),
+    recordedKasirKey: text('recorded_kasir_key'),
   },
   (t) => [
+    uniqueIndex('report_decisions_kasir_key').on(t.recordedKasirKey).where(sql`${t.recordedKasirKey} is not null`),
     uniqueIndex('report_decisions_current').on(t.reportId).where(sql`${t.replacedAt} is null`),
     index('report_decisions_unrecorded_idx').on(t.recordedAt),
     check('report_decisions_decision', sql`${t.decision} in ('CUT', 'RETURN_BO', 'NO_CUT')`),
@@ -751,7 +775,10 @@ export const reportDecisions = logisticsSchema.table(
       and (${t.decision} <> 'CUT' or ${t.noteId} is not null or ${t.transactionId} is not null)
       and (${t.noteId} is null or ${t.transactionId} is null)
       and (${t.decision} <> 'NO_CUT' or ${t.note} is not null)`),
-    check('report_decisions_recorded', sql`(${t.recordedAt} is null) = (${t.recordedByAccountId} is null) and (${t.recordedAt} is null) = (${t.recordedRef} is null)
+    check('report_decisions_recorded', sql`(${t.recordedAt} is null) = (${t.recordedRef} is null)
+      and (${t.recordedByAccountId} is not null) = (${t.recordedAt} is not null and not ${t.recordedAuto})
+      and (not ${t.recordedAuto} or (${t.recordedAt} is not null and ${t.recordedKasirKey} is not null))
+      and (${t.recordedKasirKey} is null or ${t.recordedAt} is not null)
       and (${t.recordedAt} is null or ${t.decision} <> 'NO_CUT')`),
   ],
 );
@@ -1248,10 +1275,13 @@ export const storeDeposits = logisticsSchema.table(
     checkNote: text('check_note'),
     checkedByAccountId: integer('checked_by_account_id'),
     checkedAt: timestamp('checked_at', { withTimezone: true }),
-    /** USE sudah dicatat di kasir. */
+    /** USE / IN (Tahap 3b: titipan diperiksa → Isi Deposit Pelanggan di kasir) sudah dicatat di kasir. */
     recordedAt: timestamp('recorded_at', { withTimezone: true }),
     recordedByAccountId: integer('recorded_by_account_id'),
     recordedRef: text('recorded_ref'),
+    /** Tahap 3a: dicentang otomatis (Pelunasan Piutang kasir ditemukan); `recorded_kasir_key` = catatan kasir yang dipakai. */
+    recordedAuto: boolean('recorded_auto').notNull().default(false),
+    recordedKasirKey: text('recorded_kasir_key'),
     voidedAt: timestamp('voided_at', { withTimezone: true }),
     voidedByAccountId: integer('voided_by_account_id'),
     voidReason: text('void_reason'),
@@ -1266,8 +1296,12 @@ export const storeDeposits = logisticsSchema.table(
     check('store_deposits_checked', sql`(${t.checkedAt} is null) = (${t.actualAmount} is null) and (${t.checkedAt} is null) = (${t.checkedByAccountId} is null)
       and (${t.checkedAt} is null or ${t.kind} = 'IN') and (${t.actualAmount} is null or ${t.actualAmount} >= 0)
       and (${t.actualAmount} is null or ${t.actualAmount} = ${t.amount} or ${t.checkNote} is not null)`),
-    check('store_deposits_recorded', sql`(${t.recordedAt} is null) = (${t.recordedRef} is null) and (${t.recordedAt} is null) = (${t.recordedByAccountId} is null)
-      and (${t.recordedAt} is null or ${t.kind} = 'USE')`),
+    uniqueIndex('store_deposits_kasir_key').on(t.recordedKasirKey).where(sql`${t.recordedKasirKey} is not null`),
+    check('store_deposits_recorded', sql`(${t.recordedAt} is null) = (${t.recordedRef} is null)
+      and (${t.recordedByAccountId} is not null) = (${t.recordedAt} is not null and not ${t.recordedAuto})
+      and (not ${t.recordedAuto} or (${t.recordedAt} is not null and ${t.recordedKasirKey} is not null))
+      and (${t.recordedKasirKey} is null or ${t.recordedAt} is not null)
+      and (${t.recordedAt} is null or ${t.kind} = 'USE' or (${t.kind} = 'IN' and ${t.checkedAt} is not null and ${t.actualAmount} > 0))`),
     check('store_deposits_voided', sql`(${t.voidedAt} is null) = (${t.voidReason} is null) and (${t.voidedAt} is null) = (${t.voidedByAccountId} is null)
       and (${t.voidedAt} is null or (${t.kind} <> 'IN' and ${t.recordedAt} is null))`),
   ],
@@ -1337,5 +1371,28 @@ export const vehicleRentalPayments = logisticsSchema.table(
     check('vehicle_rental_payments_month', sql`extract(day from ${t.forMonth}) = 1`),
     check('vehicle_rental_payments_amount', sql`${t.amount} > 0 and ${t.tripCount} >= 0 and ${t.billedAmount} >= 0`),
     check('vehicle_rental_payments_cancel', sql`(${t.cancelledAt} is null) = (${t.cancelReason} is null)`),
+  ],
+);
+
+/**
+ * Tahap 3b catat kasir otomatis (owner 2026-12-09): kiriman "Batal kirim" (truk: kejadian DROPPED surat jalan; antar sendiri:
+ * tujuan berkeputusan DROP) yang notanya TIDAK perlu dibatalkan di kasir (mis. toko ambil sendiri). Jalan keluar daftar
+ * "Batalkan nota di kasir"; nota yang dibatalkan di kasir hilang sendiri tanpa baris di sini. Tidak dihapus.
+ */
+export const dropKasirKeeps = logisticsSchema.table(
+  'drop_kasir_keeps',
+  {
+    id: serial('id').primaryKey(),
+    /** TRUCK: `ref_id` = delivery_note_events.id (DROPPED); SELF: `ref_id` = self_trip_stops.id. */
+    source: text('source').notNull(),
+    refId: integer('ref_id').notNull(),
+    transactionId: integer('transaction_id').notNull(),
+    reason: text('reason').notNull(),
+    byAccountId: integer('by_account_id').notNull(),
+    at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('drop_kasir_keeps_ref').on(t.source, t.refId),
+    check('drop_kasir_keeps_source', sql`${t.source} in ('TRUCK', 'SELF') and length(${t.reason}) >= 5`),
   ],
 );

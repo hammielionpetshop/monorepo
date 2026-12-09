@@ -4,12 +4,13 @@ import { db } from '@/lib/db';
 import { can, type Actor, type ServiceResult } from '@/modules/access';
 import { settingOn } from '@/modules/settings';
 import {
-  HRIS_TAB_STATUS, NEWEST_FIRST, QUEUE_LABELS, QUEUE_STATUSES, ageDays, backofficeLink, cleanStoreNote, compareQueue, queueOf, saleQueueStatus,
-  type NoteKind, type QueueStatus,
+  GO_LIVE_TABS, HRIS_TAB_STATUS, NEWEST_FIRST, QUEUE_LABELS, QUEUE_STATUSES, ageDays, backofficeLink, cleanStoreNote, compareQueue, paidFlag, queueOf,
+  saleQueueStatus, type NoteKind, type PayState, type QueueStatus,
 } from '../rules/delivery-notes';
 import { reopenOpen } from '../rules/driver-trip';
 import { wibClock, wibDate, type IsoDate } from '../rules/trip';
 import { FORBIDDEN, fail } from './data';
+import { goLiveConfig, preLiveSql } from './go-live';
 import { loadPhotoStates, type LoadPhotoState } from './load-reports';
 
 // Surat Jalan + Data Toko (spec LT1 §12). Kasir hanya dibaca lewat view logistics.pos_* (migrasi logistics 0003).
@@ -25,20 +26,35 @@ async function deliveryRoutes() {
 }
 
 const SALE_STATUSES: Record<QueueStatus, string[]> = {
-  WAITING: ['COMPLETED'], ON_TRIP: ['COMPLETED'], NEEDS_DECISION: ['COMPLETED'], DELIVERED: ['COMPLETED'], RECEIVED: [],
+  TO_CHECK: ['COMPLETED'], PRE_LIVE: ['COMPLETED'], WAITING: ['COMPLETED'], ON_TRIP: ['COMPLETED'], NEEDS_DECISION: ['COMPLETED'], DELIVERED: ['COMPLETED'], RECEIVED: [],
   CANCELLED: ['VOIDED', 'PENDING_VOID'], DROPPED: ['COMPLETED'],
 };
 const TRANSFER_STATUSES: Record<QueueStatus, string[]> = {
-  WAITING: ['IN_TRANSIT'], ON_TRIP: ['IN_TRANSIT'], NEEDS_DECISION: ['IN_TRANSIT'], DELIVERED: ['IN_TRANSIT'],
+  TO_CHECK: ['IN_TRANSIT'], PRE_LIVE: [], WAITING: ['IN_TRANSIT'], ON_TRIP: ['IN_TRANSIT'], NEEDS_DECISION: ['IN_TRANSIT'], DELIVERED: ['IN_TRANSIT'],
   RECEIVED: ['PARTIALLY_RECEIVED', 'FULLY_RECEIVED'], CANCELLED: ['CANCELLED'], DROPPED: ['IN_TRANSIT'],
 };
 const inList = (values: string[]) => (values.length ? sql.join(values.map((v) => sql`${v}`), sql`, `) : sql`null`);
 /** Status HRIS per tab: Menunggu = belum pernah disentuh atau kembali menunggu; tab HRIS lain = status surat jalannya. */
 const hrisFilter = (tab: QueueStatus) => {
-  if (tab === 'WAITING') return sql`coalesce(dn.status, 'WAITING') = 'WAITING'`;
+  if (tab === 'WAITING' || GO_LIVE_TABS.includes(tab)) return sql`coalesce(dn.status, 'WAITING') = 'WAITING'`;
   const status = HRIS_TAB_STATUS[tab];
   return status ? sql`dn.status = ${status}` : sql`true`;
 };
+/**
+ * Pembayaran nota di kasir (spec LT1 §12.4) dari piutang kasir: tanpa piutang atau sisa 0 = lunas, sudah ada bayaran = dicicil,
+ * selain itu belum dibayar. Butuh alias nota `s`.
+ */
+const payJoin = sql`left join lateral (
+  select count(*)::int as n, coalesce(sum(d.paid_amount), 0)::bigint as paid, coalesce(sum(d.remaining_amount), 0)::bigint as remaining
+  from logistics.pos_customer_debts d where d.transaction_id = s.id and d.status <> 'VOIDED') pd on true`;
+const PAY_STATE = sql`(case when pd.n = 0 or pd.remaining <= 0 then 'FULL' when pd.paid > 0 then 'PART' else 'NONE' end)`;
+/** Saringan masa peralihan per tab (Menunggu tanpa nota lama yang belum dicek). */
+function cutoverFilter(tab: QueueStatus, pre: ReturnType<typeof sql>, pay: ReturnType<typeof sql> | null) {
+  if (tab === 'WAITING') return sql`not ${pre}`;
+  if (tab === 'TO_CHECK') return pay ? sql`${pre} and ${pay} = 'NONE'` : pre;
+  if (tab === 'PRE_LIVE') return pay ? sql`${pre} and ${pay} <> 'NONE'` : sql`false`;
+  return sql`true`;
+}
 /** Kejadian HRIS terakhir surat jalan (alasan Gagal / Batal, trip-nya, jam). */
 const lastEvent = sql`left join lateral (
   select e.kind, e.reason, e.at, et.number as trip_number, et.id as trip_id from logistics.delivery_note_events e
@@ -59,6 +75,10 @@ export type NoteRow = {
   canReopen: boolean;
   /** Foto Laporan Muat nota cabang ber-Laporan Muat (butir C); null = cabang tanpa Laporan Muat / PO Internal. */
   load: LoadPhotoState | null;
+  /** Sesudah mulai pakai (spec LT1 §12.4): nota lunas di kasir, atau lunas tapi lama belum terkirim. */
+  paid: 'PAID' | 'PAID_LATE' | null;
+  /** Bisa dikembalikan dari tanda masa peralihan (Sudah dikirim di luar sistem / Belum dikirim). */
+  canUndoCutover: boolean;
 };
 
 export type NotesFilter = { tab: QueueStatus; originId: number | null; routeId: number | null; q: string };
@@ -68,6 +88,9 @@ export async function deliveryNotesScreen(actor: Actor | null, filter: NotesFilt
   if (!actor || !can(actor, 'logistics.delivery_note.view')) return null;
   const today = wibDate(new Date());
   const from = await deliveryFrom(today);
+  const goLive = await goLiveConfig();
+  const salePre = preLiveSql(goLive.goLiveOn, sql`s.trx_on`);
+  const transferPre = preLiveSql(goLive.goLiveOn, sql`p.created_on`);
   const base = backofficeBase();
   const now = new Date();
   const [routeList, reopenDays] = await Promise.all([deliveryRoutes(), settingOn<number>('logistics.reopen_days', today)]);
@@ -78,38 +101,43 @@ export async function deliveryNotesScreen(actor: Actor | null, filter: NotesFilt
     db.execute<{
       id: number; trx_number: string; branch_id: number; branch_name: string; customer_id: number | null; customer_name: string | null;
       payable_amount: number; status: string; revision: number; trx_on: string; default_route_id: number | null;
-      hris_status: string | null; tomorrow_count: number | null; trip_id: number | null; trip_number: string | null;
+      hris_status: string | null; tomorrow_count: number | null; trip_id: number | null; trip_number: string | null; pay: PayState; pre: boolean;
     } & EventColumns>(sql`
       select s.id, s.trx_number, s.branch_id, s.branch_name, s.customer_id, c.name as customer_name, s.payable_amount, s.status, s.revision,
-        s.trx_on::text as trx_on, st.default_route_id, dn.status as hris_status, dn.tomorrow_count, tr.id as trip_id, tr.number as trip_number, ${EVENT_COLUMNS}
+        s.trx_on::text as trx_on, st.default_route_id, dn.status as hris_status, dn.tomorrow_count, tr.id as trip_id, tr.number as trip_number, ${EVENT_COLUMNS},
+        ${PAY_STATE} as pay, ${salePre} as pre
       from logistics.pos_truck_sales s
       left join logistics.pos_customers c on c.id = s.customer_id
       left join logistics.stores st on st.customer_id = s.customer_id
       left join logistics.delivery_notes dn on dn.kind = 'SALE' and dn.doc_id = s.id
+      ${payJoin}
       ${onTrip}
       ${lastEvent}
       where s.trx_on >= ${from}::date and s.status in (${inList(SALE_STATUSES[filter.tab])}) and ${hrisFilter(filter.tab)}
+        and ${cutoverFilter(filter.tab, salePre, PAY_STATE)}
       order by s.trx_on ${order}, s.trx_number ${order} limit ${LIST_LIMIT}`),
     db.execute<{
       id: number; ibt_number: string; source_branch_id: number; source_branch_name: string; destination_branch_name: string; status: string; created_on: string;
-      hris_status: string | null; tomorrow_count: number | null; trip_id: number | null; trip_number: string | null;
+      hris_status: string | null; tomorrow_count: number | null; trip_id: number | null; trip_number: string | null; pre: boolean;
     } & EventColumns>(sql`
       select p.id, p.ibt_number, p.source_branch_id, p.source_branch_name, p.destination_branch_name, p.status, p.created_on::text as created_on,
-        dn.status as hris_status, dn.tomorrow_count, tr.id as trip_id, tr.number as trip_number, ${EVENT_COLUMNS}
+        dn.status as hris_status, dn.tomorrow_count, tr.id as trip_id, tr.number as trip_number, ${EVENT_COLUMNS}, ${transferPre} as pre
       from logistics.pos_truck_transfers p
       left join logistics.delivery_notes dn on dn.kind = 'TRANSFER' and dn.doc_id = p.id
       ${onTrip}
       ${lastEvent}
       where p.created_on >= ${from}::date and p.status in (${inList(TRANSFER_STATUSES[filter.tab])}) and ${hrisFilter(filter.tab)}
+        and ${cutoverFilter(filter.tab, transferPre, null)}
       order by p.created_on ${order}, p.ibt_number ${order} limit ${LIST_LIMIT}`),
-    db.execute<{ kind: NoteKind; status: string; hris_status: string | null; n: number }>(sql`
-      select 'SALE' as kind, s.status, dn.status as hris_status, count(*)::int as n from logistics.pos_truck_sales s
+    db.execute<{ kind: NoteKind; status: string; hris_status: string | null; pre: boolean; pay: PayState; n: number }>(sql`
+      select 'SALE' as kind, s.status, dn.status as hris_status, ${salePre} as pre, ${PAY_STATE} as pay, count(*)::int as n from logistics.pos_truck_sales s
         left join logistics.delivery_notes dn on dn.kind = 'SALE' and dn.doc_id = s.id
-        where s.trx_on >= ${from}::date group by s.status, dn.status
+        ${payJoin}
+        where s.trx_on >= ${from}::date group by 1, 2, 3, 4, 5
       union all
-      select 'TRANSFER' as kind, p.status, dn.status as hris_status, count(*)::int as n from logistics.pos_truck_transfers p
+      select 'TRANSFER' as kind, p.status, dn.status as hris_status, ${transferPre} as pre, 'NONE' as pay, count(*)::int as n from logistics.pos_truck_transfers p
         left join logistics.delivery_notes dn on dn.kind = 'TRANSFER' and dn.doc_id = p.id
-        where p.created_on >= ${from}::date group by p.status, dn.status`),
+        where p.created_on >= ${from}::date group by 1, 2, 3, 4, 5`),
     db.execute<{ id: number; name: string }>(sql`
       select distinct branch_id as id, branch_name as name from logistics.pos_truck_sales where trx_on >= ${from}::date
       union
@@ -119,9 +147,10 @@ export async function deliveryNotesScreen(actor: Actor | null, filter: NotesFilt
 
   const tabCounts = Object.fromEntries(QUEUE_STATUSES.map((s) => [s, 0])) as Record<QueueStatus, number>;
   for (const c of counts) {
-    const queue = queueOf(c.kind, c.status, c.hris_status);
+    const queue = queueOf(c.kind, c.status, c.hris_status, { preLive: !!c.pre, checked: false, pay: c.pay });
     if (queue) tabCounts[queue.status] += Number(c.n);
   }
+  const canDecide = can(actor, 'logistics.delivery_note.decide');
   const tripOf = (r: { trip_id: number | null; trip_number: string | null }) => (r.trip_id && r.trip_number ? { id: Number(r.trip_id), number: r.trip_number } : null);
   const eventOf = (r: EventColumns, status: QueueStatus) => {
     const at = r.ev_kind && r.ev_at ? new Date(r.ev_at) : null;
@@ -132,30 +161,33 @@ export async function deliveryNotesScreen(actor: Actor | null, filter: NotesFilt
         trip: r.ev_trip_id && r.ev_trip_number ? { id: Number(r.ev_trip_id), number: r.ev_trip_number } : null,
       } : null,
       canReopen: status === 'DROPPED' && actor.fullAccess && r.ev_kind === 'DROPPED' && !!at && reopenOpen(at, now, Number(reopenDays)),
+      canUndoCutover: canDecide && r.note_id != null && ((status === 'DELIVERED' && r.ev_kind === 'OUTSIDE_DELIVERED') || (status === 'WAITING' && r.ev_kind === 'CUTOVER_WAITING')),
     };
   };
 
   let rows: NoteRow[] = [
     ...sales.map((s): NoteRow => {
-      const queue = queueOf('SALE', s.status, s.hris_status) ?? { status: filter.tab, pendingVoid: false };
+      const queue = queueOf('SALE', s.status, s.hris_status, { preLive: !!s.pre, checked: false, pay: s.pay }) ?? { status: filter.tab, pendingVoid: false };
+      const age = ageDays(s.trx_on, today);
+      const live = goLive.goLiveOn != null && ['WAITING', 'ON_TRIP', 'NEEDS_DECISION'].includes(queue.status);
       const routeId = s.default_route_id == null ? null : Number(s.default_route_id);
       return {
-        key: `S${s.id}`, kind: 'SALE', id: Number(s.id), number: s.trx_number, on: s.trx_on, age: ageDays(s.trx_on, today),
+        key: `S${s.id}`, kind: 'SALE', id: Number(s.id), number: s.trx_number, on: s.trx_on, age,
         status: queue.status, pendingVoid: queue.pendingVoid, originId: Number(s.branch_id), origin: s.branch_name,
         destination: s.customer_name ?? 'Pelanggan tidak ditemukan', customerId: s.customer_id == null ? null : Number(s.customer_id),
         routeId, route: routeId ? routeName.get(routeId) ?? null : null, amount: Number(s.payable_amount), revised: Number(s.revision) > 1,
         link: backofficeLink(base, 'SALE', { number: s.trx_number, id: Number(s.id) }), trip: tripOf(s), tomorrowCount: Number(s.tomorrow_count ?? 0),
-        ...eventOf(s, queue.status), load: null,
+        ...eventOf(s, queue.status), load: null, paid: live ? paidFlag(s.pay, age, goLive.paidLateDays) : null,
       };
     }),
     ...transfers.map((t): NoteRow => {
-      const status = queueOf('TRANSFER', t.status, t.hris_status)?.status ?? filter.tab;
+      const status = queueOf('TRANSFER', t.status, t.hris_status, { preLive: !!t.pre, checked: false, pay: 'NONE' })?.status ?? filter.tab;
       return {
         key: `T${t.id}`, kind: 'TRANSFER', id: Number(t.id), number: t.ibt_number, on: t.created_on, age: ageDays(t.created_on, today),
         status, pendingVoid: false, originId: Number(t.source_branch_id), origin: t.source_branch_name,
         destination: t.destination_branch_name, customerId: null, routeId: null, route: null, amount: null, revised: false,
         link: backofficeLink(base, 'TRANSFER', { number: t.ibt_number, id: Number(t.id) }), trip: tripOf(t), tomorrowCount: Number(t.tomorrow_count ?? 0),
-        ...eventOf(t, status), load: null,
+        ...eventOf(t, status), load: null, paid: null,
       };
     }),
   ];
@@ -168,10 +200,13 @@ export async function deliveryNotesScreen(actor: Actor | null, filter: NotesFilt
     .sort(NEWEST_FIRST.includes(filter.tab) ? (a, b) => compareQueue(b, a) : compareQueue);
 
   return {
-    tab: filter.tab, tabs: QUEUE_STATUSES.map((s) => ({ status: s, label: QUEUE_LABELS[s], count: tabCounts[s] })),
+    tab: filter.tab,
+    tabs: QUEUE_STATUSES.filter((s) => goLive.goLiveOn != null || !GO_LIVE_TABS.includes(s) || tabCounts[s] > 0)
+      .map((s) => ({ status: s, label: QUEUE_LABELS[s], count: tabCounts[s] })),
+    goLive: { on: goLive.goLiveOn, paidLateDays: goLive.paidLateDays, by: goLive.byName, at: goLive.at, canSet: actor.fullAccess },
     rows, truncated: sales.length >= LIST_LIMIT || transfers.length >= LIST_LIMIT, from, today, hasBackoffice: !!backofficeLink(base, 'SALE', { number: 'x', id: 1 }),
     origins: origins.map((o) => ({ id: Number(o.id), name: o.name })), routes: routeList.filter((r) => r.active).map((r) => ({ id: r.id, name: r.name })),
-    filter, canStores: can(actor, 'logistics.store.view'), canDecide: can(actor, 'logistics.delivery_note.decide'), reopenDays: Number(reopenDays),
+    filter, canStores: can(actor, 'logistics.store.view'), canDecide, reopenDays: Number(reopenDays),
   };
 }
 
@@ -190,6 +225,7 @@ export async function storesScreen(actor: Actor | null, query: string) {
   if (!actor || !can(actor, 'logistics.store.view')) return null;
   const today = wibDate(new Date());
   const from = await deliveryFrom(today);
+  const { goLiveOn } = await goLiveConfig();
   const q = query.trim();
   const searching = q.length >= 2;
   const like = `%${q.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
@@ -200,7 +236,7 @@ export async function storesScreen(actor: Actor | null, query: string) {
   }>(sql`
     with truck as (
       select s.customer_id, count(*)::int as truck_notes,
-        count(*) filter (where s.status = 'COMPLETED' and coalesce(dn.status, 'WAITING') = 'WAITING')::int as waiting, max(s.trx_on)::text as last_on
+        count(*) filter (where s.status = 'COMPLETED' and coalesce(dn.status, 'WAITING') = 'WAITING' and not ${preLiveSql(goLiveOn, sql`s.trx_on`)})::int as waiting, max(s.trx_on)::text as last_on
       from logistics.pos_truck_sales s left join logistics.delivery_notes dn on dn.kind = 'SALE' and dn.doc_id = s.id
       where s.trx_on >= ${from}::date and s.customer_id is not null group by s.customer_id
     )

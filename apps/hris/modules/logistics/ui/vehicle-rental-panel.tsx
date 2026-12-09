@@ -70,7 +70,7 @@ export function VehicleRentalPanel({ vehicles, rental, canManageRental, today }:
   return (
     <Card className="space-y-3">
       <h2 className="flex items-center gap-2 font-semibold">Kepemilikan & tarif sewa <NewBadge feature="fitur/sewa-mobil-pengaturan" /></h2>
-      <p className="text-sm text-ink-muted">Mobil sewa dibayar per ritase: 1 trip Selesai = 1 ritase. Rekap dan bayar di Logistik › Sewa Mobil.</p>
+      <p className="text-sm text-ink-muted">Mobil sewa dibayar per ritase: 1 trip Selesai = 1 ritase. Rekap dan bayar di Logistik › Mobil › Sewa Mobil.</p>
       <ul className="divide-y divide-line text-sm">
         {vehicles.map((v) => {
           const r = byId.get(v.id);

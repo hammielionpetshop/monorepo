@@ -9,6 +9,12 @@
  *   rilis produksi di branch rilis.
  */
 export const NEW_FEATURES: Record<string, string> = {
+  // Logistik tahap 5: menu Logistik kantor 20 jadi 8, lima bertab (owner 9 Des 2026; tanggal = tayang staging)
+  '/logistics/pengiriman': '2026-12-09',
+  '/logistics/antar-cabang': '2026-12-09',
+  '/logistics/uang-toko': '2026-12-09',
+  '/logistics/toko': '2026-12-09',
+  '/logistics/mobil': '2026-12-09',
   // Kantor tahap 2: Persetujuan, Karyawan, Kehadiran, Toko & Kinerja jadi menu bertab (owner 8 Des 2026; tanggal = tayang staging)
   '/kantor/persetujuan': '2026-12-08',
   '/kantor/karyawan': '2026-12-08',
@@ -327,6 +333,10 @@ export const NEW_FEATURES: Record<string, string> = {
   'fitur/libur-acc': '2026-12-08', // Libur Menunggu ACC: geser sendiri sebelum ACC (Pilih Libur) + tombol ACC di Libur Cabang
   'fitur/libur-tolak-monopoli': '2026-12-08', // Libur tahap 2a: tombol Tolak + peringatan monopoli di Libur Cabang
   'fitur/libur-dadakan': '2026-12-08', // Libur tahap 2b: libur dadakan (hari ini/besok) dengan peringatan denda di Pilih Libur
+  'fitur/surat-jalan-mulai-pakai': '2026-12-09', // Logistik Tahap 2: tanggal mulai pakai + tab Perlu dicek / Selesai sebelum Logistik di Surat Jalan
+  'fitur/catat-kasir-otomatis': '2026-12-09', // Logistik Tahap 3a: Perlu dicatat di kasir dicentang otomatis bila catatan kasir ditemukan
+  'fitur/titipan-isi-deposit': '2026-12-09', // Logistik Tahap 3b: titipan toko dicatat sebagai Isi Deposit Pelanggan kasir
+  'fitur/kasir-followups': '2026-12-09', // Logistik Tahap 3b: uang toko belum masuk kasir + Batal kirim → batalkan nota di kasir
 };
 
 function addDays(date: string, days: number): string {

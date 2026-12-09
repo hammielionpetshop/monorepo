@@ -1,6 +1,6 @@
 import { hasAction, type Actor } from '@/modules/access';
 import { advanceAttention } from '@/modules/advances';
-import { followupAttention, kasirChangeAttention, logisticsAttention, logisticsQueueAges, moneyCheckAttention, openReportCount, pendingEndReports, pendingNoteCounts, pendingPointCount, returnedGoodsWaiting, selfCashWaitingCount, selfDeliveryAttention, shortHandoverAttention, unrecordedCounts, depositAttention } from '@/modules/logistics';
+import { followupAttention, kasirChangeAttention, logisticsAttention, logisticsQueueAges, moneyCheckAttention, openReportCount, pendingEndReports, pendingNoteCounts, pendingPointCount, returnedGoodsWaiting, selfCashWaitingCount, selfDeliveryAttention, shortHandoverAttention, unrecordedCounts, depositAttention, droppedAttention } from '@/modules/logistics';
 import { absenceAttention, clarificationAttention, dayOffAttention, overtimeAttention, pendingReviewCount } from '@/modules/attendance';
 import { listPromotionQueue, todayWib } from '@/modules/employees';
 import { missingSalaryCount, myPayAttention, objectionAttention, overpayAttention, rupiah, slipCloseAttention, tripWageAttention, unloadingAttention, unpaidSlipAttention, weeklyPayCard } from '@/modules/payroll';
@@ -22,7 +22,7 @@ function days(n: number) {
  * Belum disaring per web (HRIS / Logistik); penyaringan milik pemanggil.
  */
 export async function attentionCards(actor: Actor | null): Promise<{ mine: AttentionCard[]; system: AttentionCard[] }> {
-  const [waiting, promotion, reviews, dayOff, absence, clarify, overtime, missingSalary, myPay, objection, advance, logistics, tripWages, weeklyPay, unloading, overpayLate, followup, pendingStorePoints, openStoreReports, goodsWaiting, pendingNotes, unrecorded, kasirChanged, selfAttention, selfCash, moneyCheck, shortHandover, deposits, unread, ages, slipClose, unpaidSlips, endReports, taskAfter, taskReview, taskDue, taskRoutine, rackNoPic, flagged, unfinalized, promoReview, promoNoRate] = await Promise.all([
+  const [waiting, promotion, reviews, dayOff, absence, clarify, overtime, missingSalary, myPay, objection, advance, logistics, tripWages, weeklyPay, unloading, overpayLate, followup, pendingStorePoints, openStoreReports, goodsWaiting, pendingNotes, unrecorded, kasirChanged, selfAttention, selfCash, moneyCheck, shortHandover, deposits, unread, ages, slipClose, unpaidSlips, endReports, taskAfter, taskReview, taskDue, taskRoutine, rackNoPic, flagged, unfinalized, promoReview, promoNoRate, dropped] = await Promise.all([
     waitingSummary(actor),
     hasAction(actor, 'training_promotion.decide') ? listPromotionQueue(actor) : null,
     pendingReviewCount(actor),
@@ -65,6 +65,7 @@ export async function attentionCards(actor: Actor | null): Promise<{ mine: Atten
       unfinalizedAttention(actor),
     promoReviewAttention(actor),
     noRateAttention(actor),
+    droppedAttention(actor),
 ]);
 
   const mine: AttentionCard[] = [];
@@ -234,7 +235,8 @@ export async function attentionCards(actor: Actor | null): Promise<{ mine: Atten
   if (shortHandover.open) mine.push({ key: 'short-handover', title: `${shortHandover.open} kurang serah belum ditindaklanjuti`, detail: `${rupiah(shortHandover.left)}${shortHandover.red ? ` · ${shortHandover.red} lebih dari 3 hari` : ''} · Potongan Lain, ganti tunai, atau tidak dipotong`, href: '/logistics/money-checks?tab=DIFF', tone: shortHandover.red ? 'danger' : undefined, badge: 'fitur/kurang-serah-tindak-lanjut' });
   if (moneyCheck.posRed) mine.push({ key: 'money-check-pos', title: `${moneyCheck.posRed} nota belum masuk POS`, detail: 'Sudah diperiksa lebih dari 3 hari, pelunasan di BO belum tercatat', href: '/logistics/money-checks?tab=DONE', tone: 'danger', badge: '/logistics/money-checks', queue: { kind: 'cashier-unrecorded' } });
   if (deposits.toCheck) mine.push({ key: 'deposit-check', title: `${deposits.toCheck} titipan toko menunggu diperiksa`, detail: 'Uang lebih bayar / titip saja dari driver', href: '/logistics/money-checks', badge: 'fitur/titipan-toko' });
-  if (deposits.toRecord) mine.push({ key: 'deposit-record', title: `${deposits.toRecord} pemakaian titipan belum dicatat di kasir`, detail: 'Catat Pelunasan Piutang di kasir lalu tandai Sudah dicatat', href: '/logistics/cashier-entries', badge: 'fitur/titipan-toko' });
+  if (deposits.toRecord) mine.push({ key: 'deposit-record', title: `${deposits.toRecord} titipan toko belum dicatat di kasir`, detail: 'Catat Isi Deposit toko itu di Back Office', href: '/logistics/cashier-entries', badge: 'fitur/titipan-isi-deposit' });
+  if (dropped.waiting) mine.push({ key: 'dropped-unrecorded', title: `${dropped.waiting} Batal kirim belum dibatalkan di kasir`, detail: dropped.red ? `${dropped.red} sudah lebih dari 3 hari` : 'Batalkan nota di Back Office, atau tandai Tidak perlu dibatalkan', href: '/logistics/cashier-entries', tone: dropped.red ? 'danger' : undefined, badge: 'fitur/kasir-followups' });
   if (unrecorded.waiting) mine.push({ key: 'note-cuts-unrecorded', title: `${unrecorded.waiting} potong nota / retur belum dicatat di kasir`, detail: unrecorded.red ? `${unrecorded.red} sudah lebih dari 3 hari` : 'Catat di kasir lalu tandai Sudah dicatat', href: '/logistics/cashier-entries', tone: unrecorded.red ? 'danger' : undefined, badge: '/logistics/cashier-entries', queue: unrecorded.red ? { kind: 'cashier-unrecorded' } : undefined });
   if (pendingStorePoints) mine.push({ key: 'store-points', title: `${pendingStorePoints} titik toko menunggu persetujuan`, detail: 'Dipasang driver dari kunjungan', href: '/logistics/stores?tab=titik', badge: 'fitur/titik-toko', queue: ages.pointsOld ? { kind: 'store-points', oldestAt: ages.pointsOldestAt } : undefined });
   if (followup?.fuel) mine.push({ key: 'fuel-wait', title: `${followup.fuel} mobil perlu isi bensin`, detail: 'Dari Laporan Pulang driver', href: '/logistics/fuel', badge: 'fitur/beranda-logistik-tindak-lanjut', queue: ages.fuelDue ? { kind: 'fuel-wait', oldestAt: ages.fuelOldestAt } : undefined });
