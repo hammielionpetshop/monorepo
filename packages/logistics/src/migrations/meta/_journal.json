@@ -148,6 +148,34 @@
       "when": 1794414258805,
       "tag": "0020_f2_5b_vehicle_rental",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796757593131,
+      "tag": "0021_lt6_surat_jalan_go_live",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1796777548246,
+      "tag": "0022_lt7_catat_kasir_otomatis",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1796780953166,
+      "tag": "0023_lt7b_catat_kasir_3b",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1796782983318,
+      "tag": "0024_lt8_laporan_kejadian_barang",
+      "breakpoints": true
     }
   ]
 }

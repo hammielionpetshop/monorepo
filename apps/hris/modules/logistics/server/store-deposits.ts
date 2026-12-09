@@ -1,33 +1,26 @@
-import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm';
 import { storeDeposits } from '@petshop/logistics';
 import { db } from '@/lib/db';
-import { can, type Actor, type ServiceResult, type Tx } from '@/modules/access';
-import { rupiah } from '../rules/rates';
-import { DEPOSIT_KIND_LABELS, cleanRecordedRef, depositBalance, type DepositKind } from '../rules/store-payments';
+import { can, type Actor, type ServiceResult } from '@/modules/access';
+import { DEPOSIT_KIND_LABELS, cleanRecordedRef, type DepositKind } from '../rules/store-payments';
 import { reasonProblem, wibClock, wibDate, type IsoDate } from '../rules/trip';
 import { FORBIDDEN, fail, peopleNames } from './data';
+import { kasirRecordHints } from './kasir-records';
 
-// Titipan toko (A1, spec docs/work/specs/2026-11-08-titipan-toko-design.md). Buku logistics.store_deposits (migrasi logistics
-// 0018). Kasir tidak ditulis: pemakaian titipan dicatat Finance di kasir sebagai Pelunasan Piutang lalu ditandai Sudah dicatat.
+// Titipan toko (A1, spec docs/work/specs/2026-11-08-titipan-toko-design.md §11 Tahap 3b). logistics.store_deposits hanya
+// mencatat uang titipan yang dibawa awak (IN) dan pemeriksaannya di Terima Uang. Bukunya Deposit Pelanggan kasir (owner
+// 2026-12-09, AGENTS.md "Tanpa data ganda HRIS–POS"): titipan yang sudah diperiksa dicatat Finance sebagai Isi Deposit di BO,
+// saldo / pakai / kembalikan ada di BO; HRIS hanya membaca logistics.pos_customer_deposits. Baris USE / REFUND = data lama
+// sebelum Tahap 3b (tidak dibuat lagi; yang belum dicatat tetap bisa dicatat atau dibatalkan).
 
 const DO = 'logistics.money_check.do';
 const ids = (values: number[]) => sql.join((values.length ? values : [-1]).map((v) => sql`${v}`), sql`, `);
 const canSee = (actor: Actor) => can(actor, DO) || can(actor, 'logistics.store_payment.view');
 type Row = typeof storeDeposits.$inferSelect;
 
-/** Kunci per toko supaya dua pemakaian bersamaan tidak membuat saldo minus. */
-async function lockStore(tx: Tx, customerId: number) {
-  await tx.execute(sql`select pg_advisory_xact_lock(hashtext('logistics.store_deposit'), ${customerId})`);
-}
-
-async function balanceOf(tx: Tx, customerId: number): Promise<number> {
-  const rows = await tx.select().from(storeDeposits).where(eq(storeDeposits.customerId, customerId));
-  return depositBalance(rows.map((r) => ({ kind: r.kind as DepositKind, amount: r.amount, actualAmount: r.actualAmount, voided: !!r.voidedAt })));
-}
-
-function cleanAmount(value: number | null | undefined): number | null {
-  return value != null && Number.isInteger(value) && value > 0 && value <= 100_000_000 ? value : null;
-}
+/** Titipan masuk yang menunggu dicatat sebagai Isi Deposit di kasir: sudah diperiksa, uang diterima > 0, belum dicatat. */
+const IN_TO_RECORD = and(eq(storeDeposits.kind, 'IN'), isNotNull(storeDeposits.checkedAt), gt(storeDeposits.actualAmount, 0), isNull(storeDeposits.recordedAt));
+const USE_TO_RECORD = and(eq(storeDeposits.kind, 'USE'), isNull(storeDeposits.voidedAt), isNull(storeDeposits.recordedAt));
 
 /** Periksa uang titipan (Finance, Terima Uang): Cocok = dilaporkan; selain itu catatan wajib. Trip harus sudah Menuju Garasi. */
 export async function checkDeposit(actor: Actor | null, id: number, input: { actual?: number | null; note?: string | null }): Promise<ServiceResult> {
@@ -46,48 +39,7 @@ export async function checkDeposit(actor: Actor | null, id: number, input: { act
   return done ? { ok: true, data: undefined } : fail(409, 'Titipan ini sudah diperiksa.');
 }
 
-/** Pakai titipan untuk nota berpiutang toko itu: nominal ≤ saldo dan ≤ sisa piutang; lalu Perlu dicatat di kasir. */
-export async function applyDeposit(actor: Actor | null, input: { customerId: number; transactionId: number; amount?: number | null }): Promise<ServiceResult> {
-  if (!actor || !can(actor, DO)) return fail(403, FORBIDDEN);
-  const amount = cleanAmount(input.amount);
-  if (!amount) return fail(400, 'Isi nominal yang dipakai (rupiah bulat).');
-  const [debt] = await db.execute<{ trx_number: string; remaining_amount: number }>(sql`
-    select trx_number, remaining_amount from logistics.pos_open_debts where customer_id = ${input.customerId} and transaction_id = ${input.transactionId}`);
-  if (!debt) return fail(400, 'Nota ini tidak berpiutang lagi di kasir.');
-  const pending = await db.execute<{ n: number }>(sql`
-    select coalesce(sum(amount), 0)::int as n from logistics.store_deposits
-    where kind = 'USE' and transaction_id = ${input.transactionId} and voided_at is null and recorded_at is null`);
-  const room = Number(debt.remaining_amount) - Number(pending[0]?.n ?? 0);
-  if (amount > room) return fail(400, `Melebihi sisa piutang ${debt.trx_number} (${rupiah(Math.max(0, room))}, sesudah pemakaian yang belum dicatat).`);
-  return db.transaction(async (tx) => {
-    await lockStore(tx, input.customerId);
-    const balance = await balanceOf(tx, input.customerId);
-    if (amount > balance) return fail(400, `Melebihi saldo titipan (${rupiah(balance)}).`);
-    await tx.insert(storeDeposits).values({
-      customerId: input.customerId, kind: 'USE', amount, transactionId: input.transactionId, trxNumber: debt.trx_number, createdByAccountId: actor.accountId,
-    });
-    return { ok: true as const, data: undefined };
-  });
-}
-
-/** Kembalikan titipan tunai ke toko: nominal ≤ saldo, alasan wajib. */
-export async function refundDeposit(actor: Actor | null, input: { customerId: number; amount?: number | null; reason?: string | null }): Promise<ServiceResult> {
-  if (!actor || !can(actor, DO)) return fail(403, FORBIDDEN);
-  const amount = cleanAmount(input.amount);
-  if (!amount) return fail(400, 'Isi nominal yang dikembalikan (rupiah bulat).');
-  const reason = (input.reason ?? '').trim();
-  const problem = reasonProblem(reason);
-  if (problem) return fail(400, problem);
-  return db.transaction(async (tx) => {
-    await lockStore(tx, input.customerId);
-    const balance = await balanceOf(tx, input.customerId);
-    if (amount > balance) return fail(400, `Melebihi saldo titipan (${rupiah(balance)}).`);
-    await tx.insert(storeDeposits).values({ customerId: input.customerId, kind: 'REFUND', amount, note: reason.slice(0, 300), createdByAccountId: actor.accountId });
-    return { ok: true as const, data: undefined };
-  });
-}
-
-/** Batalkan pemakaian (belum dicatat di kasir) atau pengembalian; alasan wajib. Titipan masuk tidak dibatalkan (periksa saja). */
+/** Data lama: batalkan pemakaian (belum dicatat di kasir) atau pengembalian; alasan wajib. Titipan masuk tidak dibatalkan. */
 export async function voidDeposit(actor: Actor | null, id: number, reason: string): Promise<ServiceResult> {
   if (!actor || !can(actor, DO)) return fail(403, FORBIDDEN);
   const problem = reasonProblem(reason);
@@ -98,25 +50,29 @@ export async function voidDeposit(actor: Actor | null, id: number, reason: strin
   return row ? { ok: true, data: undefined } : fail(409, 'Hanya pemakaian yang belum dicatat di kasir atau pengembalian yang bisa dibatalkan.');
 }
 
-/** Sudah dicatat di kasir (Pelunasan Piutang memakai titipan): nomor / keterangan wajib; sesudahnya terkunci. */
-export async function recordDepositUse(actor: Actor | null, id: number, ref: string): Promise<ServiceResult> {
+/**
+ * Sudah dicatat di kasir: titipan masuk → Isi Deposit Pelanggan (Tahap 3b); pemakaian lama → Pelunasan Piutang. Nomor /
+ * keterangan wajib; sesudahnya terkunci. Pemeriksa berkala mencentang sendiri bila catatan kasirnya ditemukan.
+ */
+export async function recordDeposit(actor: Actor | null, id: number, ref: string): Promise<ServiceResult> {
   if (!actor || !can(actor, DO)) return fail(403, FORBIDDEN);
   const clean = cleanRecordedRef(ref);
   if (!clean.ok) return fail(400, clean.error);
   const [row] = await db.update(storeDeposits).set({ recordedAt: new Date(), recordedByAccountId: actor.accountId, recordedRef: clean.ref })
-    .where(and(eq(storeDeposits.id, id), eq(storeDeposits.kind, 'USE'), isNull(storeDeposits.voidedAt), isNull(storeDeposits.recordedAt)))
+    .where(and(eq(storeDeposits.id, id), or(IN_TO_RECORD, USE_TO_RECORD)))
     .returning({ id: storeDeposits.id });
-  return row ? { ok: true, data: undefined } : fail(409, 'Pemakaian ini sudah dicatat atau dibatalkan.');
+  return row ? { ok: true, data: undefined } : fail(409, 'Titipan ini sudah dicatat, dibatalkan, atau belum diperiksa.');
 }
 
 export type DepositEntryView = {
   id: number; kind: DepositKind; label: string; amount: number; actual: number | null; checked: boolean; note: string | null; checkNote: string | null;
   trxNumber: string | null; tripId: number | null; tripNumber: string | null; by: string; on: IsoDate; at: string;
-  recorded: { ref: string; on: IsoDate } | null; voided: { reason: string } | null;
+  recorded: { ref: string; on: IsoDate; auto: boolean } | null; voided: { reason: string } | null;
 };
+/** Saldo Deposit Pelanggan kasir per cabang (baca saja). */
+export type KasirDepositBalance = { branchId: number; branch: string; balance: number };
 export type DepositStoreView = {
-  customerId: number; store: string; balance: number; waitingCheck: number; entries: DepositEntryView[];
-  debts: { transactionId: number; number: string; remaining: number }[];
+  customerId: number; store: string; kasir: KasirDepositBalance[]; waitingCheck: number; waitingRecord: number; entries: DepositEntryView[];
 };
 
 async function entryViews(rows: Row[]) {
@@ -135,21 +91,21 @@ async function entryViews(rows: Row[]) {
     tripNumber: r.tripId ? tripOf.get(r.tripId) ?? null : null,
     by: (r.createdByEmployeeId != null ? names.get(r.createdByEmployeeId) : null) ?? accountName.get(r.createdByAccountId) ?? '-',
     on: wibDate(r.createdAt), at: wibClock(r.createdAt),
-    recorded: r.recordedAt ? { ref: r.recordedRef ?? '-', on: wibDate(r.recordedAt) } : null,
+    recorded: r.recordedAt ? { ref: r.recordedRef ?? '-', on: wibDate(r.recordedAt), auto: r.recordedAuto } : null,
     voided: r.voidedAt ? { reason: r.voidReason ?? '-' } : null,
   });
 }
 
-/** Halaman Titipan Toko: toko yang pernah menitip, saldo, menunggu diperiksa, riwayat, nota berpiutang untuk dipakai. */
+/** Halaman Titipan Toko: toko yang pernah menitip, saldo Deposit Pelanggan kasir per cabang, menunggu diperiksa / dicatat. */
 export async function depositsScreen(actor: Actor | null) {
   if (!actor || !canSee(actor)) return null;
   const rows = await db.select().from(storeDeposits).orderBy(desc(storeDeposits.id)).limit(2000);
   const customerIds = [...new Set(rows.map((r) => r.customerId))];
-  const [customers, debts, view] = await Promise.all([
+  const [customers, balances, view] = await Promise.all([
     customerIds.length ? db.execute<{ id: number; name: string }>(sql`select id, name from logistics.pos_customers where id in (${ids(customerIds)})`) : [],
-    customerIds.length ? db.execute<{ customer_id: number; transaction_id: number; trx_number: string; remaining_amount: number }>(sql`
-      select customer_id, transaction_id, trx_number, remaining_amount from logistics.pos_open_debts
-      where customer_id in (${ids(customerIds)}) order by created_at`) : [],
+    customerIds.length ? db.execute<{ customer_id: number; branch_id: number; branch_name: string; balance: number }>(sql`
+      select customer_id, branch_id, max(branch_name) as branch_name, sum(amount)::int as balance from logistics.pos_customer_deposits
+      where not voided and customer_id in (${ids(customerIds)}) group by customer_id, branch_id having sum(amount) <> 0 order by 3`) : [],
     entryViews(rows),
   ]);
   const nameOf = new Map(customers.map((c) => [Number(c.id), c.name]));
@@ -157,13 +113,13 @@ export async function depositsScreen(actor: Actor | null) {
     const mine = rows.filter((r) => r.customerId === customerId);
     return {
       customerId, store: nameOf.get(customerId) ?? `Pelanggan #${customerId}`,
-      balance: depositBalance(mine.map((r) => ({ kind: r.kind as DepositKind, amount: r.amount, actualAmount: r.actualAmount, voided: !!r.voidedAt }))),
+      kasir: balances.filter((b) => Number(b.customer_id) === customerId)
+        .map((b) => ({ branchId: Number(b.branch_id), branch: b.branch_name, balance: Number(b.balance) })),
       waitingCheck: mine.filter((r) => r.kind === 'IN' && !r.checkedAt).reduce((s, r) => s + r.amount, 0),
+      waitingRecord: mine.filter((r) => r.kind === 'IN' && r.checkedAt && (r.actualAmount ?? 0) > 0 && !r.recordedAt).reduce((s, r) => s + (r.actualAmount ?? 0), 0),
       entries: mine.map(view),
-      debts: debts.filter((d) => Number(d.customer_id) === customerId)
-        .map((d) => ({ transactionId: Number(d.transaction_id), number: d.trx_number, remaining: Number(d.remaining_amount) })),
     };
-  }).sort((a, b) => b.waitingCheck - a.waitingCheck || b.balance - a.balance || a.store.localeCompare(b.store));
+  }).sort((a, b) => b.waitingCheck + b.waitingRecord - (a.waitingCheck + a.waitingRecord) || a.store.localeCompare(b.store));
   return { stores, canAct: can(actor, DO) };
 }
 
@@ -187,32 +143,40 @@ export async function pendingDeposits(actor: Actor | null): Promise<{ rows: Pend
   };
 }
 
-export type DepositUseView = DepositEntryView & { customerId: number; store: string };
+export type DepositUseView = DepositEntryView & { customerId: number; store: string; hint: string | null };
 
-/** Perlu dicatat di kasir › Pakai titipan: belum dicatat, dan 30 terakhir yang sudah dicatat. */
-export async function depositUsesToRecord(actor: Actor | null): Promise<{ waiting: DepositUseView[]; done: DepositUseView[] } | null> {
+/**
+ * Perlu dicatat di kasir › Titipan toko: titipan masuk yang sudah diperiksa → Isi Deposit di kasir (Tahap 3b), dan pemakaian
+ * lama → Pelunasan Piutang; yang belum dicatat, dan 30 terakhir yang sudah dicatat.
+ */
+export async function depositsToRecord(actor: Actor | null): Promise<{ waiting: DepositUseView[]; done: DepositUseView[] } | null> {
   if (!actor || !can(actor, DO)) return null;
   const [waiting, done] = await Promise.all([
-    db.select().from(storeDeposits).where(and(eq(storeDeposits.kind, 'USE'), isNull(storeDeposits.voidedAt), isNull(storeDeposits.recordedAt))).orderBy(storeDeposits.id),
-    db.select().from(storeDeposits).where(and(eq(storeDeposits.kind, 'USE'), sql`${storeDeposits.recordedAt} is not null`)).orderBy(desc(storeDeposits.recordedAt)).limit(30),
+    db.select().from(storeDeposits).where(or(IN_TO_RECORD, USE_TO_RECORD)).orderBy(storeDeposits.checkedAt, storeDeposits.id),
+    db.select().from(storeDeposits).where(and(inArray(storeDeposits.kind, ['IN', 'USE']), isNotNull(storeDeposits.recordedAt)))
+      .orderBy(desc(storeDeposits.recordedAt)).limit(30),
   ]);
   const all = [...waiting, ...done];
   if (!all.length) return { waiting: [], done: [] };
-  const [view, customers] = await Promise.all([
+  const [view, hints, customers] = await Promise.all([
     entryViews(all),
+    waiting.length ? kasirRecordHints() : null,
     db.execute<{ id: number; name: string }>(sql`select id, name from logistics.pos_customers where id in (${ids([...new Set(all.map((r) => r.customerId))])})`),
   ]);
   const nameOf = new Map(customers.map((c) => [Number(c.id), c.name]));
-  const map = (r: Row): DepositUseView => ({ ...view(r), customerId: r.customerId, store: nameOf.get(r.customerId) ?? '-' });
+  const map = (r: Row): DepositUseView => ({
+    ...view(r), customerId: r.customerId, store: nameOf.get(r.customerId) ?? '-',
+    hint: r.recordedAt ? null : (r.kind === 'IN' ? hints?.ins.get(r.id) : hints?.uses.get(r.id)) ?? null,
+  });
   return { waiting: waiting.map(map), done: done.map(map) };
 }
 
-/** Angka Beranda Finance: titipan menunggu diperiksa + pemakaian belum dicatat di kasir. */
+/** Angka Beranda Finance: titipan menunggu diperiksa + titipan / pemakaian lama belum dicatat di kasir. */
 export async function depositAttention(actor: Actor | null): Promise<{ toCheck: number; toRecord: number }> {
   if (!actor || !can(actor, DO)) return { toCheck: 0, toRecord: 0 };
   const [row] = await db.execute<{ to_check: number; to_record: number }>(sql`
     select count(*) filter (where kind = 'IN' and checked_at is null)::int as to_check,
-      count(*) filter (where kind = 'USE' and voided_at is null and recorded_at is null)::int as to_record
+      count(*) filter (where recorded_at is null and ((kind = 'USE' and voided_at is null) or (kind = 'IN' and checked_at is not null and actual_amount > 0)))::int as to_record
     from logistics.store_deposits`);
   return { toCheck: Number(row?.to_check ?? 0), toRecord: Number(row?.to_record ?? 0) };
 }

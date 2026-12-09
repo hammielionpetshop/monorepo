@@ -12,9 +12,12 @@ import {
 } from '../rules/trip-notes';
 import { outsidePoint } from '../rules/store-points';
 import { FORBIDDEN, fail, peopleNames, type Executor } from './data';
+import { goLiveConfig, preLiveSql } from './go-live';
 import { pointsOf, type ApprovedPoint } from './store-points';
 import { loadPhotoStates, type LoadPhotoState } from './load-reports';
 import { moneyPhotoIds, openVisitBills, visitMoneyView, type VisitPaymentView, type VisitReportView } from './store-payments';
+import { noteItemsOf } from './note-items';
+import type { NoteItemOption } from '../rules/report-items';
 import { returnPickupPhotoIds, returnPickupsOnClose, tripReturnPickupsView, type ReturnPickupView } from './return-pickups';
 
 // Surat jalan di trip (spec LT1 §3.3–3.5, LT1b-1). Data kasir dibaca lewat view logistics.pos_* (migrasi logistics 0003);
@@ -81,14 +84,16 @@ export async function liveNotesFor(keys: NoteKey[], executor: Executor = db): Pr
 export async function waitingNotes(limit = 300): Promise<LiveNote[]> {
   const today = wibDate(new Date());
   const from = String(await settingOn<string>('logistics.delivery_from', today));
+  // Nota lama sebelum mulai pakai yang belum dicek admin tidak bisa masuk trip (spec LT1 §12.4).
+  const { goLiveOn } = await goLiveConfig();
   const [sales, transfers] = await Promise.all([
     db.execute<SaleRow>(sql`select ${SALE_COLUMNS} from ${SALE_FROM}
       left join logistics.delivery_notes dn on dn.kind = 'SALE' and dn.doc_id = s.id
-      where s.trx_on >= ${from}::date and s.status = 'COMPLETED' and coalesce(dn.status, 'WAITING') = 'WAITING'
+      where s.trx_on >= ${from}::date and s.status = 'COMPLETED' and coalesce(dn.status, 'WAITING') = 'WAITING' and not ${preLiveSql(goLiveOn, sql`s.trx_on`)}
       order by s.trx_on, s.trx_number limit ${limit}`),
     db.execute<TransferRow>(sql`select ${TRANSFER_COLUMNS} from logistics.pos_truck_transfers t
       left join logistics.delivery_notes dn on dn.kind = 'TRANSFER' and dn.doc_id = t.id
-      where t.created_on >= ${from}::date and t.status = 'IN_TRANSIT' and coalesce(dn.status, 'WAITING') = 'WAITING'
+      where t.created_on >= ${from}::date and t.status = 'IN_TRANSIT' and coalesce(dn.status, 'WAITING') = 'WAITING' and not ${preLiveSql(goLiveOn, sql`t.created_on`)}
       order by t.created_on, t.ibt_number limit ${limit}`),
   ]);
   return [...sales.map(fromSale), ...transfers.map(fromTransfer)].sort(compareQueue);
@@ -111,7 +116,7 @@ export async function activeKeys(tx: Executor, tripId: number) {
 }
 
 export type NoteEventKind = 'ON_TRIP' | 'RELEASED' | 'TRIP_CANCELLED' | 'TRIP_CLOSED' | 'LOADED' | 'NOT_READY' | 'DELIVERED' | 'TOMORROW' | 'FAILED'
-  | 'RETRY' | 'RESENT' | 'DROPPED' | 'REOPENED' | 'PENDING_CLOSED';
+  | 'RETRY' | 'RESENT' | 'DROPPED' | 'REOPENED' | 'PENDING_CLOSED' | 'OUTSIDE_DELIVERED' | 'CUTOVER_WAITING' | 'CUTOVER_UNDONE';
 type EndOptions = {
   tripId: number; kind: NoteEventKind; reason: string | null; accountId: number | null; employeeId?: number | null; now: Date; tomorrow?: boolean;
   /** Status surat jalan sesudahnya: kembali Menunggu (bawaan), Terkirim, atau Perlu keputusan (LT1b-2a). */
@@ -327,6 +332,8 @@ export type TripVisitView = {
   bill: number | null; payment: VisitPaymentView | null; reports: VisitReportView[];
   /** Cabang asal surat jalan kunjungan ini (pilihan pemilik barang retur, spec LT1 §14.1 butir 2). */
   origins: { id: number; name: string }[];
+  /** Isi nota kunjungan toko yang sudah Terkirim: pilihan barang laporan kejadian (Logistik Tahap 4). */
+  items: NoteItemOption[];
 };
 export type TripPickupView = { id: number; origin: string; status: PickupStatus; statusLabel: string; reason: string | null; photoUrl: string | null; noteCount: number };
 
@@ -349,7 +356,9 @@ export async function tripNotesView(tripId: number, executor: Executor = db): Pr
   const loads = await loadPhotoStates(links.filter((l) => l.note.kind === 'SALE').map((l) => ({ transactionId: l.note.docId, originBranchId: l.note.originBranchId })));
   const customerIds = [...new Set(visits.map((v) => v.customerId).filter((id): id is number => id != null))];
   const storeVisitIds = visits.filter((v) => v.customerId != null).map((v) => v.id);
-  const [contacts, names, points, radius, bills, money] = await Promise.all([
+  const reportable = new Set(visits.filter((v) => v.customerId != null && v.status === 'DELIVERED').map((v) => v.id));
+  const reportLinks = links.filter((l) => reportable.has(l.visitId));
+  const [contacts, names, points, radius, bills, money, noteItems] = await Promise.all([
     customerIds.length ? executor.execute<{ id: number; phone: string | null; address: string | null; delivery_note: string | null }>(sql`
       select c.id, c.phone, c.address, st.delivery_note from logistics.pos_customers c left join logistics.stores st on st.customer_id = c.id
       where c.id in (${ids(customerIds)})`) : [],
@@ -358,6 +367,7 @@ export async function tripNotesView(tripId: number, executor: Executor = db): Pr
     visits.some((v) => v.distanceM != null) ? settingOn<number>('logistics.store_radius_m', wibDate(new Date())) : 100,
     openVisitBills(visits.filter((v) => v.customerId != null && v.status === 'OPEN').map((v) => v.id), executor),
     visitMoneyView(tripId, storeVisitIds, executor),
+    noteItemsOf(reportLinks.map((l) => ({ kind: l.note.kind as NoteKind, docId: l.note.docId, number: l.note.number })), executor),
   ]);
   const contactOf = new Map(contacts.map((c) => [Number(c.id), c]));
   const today = wibDate(new Date());
@@ -402,6 +412,7 @@ export async function tripNotesView(tripId: number, executor: Executor = db): Pr
         reports: money.reports.filter((r) => r.visitId === v.id).map((r) => r.view),
         origins: [...new Map(mine.map((l) => [l.note.originBranchId, live.get(noteKey(l.note.kind as NoteKind, l.note.docId))?.origin ?? `Cabang #${l.note.originBranchId}`])).entries()]
           .map(([id, name]) => ({ id, name })),
+        items: reportable.has(v.id) ? noteItems.filter((i) => mine.some((l) => l.note.kind === i.kind && l.note.docId === i.docId)) : [],
       };
     }),
     pickups: pickups.map((p) => ({

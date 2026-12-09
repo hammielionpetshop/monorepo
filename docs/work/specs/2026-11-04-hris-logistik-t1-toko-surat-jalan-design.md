@@ -306,6 +306,25 @@ LT1a **hanya membaca** kasir dan menyimpan data pengiriman toko. Tidak ada tabel
 
 **Hak:** `logistics.delivery_note.view` (Kepala Gudang, Marketing, Finance), `logistics.store.view` (Kepala Gudang, Marketing, Finance), `logistics.store.manage` (Kepala Gudang, Marketing). Pemilik/GM semuanya. Hak `manage`/`decide` surat jalan menyusul di LT1b.
 
+### 12.4 Mulai pakai Surat Jalan (Logistik Tahap 2, disetujui owner 2026-12-09)
+
+Masalah: kasir sudah wajib memilih cara kirim sejak 4 Nov, padahal Logistik belum dipakai. Akibatnya ratusan nota truk lama menumpuk di Menunggu dikirim. Bayar ≠ sudah dikirim, karena ada toko yang membayar di muka.
+
+- **Tanggal mulai pakai** disimpan di `logistics.config.go_live_on` (migrasi `logistics` 0021). Pemilik/GM mengatur atau mengosongkannya di kotak paling atas halaman Surat Jalan. **Kosong = perilaku lama** (tab peralihan tidak tampil). Bukan pengaturan bertanggal HRIS, supaya tidak perlu kunci migrasi `hris`.
+- Nota/PO **sebelum** tanggal itu yang masih Menunggu dan belum dicek (`delivery_notes.cutover_checked_at` kosong):
+  - nota yang sudah lunas, tanpa piutang, atau sudah dicicil (dari view `pos_customer_debts`) masuk tab **Selesai sebelum Logistik**. Tab ini hanya tampilan; tidak ada yang ditulis.
+  - nota yang belum dibayar sama sekali dan PO Internal `IN_TRANSIT` masuk tab **Perlu dicek**.
+  - Keduanya tidak bisa dicentang ke trip (`waitingNotes`) dan tidak dihitung di "menunggu" Data Toko.
+- **Perlu dicek**: centang banyak sekaligus (hak `logistics.delivery_note.decide`), lalu pilih salah satu:
+  - **Sudah dikirim di luar sistem** (alasan wajib ≥ 5 huruf) → status `DELIVERED`, kejadian `OUTSIDE_DELIVERED`, tanda "Di luar sistem" di tab Terkirim.
+  - **Belum dikirim** (catatan boleh kosong) → `WAITING`, kejadian `CUTOVER_WAITING`.
+  - Tab Selesai sebelum Logistik hanya punya **Belum dikirim**.
+  - Semua centangan disimpan bersama: kalau satu nota gagal, semuanya ditolak.
+- **Kembalikan** (hak yang sama): kejadian terakhir `OUTSIDE_DELIVERED` / `CUTOVER_WAITING` dibatalkan, nota kembali ke tab peralihan, kejadian `CUTOVER_UNDONE`.
+- **Sesudah** tanggal mulai: pembayaran tidak menutup surat jalan. Nota lunas di Menunggu / Dalam perjalanan / Perlu keputusan diberi tanda **Sudah dibayar di muka**. Bila umurnya lebih dari `config.paid_late_days` hari (bawaan 3, bisa diubah 1–30), tandanya menjadi **Lunas, belum dikirim?**. Tagihan driver tetap dari sisa piutang, jadi nota lunas tidak ditagih.
+- **Jalan keluar**: kosongkan tanggal → semua nota lama yang belum dicek kembali ke Menunggu dikirim. Nota yang sudah dicek tetap pada pilihannya; pilihan yang salah dibatalkan dengan Kembalikan. Kasir tidak pernah ditulis.
+- Halaman Surat Jalan belum punya tombol Panduan; pembuatan Panduan ditawarkan ke owner (aturan Panduan menu).
+
 ## 13. LT1b dipecah tiga (owner 2026-11-04)
 
 Owner menyetujui LT1b dikerjakan dan diuji dalam tiga bagian: kantor dulu, lalu HP driver, lalu uang dan laporan di toko.
@@ -438,6 +457,15 @@ Keputusan owner atas butir terbuka (2026-11-05):
 | 5 | **Janji bayar sisa** (LOG-113): wajib untuk Bayar sebagian / Tempo, bawaan hari + 7, paling cepat besok, paling lama hari + 60. Tampil di Uang dari Toko (kolom Janji bayar) dan kartu kunjungan; **Lewat janji** bila tanggalnya lewat dan sisa piutang kasir nota kunjungan itu masih ada. Catatan cara bayar sebelum LT2b tanpa tanggal |
 
 **Data.** Migrasi `logistics` 0009: tabel `report_decisions` (keputusan, nota, nominal, alasan, catatan, pemutus, alasan ubah, `replaced_at`, Sudah dicatat + nomor referensi; satu yang berlaku per laporan; tanpa hapus), kolom `visit_payments.promise_date`, `correction_of_id`, `correction_reason`, `recorded_by_account_id`, `replaced_at` (unik per kunjungan hanya untuk baris yang berlaku), jenis laporan `PRICE`. Migrasi `hris` 0046: hak `logistics.note_cut.decide` (Finance) dan `logistics.store_payment.correct` (Kepala Gudang).
+
+**Tahap 3a catat kasir otomatis (owner 2026-12-09).** Pemeriksa `logistics-kasir-check` (tiap 10 menit) juga mencentang
+"Perlu dicatat di kasir" bila catatan kasirnya ditemukan (dibuat sesudah keputusan / pemakaian, belum dibatalkan, belum dipakai
+baris lain): Potong nota = Putihkan Piutang (`WRITE_OFF`) nota itu nominal sama, atau nominal nota kasir turun dari saat dikirim
+tepat sebesar potongan (di luar potongan lain yang dicatat bukan lewat Putihkan); Retur BO = satu Retur Penjualan nota itu (nomor
+retur jadi nomor referensi, nilai tidak dibandingkan); Pakai titipan = Pelunasan Piutang nota itu nominal sama. Dua calon atau
+nominal beda = tidak dicentang, tanda **Cocokkan** di layar; tombol Sudah dicatat tetap ada. Baris otomatis tanpa pencatat
+(`recorded_auto`, `recorded_kasir_key` unik). Migrasi `logistics` 0022: kolom itu + view baca-saja `pos_debt_payments`,
+`pos_debt_write_offs`. Halaman ini belum punya Panduan.
 
 ### 14.3 LT2c Nota berubah di kasir (owner "ok" 2026-11-05)
 
@@ -594,3 +622,24 @@ Arahan owner (2026-11-05): modul Keuangan ada di rancangan v3 (aturan `06-keuang
 **Data.** Tanpa migrasi `logistics`. Migrasi `hris` 0052: hak `logistics.report.view`. Kode: `modules/logistics/rules/logistics-report.ts` (rentang, penjumlahan, CSV), `server/logistics-report.ts` (kueri baca), `ui/logistics-report-screen.tsx`, `/api/logistics/report`.
 
 **Di luar LT5b:** angka rupiah ritase/upah (ada di Ritase & slip), piutang, saringan per cabang/mobil di layar, unduh Excel .xlsx.
+
+## 18. Laporan kejadian pilih barang dari nota (rencana mundur Logistik tahap 4, owner setuju 2026-12-09)
+
+Sebelumnya driver mengetik nama barang, jumlah, dan satuan sendiri (hanya untuk Retur). Owner: driver tidak paham teknologi,
+jadi barang dipilih dari isi nota.
+
+| # | Aturan |
+|---|---|
+| 1 | Jenis laporan: **Salah muat**, **Kurang / lupa muat**, **Rusak**, **Retur (dibawa pulang)**, **Harga beda**, **Lainnya** (kode lama WRONG_ITEM, SHORT, DAMAGED, RETURN, PRICE, OTHER tetap) |
+| 2 | Langkah formulir: 1 jenis → 2 barang (isi nota kunjungan/tujuan, tombol − jumlah +, paling banyak jumlah di nota) → 3 catatan → 4 foto kamera (wajib) |
+| 3 | Barang wajib untuk Salah muat / Kurang / Rusak / Retur; Harga beda dan Lainnya boleh tanpa barang |
+| 4 | Catatan wajib (≥ 5 huruf) untuk Salah muat ("barang yang seharusnya"), Harga beda, Lainnya |
+| 5 | Jalan keluar: **+ Barang tidak ada di nota** → ketik nama, jumlah, satuan (aturan rincian retur lama). Bila nota tanpa barang (mis. data lama), kotak ketik langsung tampil |
+| 6 | Isi nota dibaca dari view baca-saja `logistics.pos_note_items` (migrasi logistics 0024): nota kasir = `transaction_items` produk BARANG (tanpa jasa/ongkir); PO Internal = `inter_branch_transfer_items`, jumlah dikirim bila sudah dikirim, selain itu jumlah diminta |
+| 7 | Rincian tersimpan di `visit_report_items` + asal (`note_kind`, `note_item_id`, `product_id`); nama/satuan disalin saat lapor. Laporan Toko menampilkan barang untuk semua jenis; barang ketikan bertanda "(di luar nota)" |
+| 8 | Berlaku di Trip Saya (truk, semua surat jalan kunjungan itu) dan Antar Sendiri (nota tujuan itu). Jemput Retur tetap mengetik barang (tidak ada nota) |
+
+Kode: `rules/report-items.ts`, `server/note-items.ts`, `ui/report-form.tsx` (kotak wajib memakai `data-required`).
+Panduan: halaman Trip Saya, Antar Sendiri, dan Laporan Toko belum punya tombol Panduan (ditawarkan ke owner).
+
+**Uji owner (staging):** (1) Trip Saya → kunjungan Terkirim → Lapor masalah → pilih **Rusak** → daftar barang nota tampil → tekan + 2 kali pada satu barang → foto → Kirim. (2) Coba Kirim tanpa memilih barang → kotak barang merah. (3) **Salah muat** tanpa catatan → kotak catatan merah. (4) **+ Barang tidak ada di nota** → ketik barang → Kirim. (5) HRIS › Logistik › Laporan Toko → barang tampil, barang ketikan bertanda "(di luar nota)". (6) Antar Sendiri → tujuan Terkirim → Lapor masalah → barang nota tampil.

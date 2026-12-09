@@ -7,7 +7,7 @@ import { NewFeaturesProvider } from '@/components/ui/new-badge';
 import { Alert, EmptyState } from '@/components/ui/surface';
 import { getRequestActor, stagingRestricted } from '@/lib/authz';
 import { NAV_GROUPS, navForWeb, visibleNav } from '@/lib/nav';
-import { allowedHubHrefs, hubsForHrefs } from '@/lib/menu-hubs';
+import { LOGISTICS_HUBS, MENU_HUBS, allowedHubHrefs, hubsForHrefs } from '@/lib/menu-hubs';
 import { NEW_FEATURES, activeNewFeatures } from '@/lib/new-features';
 import { LIMITED_BANNER, getOrgLookup, hasAction, type ActionName } from '@/modules/access';
 import { EmailNoticeDialog, OnboardingScreen, approvedEmailNotice, ownOnboarding, pendingOnboardingCount } from '@/modules/employees';
@@ -133,8 +133,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const tripMenu = await myTripMenuVisible(actor, shell.today);
   const canDo = (action: ActionName) => (action === 'attendance.self.check' ? checksIn : hasAction(actor, action));
   const pageShown = (href: string) => (href !== '/overtime' || overtimeMenu) && (href !== '/earnings' || myPay) && (href !== '/my-trips' || tripMenu);
-  // Menu bertab (Saya, Penggajian): hanya di web HRIS (web Logistik tidak memuat menu pribadi dan gaji).
-  const hubHrefs = web === 'logistik' && split ? [] : allowedHubHrefs(canDo).filter(pageShown);
+  // Menu bertab: bila web dipisah, web Logistik hanya memuat menu bertab Logistik dan web HRIS tanpa menu Logistik.
+  const hubList = !split ? MENU_HUBS : web === 'logistik' ? LOGISTICS_HUBS : MENU_HUBS.filter((hub) => !LOGISTICS_HUBS.includes(hub));
+  const hubHrefs = allowedHubHrefs(canDo, hubList).filter(pageShown);
   const shownHubs = new Set(hubsForHrefs(hubHrefs).map((hub) => hub.id));
   const groups = navForWeb(visibleNav(canDo)
     .map((group) => ({ ...group, items: group.items.filter((item) => (item.hub ? shownHubs.has(item.hub) : pageShown(item.href))) }))

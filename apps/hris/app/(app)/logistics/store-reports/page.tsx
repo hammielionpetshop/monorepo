@@ -14,7 +14,7 @@ export default async function VisitReportsPage() {
   if (!data) return <NoAccess />;
   return (
     <>
-      <PageHeader title="Laporan Toko" description="Barang salah, kurang, rusak, retur, dan kendala lain dari kunjungan driver." actions={<NewBadge feature="/logistics/store-reports" />} />
+      <PageHeader title="Laporan Toko" description="Salah muat, kurang / lupa muat, rusak, retur, harga beda, dan lainnya dari kunjungan driver dan antar sendiri, lengkap dengan barang dari nota." actions={<NewBadge feature="/logistics/store-reports" />} />
       <VisitReportsScreen {...data} />
     </>
   );

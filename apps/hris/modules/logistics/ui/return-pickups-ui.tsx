@@ -273,7 +273,7 @@ function CreatePickup({ branches, homeBranchId }: { branches: { id: number; name
   );
 }
 
-/** Halaman Logistik › Jemput Retur (A2): buat tugas, masukkan ke trip, lepas, batalkan; riwayat 30 terakhir. */
+/** Halaman Logistik › Pengiriman › Jemput Retur (A2): buat tugas, masukkan ke trip, lepas, batalkan; riwayat 30 terakhir. */
 export function ReturnPickupsScreen({ waiting, onTrip, done, trips, branches, homeBranchId, canCreate, canAssign }: {
   waiting: ReturnPickupView[]; onTrip: ReturnPickupView[]; done: ReturnPickupView[]; trips: { id: number; label: string }[];
   branches: { id: number; name: string }[]; homeBranchId: number | null; canCreate: boolean; canAssign: boolean;

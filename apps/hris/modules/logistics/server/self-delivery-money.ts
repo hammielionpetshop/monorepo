@@ -5,13 +5,14 @@ import { can, listEmployeesWithAnyAction, type Actor, type ServiceResult } from 
 import { saveUpload } from '@/modules/files';
 import { notify } from '@/modules/notifications';
 import { rupiah } from '../rules/rates';
-import { cleanReturnItems, type ReturnItemInput } from '../rules/returned-goods';
+import { cleanReportItems, type ReportItemInput } from '../rules/report-items';
 import { cashOf } from '../rules/self-delivery';
 import { cashAfterCorrection, selfCorrectProblem } from '../rules/self-delivery-office';
 import { PAYMENT_LABELS, cleanPayment, cleanPromise, cleanReport, REPORT_LABELS, type PaymentMethod } from '../rules/store-payments';
 import { reasonProblem, wibDate } from '../rules/trip';
 import { FORBIDDEN, accountsOf, fail } from './data';
 import { CHECKED_LOCK, paymentChecked } from './money-checks';
+import { noteItemsOf } from './note-items';
 import { branchAccounts } from './self-delivery';
 import type { PaymentInput } from './store-payments';
 
@@ -137,19 +138,19 @@ export async function correctSelfPayment(
  */
 export async function addSelfStopReport(
   actor: Actor | null, tripId: number, stopId: number,
-  input: { kind?: string | null; note?: string | null; items?: ReturnItemInput[] | null }, photo: File | null,
+  input: { kind?: string | null; note?: string | null; items?: ReportItemInput[] | null }, photo: File | null,
 ): Promise<ServiceResult> {
   if (!actor) return fail(403, FORBIDDEN);
   const clean = cleanReport(input.kind, input.note);
   if (!clean.ok) return fail(400, clean.error);
-  const items = clean.kind === 'RETURN' ? cleanReturnItems(input.items) : null;
-  if (items && !items.ok) return fail(400, items.error);
   const [peek] = await db.select().from(selfTrips).where(eq(selfTrips.id, tripId)).limit(1);
   if (!peek || peek.employeeId !== actor.personId) return fail(404, 'Perjalanan antar tidak ditemukan.');
   if (peek.status !== 'RUNNING') return fail(409, 'Lapor masalah dibuat sebelum Foto 3 (kembali di cabang).');
   const [stop] = await db.select().from(selfTripStops).where(and(eq(selfTripStops.id, stopId), eq(selfTripStops.tripId, tripId))).limit(1);
   if (!stop) return fail(404, 'Tujuan tidak ditemukan di perjalanan ini.');
   if (stop.status !== 'DELIVERED') return fail(409, 'Lapor masalah dibuat sesudah Terkirim.');
+  const items = cleanReportItems(clean.kind, input.items, await noteItemsOf([{ kind: 'SALE', docId: stop.transactionId, number: stop.trxNumber }]));
+  if (!items.ok) return fail(400, items.error);
   const upload = await saveUpload(actor, photo);
   if (!upload.ok) return upload;
   try {
@@ -162,7 +163,7 @@ export async function addSelfStopReport(
         photoFileId: upload.data.id, carriedBack: clean.kind === 'RETURN', ownerBranchId: clean.kind === 'RETURN' ? trip.kasirBranchId : null,
         reportedByEmployeeId: actor.personId,
       }).returning({ id: visitReports.id });
-      if (items?.ok) await tx.insert(visitReportItems).values(items.items.map((i) => ({ reportId: row.id, ...i })));
+      if (items.items.length) await tx.insert(visitReportItems).values(items.items.map((i) => ({ reportId: row.id, ...i })));
       const office = await accountsOf(await listEmployeesWithAnyAction(['logistics.delivery_note.decide', 'logistics.note_cut.decide']));
       const branch = await branchAccounts(trip.branchId, MANAGE);
       await notify(tx, [...new Set([...office, ...branch])].filter((a) => a !== actor.accountId), {

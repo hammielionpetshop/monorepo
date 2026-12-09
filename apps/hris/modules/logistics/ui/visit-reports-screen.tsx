@@ -53,7 +53,7 @@ function ReportCard({ row, onDecide }: { row: ReportRow; onDecide?: (row: Report
           </p>
           {row.note && <p className="text-sm">{row.note}</p>}
           {row.items.length > 0 && (
-            <ul className="list-disc pl-5 text-sm">{row.items.map((i, n) => <li key={n}>{i.name}: {i.quantity} {i.unit}</li>)}</ul>
+            <ul className="list-disc pl-5 text-sm">{row.items.map((i, n) => <li key={n}>{i.name}: {i.quantity} {i.unit}{i.fromNote ? '' : ' (di luar nota)'}</li>)}</ul>
           )}
           <a href={row.photoUrl} target="_blank" rel="noreferrer" className="text-sm underline">Foto</a>
           <DecisionLine row={row} />

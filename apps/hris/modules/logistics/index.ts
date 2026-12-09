@@ -16,6 +16,7 @@ export {
 } from './server/screens';
 export { runLogisticsDaily } from './server/jobs';
 export { kasirChangeAttention, keepKasirChange, runKasirCheck } from './server/kasir-changes';
+export { kasirRecordHints, runKasirRecordCheck } from './server/kasir-records';
 export {
   RATE_STATE_LABELS, amountFor, changeKind, dayLabel, earliestFrom, numbersProblem, pairLabel, rateOnDate, rupiah, sameNumbers,
   type RateChange, type RateNumbers, type RateRecord, type RateState,
@@ -32,10 +33,12 @@ export {
 export { VehicleRentalScreen } from './ui/vehicle-rental-screen';
 export { VehicleRentalPanel } from './ui/vehicle-rental-panel';
 export {
-  checkDeposit, depositAttention, depositUsesToRecord, depositsScreen, pendingDeposits, recordDepositUse, refundDeposit, applyDeposit, voidDeposit,
+  checkDeposit, depositAttention, depositsToRecord, depositsScreen, pendingDeposits, recordDeposit, voidDeposit,
   type DepositStoreView,
 } from './server/store-deposits';
-export { DepositChecks, DepositUsesToRecord, DepositsScreen } from './ui/deposits-ui';
+export { DepositChecks, DepositsToRecord, DepositsScreen } from './ui/deposits-ui';
+export { droppedAttention, droppedToRecord, keepDroppedNote, moneyToRecord } from './server/to-record-kasir';
+export { KasirFollowups } from './ui/to-record-kasir';
 export {
   assignReturnPickup, cancelReturnPickup, createReturnPickup, processReturnPickup, releaseReturnPickup, returnPickupsScreen, searchPickupStores,
   waitingPickupCount, type ReturnPickupView,
@@ -59,6 +62,8 @@ export {
   deliveryNotesScreen, saveStore, storeDetailScreen, storesScreen, type NoteRow, type NotesFilter, type StoreRow,
 } from './server/delivery-notes';
 export { DeliveryNotesScreen } from './ui/delivery-notes-screen';
+export { checkCutoverNotes, undoCutover } from './server/cutover';
+export { setGoLive } from './server/go-live';
 export { StoreTabs, StoresScreen } from './ui/stores-screen';
 export { StoreDetailScreen } from './ui/store-detail-screen';
 export {

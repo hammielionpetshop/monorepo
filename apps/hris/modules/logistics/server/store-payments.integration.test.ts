@@ -96,6 +96,16 @@ describe.skipIf(!ADMIN_URL)('LT1b-3: uang dan laporan di toko', () => {
       await sale('TRX-A', pos.sinar, 150000, 'PARTIAL'), await sale('TRX-B', pos.sinar, null),
       await sale('TRX-C', pos.maju, 200000), await sale('TRX-D', pos.depan, 100000), await sale('TRX-E', pos.lunas, 0, 'PAID'),
     ];
+    // Isi nota TRX-C (Logistik Tahap 4, view pos_note_items): 2 barang + 1 jasa yang tidak boleh muncul.
+    const [sak] = await sql`insert into petshop.units_of_measure (code, name, is_base) values ('SAK', 'sak', true) returning id`;
+    const product = async (name: string, kind = 'BARANG') => {
+      const [row] = await sql`insert into petshop.products (name, base_uom_id, product_kind) values (${name}, ${sak.id}, ${kind}) returning id`;
+      return Number(row.id);
+    };
+    for (const [name, qty, kind] of [['Royal Canin 2 kg', 3, 'BARANG'], ['Whiskas 1 kg', 2, 'BARANG'], ['Mandi kucing', 1, 'JASA_GROOMING']] as const) {
+      await sql`insert into petshop.transaction_items (transaction_id, product_id, product_name, uom_id, qty, total_price)
+        values (${notes[2]}, ${await product(name, kind)}, ${name}, ${sak.id}, ${qty}, 10000)`;
+    }
 
     lg = await import('@/modules/logistics');
     const { loadActor } = await import('@/modules/access');
@@ -172,12 +182,26 @@ describe.skipIf(!ADMIN_URL)('LT1b-3: uang dan laporan di toko', () => {
     const kenek = await actorOf(ids.kenek);
     const maju = await visitOf('Toko Maju');
     expect(await lg.addVisitReport(kenek, tripId, maju.id, { kind: 'OTHER', note: 'x' }, jpeg())).toMatchObject({ ok: false, status: 400 });
+    // Tahap 4: pilihan barang = isi nota kunjungan (tanpa jasa); Rusak wajib barang, jumlah paling banyak jumlah di nota.
+    expect(maju.items.map((i) => [i.name, i.quantity, i.unit, i.noteNumber])).toEqual([['Royal Canin 2 kg', 3, 'sak', 'TRX-C'], ['Whiskas 1 kg', 2, 'sak', 'TRX-C']]);
+    const [royal, whiskas] = maju.items;
     expect(await lg.addVisitReport(kenek, tripId, maju.id, { kind: 'DAMAGED', note: '2 sak sobek' }, null)).toMatchObject({ ok: false, status: 400 });
-    expect((await lg.addVisitReport(kenek, tripId, maju.id, { kind: 'DAMAGED', note: '2 sak sobek' }, jpeg())).ok).toBe(true);
-    expect((await lg.addVisitReport(kenek, tripId, maju.id, { kind: 'RETURN', note: '1 dus', items: [{ name: 'Whiskas 1 kg', quantity: 1, unit: 'dus' }] }, jpeg())).ok).toBe(true);
-    expect((await visitOf('Toko Maju')).reports.map((r) => [r.label, r.carriedBack])).toEqual([['Barang rusak', false], ['Retur (dibawa pulang)', true]]);
+    expect(await lg.addVisitReport(kenek, tripId, maju.id, { kind: 'DAMAGED', note: '2 sak sobek' }, jpeg())).toMatchObject({ ok: false, status: 400 });
+    expect(await lg.addVisitReport(kenek, tripId, maju.id, { kind: 'DAMAGED', items: [{ ref: royal.ref, quantity: 4 }] }, jpeg())).toMatchObject({ ok: false, status: 400 });
+    expect(await lg.addVisitReport(kenek, tripId, maju.id, { kind: 'DAMAGED', items: [{ ref: 'S999999', quantity: 1 }] }, jpeg())).toMatchObject({ ok: false, status: 400 });
+    expect(await lg.addVisitReport(kenek, tripId, maju.id, { kind: 'WRONG_ITEM', items: [{ ref: royal.ref, quantity: 1 }] }, jpeg())).toMatchObject({ ok: false, status: 400 });
+    expect((await lg.addVisitReport(kenek, tripId, maju.id, { kind: 'DAMAGED', note: '2 sak sobek', items: [{ ref: royal.ref, quantity: 2 }] }, jpeg())).ok).toBe(true);
+    expect((await lg.addVisitReport(kenek, tripId, maju.id, {
+      kind: 'RETURN', note: '1 dus', items: [{ ref: whiskas.ref, quantity: 1 }, { name: 'Pasir Wangi', quantity: 1, unit: 'dus' }],
+    }, jpeg())).ok).toBe(true);
+    expect((await visitOf('Toko Maju')).reports.map((r) => [r.label, r.carriedBack])).toEqual([['Rusak', false], ['Retur (dibawa pulang)', true]]);
+    expect(await sql`select name, quantity::text, unit, note_kind, product_id is not null as product from logistics.visit_report_items order by id`).toEqual([
+      { name: 'Royal Canin 2 kg', quantity: '2.00', unit: 'sak', note_kind: 'SALE', product: true },
+      { name: 'Whiskas 1 kg', quantity: '1.00', unit: 'sak', note_kind: 'SALE', product: true },
+      { name: 'Pasir Wangi', quantity: '1.00', unit: 'dus', note_kind: null, product: false },
+    ]);
     const [told] = await sql`select title, link from hris.notifications where kind = 'logistics.visit_report' and recipient_account_id = ${ids.kg + 1000} order by id limit 1`;
-    expect(told).toMatchObject({ title: 'Barang rusak: Toko Maju (trip TR-261106-1)', link: '/logistics/store-reports' });
+    expect(told).toMatchObject({ title: 'Rusak: Toko Maju (trip TR-261106-1)', link: '/logistics/store-reports' });
     // Harga beda (§14.2 butir 2) wajib catatan harga yang diminta toko.
     expect(await lg.addVisitReport(kenek, tripId, maju.id, { kind: 'PRICE' }, jpeg())).toMatchObject({ ok: false, status: 400 });
     expect(await lg.openReportCount(await actorOf(ids.kg))).toBe(0);
@@ -245,6 +269,38 @@ describe.skipIf(!ADMIN_URL)('LT1b-3: uang dan laporan di toko', () => {
     expect(recorded).toMatchObject({ recorded: { ref: 'RTR-OK' }, kasir: { kind: 'RETURN', number: 'RTR-OK', amount: 45000, cancelled: false, found: true } });
     await sql`update petshop.returns set cancelled_at = now() where return_number = 'RTR-OK'`;
     expect((await lg.toRecordScreen(finance))!.done.find((d) => d.id === ret.id)!.kasir).toMatchObject({ cancelled: true });
+  });
+
+  it('Tahap 3a: potong nota (nota dikurangi) dan Retur BO dicentang otomatis oleh pemeriksa kasir', async () => {
+    const finance = await actorOf(ids.finance);
+    const kenek = await actorOf(ids.kenek);
+    const maju = await visitOf('Toko Maju');
+    expect((await lg.addVisitReport(kenek, tripId, maju.id, { kind: 'DAMAGED', note: '1 sak sobek', items: [{ ref: maju.items[0].ref, quantity: 1 }] }, jpeg())).ok).toBe(true);
+    expect((await lg.addVisitReport(kenek, tripId, maju.id, { kind: 'RETURN', note: '1 dus', items: [{ name: 'Whiskas 1 kg', quantity: 1, unit: 'dus' }] }, jpeg())).ok).toBe(true);
+    const [cutReport, retReport] = (await lg.visitReportsScreen(finance))!.open;
+    const noteId = cutReport.noteOptions[0].id;
+    expect((await lg.decideVisitReport(finance, cutReport.id, { decision: 'CUT', noteId, amount: 10000, reason: 'DAMAGED' })).ok).toBe(true);
+    expect((await lg.decideVisitReport(finance, retReport.id, { decision: 'RETURN_BO', noteId })).ok).toBe(true);
+    // Nota TRX-C sudah 275.000 (potongan 25.000 yang dicatat manual) dan RTR-OK sudah dipakai: belum ada yang cocok.
+    expect(await lg.runKasirRecordCheck()).toEqual({ recorded: 0, unmatched: 0 });
+    // Nota dikurangi 5.000 saja → Cocokkan, tidak dicentang.
+    await sql`update petshop.transactions set payable_amount = 270000 where trx_number = 'TRX-C'`;
+    expect(await lg.runKasirRecordCheck()).toEqual({ recorded: 0, unmatched: 1 });
+    let waiting = (await lg.toRecordScreen(finance))!.waiting;
+    expect(waiting.find((w) => w.decision === 'CUT')!.hint).toContain('tidak sama');
+    await sql`update petshop.transactions set payable_amount = 265000 where trx_number = 'TRX-C'`;
+    const [trx] = await sql`select id from petshop.transactions where trx_number = 'TRX-C'`;
+    await sql`insert into petshop.returns (return_number, transaction_id, total_refund_amount, created_at)
+      values ('RTR-3A', ${trx.id}, 30000, (now() at time zone 'UTC') + interval '1 minute')`;
+    expect(await lg.runKasirRecordCheck()).toEqual({ recorded: 2, unmatched: 0 });
+    waiting = (await lg.toRecordScreen(finance))!.waiting;
+    expect(waiting).toEqual([]);
+    const done = (await lg.toRecordScreen(finance))!.done.filter((d) => d.recorded?.auto);
+    expect(done.map((d) => [d.decision, d.recorded!.by]).sort()).toEqual([['CUT', 'otomatis'], ['RETURN_BO', 'otomatis']]);
+    expect(done.find((d) => d.decision === 'RETURN_BO')).toMatchObject({ recorded: { ref: 'RTR-3A' }, kasir: { kind: 'RETURN', found: true, amount: 30000 } });
+    expect(done.find((d) => d.decision === 'CUT')!.recorded!.ref).toMatch(/^Otomatis: nota TRX-C dikurangi Rp\s?10\.000 di kasir$/);
+    // Diulang aman: catatan kasir yang sudah dipakai tidak dipakai lagi.
+    expect(await lg.runKasirRecordCheck()).toEqual({ recorded: 0, unmatched: 0 });
   });
 
   it('koreksi cara bayar oleh awak selama trip berjalan; baris lama Diganti; Finance diberi tahu (§14.2 butir 4)', async () => {

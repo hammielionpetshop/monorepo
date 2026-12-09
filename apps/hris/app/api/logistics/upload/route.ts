@@ -14,12 +14,12 @@ const positive = (value: FormDataEntryValue | null) => {
 };
 const coord = (value: FormDataEntryValue | null) => (value == null || value === '' ? null : Number(value));
 const text = (value: FormDataEntryValue | null | undefined, max: number) => (typeof value === 'string' ? value.slice(0, max) : null);
-/** Rincian barang retur dikirim sebagai JSON di field `items` (spec LT1 §14.1 butir 2). */
+/** Rincian barang dikirim sebagai JSON di field `items` (spec LT1 §14.1 butir 2): `ref` = barang dari nota (Logistik Tahap 4). */
 const itemsOf = (value: FormDataEntryValue | null) => {
   if (typeof value !== 'string' || value.length > 20_000) return null;
   try {
     const parsed: unknown = JSON.parse(value);
-    return Array.isArray(parsed) ? parsed.slice(0, 50).map((i) => ({ name: text(i?.name, 200), quantity: text(String(i?.quantity ?? ''), 20), unit: text(i?.unit, 40) })) : null;
+    return Array.isArray(parsed) ? parsed.slice(0, 80).map((i) => ({ ref: text(i?.ref, 20), name: text(i?.name, 200), quantity: text(String(i?.quantity ?? ''), 20), unit: text(i?.unit, 40) })) : null;
   } catch {
     return null;
   }
