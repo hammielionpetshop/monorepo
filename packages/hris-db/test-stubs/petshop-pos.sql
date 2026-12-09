@@ -129,3 +129,9 @@ CREATE TABLE IF NOT EXISTS petshop.customer_debt_write_offs (
   id serial PRIMARY KEY, debt_id integer NOT NULL, customer_id integer NOT NULL, kind varchar(12) NOT NULL, amount integer NOT NULL,
   reason text NOT NULL DEFAULT '-', created_at timestamp NOT NULL DEFAULT now(), voided_at timestamp
 );
+-- Tahap 3b catat kasir otomatis (migrasi logistics 0023): Deposit Pelanggan kasir untuk view logistics.pos_customer_deposits.
+CREATE TABLE IF NOT EXISTS petshop.customer_deposit_entries (
+  id serial PRIMARY KEY, customer_id integer NOT NULL, branch_id integer NOT NULL, kind varchar(12) NOT NULL, amount integer NOT NULL,
+  created_by integer, created_at timestamp NOT NULL DEFAULT now(), voided_at timestamp
+);
+ALTER TABLE petshop.debt_payments ADD COLUMN IF NOT EXISTS note varchar(255);

@@ -33,10 +33,12 @@ export {
 export { VehicleRentalScreen } from './ui/vehicle-rental-screen';
 export { VehicleRentalPanel } from './ui/vehicle-rental-panel';
 export {
-  checkDeposit, depositAttention, depositUsesToRecord, depositsScreen, pendingDeposits, recordDepositUse, refundDeposit, applyDeposit, voidDeposit,
+  checkDeposit, depositAttention, depositsToRecord, depositsScreen, pendingDeposits, recordDeposit, voidDeposit,
   type DepositStoreView,
 } from './server/store-deposits';
-export { DepositChecks, DepositUsesToRecord, DepositsScreen } from './ui/deposits-ui';
+export { DepositChecks, DepositsToRecord, DepositsScreen } from './ui/deposits-ui';
+export { droppedAttention, droppedToRecord, keepDroppedNote, moneyToRecord } from './server/to-record-kasir';
+export { KasirFollowups } from './ui/to-record-kasir';
 export {
   assignReturnPickup, cancelReturnPickup, createReturnPickup, processReturnPickup, releaseReturnPickup, returnPickupsScreen, searchPickupStores,
   waitingPickupCount, type ReturnPickupView,

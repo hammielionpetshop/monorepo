@@ -138,7 +138,7 @@ const checksOf = (checks: CheckRow[], p: RawPayment) =>
   checks.filter((c) => (p.source === 'TRUCK' ? c.visitPaymentId : c.selfPaymentId) === p.paymentId);
 
 /** Sisa piutang kasir + potong nota HRIS yang sudah dicatat di kasir, per nota (untuk tanda pelunasan POS). */
-async function posState(transactionIds: number[]) {
+export async function posState(transactionIds: number[]) {
   if (!transactionIds.length) return { debtOf: () => null, cutsOf: () => 0 };
   const [debts, cuts] = await Promise.all([
     db.execute<{ transaction_id: number; remaining: number; voided: boolean }>(sql`

@@ -162,6 +162,13 @@
       "when": 1796777548246,
       "tag": "0022_lt7_catat_kasir_otomatis",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1796780953166,
+      "tag": "0023_lt7b_catat_kasir_3b",
+      "breakpoints": true
     }
   ]
 }
