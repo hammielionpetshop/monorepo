@@ -20,6 +20,8 @@ import type { TripCard } from '../server/screens';
 import type { TripPickupView, TripVisitView } from '../server/trip-notes';
 import { TripNotesPanel, type PointAction, type VisitAction } from './trip-notes-panel';
 import { LiveCamera, photoForm, readLocation } from './capture';
+import { PhotoSet } from './photo-set';
+import { SHOPPING_GOODS_PHOTOS, VISIT_PHOTOS } from '../rules/trip-photos';
 import { PaymentCorrectForm, PromiseField, defaultPromise } from './payment-correct';
 import { ReportForm } from './report-form';
 import { PickupFlow, TripReturnPickups } from './return-pickups-ui';
@@ -30,7 +32,7 @@ type Delivery = { visits: TripVisitView[]; pickups: TripPickupView[]; returns: R
 type Step =
   | { kind: 'depart'; tripId: number }
   | { kind: 'shop'; tripId: number; shoppingId: number; name: string }
-  | { kind: 'pickup'; tripId: number; pickupId: number; name: string }
+  | { kind: 'pickup'; tripId: number; pickupId: number; name: string; notes: { id: number; number: string }[] }
   | { kind: 'visit'; tripId: number; visit: TripVisitView; outcome: 'DELIVERED' | VisitOutcome }
   | { kind: 'home'; tripId: number; early: boolean; left: string[]; back: TripVisitView[]; returns: string[] }
   | { kind: 'arrive'; tripId: number }
@@ -85,6 +87,8 @@ export function MyTripsScreen({ headline, trips, weekCount, weekStart, delivery,
   const [step, setStep] = useState<Step>(null);
   const [report, setReport] = useState<EndReportPending | null>(null);
   const [photo, setPhoto] = useState<Blob | null>(null);
+  // Foto kunjungan Kirim Besok / Gagal / Terkirim ke cabang: 1–10 foto (Perbaikan Logistik Tahap 3).
+  const [photos, setPhotos] = useState<Blob[]>([]);
   const [reasonCode, setReasonCode] = useState('');
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
@@ -95,6 +99,7 @@ export function MyTripsScreen({ headline, trips, weekCount, weekStart, delivery,
   function begin(next: Step) {
     setError(null);
     setPhoto(null);
+    setPhotos([]);
     setReasonCode('');
     setNote('');
     setStep(next);
@@ -120,7 +125,9 @@ export function MyTripsScreen({ headline, trips, weekCount, weekStart, delivery,
   }
 
   async function sendPhoto() {
-    if (!step || !photo || step.kind === 'point' || step.kind === 'deliver' || step.kind === 'report' || step.kind === 'payment' || step.kind === 'returnPickup') return;
+    if (!step || step.kind === 'point' || step.kind === 'deliver' || step.kind === 'report' || step.kind === 'payment' || step.kind === 'returnPickup'
+      || step.kind === 'shop' || step.kind === 'pickup') return;
+    if (step.kind === 'visit' ? !photos.length : !photo) return;
     setBusy(true);
     setError(null);
     const needsPoint = step.kind === 'depart' || step.kind === 'visit' || step.kind === 'arrive';
@@ -129,11 +136,11 @@ export function MyTripsScreen({ headline, trips, weekCount, weekStart, delivery,
     const form = (() => {
       switch (step.kind) {
         case 'depart': return photoForm({ action: 'depart', tripId: step.tripId, ...where }, photo);
-        case 'pickup': return photoForm({ action: 'pickup_done', tripId: step.tripId, pickupId: step.pickupId }, photo);
-        case 'shop': return photoForm({ action: 'shopping_done', tripId: step.tripId, shoppingId: step.shoppingId }, photo);
         case 'visit': {
           const action = step.outcome === 'DELIVERED' ? 'deliver_visit' : step.outcome === 'TOMORROW' ? 'tomorrow_visit' : 'fail_visit';
-          return photoForm({ action, tripId: step.tripId, visitId: step.visit.id, reasonCode, note, ...where }, photo);
+          const form = photoForm({ action, tripId: step.tripId, visitId: step.visit.id, reasonCode, note, ...where }, null);
+          photos.forEach((p, i) => form.append('photo', p, `foto-${i + 1}.jpg`));
+          return form;
         }
         case 'home': return photoForm({ action: 'head_home', tripId: step.tripId, earlyReason: step.early ? note : null }, photo);
         case 'arrive': return photoForm({ action: 'arrive', tripId: step.tripId, ...where }, photo);
@@ -144,7 +151,6 @@ export function MyTripsScreen({ headline, trips, weekCount, weekStart, delivery,
     if (!result.ok) return setError(result.error ?? 'Gagal menyimpan.');
     const done = {
       depart: `Berangkat tercatat ${String(result.data?.at ?? '')}. Absen masuk seluruh awak sudah tercatat.`,
-      pickup: 'Ambil barang tercatat.', shop: 'Belanja selesai tercatat.',
       visit: step.kind === 'visit' ? `${step.visit.destination}: ${OUTCOME_TITLES[step.outcome]} tercatat.` : '',
       home: 'Menuju Garasi tercatat.',
       arrive: `Sampai Garasi tercatat ${String(result.data?.at ?? '')}. Trip selesai.`,
@@ -164,6 +170,8 @@ export function MyTripsScreen({ headline, trips, weekCount, weekStart, delivery,
   if (step?.kind === 'point') {
     return <PointFlow step={step} limitM={pointAccuracyM} onDone={(saved) => { setStep(null); if (saved) router.refresh(); }} />;
   }
+  if (step?.kind === 'shop') return <ShopFlow step={step} onDone={(saved) => { setStep(null); if (saved) router.refresh(); }} />;
+  if (step?.kind === 'pickup') return <LoadNotesFlow step={step} onDone={(saved) => { setStep(null); if (saved) router.refresh(); }} />;
   if (step?.kind === 'deliver') return <DeliverFlow step={step} onDone={(saved) => { setStep(null); if (saved) router.refresh(); }} />;
   if (step?.kind === 'report') return <ReportFlow step={step} onDone={(saved) => { setStep(null); if (saved) router.refresh(); }} />;
   if (step?.kind === 'returnPickup') {
@@ -189,21 +197,21 @@ export function MyTripsScreen({ headline, trips, weekCount, weekStart, delivery,
     const early = step.kind === 'home' && step.early;
     const reasonReady = reasons ? !!reasonCode && (reasonCode !== 'OTHER' || note.trim().length >= 5) : early ? note.trim().length >= 5 : true;
     const title = {
-      depart: 'Foto awak di dalam mobil', pickup: step.kind === 'pickup' ? `Foto barang dari ${step.name}` : '',
-      shop: step.kind === 'shop' ? `Foto nota ${step.name}` : '',
+      depart: 'Foto awak di dalam mobil',
       visit: step.kind === 'visit' ? `${OUTCOME_TITLES[step.outcome]}: ${step.visit.destination}` : '',
       home: early ? 'Selesai lebih awal' : 'Foto bak kosong',
       arrive: 'Foto amper bensin',
     }[step.kind];
     const hint = {
       depart: 'Semua awak terlihat di foto. Satu foto ini jadi absen masuk seluruh awak trip.',
-      pickup: 'Satu foto barang yang sudah diterima dan dimuat ke mobil.', shop: 'Foto nota dari supplier, terbaca jelas.',
-      visit: step.kind === 'visit' && step.outcome === 'DELIVERED' ? 'Foto barang yang sudah diterima toko.' : 'Pilih alasan, lalu foto keadaan di tempat (toko tutup, barang ditolak, dst.).',
+      visit: step.kind === 'visit' && step.outcome === 'DELIVERED'
+        ? 'Foto barang yang sudah diturunkan dan diterima. Boleh beberapa foto (1–10) supaya semua barang terlihat.'
+        : 'Pilih alasan, lalu foto keadaan di tempat (toko tutup, barang ditolak, dst.). Boleh beberapa foto (1–10).',
       home: 'Foto bak mobil sebelum pulang: kosong, atau isinya barang yang ikut pulang / belanjaan.',
       arrive: 'Foto jarum atau angka bensin di dasbor. Lokasi HP harus menyala; Sampai Garasi hanya di titik garasi.',
     }[step.kind];
     const label = {
-      depart: 'Berangkat', pickup: 'Simpan barang sudah diambil', shop: 'Simpan belanja selesai',
+      depart: 'Berangkat',
       visit: step.kind === 'visit' ? `Simpan ${OUTCOME_TITLES[step.outcome]}` : '', home: 'Menuju Garasi', arrive: 'Sampai Garasi',
     }[step.kind];
     return (
@@ -241,7 +249,15 @@ export function MyTripsScreen({ headline, trips, weekCount, weekStart, delivery,
             <Textarea id="step-note" value={note} onChange={(e) => setNote(e.target.value)} maxLength={early ? 500 : 300} />
           </Field>
         )}
-        {photo ? (
+        {step.kind === 'visit' ? (
+          <>
+            <PhotoSet photos={photos} onChange={setPhotos} limit={VISIT_PHOTOS} label="Ambil foto" onError={setError} />
+            {photos.length > 0 && (
+              <Button block loading={busy} disabled={!reasonReady} onClick={sendPhoto} className="min-h-12">{label}</Button>
+            )}
+            {photos.length > 0 && !reasonReady && <p className="text-xs text-ink-muted">Pilih alasan dulu (Lainnya wajib keterangan).</p>}
+          </>
+        ) : photo ? (
           <>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={URL.createObjectURL(photo)} alt="Pratinjau foto" className="w-full rounded-lg" />
@@ -308,7 +324,7 @@ export function MyTripsScreen({ headline, trips, weekCount, weekStart, delivery,
             {d && (d.visits.length > 0 || d.pickups.length > 0) && (
               <TripNotesPanel
                 compact visits={d.visits} pickups={d.pickups}
-                onPickup={t.phase === 'RUNNING' ? (p) => begin({ kind: 'pickup', tripId: t.id, pickupId: p.id, name: p.origin }) : undefined}
+                onPickup={t.phase === 'RUNNING' ? (p) => begin({ kind: 'pickup', tripId: t.id, pickupId: p.id, name: p.origin, notes: p.notes }) : undefined}
                 onVisit={t.phase === 'RUNNING' ? (v, action) => onVisit(t.id, v, action) : undefined}
                 onPoint={t.phase === 'RUNNING' ? (v, pointKind) => begin({ kind: 'point', tripId: t.id, visit: v, pointKind }) : undefined}
               />
@@ -354,7 +370,8 @@ function DeliverFlow({ step, onDone }: { step: Extract<Step, { kind: 'deliver' }
   const toast = useToast();
   const bill = step.visit.bill ?? 0;
   const [page, setPage] = useState<'PHOTO' | 'PAY' | 'PROOF' | 'SUMMARY'>('PHOTO');
-  const [photo, setPhoto] = useState<Blob | null>(null);
+  // Foto bongkar 1–10 (Perbaikan Logistik Tahap 3).
+  const [photos, setPhotos] = useState<Blob[]>([]);
   const [proof, setProof] = useState<Blob | null>(null);
   const [method, setMethod] = useState<ChosenMethod | null>(null);
   const [partial, setPartial] = useState('');
@@ -375,14 +392,15 @@ function DeliverFlow({ step, onDone }: { step: Extract<Step, { kind: 'deliver' }
   const promiseCheck = clean.ok ? cleanPromise(clean.method, promise, wibDate(new Date())) : null;
 
   async function send() {
-    if (!photo || !clean.ok) return;
+    if (!photos.length || !clean.ok) return;
     setBusy(true);
     setError(null);
     const point = await readLocation();
     const form = photoForm({
       action: 'deliver_visit', tripId: step.tripId, visitId: step.visit.id, payMethod: clean.method === 'NONE' ? null : clean.method,
       partialAmount: clean.method === 'PARTIAL' ? clean.received : null, depositAmount: deposit || null, promiseDate: needsPromise(clean.method) ? promise : null, latitude: point?.latitude, longitude: point?.longitude, accuracy: point?.accuracy,
-    }, photo);
+    }, null);
+    photos.forEach((p, i) => form.append('photo', p, `foto-${i + 1}.jpg`));
     if (clean.method === 'TRANSFER' && proof) form.append('proof', proof, 'bukti.jpg');
     const result = await postJson('/api/logistics/upload', form);
     setBusy(false);
@@ -403,16 +421,13 @@ function DeliverFlow({ step, onDone }: { step: Extract<Step, { kind: 'deliver' }
       {error && <Alert tone="danger">{error}</Alert>}
       <ul className="text-sm">{step.visit.notes.map((n) => <li key={n.key} className="tabular-nums">{n.number} <span className="text-ink-muted">dari {n.origin}</span></li>)}</ul>
       <p className="text-sm">Tagihan: <b className="tabular-nums">{bill > 0 ? rupiah(bill) : 'tidak ada (lunas di kasir)'}</b></p>
-      {page === 'PHOTO' && (photo ? (
+      {page === 'PHOTO' && (
         <>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={URL.createObjectURL(photo)} alt="Foto barang diterima" className="w-full rounded-lg" />
-          <div className="flex gap-2">
-            <Button block className="min-h-12" onClick={afterPhoto}>Lanjut</Button>
-            <Button variant="secondary" className="min-h-12" onClick={() => setPhoto(null)}>Ulangi</Button>
-          </div>
+          <p className="text-sm text-ink-muted">Foto barang yang sudah diturunkan di toko. Barang banyak? Ambil beberapa foto (1–10) supaya semua terlihat. Foto salah? Tekan Hapus di bawah fotonya.</p>
+          <PhotoSet photos={photos} onChange={setPhotos} limit={VISIT_PHOTOS} label="Ambil foto barang" onError={setError} />
+          <Button block className="min-h-12" data-check-required onClick={() => photos.length && afterPhoto()}>Lanjut</Button>
         </>
-      ) : <LiveCamera onPhoto={setPhoto} onError={setError} />)}
+      )}
       {page === 'PAY' && (
         <>
           <div className="grid grid-cols-2 gap-2">
@@ -424,7 +439,7 @@ function DeliverFlow({ step, onDone }: { step: Extract<Step, { kind: 'deliver' }
           {method && !plus && <p className="text-sm text-ink-muted">{PAYMENT_HINTS[method]}</p>}
           {plus && (
             <Field id="plus-total" label="Seluruh uang tunai yang diterima (Rp)" hint={`Lebih dari tagihan ${rupiah(bill)}; kelebihannya jadi titipan toko.`}>
-              <Input id="plus-total" inputMode="numeric" value={total} onChange={(e) => { setTotal(e.target.value.replace(/D/g, '').slice(0, 12)); setSure(false); }} />
+              <Input id="plus-total" inputMode="numeric" value={total} onChange={(e) => { setTotal(e.target.value.replace(/\D/g, '').slice(0, 12)); setSure(false); }} />
             </Field>
           )}
           {plus && total && depositProblem && <p className="text-xs text-danger-fg">{depositProblem}</p>}
@@ -480,7 +495,7 @@ function DeliverFlow({ step, onDone }: { step: Extract<Step, { kind: 'deliver' }
               </label>
               {titip && (
                 <Field id="titip-amount" label="Uang tunai yang dititipkan (Rp)">
-                  <Input id="titip-amount" inputMode="numeric" value={titipAmount} onChange={(e) => { setTitipAmount(e.target.value.replace(/D/g, '').slice(0, 12)); setSure(false); }} />
+                  <Input id="titip-amount" inputMode="numeric" value={titipAmount} onChange={(e) => { setTitipAmount(e.target.value.replace(/\D/g, '').slice(0, 12)); setSure(false); }} />
                 </Field>
               )}
             </div>
@@ -689,6 +704,136 @@ function EndReportFlow({ report, onDone }: { report: EndReportPending; onDone: (
         </>
       )}
       <Button variant="ghost" block disabled={busy} onClick={onDone}>Nanti</Button>
+    </Card>
+  );
+}
+
+/**
+ * Belanja selesai (Perbaikan Logistik Tahap 3, owner 9 Des 2026): 1. foto nota supplier → 2. foto barang belanjaan (1–5) → Simpan.
+ * Tiap langkah bisa Kembali; foto salah dihapus di bawah fotonya.
+ */
+function ShopFlow({ step, onDone }: { step: Extract<Step, { kind: 'shop' }>; onDone: (saved: boolean) => void }) {
+  const toast = useToast();
+  const [page, setPage] = useState<'RECEIPT' | 'GOODS'>('RECEIPT');
+  const [receipt, setReceipt] = useState<Blob | null>(null);
+  const [goods, setGoods] = useState<Blob[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function send() {
+    if (!receipt || !goods.length) return;
+    setBusy(true);
+    setError(null);
+    const form = photoForm({ action: 'shopping_done', tripId: step.tripId, shoppingId: step.shoppingId }, receipt);
+    goods.forEach((g, i) => form.append('goods', g, `barang-${i + 1}.jpg`));
+    const result = await postJson('/api/logistics/upload', form);
+    setBusy(false);
+    if (!result.ok) return setError(result.error ?? 'Gagal menyimpan.');
+    toast(`Belanja ${step.name} selesai tercatat.`, 'ok');
+    onDone(true);
+  }
+
+  return (
+    <Card className="mx-auto max-w-md space-y-3">
+      <div>
+        <p className="text-sm text-ink-muted">Belanja · {step.name} · langkah {page === 'RECEIPT' ? 1 : 2} dari 2</p>
+        <h2 className="font-semibold">{page === 'RECEIPT' ? '1. Foto nota supplier' : '2. Foto barang belanjaan'}</h2>
+      </div>
+      {error && <Alert tone="danger">{error}</Alert>}
+      {page === 'RECEIPT' && (receipt ? (
+        <>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={URL.createObjectURL(receipt)} alt="Foto nota supplier" className="w-full rounded-lg" />
+          <div className="flex gap-2">
+            <Button block className="min-h-12" onClick={() => setPage('GOODS')}>Lanjut</Button>
+            <Button variant="secondary" className="min-h-12" onClick={() => setReceipt(null)}>Ulangi</Button>
+          </div>
+        </>
+      ) : (
+        <>
+          <p className="text-sm text-ink-muted">Foto nota dari supplier. Tulisan dan angka harus terbaca jelas.</p>
+          <LiveCamera onPhoto={setReceipt} onError={setError} label="Foto nota" />
+        </>
+      ))}
+      {page === 'GOODS' && (
+        <>
+          <p className="text-sm text-ink-muted">Foto barang yang dibeli, sudah di mobil. Ambil 1 sampai 5 foto supaya semua barang terlihat.</p>
+          <PhotoSet photos={goods} onChange={setGoods} limit={SHOPPING_GOODS_PHOTOS} label="Foto barang" onError={setError} />
+          <div className="flex gap-2">
+            <Button variant="secondary" className="min-h-12" disabled={busy} onClick={() => setPage('RECEIPT')}>Kembali</Button>
+            <Button block className="min-h-12" loading={busy} data-check-required onClick={() => goods.length && send()}>Simpan belanja selesai</Button>
+          </div>
+        </>
+      )}
+      <Button variant="ghost" block disabled={busy} onClick={() => onDone(false)}>Batal</Button>
+    </Card>
+  );
+}
+
+/**
+ * Ambil barang di toko asal (Perbaikan Logistik Tahap 3, owner 9 Des 2026): satu foto per nota / surat jalan, berurutan.
+ * Daftar nota berubah di tengah jalan → server menolak dengan pesan muat ulang (driver tidak macet: Batal lalu buka lagi).
+ */
+function LoadNotesFlow({ step, onDone }: { step: Extract<Step, { kind: 'pickup' }>; onDone: (saved: boolean) => void }) {
+  const toast = useToast();
+  const router = useRouter();
+  const [photos, setPhotos] = useState<Record<number, Blob>>({});
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const next = step.notes.find((n) => !photos[n.id]);
+  const index = next ? step.notes.indexOf(next) : step.notes.length;
+
+  async function send() {
+    if (next) return;
+    setBusy(true);
+    setError(null);
+    const form = photoForm({ action: 'pickup_done', tripId: step.tripId, pickupId: step.pickupId }, null);
+    for (const n of step.notes) form.append(`note_${n.id}`, photos[n.id], `nota-${n.id}.jpg`);
+    const result = await postJson('/api/logistics/upload', form);
+    setBusy(false);
+    if (!result.ok) return setError(result.error ?? 'Gagal menyimpan.');
+    toast(`Ambil barang di ${step.name} tercatat.`, 'ok');
+    onDone(true);
+  }
+
+  if (!step.notes.length) {
+    return (
+      <Card className="mx-auto max-w-md space-y-3">
+        <h2 className="font-semibold">Ambil barang di {step.name}</h2>
+        <Alert tone="warn">Daftar nota cabang ini belum termuat. Tekan Muat ulang. Bila tetap kosong, hubungi Kepala Gudang.</Alert>
+        <Button block className="min-h-12" onClick={() => { onDone(false); router.refresh(); }}>Muat ulang</Button>
+      </Card>
+    );
+  }
+  return (
+    <Card className="mx-auto max-w-md space-y-3">
+      <div>
+        <p className="text-sm text-ink-muted">Ambil barang di {step.name} · {Math.min(index + 1, step.notes.length)} dari {step.notes.length} nota</p>
+        <h2 className="font-semibold">{next ? `Foto barang nota ${next.number}` : 'Semua nota sudah difoto'}</h2>
+      </div>
+      {error && <Alert tone="danger">{error}</Alert>}
+      <ul className="space-y-1 text-sm">
+        {step.notes.map((n) => (
+          <li key={n.id} className="flex items-center justify-between gap-2">
+            <span className="tabular-nums">{n.number}</span>
+            {photos[n.id] ? (
+              <span className="inline-flex items-center gap-2">
+                <Badge tone="ok">Sudah difoto</Badge>
+                <Button size="sm" variant="ghost" disabled={busy} onClick={() => setPhotos((p) => { const copy = { ...p }; delete copy[n.id]; return copy; })}>Ulangi</Button>
+              </span>
+            ) : <Badge>{n.id === next?.id ? 'Sekarang' : 'Belum'}</Badge>}
+          </li>
+        ))}
+      </ul>
+      {next ? (
+        <>
+          <p className="text-sm text-ink-muted">Foto barang nota ini yang sudah dimuat ke mobil, bersama notanya bila bisa.</p>
+          <LiveCamera key={next.id} onPhoto={(p) => setPhotos((all) => ({ ...all, [next.id]: p }))} onError={setError} label={`Foto nota ${next.number}`} />
+        </>
+      ) : (
+        <Button block className="min-h-12" loading={busy} onClick={send}>Simpan barang sudah diambil</Button>
+      )}
+      <Button variant="ghost" block disabled={busy} onClick={() => onDone(false)}>Batal</Button>
     </Card>
   );
 }

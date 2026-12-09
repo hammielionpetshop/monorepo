@@ -126,7 +126,13 @@ describe.skipIf(!ADMIN_URL)('L6: trip, absen lewat trip, dan ritase', () => {
     expect(absen).toMatchObject({ trip_date: DAY, out_at: null, running_count: '1' });
     const [shop] = await sql`select id from logistics.trip_shopping where trip_id = ${tripId}`;
     at('10:00');
-    expect((await lg.finishShopping(await actorOf(ids.driver), tripId, Number(shop.id), jpeg())).ok).toBe(true);
+    // Perbaikan Logistik Tahap 3: foto nota + 1–5 foto barang belanjaan.
+    expect(await lg.finishShopping(await actorOf(ids.driver), tripId, Number(shop.id), jpeg(), []))
+      .toMatchObject({ ok: false, status: 400, error: expect.stringContaining('paling sedikit 1 foto barang belanja') });
+    expect(await lg.finishShopping(await actorOf(ids.driver), tripId, Number(shop.id), jpeg(), Array.from({ length: 6 }, jpeg)))
+      .toMatchObject({ ok: false, status: 400 });
+    expect((await lg.finishShopping(await actorOf(ids.driver), tripId, Number(shop.id), jpeg(), [jpeg(), jpeg()])).ok).toBe(true);
+    expect((await lg.tripDetailScreen(await actorOf(ids.driver), tripId))!.shopping.find((s) => s.id === Number(shop.id))!.goodsUrls).toHaveLength(2);
     at('15:30');
     // LT1b-2a: Sampai Garasi sesudah Menuju Garasi (foto bak kosong), dengan foto amper.
     expect(await lg.arriveTrip(await actorOf(ids.driver), tripId, GUDANG, jpeg())).toMatchObject({ ok: false, error: expect.stringContaining('bak kosong') });
@@ -162,7 +168,7 @@ describe.skipIf(!ADMIN_URL)('L6: trip, absen lewat trip, dan ritase', () => {
     at('16:10');
     expect((await lg.departTrip(await actorOf(ids.driver), tripId, jpeg(), null)).ok).toBe(true);
     const [agus] = await sql`select id from logistics.trip_shopping where trip_id = ${tripId} and route_id = ${route['H. Agus']}`;
-    expect((await lg.finishShopping(await actorOf(ids.driver), tripId, Number(agus.id), jpeg())).ok).toBe(true);
+    expect((await lg.finishShopping(await actorOf(ids.driver), tripId, Number(agus.id), jpeg(), [jpeg()])).ok).toBe(true);
     at('18:45');
     // Satu supplier belum dibelanjai: Menuju Garasi lewat Selesai lebih awal, supplier itu gugur.
     expect(await lg.headHome(await actorOf(ids.driver), tripId, jpeg(), null)).toMatchObject({ ok: false, error: expect.stringContaining('belanja') });

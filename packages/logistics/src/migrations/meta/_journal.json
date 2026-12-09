@@ -176,6 +176,13 @@
       "when": 1796782983318,
       "tag": "0024_lt8_laporan_kejadian_barang",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1796855459022,
+      "tag": "0025_lt9_banyak_foto",
+      "breakpoints": true
     }
   ]
 }

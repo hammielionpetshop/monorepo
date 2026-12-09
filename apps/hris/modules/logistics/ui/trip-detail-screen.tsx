@@ -24,7 +24,7 @@ type Props = {
   card: TripCard;
   delivery: { visits: TripVisitView[]; pickups: TripPickupView[]; returns: ReturnPickupView[] };
   allCrew: { id: number; name: string; roleLabel: string; removed: boolean; removeReason: string | null; addedAfter: boolean; addedAt: string; removedAt: string | null }[];
-  shopping: { id: number; name: string; status: string; doneAt: string | null; dropReason: string | null; receiptUrl: string | null }[];
+  shopping: { id: number; name: string; status: string; doneAt: string | null; dropReason: string | null; receiptUrl: string | null; goodsUrls: string[] }[];
   crewPhotoUrl: string | null;
   officeClose: { reason: string | null; photoUrl: string | null } | null;
   arrive: { by: string; distanceM: number | null; fenceOff: boolean } | null;
@@ -221,6 +221,7 @@ export function TripDetailScreen(props: Props) {
                     {s.name} <Badge tone={SHOP_STATUS[s.status].tone}>{SHOP_STATUS[s.status].label}</Badge>
                     {s.doneAt ? ` ${s.doneAt}` : ''}{s.dropReason ? ` · ${s.dropReason}` : ''}
                     {s.receiptUrl && <> · <PhotoLink href={s.receiptUrl} label="Foto nota" /></>}
+                    {s.goodsUrls.map((url, i) => <span key={url}> · <PhotoLink href={url} label={`Foto barang ${i + 1}`} /></span>)}
                   </span>
                   {props.canManage && card.status === 'RUNNING' && s.status === 'OPEN' && (
                     <Button size="sm" variant="ghost" onClick={() => open({ kind: 'drop_shopping', shoppingId: s.id, name: s.name })}>Tidak jadi</Button>

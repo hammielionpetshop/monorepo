@@ -1,5 +1,5 @@
 import { and, eq, inArray, isNull, like, sql } from 'drizzle-orm';
-import { routes, tripCrew, tripShopping, trips, tripWages, vehicles } from '@petshop/logistics';
+import { routes, tripCrew, tripPhotos, tripShopping, trips, tripWages, vehicles } from '@petshop/logistics';
 import { db } from '@/lib/db';
 import { can, type Actor, type ServiceResult, type Tx } from '@/modules/access';
 import { activeHrisAccounts } from '@/modules/accounts';
@@ -15,6 +15,8 @@ import {
   type LoadedTrip,
 } from './data';
 import { rateProblem } from './rates';
+import { saveUploads } from './trip-photos';
+import { SHOPPING_GOODS_PHOTOS, photoCountProblem } from '../rules/trip-photos';
 import { PickupConflict, syncDraftPickups } from './return-pickups';
 import { TripNotesConflict, checkNoteKeys, releaseAllOnCancel, settleOnClose, syncDraftNotes, type LiveNote } from './trip-notes';
 import { tripNotesProblem } from '../rules/trip-notes';
@@ -334,8 +336,13 @@ export async function departTrip(actor: Actor | null, id: number, photo: File | 
   });
 }
 
-/** Belanja selesai + foto nota supplier (LOG-100; spec L6 §9 butir 7). */
-export async function finishShopping(actor: Actor | null, id: number, shoppingId: number, photo: File | null): Promise<ServiceResult> {
+/**
+ * Belanja selesai + foto nota supplier (LOG-100; spec L6 §9 butir 7) + 1–5 foto barang belanjaan (Perbaikan Logistik Tahap 3,
+ * owner 9 Des 2026).
+ */
+export async function finishShopping(
+  actor: Actor | null, id: number, shoppingId: number, photo: File | null, goods: File[] = [],
+): Promise<ServiceResult> {
   if (!actor) return fail(403, FORBIDDEN);
   const loaded = await loadTrip(id);
   if (!loaded) return fail(404, NOT_FOUND);
@@ -344,12 +351,23 @@ export async function finishShopping(actor: Actor | null, id: number, shoppingId
   if (loaded.trip.headingHomeAt) return fail(409, 'Trip sudah Menuju Garasi.');
   const task = loaded.shopping.find((s) => s.id === shoppingId);
   if (!task || task.status !== 'OPEN') return fail(409, 'Belanja ini sudah selesai atau sudah dilepas.');
+  const goodsProblem = photoCountProblem(goods.length, SHOPPING_GOODS_PHOTOS);
+  if (goodsProblem) return fail(400, goodsProblem);
   const upload = await saveUpload(actor, photo);
-  if (!upload.ok) return upload;
-  const [row] = await db.update(tripShopping)
-    .set({ status: 'DONE', receiptPhotoFileId: upload.data.id, doneAt: new Date(), doneByEmployeeId: actor.personId })
-    .where(and(eq(tripShopping.id, shoppingId), eq(tripShopping.status, 'OPEN'))).returning({ id: tripShopping.id });
-  return row ? { ok: true, data: undefined } : fail(409, 'Belanja ini sudah selesai atau sudah dilepas.');
+  if (!upload.ok) return upload.status === 400 ? fail(400, `Foto nota supplier: ${upload.error}`) : upload;
+  const goodsUpload = await saveUploads(actor, goods);
+  if (!goodsUpload.ok) return goodsUpload.status === 400 ? fail(400, `Foto barang: ${goodsUpload.error}`) : goodsUpload;
+  return db.transaction(async (tx) => {
+    const now = new Date();
+    const [row] = await tx.update(tripShopping)
+      .set({ status: 'DONE', receiptPhotoFileId: upload.data.id, doneAt: now, doneByEmployeeId: actor.personId })
+      .where(and(eq(tripShopping.id, shoppingId), eq(tripShopping.status, 'OPEN'))).returning({ id: tripShopping.id });
+    if (!row) return fail(409, 'Belanja ini sudah selesai atau sudah dilepas.');
+    await tx.insert(tripPhotos).values(goodsUpload.data.map((fileId, i) => ({
+      tripId: id, kind: 'SHOPPING_GOODS', shoppingId, position: i + 1, fileId, takenByEmployeeId: actor.personId, takenAt: now,
+    })));
+    return { ok: true as const, data: undefined };
+  });
 }
 
 /**

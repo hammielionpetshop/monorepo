@@ -41,6 +41,8 @@ export async function POST(req: Request) {
   const tripId = positive(form?.get('tripId') ?? null);
   const photoValue = form?.get('photo');
   const photo = photoValue instanceof File ? photoValue : null;
+  // Banyak foto (Perbaikan Logistik Tahap 3): field `photo` boleh berulang; dibatasi di service (kunjungan 10, barang belanja 5).
+  const photos = (form?.getAll('photo') ?? []).filter((v): v is File => v instanceof File).slice(0, 11);
   if (!form || !tripId) return NextResponse.json({ error: 'Data tidak valid.' }, { status: 400 });
   const actor = await actorForSession(session.accountId, session.localUserId);
 
@@ -56,7 +58,7 @@ export async function POST(req: Request) {
           method: text(form.get('payMethod'), 20), partialAmount: coord(form.get('partialAmount')), promiseDate: text(form.get('promiseDate'), 10),
           depositAmount: coord(form.get('depositAmount')),
         },
-      }, photo, proofValue instanceof File ? proofValue : null);
+      }, photos, proofValue instanceof File ? proofValue : null);
     }
     if (action === 'store_point') {
       const visitId = positive(form.get('visitId'));
@@ -109,12 +111,18 @@ export async function POST(req: Request) {
     if (action === 'shopping_done') {
       const shoppingId = positive(form.get('shoppingId'));
       if (!shoppingId) return { ok: false as const, status: 400 as const, error: 'Data tidak valid.' };
-      return finishShopping(actor, tripId, shoppingId, photo);
+      const goods = form.getAll('goods').filter((v): v is File => v instanceof File).slice(0, 6);
+      return finishShopping(actor, tripId, shoppingId, photo, goods);
     }
     if (action === 'pickup_done') {
       const pickupId = positive(form.get('pickupId'));
       if (!pickupId) return { ok: false as const, status: 400 as const, error: 'Data tidak valid.' };
-      return finishPickup(actor, tripId, pickupId, photo);
+      // Satu foto per surat jalan: field `note_<id surat jalan>` (Perbaikan Logistik Tahap 3).
+      const perNote = [...form.entries()].flatMap(([key, value]) => {
+        const noteId = /^note_(\d+)$/.exec(key)?.[1];
+        return noteId && value instanceof File ? [{ noteId: Number(noteId), photo: value }] : [];
+      }).slice(0, 60);
+      return finishPickup(actor, tripId, pickupId, perNote.length ? perNote : photo);
     }
     if (action === 'office_close') return closeByOffice(actor, tripId, String(form.get('reason') ?? '').slice(0, 500), photo);
     return { ok: false as const, status: 400 as const, error: 'Data tidak valid.' };
