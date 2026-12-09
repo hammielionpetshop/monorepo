@@ -6,6 +6,7 @@ import { rupiah } from '../rules/rates';
 import { DEPOSIT_KIND_LABELS, cleanRecordedRef, depositBalance, type DepositKind } from '../rules/store-payments';
 import { reasonProblem, wibClock, wibDate, type IsoDate } from '../rules/trip';
 import { FORBIDDEN, fail, peopleNames } from './data';
+import { kasirRecordHints } from './kasir-records';
 
 // Titipan toko (A1, spec docs/work/specs/2026-11-08-titipan-toko-design.md). Buku logistics.store_deposits (migrasi logistics
 // 0018). Kasir tidak ditulis: pemakaian titipan dicatat Finance di kasir sebagai Pelunasan Piutang lalu ditandai Sudah dicatat.
@@ -112,7 +113,7 @@ export async function recordDepositUse(actor: Actor | null, id: number, ref: str
 export type DepositEntryView = {
   id: number; kind: DepositKind; label: string; amount: number; actual: number | null; checked: boolean; note: string | null; checkNote: string | null;
   trxNumber: string | null; tripId: number | null; tripNumber: string | null; by: string; on: IsoDate; at: string;
-  recorded: { ref: string; on: IsoDate } | null; voided: { reason: string } | null;
+  recorded: { ref: string; on: IsoDate; auto: boolean } | null; voided: { reason: string } | null;
 };
 export type DepositStoreView = {
   customerId: number; store: string; balance: number; waitingCheck: number; entries: DepositEntryView[];
@@ -135,7 +136,7 @@ async function entryViews(rows: Row[]) {
     tripNumber: r.tripId ? tripOf.get(r.tripId) ?? null : null,
     by: (r.createdByEmployeeId != null ? names.get(r.createdByEmployeeId) : null) ?? accountName.get(r.createdByAccountId) ?? '-',
     on: wibDate(r.createdAt), at: wibClock(r.createdAt),
-    recorded: r.recordedAt ? { ref: r.recordedRef ?? '-', on: wibDate(r.recordedAt) } : null,
+    recorded: r.recordedAt ? { ref: r.recordedRef ?? '-', on: wibDate(r.recordedAt), auto: r.recordedAuto } : null,
     voided: r.voidedAt ? { reason: r.voidReason ?? '-' } : null,
   });
 }
@@ -187,7 +188,7 @@ export async function pendingDeposits(actor: Actor | null): Promise<{ rows: Pend
   };
 }
 
-export type DepositUseView = DepositEntryView & { customerId: number; store: string };
+export type DepositUseView = DepositEntryView & { customerId: number; store: string; hint: string | null };
 
 /** Perlu dicatat di kasir › Pakai titipan: belum dicatat, dan 30 terakhir yang sudah dicatat. */
 export async function depositUsesToRecord(actor: Actor | null): Promise<{ waiting: DepositUseView[]; done: DepositUseView[] } | null> {
@@ -198,12 +199,15 @@ export async function depositUsesToRecord(actor: Actor | null): Promise<{ waitin
   ]);
   const all = [...waiting, ...done];
   if (!all.length) return { waiting: [], done: [] };
-  const [view, customers] = await Promise.all([
+  const [view, hints, customers] = await Promise.all([
     entryViews(all),
+    waiting.length ? kasirRecordHints() : null,
     db.execute<{ id: number; name: string }>(sql`select id, name from logistics.pos_customers where id in (${ids([...new Set(all.map((r) => r.customerId))])})`),
   ]);
   const nameOf = new Map(customers.map((c) => [Number(c.id), c.name]));
-  const map = (r: Row): DepositUseView => ({ ...view(r), customerId: r.customerId, store: nameOf.get(r.customerId) ?? '-' });
+  const map = (r: Row): DepositUseView => ({
+    ...view(r), customerId: r.customerId, store: nameOf.get(r.customerId) ?? '-', hint: r.recordedAt ? null : hints?.uses.get(r.id) ?? null,
+  });
   return { waiting: waiting.map(map), done: done.map(map) };
 }
 

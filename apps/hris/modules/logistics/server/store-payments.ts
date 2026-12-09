@@ -13,6 +13,7 @@ import { rupiah } from '../rules/rates';
 import { cleanReturnItems, quantityText, type ReturnItemInput } from '../rules/returned-goods';
 import { addDays, reasonProblem, wibClock, wibDate, type IsoDate } from '../rules/trip';
 import { FORBIDDEN, accountsOf, fail, isUniqueViolation, peopleNames, type Executor } from './data';
+import { kasirRecordHints } from './kasir-records';
 import { runningForCrew } from './driver-trip';
 import { CHECKED_LOCK, paymentChecked } from './money-checks';
 import { canCorrectSelf } from './self-delivery-money';
@@ -145,7 +146,10 @@ export type DecisionView = {
   reason: CutReason | null; reasonLabel: string | null; note: string | null; by: string; on: IsoDate; at: string;
   /** Alasan ubah keputusan terakhir dan berapa kali diubah. */
   changeReason: string | null; changes: number;
-  recorded: { ref: string; by: string; on: IsoDate } | null;
+  /** `auto` = dicentang otomatis oleh pemeriksa kasir (Tahap 3a). */
+  recorded: { ref: string; by: string; on: IsoDate; auto: boolean } | null;
+  /** Tanda "Cocokkan" (Tahap 3a): catatan kasir ada tapi tidak bisa dicentang otomatis. */
+  hint?: string | null;
   /** Pemeriksa kasir (B1+B2): retur BO yang dicatat (nilai dari kasir), atau potong nota sudah terlihat di nominal nota kasir. */
   kasir: KasirSeen | null;
 };
@@ -225,7 +229,9 @@ async function decisionsOf(reportIds: number[], executor: Executor = db) {
       amount: r.amount, reason: r.reason as CutReason | null,
       reasonLabel: r.reason ? CUT_REASON_LABELS[r.reason as CutReason] : null, note: r.note, by: names.get(r.decidedByAccountId) ?? '-',
       on: wibDate(r.decidedAt), at: wibClock(r.decidedAt), changeReason: r.changeReason, changes: mine.length - 1,
-      recorded: r.recordedAt ? { ref: r.recordedRef ?? '-', by: names.get(r.recordedByAccountId ?? 0) ?? '-', on: wibDate(r.recordedAt) } : null,
+      recorded: r.recordedAt ? {
+        ref: r.recordedRef ?? '-', by: r.recordedAuto ? 'otomatis' : names.get(r.recordedByAccountId ?? 0) ?? '-', on: wibDate(r.recordedAt), auto: r.recordedAuto,
+      } : null,
       kasir: kasirOf(r),
     };
   };
@@ -736,9 +742,10 @@ export async function toRecordScreen(actor: Actor | null) {
       .orderBy(desc(reportDecisions.recordedAt)).limit(30),
   ]);
   const reportIds = [...new Set([...waiting, ...done].map((d) => d.reportId))];
-  const [reports, decisionOf] = await Promise.all([
+  const [reports, decisionOf, hints] = await Promise.all([
     reportIds.length ? db.select().from(visitReports).where(inArray(visitReports.id, reportIds)) : [],
     decisionsOf(reportIds),
+    waiting.length ? kasirRecordHints() : null,
   ]);
   const placeOf = await placesOf(reports);
   const reportOf = new Map(reports.map((r) => [r.id, r]));
@@ -753,6 +760,7 @@ export async function toRecordScreen(actor: Actor | null) {
       ...decision, reportId: d.reportId, reportLabel: REPORT_LABELS[r.kind as ReportKind], reportNote: r.note,
       photoUrl: place.photoUrl, tripHref: place.tripHref, tripNumber: place.tripNumber, store: place.store, source: place.source,
       customerId: r.customerId, days, red: !decision.recorded && days > UNRECORDED_RED_DAYS,
+      hint: decision.recorded ? null : hints?.decisions.get(d.id) ?? null,
     };
   };
   const clean = (rows: (ToRecordRow | null)[]) => rows.filter((r): r is ToRecordRow => !!r);

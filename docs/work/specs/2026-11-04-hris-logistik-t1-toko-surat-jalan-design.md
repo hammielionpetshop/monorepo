@@ -458,6 +458,15 @@ Keputusan owner atas butir terbuka (2026-11-05):
 
 **Data.** Migrasi `logistics` 0009: tabel `report_decisions` (keputusan, nota, nominal, alasan, catatan, pemutus, alasan ubah, `replaced_at`, Sudah dicatat + nomor referensi; satu yang berlaku per laporan; tanpa hapus), kolom `visit_payments.promise_date`, `correction_of_id`, `correction_reason`, `recorded_by_account_id`, `replaced_at` (unik per kunjungan hanya untuk baris yang berlaku), jenis laporan `PRICE`. Migrasi `hris` 0046: hak `logistics.note_cut.decide` (Finance) dan `logistics.store_payment.correct` (Kepala Gudang).
 
+**Tahap 3a catat kasir otomatis (owner 2026-12-09).** Pemeriksa `logistics-kasir-check` (tiap 10 menit) juga mencentang
+"Perlu dicatat di kasir" bila catatan kasirnya ditemukan (dibuat sesudah keputusan / pemakaian, belum dibatalkan, belum dipakai
+baris lain): Potong nota = Putihkan Piutang (`WRITE_OFF`) nota itu nominal sama, atau nominal nota kasir turun dari saat dikirim
+tepat sebesar potongan (di luar potongan lain yang dicatat bukan lewat Putihkan); Retur BO = satu Retur Penjualan nota itu (nomor
+retur jadi nomor referensi, nilai tidak dibandingkan); Pakai titipan = Pelunasan Piutang nota itu nominal sama. Dua calon atau
+nominal beda = tidak dicentang, tanda **Cocokkan** di layar; tombol Sudah dicatat tetap ada. Baris otomatis tanpa pencatat
+(`recorded_auto`, `recorded_kasir_key` unik). Migrasi `logistics` 0022: kolom itu + view baca-saja `pos_debt_payments`,
+`pos_debt_write_offs`. Halaman ini belum punya Panduan.
+
 ### 14.3 LT2c Nota berubah di kasir (owner "ok" 2026-11-05)
 
 | # | Keputusan |

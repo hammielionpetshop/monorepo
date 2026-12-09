@@ -121,3 +121,11 @@ CREATE TABLE IF NOT EXISTS petshop.stock_opname_items (
   -- SO verifikasi kantor Tahap 2a (petshop 0085): Hitung Kantor disaksikan + penghitung HRIS.
   office_counted_at timestamp, office_variance_qty integer, office_witnesses varchar(500), counted_by_hris_employee_id integer
 );
+-- Tahap 3a catat kasir otomatis (migrasi logistics 0022): Pelunasan & Putihkan Piutang untuk view logistics.pos_debt_payments,
+-- logistics.pos_debt_write_offs.
+ALTER TABLE petshop.debt_payments ADD COLUMN IF NOT EXISTS debt_id integer;
+ALTER TABLE petshop.debt_payments ADD COLUMN IF NOT EXISTS created_at timestamp NOT NULL DEFAULT now();
+CREATE TABLE IF NOT EXISTS petshop.customer_debt_write_offs (
+  id serial PRIMARY KEY, debt_id integer NOT NULL, customer_id integer NOT NULL, kind varchar(12) NOT NULL, amount integer NOT NULL,
+  reason text NOT NULL DEFAULT '-', created_at timestamp NOT NULL DEFAULT now(), voided_at timestamp
+);

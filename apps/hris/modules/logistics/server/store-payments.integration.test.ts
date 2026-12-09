@@ -247,6 +247,38 @@ describe.skipIf(!ADMIN_URL)('LT1b-3: uang dan laporan di toko', () => {
     expect((await lg.toRecordScreen(finance))!.done.find((d) => d.id === ret.id)!.kasir).toMatchObject({ cancelled: true });
   });
 
+  it('Tahap 3a: potong nota (nota dikurangi) dan Retur BO dicentang otomatis oleh pemeriksa kasir', async () => {
+    const finance = await actorOf(ids.finance);
+    const kenek = await actorOf(ids.kenek);
+    const maju = await visitOf('Toko Maju');
+    expect((await lg.addVisitReport(kenek, tripId, maju.id, { kind: 'DAMAGED', note: '1 sak sobek' }, jpeg())).ok).toBe(true);
+    expect((await lg.addVisitReport(kenek, tripId, maju.id, { kind: 'RETURN', note: '1 dus', items: [{ name: 'Whiskas 1 kg', quantity: 1, unit: 'dus' }] }, jpeg())).ok).toBe(true);
+    const [cutReport, retReport] = (await lg.visitReportsScreen(finance))!.open;
+    const noteId = cutReport.noteOptions[0].id;
+    expect((await lg.decideVisitReport(finance, cutReport.id, { decision: 'CUT', noteId, amount: 10000, reason: 'DAMAGED' })).ok).toBe(true);
+    expect((await lg.decideVisitReport(finance, retReport.id, { decision: 'RETURN_BO', noteId })).ok).toBe(true);
+    // Nota TRX-C sudah 275.000 (potongan 25.000 yang dicatat manual) dan RTR-OK sudah dipakai: belum ada yang cocok.
+    expect(await lg.runKasirRecordCheck()).toEqual({ recorded: 0, unmatched: 0 });
+    // Nota dikurangi 5.000 saja → Cocokkan, tidak dicentang.
+    await sql`update petshop.transactions set payable_amount = 270000 where trx_number = 'TRX-C'`;
+    expect(await lg.runKasirRecordCheck()).toEqual({ recorded: 0, unmatched: 1 });
+    let waiting = (await lg.toRecordScreen(finance))!.waiting;
+    expect(waiting.find((w) => w.decision === 'CUT')!.hint).toContain('tidak sama');
+    await sql`update petshop.transactions set payable_amount = 265000 where trx_number = 'TRX-C'`;
+    const [trx] = await sql`select id from petshop.transactions where trx_number = 'TRX-C'`;
+    await sql`insert into petshop.returns (return_number, transaction_id, total_refund_amount, created_at)
+      values ('RTR-3A', ${trx.id}, 30000, (now() at time zone 'UTC') + interval '1 minute')`;
+    expect(await lg.runKasirRecordCheck()).toEqual({ recorded: 2, unmatched: 0 });
+    waiting = (await lg.toRecordScreen(finance))!.waiting;
+    expect(waiting).toEqual([]);
+    const done = (await lg.toRecordScreen(finance))!.done.filter((d) => d.recorded?.auto);
+    expect(done.map((d) => [d.decision, d.recorded!.by]).sort()).toEqual([['CUT', 'otomatis'], ['RETURN_BO', 'otomatis']]);
+    expect(done.find((d) => d.decision === 'RETURN_BO')).toMatchObject({ recorded: { ref: 'RTR-3A' }, kasir: { kind: 'RETURN', found: true, amount: 30000 } });
+    expect(done.find((d) => d.decision === 'CUT')!.recorded!.ref).toMatch(/^Otomatis: nota TRX-C dikurangi Rp\s?10\.000 di kasir$/);
+    // Diulang aman: catatan kasir yang sudah dipakai tidak dipakai lagi.
+    expect(await lg.runKasirRecordCheck()).toEqual({ recorded: 0, unmatched: 0 });
+  });
+
   it('koreksi cara bayar oleh awak selama trip berjalan; baris lama Diganti; Finance diberi tahu (§14.2 butir 4)', async () => {
     const depan = await visitOf('Toko Depan');
     const kenek = await actorOf(ids.kenek);
