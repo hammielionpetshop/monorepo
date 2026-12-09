@@ -1,6 +1,7 @@
 import { and, asc, eq, ne, sql } from 'drizzle-orm';
-import { branches, departments, positions } from '@petshop/hris-db/schema/access';
+import { branches, departments, positionGrants, positions } from '@petshop/hris-db/schema/access';
 import { db } from '@/lib/db';
+import { BASIC_GRANTS } from '../rules/actions';
 import { can, type Actor } from '../rules/can';
 import { recordAudit, type Tx } from './audit';
 
@@ -236,6 +237,15 @@ export async function savePosition(actor: Actor | null, input: PositionInput): P
         actorAccountId: actor.accountId, entity: 'position', entityId: after.id,
         action: before ? 'update' : 'create', before: before ?? null, after,
       });
+      if (!before && !after.fullAccess) {
+        // Jabatan baru langsung diberi hak dasar diri sendiri (absen, jadwal, profil); tambahan diatur di Hak Akses Jabatan.
+        const basic = Object.entries(BASIC_GRANTS).map(([action, scope]) => ({ positionId: after.id, action, scope: scope! }));
+        await tx.insert(positionGrants).values(basic).onConflictDoNothing();
+        await recordAudit(tx, {
+          actorAccountId: actor.accountId, entity: 'position_grant', entityId: after.id,
+          action: 'create', before: {}, after: Object.fromEntries(basic.map((g) => [g.action, g.scope])),
+        });
+      }
       return { ok: true as const, data: { id: after.id } };
     });
   } catch (error) {

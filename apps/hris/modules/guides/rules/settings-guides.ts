@@ -47,13 +47,13 @@ export const SETTINGS_GUIDES: Record<string, SettingsGuide> = {
       'Pilih bagian yang mau diatur: Cabang, Departemen, atau Jabatan.',
       'Tekan "Tambah" untuk membuat baru, atau tekan barisnya untuk mengubah.',
       'Untuk cabang: isi nama, titik lokasi GPS, dan tautan ke cabang kasir bila ada.',
-      'Untuk jabatan: pilih departemennya. Jabatan baru lahir TANPA hak apa pun; beri haknya di menu "Hak Akses Jabatan".',
+      'Untuk jabatan: pilih departemennya. Jabatan baru otomatis diberi hak dasar diri sendiri (absen, jadwal & kehadiran sendiri, profil, ganti password, Tugas Saya, dll.); hak tambahan diberi di menu "Hak Akses Jabatan".',
       'Simpan.',
     ],
     mistakes: [
       'Data tidak dihapus, hanya dinonaktifkan, supaya riwayat lama tetap terbaca.',
       'Titik lokasi yang salah membuat absen dianggap "di luar lokasi". Salin titik dari Google Maps dengan teliti.',
-      'Lupa memberi hak pada jabatan baru → orangnya bisa login tapi menunya kosong.',
+      'Hak dasar saja = orangnya bisa absen dan melihat data dirinya, tapi menu kerja (kasir, gudang, logistik, dll.) belum ada. Tambahkan hak kerjanya di "Hak Akses Jabatan".',
     ],
   },
   '/settings/access-rights': {
@@ -63,6 +63,7 @@ export const SETTINGS_GUIDES: Record<string, SettingsGuide> = {
     example: 'HR perlu melihat gaji tapi tidak boleh mengubahnya: pilih jabatan HR, centang "lihat gaji", biarkan "ubah gaji" tidak dicentang, lalu simpan.',
     steps: [
       'Pilih jabatan di daftar sebelah kiri.',
+      'Bila muncul kotak kuning "hak dasar belum diberi", tekan "Isi hak dasar" supaya pemegangnya bisa absen dan melihat data dirinya.',
       'Ketik di kotak "Cari tindakan" untuk menemukan hak yang dicari, misalnya "gaji".',
       'Centang hak yang boleh, hilangkan centang yang tidak boleh.',
       'Tekan "Periksa perubahan", baca ringkasannya, lalu tahan tombol "Simpan".',
@@ -71,6 +72,7 @@ export const SETTINGS_GUIDES: Record<string, SettingsGuide> = {
       'Jabatan yang sedang Anda pegang tidak bisa Anda ubah sendiri. Minta Pemilik atau GM lain.',
       'Hak terlalu banyak = orang bisa melihat atau mengubah hal sensitif (gaji, uang). Beri secukupnya.',
       'Pemilik dan GM selalu punya hak penuh; tidak perlu diatur.',
+      'Jabatan tanpa hak "Absen sendiri" membuat pemegangnya tidak bisa absen sama sekali (contoh: jabatan baru yang dibuat sebelum hak dasar otomatis).',
     ],
   },
   '/settings/positions': {
