@@ -135,3 +135,12 @@ CREATE TABLE IF NOT EXISTS petshop.customer_deposit_entries (
   created_by integer, created_at timestamp NOT NULL DEFAULT now(), voided_at timestamp
 );
 ALTER TABLE petshop.debt_payments ADD COLUMN IF NOT EXISTS note varchar(255);
+-- Logistik Tahap 4 (migrasi logistics 0024): isi nota dan PO Internal untuk view logistics.pos_note_items.
+ALTER TABLE petshop.transaction_items ADD COLUMN IF NOT EXISTS product_id integer;
+ALTER TABLE petshop.transaction_items ADD COLUMN IF NOT EXISTS uom_id integer;
+ALTER TABLE petshop.transaction_items ADD COLUMN IF NOT EXISTS qty integer NOT NULL DEFAULT 1;
+ALTER TABLE petshop.inter_branch_transfer_items ADD COLUMN IF NOT EXISTS transfer_id integer;
+ALTER TABLE petshop.inter_branch_transfer_items ADD COLUMN IF NOT EXISTS product_id integer;
+ALTER TABLE petshop.inter_branch_transfer_items ADD COLUMN IF NOT EXISTS uom_id integer;
+ALTER TABLE petshop.inter_branch_transfer_items ADD COLUMN IF NOT EXISTS qty_requested integer NOT NULL DEFAULT 0;
+ALTER TABLE petshop.inter_branch_transfer_items ADD COLUMN IF NOT EXISTS qty_shipped integer NOT NULL DEFAULT 0;

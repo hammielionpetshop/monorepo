@@ -673,7 +673,11 @@ export const tripEndReports = logisticsSchema.table(
   ],
 );
 
-/** Rincian barang retur yang dibawa pulang (spec LT1 §14.1 butir 2): nama + jumlah + satuan, diketik awak. Tidak dihapus. */
+/**
+ * Rincian barang laporan kejadian (spec LT1 §14.1 butir 2, Tahap 4 Logistik): nama + jumlah + satuan. Dipilih dari isi nota
+ * (`note_kind` + `note_item_id` = baris `logistics.pos_note_items`, nama/satuan disalin saat lapor) atau diketik awak untuk
+ * barang yang tidak ada di nota (asal kosong). Tidak dihapus.
+ */
 export const visitReportItems = logisticsSchema.table(
   'visit_report_items',
   {
@@ -682,12 +686,17 @@ export const visitReportItems = logisticsSchema.table(
     name: text('name').notNull(),
     quantity: numeric('quantity', { precision: 12, scale: 2 }).notNull(),
     unit: text('unit').notNull(),
+    /** SALE = `petshop.transaction_items.id`, TRANSFER = `petshop.inter_branch_transfer_items.id`; kosong = diketik. */
+    noteKind: text('note_kind'),
+    noteItemId: integer('note_item_id'),
+    productId: integer('product_id'),
   },
   (t) => [
     index('visit_report_items_report_idx').on(t.reportId),
     check('visit_report_items_name', sql`char_length(btrim(${t.name})) between 2 and 120`),
     check('visit_report_items_unit', sql`char_length(btrim(${t.unit})) between 1 and 20`),
     check('visit_report_items_quantity', sql`${t.quantity} > 0`),
+    check('visit_report_items_source', sql`(${t.noteKind} is null) = (${t.noteItemId} is null) and (${t.noteKind} is null or ${t.noteKind} in ('SALE', 'TRANSFER'))`),
   ],
 );
 

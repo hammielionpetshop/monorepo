@@ -10,10 +10,12 @@ import {
   cleanReport, leftToCollect, promiseOverdue, type CutReason, type Decision, type DecisionInput, type PaymentMethod, type ReportKind,
 } from '../rules/store-payments';
 import { rupiah } from '../rules/rates';
-import { cleanReturnItems, quantityText, type ReturnItemInput } from '../rules/returned-goods';
+import { quantityText } from '../rules/returned-goods';
+import { cleanReportItems, type ReportItemInput } from '../rules/report-items';
 import { addDays, reasonProblem, wibClock, wibDate, type IsoDate } from '../rules/trip';
 import { FORBIDDEN, accountsOf, fail, isUniqueViolation, peopleNames, type Executor } from './data';
 import { kasirRecordHints } from './kasir-records';
+import { visitNoteItems } from './note-items';
 import { runningForCrew } from './driver-trip';
 import { CHECKED_LOCK, paymentChecked } from './money-checks';
 import { canCorrectSelf } from './self-delivery-money';
@@ -93,17 +95,16 @@ export async function recordPayment(
 }
 
 /**
- * Laporan kunjungan sesudah Terkirim (§13.5 butir 4, 5): awak trip Berjalan, foto wajib; kantor diberi tahu. Retur wajib
- * rincian barang (nama, jumlah, satuan) dan pemilik barang = cabang asal surat jalan kunjungan itu (§14.1 butir 2).
+ * Laporan kunjungan sesudah Terkirim (§13.5 butir 4, 5): awak trip Berjalan, foto wajib; kantor diberi tahu. Barang dipilih
+ * dari isi nota kunjungan itu (Logistik Tahap 4), wajib untuk Salah muat / Kurang / Rusak / Retur; pemilik barang retur =
+ * cabang asal surat jalan kunjungan itu (§14.1 butir 2).
  */
 export async function addVisitReport(
   actor: Actor | null, tripId: number, visitId: number,
-  input: { kind?: string | null; note?: string | null; items?: ReturnItemInput[] | null; ownerBranchId?: number | null }, photo: File | null,
+  input: { kind?: string | null; note?: string | null; items?: ReportItemInput[] | null; ownerBranchId?: number | null }, photo: File | null,
 ): Promise<ServiceResult> {
   const clean = cleanReport(input.kind, input.note);
   if (!clean.ok) return fail(400, clean.error);
-  const items = clean.kind === 'RETURN' ? cleanReturnItems(input.items) : null;
-  if (items && !items.ok) return fail(400, items.error);
   const running = await runningForCrew(actor, tripId);
   if (!running.ok) return running;
   const me = actor!;
@@ -111,6 +112,8 @@ export async function addVisitReport(
   if (!visit) return fail(404, 'Kunjungan tidak ditemukan di trip ini.');
   if (visit.customerId == null) return fail(400, 'Laporan kunjungan hanya untuk toko.');
   if (visit.status !== 'DELIVERED') return fail(409, 'Laporan kunjungan dibuat sesudah Terkirim.');
+  const items = cleanReportItems(clean.kind, input.items, await visitNoteItems(visitId));
+  if (!items.ok) return fail(400, items.error);
   let ownerBranchId: number | null = null;
   if (clean.kind === 'RETURN') {
     const origins = [...new Set((await db.execute<{ origin_branch_id: number }>(sql`
@@ -130,7 +133,7 @@ export async function addVisitReport(
       visitId, tripId, customerId, kind: clean.kind, note: clean.note, photoFileId: upload.data.id, carriedBack: clean.kind === 'RETURN',
       ownerBranchId, reportedByEmployeeId: me.personId,
     }).returning({ id: visitReports.id });
-    if (items?.ok) await tx.insert(visitReportItems).values(items.items.map((i) => ({ reportId: row.id, ...i })));
+    if (items.items.length) await tx.insert(visitReportItems).values(items.items.map((i) => ({ reportId: row.id, ...i })));
     await notify(tx, await accountsOf(await listEmployeesWithAnyAction(['logistics.delivery_note.decide', 'logistics.note_cut.decide'])), {
       kind: 'logistics.visit_report', title: `${REPORT_LABELS[clean.kind]}: ${visit.destinationName} (trip ${running.loaded.trip.number})`,
       body: `${clean.note ? `${clean.note}. ` : ''}Finance memutuskan potong nota di Laporan Toko.`,
@@ -476,15 +479,15 @@ export type VisitPaymentView = {
 export type VisitReportView = {
   id: number; kind: ReportKind; label: string; note: string | null; carriedBack: boolean; photoUrl: string; by: string; at: string;
   closed: boolean; closeNote: string | null;
-  /** Rincian barang retur (§14.1 butir 2). */
-  items: { name: string; quantity: string; unit: string }[];
+  /** Rincian barang laporan (§14.1 butir 2; dipilih dari nota sejak Logistik Tahap 4). */
+  items: { name: string; quantity: string; unit: string; fromNote: boolean }[];
   /** Keputusan yang berlaku (§14.2 butir 1). */
   decision: DecisionView | null;
 };
 
 async function itemsOf(reportIds: number[], executor: Executor = db) {
   const rows = reportIds.length ? await executor.select().from(visitReportItems).where(inArray(visitReportItems.reportId, reportIds)).orderBy(visitReportItems.id) : [];
-  return (reportId: number) => rows.filter((r) => r.reportId === reportId).map((r) => ({ name: r.name, quantity: quantityText(r.quantity), unit: r.unit }));
+  return (reportId: number) => rows.filter((r) => r.reportId === reportId).map((r) => ({ name: r.name, quantity: quantityText(r.quantity), unit: r.unit, fromNote: r.noteItemId != null }));
 }
 
 /** Cara bayar + laporan kunjungan untuk tampilan trip (rincian trip, Trip Saya). */
@@ -691,7 +694,7 @@ export async function visitReportsScreen(actor: Actor | null) {
       where l.app_code = 'hris' and l.account_id in (${ids([...new Set(closed.map((r) => r.closedByAccountId!))])})`) : [],
   ]);
   const canDecide = can(actor, 'logistics.note_cut.decide');
-  const [itemsFor, decisionOf] = await Promise.all([itemsOf(all.filter((r) => r.kind === 'RETURN').map((r) => r.id)), decisionsOf(all.map((r) => r.id))]);
+  const [itemsFor, decisionOf] = await Promise.all([itemsOf(all.map((r) => r.id)), decisionsOf(all.map((r) => r.id))]);
   // Pilihan nota hanya untuk laporan yang masih bisa diputuskan / diubah (belum dicatat di kasir).
   const decidable = canDecide ? all.filter((r) => !r.closedAt || (decisionOf(r.id) && !decisionOf(r.id)!.recorded)) : [];
   const options = new Map(await Promise.all(decidable.map(async (r) => [r.id, await notesFor(db, r)] as const)));

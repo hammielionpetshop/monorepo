@@ -507,7 +507,7 @@ function DeliverFlow({ step, onDone }: { step: Extract<Step, { kind: 'deliver' }
 function ReportFlow({ step, onDone }: { step: Extract<Step, { kind: 'report' }>; onDone: (saved: boolean) => void }) {
   return (
     <ReportForm
-      destination={step.visit.destination} origins={step.visit.origins} endpoint="/api/logistics/upload"
+      destination={step.visit.destination} origins={step.visit.origins} items={step.visit.items} endpoint="/api/logistics/upload"
       fields={{ action: 'visit_report', tripId: step.tripId, visitId: step.visit.id }}
       hint="Kantor yang memutuskan potong nota. Retur boleh langsung dibawa pulang." onDone={onDone}
     />
