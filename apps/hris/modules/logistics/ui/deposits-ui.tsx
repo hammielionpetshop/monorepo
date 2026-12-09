@@ -193,9 +193,9 @@ export function DepositUsesToRecord({ waiting, done }: { waiting: DepositUseView
         {waiting.map((w) => (
           <li key={w.id} className="flex flex-wrap items-end justify-between gap-2 rounded-lg border border-line p-2 text-sm">
             <span><b>{w.store}</b> · {w.trxNumber} · <b className="tabular-nums">{rupiah(w.amount)}</b><span className="block text-xs text-ink-muted">{w.on} · {w.by}</span>{w.hint && <span className="block text-xs text-warn-fg">{w.hint}</span>}</span>
-            <span className="flex items-end gap-2">
-              <Input aria-label="Nomor / keterangan" placeholder="No. pelunasan / keterangan" value={ref[w.id] ?? ''} onChange={(e) => setRef({ ...ref, [w.id]: e.target.value })} maxLength={100} className="w-48" />
-              <Button size="sm" loading={busy} disabled={(ref[w.id] ?? '').trim().length < 3} onClick={() => act({ action: 'record_deposit_use', id: w.id, ref: ref[w.id] }, 'Tercatat di kasir.')}>Sudah dicatat</Button>
+            <span className="flex items-end gap-2" data-required-scope>
+              <Input aria-label="Nomor / keterangan" required minLength={3} placeholder="No. pelunasan / keterangan" value={ref[w.id] ?? ''} onChange={(e) => setRef({ ...ref, [w.id]: e.target.value })} maxLength={100} className="w-48" />
+              <Button size="sm" loading={busy} data-check-required onClick={() => act({ action: 'record_deposit_use', id: w.id, ref: ref[w.id] }, 'Tercatat di kasir.')}>Sudah dicatat</Button>
             </span>
           </li>
         ))}
