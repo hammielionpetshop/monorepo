@@ -94,6 +94,7 @@ Owner: repo session state
 
 ## In Progress
 
+- **Cocokkan Hutang Supplier** (Tahap 2 Cek Akhir Bulan, `feat/bo-cocokkan-hutang`, migrasi petshop `0089`, spec `docs/work/specs/2026-12-09-cocokkan-hutang-design.md`): kotak Cocokkan di layar kerja Hutang Supplier, tanda Cocok/Selisih di daftar, Batalkan beralasan, saklar Matikan/Nyalakan (exit plan), hak `payable.reconcile` Owner/GM, Panduan diperbarui. Status: **tayang staging — menunggu uji owner** sesudah integrasi; tanggal badge `new-features` & "Baru (9 Des 2026)" di Panduan diganti tanggal rilis di branch rilis.
 - L1b: spec disetujui owner; klaim path/kunci auth terintegrasi lewat PR #47/#48. Worktree `C:/wt/hris-l1b` memuat migrasi auth 0002 dan layanan sesi/kredensial/HTTP beserta tes DB sintetis PostgreSQL 14. Runtime app belum diubah; detail bukti pada spec L1b.
 - Rilis 1.107.100 masuk main lewat PR #38 (`df1619f5`), sesudah persiapan staging PR #37 (`d0be34a0`). Tree kandidat identik dengan staging; tiga fragment digabung lewat script.
 - CI PR dan main, typecheck root, changelog/migrations check lulus. Owner menyatakan uji shift cocok dan mengizinkan HRIS ikut main. Backup prarilis tervalidasi. Deployment produksi `40863260804` sukses; Backoffice/portal/DB healthy, health publik 200, staging anonim 401 dan job publik 404.

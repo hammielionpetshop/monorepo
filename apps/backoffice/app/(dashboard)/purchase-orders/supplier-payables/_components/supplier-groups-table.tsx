@@ -4,6 +4,7 @@ import { Fragment, useState } from 'react'
 import Link from 'next/link'
 import { formatWIB } from '@petshop/shared'
 import type { SupplierGroup } from '../_lib/payable-state'
+import type { LatestReconcile } from '@/lib/services/supplier-reconcile'
 
 const rupiah = (n: number) => `Rp ${n.toLocaleString('id-ID')}`
 
@@ -16,13 +17,15 @@ interface Props {
   groups: SupplierGroup[]
   /** Saldo supplier (kelebihan retur) per supplier — berlaku untuk semua cabang. */
   creditBySupplier: Map<number, number>
+  /** Cocokkan Hutang: catatan terakhir per "supplierId:branchId"; tidak diisi = tanda disembunyikan. */
+  reconcileByPair?: Record<string, LatestReconcile>
 }
 
 /**
  * Daftar Hutang Supplier per supplier (keputusan owner 8 Des): baris supplier bisa dibuka/ditutup,
  * di bawahnya satu baris per cabang dengan tombol Buka ke layar kerja supplier + cabang itu.
  */
-export function SupplierGroupsTable({ groups, creditBySupplier }: Props) {
+export function SupplierGroupsTable({ groups, creditBySupplier, reconcileByPair }: Props) {
   const [openIds, setOpenIds] = useState<Set<number>>(() => new Set())
   const allOpen = groups.length > 0 && groups.every(g => openIds.has(g.supplierId))
 
@@ -100,7 +103,10 @@ export function SupplierGroupsTable({ groups, creditBySupplier }: Props) {
                   </tr>
                   {open && g.branches.map(b => (
                     <tr key={b.key} className="border-t border-border">
-                      <td className="px-3 py-2 pl-10 text-foreground">{b.branchName}</td>
+                      <td className="px-3 py-2 pl-10 text-foreground">
+                        {b.branchName}
+                        {reconcileByPair && <ReconcileTag latest={reconcileByPair[`${b.supplierId}:${b.branchId}`]} />}
+                      </td>
                       <td className="px-3 py-2 text-right">
                         {b.billCount}
                         {b.waitingCount > 0 && <span className="block text-xs text-amber-700">+{b.waitingCount} menunggu faktur</span>}
@@ -146,5 +152,16 @@ function RemainingCell({ remaining, waitingEstimate, bold }: { remaining: number
         <span className="block text-xs font-normal text-amber-700">+ ≈ {rupiah(waitingEstimate)} perkiraan</span>
       )}
     </td>
+  )
+}
+
+/** Tanda hasil Cocokkan Hutang terakhir untuk satu supplier × cabang. */
+function ReconcileTag({ latest }: { latest: LatestReconcile | undefined }) {
+  if (!latest) return <span className="block text-xs text-muted-foreground">Belum dicocokkan</span>
+  const date = new Date(`${latest.asOfDate}T12:00:00+07:00`).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })
+  return latest.status === 'MATCHED' ? (
+    <span className="block text-xs font-medium text-emerald-700">Cocok per {date}</span>
+  ) : (
+    <span className="block text-xs font-medium text-red-700">Selisih {rupiah(Math.abs(latest.difference))} per {date}</span>
   )
 }

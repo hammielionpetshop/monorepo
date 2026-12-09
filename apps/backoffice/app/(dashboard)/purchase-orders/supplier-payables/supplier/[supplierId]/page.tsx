@@ -6,6 +6,8 @@ import { db, paymentMethods, suppliers, branches, eq, ne, asc } from '@/lib/db'
 import { SupplierPayablesClient } from '../../_components/supplier-payables-client'
 import { SupplierPayablesWorkGuide } from '../../_components/supplier-payables-guide'
 import { loadSupplierPayables } from '../../_lib/load-supplier-payables'
+import { SupplierReconcileSection } from '../../_components/supplier-reconcile-section'
+import { isSupplierReconcileEnabled, listSupplierReconciliations } from '@/lib/services/supplier-reconcile'
 
 export const dynamic = 'force-dynamic'
 
@@ -48,6 +50,9 @@ export default async function SupplierPayableWorkPage({
     .where(ne(paymentMethods.type, 'DEBT'))
     .orderBy(asc(paymentMethods.id))
 
+  const reconcileEnabled = await isSupplierReconcileEnabled()
+  const reconcileRecords = reconcileEnabled ? await listSupplierReconciliations(supplier.id, branchId) : []
+
   return (
     <div className="p-6 space-y-6">
       <div>
@@ -65,6 +70,17 @@ export default async function SupplierPayableWorkPage({
           <SupplierPayablesWorkGuide />
         </div>
       </div>
+      {reconcileEnabled && (
+        <SupplierReconcileSection
+          supplierId={supplier.id}
+          supplierName={supplier.name}
+          branchId={branchId}
+          branchName={branchName}
+          canReconcile={hasPermission(payload, 'payable.reconcile')}
+          today={todayWibDate()}
+          records={reconcileRecords}
+        />
+      )}
       <SupplierPayablesClient
         payables={payables}
         canPay={hasPermission(payload, 'payable.pay')}

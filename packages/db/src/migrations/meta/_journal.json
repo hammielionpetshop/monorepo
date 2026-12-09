@@ -624,6 +624,13 @@
       "when": 1796900000000,
       "tag": "0088_month_end_position_stock_sources",
       "breakpoints": true
+    },
+    {
+      "idx": 89,
+      "version": "7",
+      "when": 1797000000000,
+      "tag": "0089_supplier_reconciliations",
+      "breakpoints": true
     }
   ]
 }
