@@ -276,6 +276,28 @@ export function isActionName(value: string): value is ActionName {
 export const SCOPES = ['SELF', 'BRANCH', 'DEPARTMENT', 'ALL'] as const;
 export type Scope = (typeof SCOPES)[number];
 
+/**
+ * Hak dasar diri sendiri (perbaikan Logistik Tahap 2, owner 9 Des 2026): diberikan otomatis ke jabatan baru supaya
+ * pemegangnya langsung bisa absen, melihat jadwal/profil, dan memakai menu Saya. Isinya sama dengan hak dasar
+ * Driver/Kenek di produksi (kasus jabatan Helper 0 hak, Dede tidak bisa absen).
+ */
+export const BASIC_GRANTS: Readonly<Partial<Record<ActionName, Scope>>> = {
+  'profile.view': 'SELF',
+  'contact.update_own': 'SELF',
+  'identity_change.request': 'SELF',
+  'own_account.manage': 'SELF',
+  'login_history.view_own': 'SELF',
+  'extra_rights.view': 'SELF',
+  'report_guide.view': 'ALL',
+  'attendance.my_schedule.view': 'SELF',
+  'attendance.self.check': 'SELF',
+  'attendance.my_recap.view': 'SELF',
+  'task.self.report': 'SELF',
+  'performance.self.view': 'SELF',
+  'promo.report': 'SELF',
+  'meeting.read': 'SELF',
+};
+
 export const SCOPE_LABELS: Record<Scope, string> = {
   SELF: 'Diri sendiri',
   BRANCH: 'Cabangnya',
