@@ -21,7 +21,7 @@ klaimnya mengikuti integrasi aturan ke `staging`, tanpa update langsung ke `main
 
 | Aliran | Pemegang |
 |---|---|
-| `petshop` | — |
+| `petshop` | feat/bo-cocokkan-hutang (Claude, 2026-12-09) — 0089 |
 | `auth` | — |
 | `logistics` | feat/hris-catat-kasir-otomatis (Claude, 2026-12-09) |
 | `hris` | — |
@@ -38,6 +38,7 @@ pengambil = sudah dipetakan, belum dikerjakan.
 
 | Branch | Siapa | Domain | Path utama | Mulai |
 |---|---|---|---|---|
+| feat/bo-cocokkan-hutang | Claude (owner) | Keuangan & kas + Purchase order: Cocokkan Hutang Supplier dengan rekap supplier (Tahap 2 Cek Akhir Bulan) — catatan Cocok/Selisih per supplier×cabang per tanggal, centang nota, isi No. Faktur, Batalkan beralasan, saklar matikan fitur; migrasi petshop `0089` | `purchase-orders/supplier-payables/**`, `api/bo/supplier-payables/**`, `lib/services/supplier-reconcile*`, `packages/db/src/schema/supplier_reconciliations.ts` + satu baris `schema/index.ts`, `packages/db/src/migrations/0089_*` + meta, satu konstanta `lib/authz.ts`, `packages/db/src/seed/permissions.ts`, satu baris `lib/new-features.ts`, `changelog.d/`, `docs/work/specs/2026-12-09-cocokkan-hutang-design.md` | 2026-12-09 |
 | feat/hris-catat-kasir-otomatis | Claude (owner) | HRIS Logistik Perlu dicatat di kasir: potong nota / retur BO / pakai titipan dicentang otomatis bila kasir sudah mencatat (Tahap 3a; dasar branch feat/hris-surat-jalan-mulai-pakai atas perintah owner — rilis Logistik tahap 1–5 sekaligus) | `apps/hris/modules/logistics/{server,rules,ui}/{store-payments,store-deposits,kasir-changes,kasir-records,to-record*,deposits-ui}*`, `apps/hris/modules/logistics/index.ts`, `apps/hris/app/**/logistics/cashier-entries/**`, `apps/hris/modules/shared/server/jobs.ts`, `packages/logistics/src/schema/index.ts`, `packages/logistics/src/migrations/0022_*` + `meta/_journal.json`, `packages/hris-db/test-stubs/petshop-pos.sql`, spec LT1 §14.2 | 2026-12-09 |
 
 
