@@ -23,7 +23,7 @@ klaimnya mengikuti integrasi aturan ke `staging`, tanpa update langsung ke `main
 |---|---|
 | `petshop` | — |
 | `auth` | — |
-| `logistics` | `feat/hris-logistik-alur-toko` (0026) |
+| `logistics` | `feat/hris-logistik-pesan-trip` (0026–0027; 0026 dari feat/hris-logistik-alur-toko di bawahnya) |
 | `hris` | — |
 
 Satu pemegang per aliran; semua branch terintegrasi ke `staging` (`dev_hris` pensiun 2026-12-08).
@@ -38,6 +38,7 @@ pengambil = sudah dipetakan, belum dikerjakan.
 
 | Branch | Siapa | Domain | Path utama | Mulai |
 |---|---|---|---|---|
+| feat/hris-logistik-pesan-trip | Claude (owner) | HRIS Perbaikan Logistik Tahap 5 (P7 pesan dua arah kantor ↔ awak trip: jendela penuh, tahan "Sudah saya baca", langkah driver terkunci sampai dibaca, balasan bebas, kantor lihat jam baca + peringatan belum dibaca); migrasi logistics 0027; BERTUMPUK di atas feat/hris-logistik-alur-toko atas izin owner; owner 10 Des: kode belum masuk staging sampai semua tahap tuntas | `packages/logistics/src/**`, `apps/hris/modules/logistics/**`, `apps/hris/app/api/logistics/**`, `apps/hris/changelog.d/feat-hris-logistik-pesan-trip.md` | 2026-12-10 |
 | feat/hris-logistik-alur-toko | Claude (owner) | HRIS Perbaikan Logistik Tahap 4 (P6 alur kunjungan toko berurutan: Foto bongkar → Cara bayar → Ada masalah? → jenis + barang; jenis baru Salah nota; P9 tulisan "Langkah x dari y" + apa yang difoto di layar driver); migrasi logistics 0026 (jenis Salah nota); BERTUMPUK di atas feat/hris-logistik-banyak-foto atas izin owner; owner 10 Des: kode belum masuk staging sampai semua tahap tuntas | `packages/logistics/src/**`, `apps/hris/modules/logistics/**`, `apps/hris/changelog.d/feat-hris-logistik-alur-toko.md` | 2026-12-10 |
 
 
