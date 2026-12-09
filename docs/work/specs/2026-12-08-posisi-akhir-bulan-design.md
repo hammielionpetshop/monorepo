@@ -100,3 +100,11 @@ Uji owner berikutnya (2026-12-09): tanda kuning "N asal" dan deretan nama dinila
 dari contoh kanvas: kolom Asal = asal bernilai terbesar + "+N lainnya" (redup) + garis warna tipis (biru supplier,
 oranye kiriman cabang, abu-abu tanpa asal; `SOURCE_COLOR` di `month-end-position-sources.ts`); seluruh baris produk
 ≥2 asal bisa diklik; rincian per asal di panel lebih gelap dengan warna, keterangan jenis, persen, jumlah & nilai.
+
+## Rilis
+
+Status: tayang staging f860b1b2 (semua bagian: satuan besar, Lihat Posisi Saat Ini, Batalkan, asal stok, kolom Asal ide 1),
+lolos uji owner di staging 2026-12-09 ("ok sudah aman, saya sudah check"; skenario tidak dirinci). Dirilis Backoffice
+1.107.160 (migrasi petshop `0086`–`0088`) — tayang produksi, menunggu uji coba di toko. Catatan otomatis pertama: 1 Januari
+2027 pukul 00.05 WIB (posisi 31 Desember 2026). Berikutnya: Tahap 2 Cocokkan Hutang Supplier; Tahap 5 tambal jejak kirim
+Gudang→toko terpisah.
