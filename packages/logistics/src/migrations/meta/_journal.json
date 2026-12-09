@@ -183,6 +183,13 @@
       "when": 1796855459022,
       "tag": "0025_lt9_banyak_foto",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1796857449609,
+      "tag": "0026_lt10_salah_nota",
+      "breakpoints": true
     }
   ]
 }

@@ -539,7 +539,7 @@ export const visitReports = logisticsSchema.table(
     returnPickupId: integer('return_pickup_id').references((): AnyPgColumn => returnPickups.id),
     /** Kosong hanya untuk tujuan antar sendiri nota Umum. */
     customerId: integer('customer_id'),
-    /** WRONG_ITEM, SHORT, DAMAGED, PRICE (harga beda, LT2b), RETURN, OTHER. */
+    /** WRONG_ITEM, WRONG_NOTE (salah nota, Perbaikan Logistik Tahap 4), SHORT, DAMAGED, PRICE (harga beda, LT2b), RETURN, OTHER. */
     kind: text('kind').notNull(),
     note: text('note'),
     photoFileId: uuid('photo_file_id').notNull(),
@@ -561,7 +561,7 @@ export const visitReports = logisticsSchema.table(
       or (${t.visitId} is null and ${t.tripId} is null and ${t.selfStopId} is not null and ${t.selfTripId} is not null and ${t.returnPickupId} is null)
       or (${t.visitId} is null and ${t.tripId} is not null and ${t.customerId} is not null and ${t.selfStopId} is null and ${t.selfTripId} is null
         and ${t.returnPickupId} is not null and ${t.kind} = 'RETURN')`),
-    check('visit_reports_kind', sql`${t.kind} in ('WRONG_ITEM', 'SHORT', 'DAMAGED', 'PRICE', 'RETURN', 'OTHER') and (${t.kind} not in ('OTHER', 'PRICE') or ${t.note} is not null)`),
+    check('visit_reports_kind', sql`${t.kind} in ('WRONG_ITEM', 'WRONG_NOTE', 'SHORT', 'DAMAGED', 'PRICE', 'RETURN', 'OTHER') and (${t.kind} not in ('OTHER', 'PRICE', 'WRONG_NOTE') or ${t.note} is not null)`),
     check('visit_reports_carried', sql`${t.carriedBack} = (${t.kind} = 'RETURN')`),
     check('visit_reports_closed', sql`(${t.closedAt} is null) = (${t.closeNote} is null) and (${t.closedAt} is null) = (${t.closedByAccountId} is null)`),
   ],

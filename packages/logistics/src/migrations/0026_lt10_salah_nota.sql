@@ -1,0 +1,2 @@
+ALTER TABLE "logistics"."visit_reports" DROP CONSTRAINT "visit_reports_kind";--> statement-breakpoint
+ALTER TABLE "logistics"."visit_reports" ADD CONSTRAINT "visit_reports_kind" CHECK ("logistics"."visit_reports"."kind" in ('WRONG_ITEM', 'WRONG_NOTE', 'SHORT', 'DAMAGED', 'PRICE', 'RETURN', 'OTHER') and ("logistics"."visit_reports"."kind" not in ('OTHER', 'PRICE', 'WRONG_NOTE') or "logistics"."visit_reports"."note" is not null));-- Perbaikan Logistik Tahap 4 (owner 9 Des 2026): jenis laporan kunjungan Salah nota (toko pesan barang A, nota tertulis B); catatan wajib.
