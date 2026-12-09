@@ -13,6 +13,7 @@ import { LOAD_MAX_PHOTOS, LOAD_NOTE_DAYS, LOAD_STATUS_TONES, type LoadPhotoKind 
 import { rupiah } from '../rules/rates';
 import type { CandidateNote, LoadBranch, LoadPhotoView, LoadReportListRow, LoadReportTab, loadReportDetail } from '../server/load-reports';
 import { LiveCamera } from './capture';
+import { PhotoLink, PhotoPopup } from './photo-popup';
 
 const selectClass = 'min-h-9 rounded-lg border border-line bg-surface px-3 text-sm';
 const TAB_LABELS: Record<LoadReportTab, string> = { DRAFT: 'Proses', DONE: 'Selesai', CANCELLED: 'Batal' };
@@ -194,10 +195,10 @@ function PhotoGrid({ photos, onRemove }: { photos: LoadPhotoView[]; onRemove?: (
     <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
       {photos.map((p) => (
         <li key={p.id} className="space-y-1">
-          <a href={p.url} target="_blank" rel="noreferrer">
+          <PhotoPopup src={p.url} alt={p.label} className="block w-full">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={p.url} alt={p.label} className="aspect-[4/3] w-full rounded-lg bg-black object-cover" />
-          </a>
+            <img src={p.url} alt={p.label} loading="lazy" className="aspect-[4/3] w-full rounded-lg bg-black object-cover" />
+          </PhotoPopup>
           <p className="text-xs text-ink-muted">{p.by} · {p.at}{p.late && <> · <Badge tone="warn">susulan</Badge></>}</p>
           {onRemove && <Button size="sm" variant="secondary" onClick={() => onRemove(p)}>Buang</Button>}
         </li>
@@ -310,7 +311,7 @@ export function LoadReportDetailScreen({ report }: { report: Detail }) {
         <details>
           <summary className="cursor-pointer text-sm text-ink-muted">Foto yang dibuang selama Proses ({report.removedPhotos.length})</summary>
           <ul className="mt-2 space-y-1 text-sm text-ink-muted">
-            {report.removedPhotos.map((p) => <li key={p.id}>{p.label} · {p.by} · {p.at} · dibuang {p.removed} · <a href={p.url} target="_blank" rel="noreferrer" className="underline">Lihat</a></li>)}
+            {report.removedPhotos.map((p) => <li key={p.id}>{p.label} · {p.by} · {p.at} · dibuang {p.removed} · <PhotoLink href={p.url} label="Lihat" /></li>)}
           </ul>
         </details>
       )}

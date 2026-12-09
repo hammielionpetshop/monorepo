@@ -96,6 +96,21 @@ export async function deliveryNotesScreen(actor: Actor | null, filter: NotesFilt
   const [routeList, reopenDays] = await Promise.all([deliveryRoutes(), settingOn<number>('logistics.reopen_days', today)]);
   const order = NEWEST_FIRST.includes(filter.tab) ? sql`desc` : sql`asc`;
   const routeName = new Map(routeList.map((r) => [r.id, r.name]));
+  // Saringan cabang asal / rute / cari dijalankan di SQL SEBELUM batas 300 baris (perbaikan Logistik Tahap 1, bug 9 Des 2026:
+  // dulu disaring sesudah mengambil 300 nota terlama, sehingga nota baru tidak pernah ketemu).
+  const q = filter.q.trim();
+  const like = `%${q.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
+  const saleWhere = sql.join([
+    filter.originId == null ? sql`true` : sql`s.branch_id = ${filter.originId}`,
+    filter.routeId == null ? sql`true` : sql`st.default_route_id = ${filter.routeId}`,
+    q ? sql`(s.trx_number ilike ${like} or c.name ilike ${like})` : sql`true`,
+  ], sql` and `);
+  // PO Internal tidak punya rute bawaan: saringan rute = tanpa PO Internal (sama seperti sebelumnya).
+  const transferWhere = sql.join([
+    filter.originId == null ? sql`true` : sql`p.source_branch_id = ${filter.originId}`,
+    filter.routeId == null ? sql`true` : sql`false`,
+    q ? sql`(p.ibt_number ilike ${like} or p.destination_branch_name ilike ${like})` : sql`true`,
+  ], sql` and `);
 
   const [sales, transfers, counts, origins] = await Promise.all([
     db.execute<{
@@ -114,7 +129,7 @@ export async function deliveryNotesScreen(actor: Actor | null, filter: NotesFilt
       ${onTrip}
       ${lastEvent}
       where s.trx_on >= ${from}::date and s.status in (${inList(SALE_STATUSES[filter.tab])}) and ${hrisFilter(filter.tab)}
-        and ${cutoverFilter(filter.tab, salePre, PAY_STATE)}
+        and ${cutoverFilter(filter.tab, salePre, PAY_STATE)} and ${saleWhere}
       order by s.trx_on ${order}, s.trx_number ${order} limit ${LIST_LIMIT}`),
     db.execute<{
       id: number; ibt_number: string; source_branch_id: number; source_branch_name: string; destination_branch_name: string; status: string; created_on: string;
@@ -127,7 +142,7 @@ export async function deliveryNotesScreen(actor: Actor | null, filter: NotesFilt
       ${onTrip}
       ${lastEvent}
       where p.created_on >= ${from}::date and p.status in (${inList(TRANSFER_STATUSES[filter.tab])}) and ${hrisFilter(filter.tab)}
-        and ${cutoverFilter(filter.tab, transferPre, null)}
+        and ${cutoverFilter(filter.tab, transferPre, null)} and ${transferWhere}
       order by p.created_on ${order}, p.ibt_number ${order} limit ${LIST_LIMIT}`),
     db.execute<{ kind: NoteKind; status: string; hris_status: string | null; pre: boolean; pay: PayState; n: number }>(sql`
       select 'SALE' as kind, s.status, dn.status as hris_status, ${salePre} as pre, ${PAY_STATE} as pay, count(*)::int as n from logistics.pos_truck_sales s
@@ -193,11 +208,7 @@ export async function deliveryNotesScreen(actor: Actor | null, filter: NotesFilt
   ];
   const loads = await loadPhotoStates(rows.filter((r) => r.kind === 'SALE').map((r) => ({ transactionId: r.id, originBranchId: r.originId })));
   rows = rows.map((r) => (r.kind === 'SALE' ? { ...r, load: loads.get(r.id) ?? null } : r));
-  const q = filter.q.trim().toLowerCase();
-  rows = rows.filter((r) => (filter.originId == null || r.originId === filter.originId)
-    && (filter.routeId == null || r.routeId === filter.routeId)
-    && (!q || r.number.toLowerCase().includes(q) || r.destination.toLowerCase().includes(q)))
-    .sort(NEWEST_FIRST.includes(filter.tab) ? (a, b) => compareQueue(b, a) : compareQueue);
+  rows = rows.sort(NEWEST_FIRST.includes(filter.tab) ? (a, b) => compareQueue(b, a) : compareQueue);
 
   return {
     tab: filter.tab,

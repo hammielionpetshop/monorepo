@@ -20,6 +20,7 @@ import type { SelfDeliveryScreenData, SelfStopView, SelfTask, SelfTripView } fro
 import { LiveCamera, photoForm, readLocation } from './capture';
 import { PaymentCorrectForm, PromiseField, defaultPromise } from './payment-correct';
 import { ReportForm } from './report-form';
+import { PhotoLink } from './photo-popup';
 
 const API = '/api/logistics/self-delivery';
 type Step =
@@ -204,7 +205,7 @@ function StopHead({ stop }: { stop: SelfStopView }) {
           {stop.reports.map((r) => (
             <li key={r.id}>
               <Badge tone="warn">{r.label}</Badge>{r.note ? ` ${r.note}` : ''}{' '}
-              <a className="text-brand underline" href={r.photoUrl} target="_blank" rel="noreferrer">foto</a>
+              <PhotoLink href={r.photoUrl} label="foto" className="text-brand" />
               {r.closeNote ? <span className="text-ink-muted"> · {r.closeNote}</span> : <span className="text-ink-muted"> · menunggu keputusan Finance</span>}
             </li>
           ))}
@@ -263,15 +264,15 @@ export function TripSummary({ trip, showPj = false, open = false, stopExtra }: {
         {trip.gapReason && <p className="text-xs">Selisih {trip.gapMinutes} menit: {trip.gapReason}</p>}
         {trip.cashReceived && <p className="text-xs">Tunai diterima {trip.cashReceived.by}, {trip.cashReceived.at}</p>}
         <div className="flex flex-wrap gap-2 text-xs">
-          <a className="text-brand underline" href={trip.pickupUrl} target="_blank" rel="noreferrer">Foto 1</a>
-          {trip.returnUrl && <a className="text-brand underline" href={trip.returnUrl} target="_blank" rel="noreferrer">Foto 3</a>}
+          <PhotoLink href={trip.pickupUrl} label="Foto 1" className="text-brand" />
+          {trip.returnUrl && <PhotoLink href={trip.returnUrl} label="Foto 3" className="text-brand" />}
         </div>
         {trip.stops.map((s) => (
           <div key={s.id} className="rounded border border-line p-2">
             <StopHead stop={s} />
             <div className="flex gap-2 text-xs">
-              {s.photoUrl && <a className="text-brand underline" href={s.photoUrl} target="_blank" rel="noreferrer">Foto 2</a>}
-              {s.proofUrl && <a className="text-brand underline" href={s.proofUrl} target="_blank" rel="noreferrer">Bukti transfer</a>}
+              {s.photoUrl && <PhotoLink href={s.photoUrl} label="Foto 2" className="text-brand" />}
+              {s.proofUrl && <PhotoLink href={s.proofUrl} label="Bukti transfer" className="text-brand" />}
             </div>
             {s.decision && <p className="text-xs">Keputusan: <b>{s.decision.label}</b>{s.decision.reason ? ` · ${s.decision.reason}` : ''} · {s.decision.at}</p>}
             {stopExtra?.(s)}

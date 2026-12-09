@@ -12,6 +12,7 @@ import { postJson } from '@/lib/post-json';
 import type { ReceiptResult } from '../rules/returned-goods';
 import type { ReturnedGoodsRow } from '../server/returned-goods';
 import { LiveCamera, photoForm } from './capture';
+import { PhotoLink } from './photo-popup';
 
 const STEP_LABELS = { WAREHOUSE: 'Diterima di Gudang', OWNER: 'Diterima cabang pemilik' } as const;
 
@@ -36,11 +37,11 @@ function GoodsCard({ row, onReceive }: { row: ReturnedGoodsRow; onReceive?: (row
               {row.items.map((i, n) => <li key={n}>{i.name}: <span className="tabular-nums">{i.quantity}</span> {i.unit}</li>)}
             </ul>
           )}
-          {row.reportPhoto && <a href={row.reportPhoto} target="_blank" rel="noreferrer" className="text-sm underline">Foto retur</a>}
+          {row.reportPhoto && <PhotoLink href={row.reportPhoto} label="Foto retur" className="text-sm" />}
           {row.receipts.map((r) => (
             <p key={r.step} className="text-sm text-ink-muted">
               {STEP_LABELS[r.step]}: <b className={r.result === 'MISMATCH' ? 'text-danger' : ''}>{r.label}</b> · {r.by} · {r.on} {r.at}
-              {r.note && <> · {r.note}</>} · <a href={r.photoUrl} target="_blank" rel="noreferrer" className="underline">Foto</a>
+              {r.note && <> · {r.note}</>} · <PhotoLink href={r.photoUrl} label="Foto" />
             </p>
           ))}
         </div>

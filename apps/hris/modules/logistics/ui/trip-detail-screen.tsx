@@ -17,6 +17,7 @@ import { LiveCamera, photoForm } from './capture';
 import { TripCardView } from './trip-card';
 import { ReasonDialog, TripReturnPickups } from './return-pickups-ui';
 import type { ReturnPickupView } from '../server/return-pickups';
+import { PhotoLink, PhotoPopup } from './photo-popup';
 
 type Option = { id: number; name: string };
 type Props = {
@@ -140,7 +141,7 @@ export function TripDetailScreen(props: Props) {
       {props.cancel && <Alert tone="danger" title="Trip dibatalkan">{props.cancel.reason}</Alert>}
       {props.officeClose && (
         <Alert tone="warn" title="Ditutup kantor">
-          {props.officeClose.reason}{props.officeClose.photoUrl && <> · <a href={props.officeClose.photoUrl} target="_blank" rel="noreferrer" className="underline">Lihat foto</a></>}
+          {props.officeClose.reason}{props.officeClose.photoUrl && <> · <PhotoLink href={props.officeClose.photoUrl} label="Lihat foto" /></>}
         </Alert>
       )}
 
@@ -168,27 +169,27 @@ export function TripDetailScreen(props: Props) {
           ) : <p className="text-sm text-ink-muted">Belum berangkat.</p>}
           {props.crewPhotoUrl && (
             // eslint-disable-next-line @next/next/no-img-element
-            <a href={props.crewPhotoUrl} target="_blank" rel="noreferrer"><img src={props.crewPhotoUrl} alt="Foto awak saat berangkat" className="max-h-64 rounded-lg" /></a>
+            <PhotoPopup src={props.crewPhotoUrl} alt="Foto awak saat berangkat"><img src={props.crewPhotoUrl} alt="Foto awak saat berangkat" className="max-h-64 rounded-lg" /></PhotoPopup>
           )}
           {card.readyAt && <p className="text-sm">Siap Kirim {card.readyAt}.</p>}
           {card.headingHomeAt && (
             <p className="text-sm">
               Menuju Garasi {card.headingHomeAt}{card.earlyFinish ? ` · Selesai lebih awal: ${card.earlyFinish}` : ''}
-              {props.emptyBedPhotoUrl && <> · <a href={props.emptyBedPhotoUrl} target="_blank" rel="noreferrer" className="underline">Foto bak</a></>}
+              {props.emptyBedPhotoUrl && <> · <PhotoLink href={props.emptyBedPhotoUrl} label="Foto bak" /></>}
             </p>
           )}
           {props.arrive && (
             <p className="text-sm">
               Sampai Garasi {card.finishedAt} (ditekan {props.arrive.by}){props.arrive.distanceM != null ? `, ${props.arrive.distanceM} m dari titik garasi` : ''}
               {props.arrive.fenceOff && <span className="ml-1"><Badge tone="warn">pagar uji mati</Badge></span>}
-              {props.fuelGaugePhotoUrl && <> · <a href={props.fuelGaugePhotoUrl} target="_blank" rel="noreferrer" className="underline">Foto amper</a></>}
+              {props.fuelGaugePhotoUrl && <> · <PhotoLink href={props.fuelGaugePhotoUrl} label="Foto amper" /></>}
             </p>
           )}
           {card.status === 'DONE' && (props.endReport ? (
             <div className="rounded-lg border border-line p-2 text-sm">
               <p className="font-medium">Laporan Pulang ({props.endReport.by}, {props.endReport.at})</p>
               <p>Mobil: {props.endReport.conditionLabel}{props.endReport.conditionNote ? ` — ${props.endReport.conditionNote}` : ''}
-                {props.endReport.photoUrl && <> · <a href={props.endReport.photoUrl} target="_blank" rel="noreferrer" className="underline">Foto</a></>}</p>
+                {props.endReport.photoUrl && <> · <PhotoLink href={props.endReport.photoUrl} label="Foto" /></>}</p>
               <p>Bensin besok: {props.endReport.fuel ? `perlu, ± Rp${new Intl.NumberFormat('id-ID').format(props.endReport.fuel)}` : 'tidak perlu'}</p>
               {props.endReport.problemNote && <p>Masalah: {props.endReport.problemNote}</p>}
             </div>
@@ -219,7 +220,7 @@ export function TripDetailScreen(props: Props) {
                   <span>
                     {s.name} <Badge tone={SHOP_STATUS[s.status].tone}>{SHOP_STATUS[s.status].label}</Badge>
                     {s.doneAt ? ` ${s.doneAt}` : ''}{s.dropReason ? ` · ${s.dropReason}` : ''}
-                    {s.receiptUrl && <> · <a href={s.receiptUrl} target="_blank" rel="noreferrer" className="underline">Foto nota</a></>}
+                    {s.receiptUrl && <> · <PhotoLink href={s.receiptUrl} label="Foto nota" /></>}
                   </span>
                   {props.canManage && card.status === 'RUNNING' && s.status === 'OPEN' && (
                     <Button size="sm" variant="ghost" onClick={() => open({ kind: 'drop_shopping', shoppingId: s.id, name: s.name })}>Tidak jadi</Button>

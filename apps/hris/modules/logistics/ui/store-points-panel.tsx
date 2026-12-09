@@ -12,6 +12,7 @@ import { useToast } from '@/components/ui/toast';
 import { postJson } from '@/lib/post-json';
 import { POINT_STATUS_TONES } from '../rules/store-points';
 import type { PointRow } from '../server/store-points';
+import { PhotoLink } from './photo-popup';
 
 function PointLine({ row }: { row: PointRow }) {
   return (
@@ -19,7 +20,7 @@ function PointLine({ row }: { row: PointRow }) {
       <a href={row.mapUrl} target="_blank" rel="noreferrer" className="underline">Buka peta</a>
       <span className="text-ink-muted tabular-nums">{row.latitude.toFixed(6)}, {row.longitude.toFixed(6)}</span>
       {row.accuracyM != null && <span className="text-ink-muted">· akurasi {row.accuracyM} m</span>}
-      {row.photoUrl && <a href={row.photoUrl} target="_blank" rel="noreferrer" className="underline">Foto depan toko</a>}
+      {row.photoUrl && <PhotoLink href={row.photoUrl} label="Foto depan toko" />}
     </span>
   );
 }

@@ -14,6 +14,7 @@ import { rupiah } from '../rules/rates';
 import { CUT_REASONS, DECISION_LABELS, cleanDecision, cutReasonOf, type CutReason, type Decision } from '../rules/store-payments';
 import type { ReportRow } from '../server/store-payments';
 import { KasirSeenBadge } from './kasir-seen';
+import { PhotoLink } from './photo-popup';
 
 function DecisionLine({ row }: { row: ReportRow }) {
   const d = row.decision;
@@ -55,7 +56,7 @@ function ReportCard({ row, onDecide }: { row: ReportRow; onDecide?: (row: Report
           {row.items.length > 0 && (
             <ul className="list-disc pl-5 text-sm">{row.items.map((i, n) => <li key={n}>{i.name}: {i.quantity} {i.unit}{i.fromNote ? '' : ' (di luar nota)'}</li>)}</ul>
           )}
-          <a href={row.photoUrl} target="_blank" rel="noreferrer" className="text-sm underline">Foto</a>
+          <PhotoLink href={row.photoUrl} label="Foto" className="text-sm" />
           <DecisionLine row={row} />
           {row.own && onDecide === undefined && !row.closed && <p className="text-xs text-ink-muted">Laporan Anda sendiri diputuskan orang lain.</p>}
         </div>

@@ -5,6 +5,28 @@ Semua perubahan HRIS yang sudah dirilis ke produksi. Ditulis otomatis oleh
 Perubahan yang sudah tayang di staging tetapi belum dirilis tampil di halaman **Apa yang baru**
 sebagai "Sedang diuji".
 
+## [1.28.0] - 2026-12-09
+
+### Added
+- Logistik › Perlu dicatat di kasir › **Titipan toko: Isi Deposit di kasir**: titipan yang sudah diperiksa muncul di sini, lalu dicentang sendiri (paling lama 10 menit) bila di kasir ada Isi Deposit toko itu dengan nominal sama. Bila nominalnya beda, atau yang ditemukan hanya pelunasan biasa, baris diberi tanda **Cocokkan** dan dicentang manual dengan **Sudah dicatat**.
+- Logistik › Perlu dicatat di kasir › **Uang toko belum masuk kasir**: uang dari driver / antar sendiri yang sudah diperiksa di Terima Uang tetapi Pelunasan Piutang nota itu di kasir belum penuh. Baris hilang sendiri sesudah pelunasannya masuk.
+- Logistik › Perlu dicatat di kasir › **Batal kirim: batalkan nota di kasir**: kiriman truk / antar sendiri yang diputuskan Batal kirim tetapi notanya masih berlaku di kasir. Baris hilang sendiri sesudah nota dibatalkan di kasir. Bila nota tetap berlaku (mis. toko ambil sendiri), tekan **Tidak perlu dibatalkan** dan isi alasannya. Ada kartu Beranda untuk daftar ini.
+- Logistik › Perlu dicatat di kasir: tiap 10 menit sistem memeriksa kasir dan **mencentang sendiri** baris yang sudah dicatat di sana. Potong nota dicentang bila nota kasir dikurangi tepat sebesar potongannya atau piutang nota itu diputihkan sebesar potongannya; Retur BO dicentang bila Retur Penjualan nota itu sudah dibuat (nomor returnya diisi sendiri); Pakai titipan dicentang bila Pelunasan Piutang nota itu sebesar nominalnya sudah ada. Catatan kasir harus dibuat sesudah keputusannya.
+- Baris yang dicentang sistem diberi tanda **Dicentang otomatis**. Bila di kasir ada catatan tetapi nominalnya beda atau ada lebih dari satu, baris diberi tanda **Cocokkan** dan tetap dicentang manual dengan tombol **Sudah dicatat** seperti biasa.
+- Logistik › Surat Jalan: kotak **Tanggal mulai pakai Logistik** di paling atas (Pemilik/GM). Selama kosong, Surat Jalan berjalan seperti biasa; tombol **Kosongkan tanggal** mengembalikannya kapan saja.
+- Sesudah tanggal diisi, nota truk sebelum tanggal itu dibagi ke tab baru **Selesai sebelum Logistik** (sudah dibayar atau dicicil) dan **Perlu dicek** (belum dibayar, PO Internal masih di jalan). Di Perlu dicek, centang banyak nota sekaligus lalu pilih **Sudah dikirim di luar sistem** (alasan wajib) atau **Belum dikirim**. Salah pilih? Tekan **Kembalikan**.
+- Nota sesudah tanggal mulai yang sudah lunas di kasir diberi tanda **Sudah dibayar di muka**. Kalau lebih dari 3 hari belum terkirim, tandanya menjadi **Lunas, belum dikirim?** (jumlah hari bisa diubah). Pembayaran tidak lagi dianggap sudah dikirim.
+
+### Changed
+- Menu **Logistik** untuk kantor diringkas dari 20 menu menjadi 8: **Dashboard Logistik**, **Pengiriman** (tab Trip, Surat Jalan, Jemput Retur, Barang Kembali), **Antar Cabang** (tab Laporan Muat Toko, Antar Sendiri, Antar Sendiri · Kantor), **Uang Toko** (tab Uang dari Toko, Terima Uang, Titipan Toko, Perlu dicatat di kasir), **Toko** (tab Data Toko, Laporan Toko, Di Luar Titik), **Mobil** (tab Bensin & Mobil, Sewa Mobil; Mobil & Rute di tombol Pengaturan), **Ritase**, dan **Laporan Logistik**.
+- Isi tiap halaman dan siapa yang boleh membukanya tidak berubah; tautan lama dan tautan di pemberitahuan tetap bisa dibuka. Tab yang tidak boleh dibuka seseorang tidak tampil.
+- Logistik › Trip Saya dan Antar Sendiri › **Lapor masalah**: driver tidak perlu mengetik nama barang lagi. Sesudah memilih jenis masalah, isi nota tampil dan driver cukup menekan **+** / **−** pada barang yang bermasalah (paling banyak sebanyak jumlah di nota). Barang yang tidak ada di nota tetap bisa diketik lewat **+ Barang tidak ada di nota**. Foto tetap wajib.
+- Jenis laporan sekarang: **Salah muat**, **Kurang / lupa muat**, **Rusak**, **Retur (dibawa pulang)**, **Harga beda**, **Lainnya**. Salah muat, Kurang, Rusak, dan Retur wajib memilih barang; Salah muat wajib menulis barang yang seharusnya dikirim. Kotak yang belum diisi ditandai merah saat menekan Kirim laporan.
+- Logistik › Laporan Toko: barang yang dilaporkan tampil untuk semua jenis laporan (sebelumnya hanya Retur); barang ketikan diberi tanda "(di luar nota)".
+- Logistik › Titipan Toko: titipan toko sekarang dicatat di **Deposit Pelanggan kasir** (satu buku, tidak ada catatan kedua di HRIS). Sesudah uang titipan diperiksa di Terima Uang, Finance mencatatnya sebagai **Isi Deposit** toko itu di Back Office. Halaman Titipan Toko menampilkan saldo Deposit Pelanggan kasir per cabang (hanya dibaca). Tombol **Pakai untuk nota** dan **Kembalikan tunai** dihapus dari HRIS; keduanya dikerjakan di Back Office.
+- Logistik › Perlu dicatat di kasir: tombol **Sudah dicatat** tidak lagi abu-abu saat nomor / keterangan kosong; menekannya menunjukkan kotak yang wajib diisi (merah).
+- Absen Pulang tidak lagi ditolak bila pengantar lupa Foto 3 (kembali di cabang) di Antar Sendiri. Bila semua tujuan sudah Foto 2 dan nota yang terkirim sudah lunas di kasir, perjalanan ditutup otomatis bertanda "Ditutup otomatis (lupa Foto 3)"; tunai yang sudah dicatat tetap diterima laci cabang. Bila masih ada tujuan belum Foto 2 atau nota belum lunas, perjalanan tetap berjalan dan Kepala Toko diberi tahu. Pengantar melihat peringatan saat Pulang, dan peringatan diulang saat absen Masuk berikutnya.
+
 ## [1.27.0] - 2026-12-08
 
 ### Added

@@ -3,6 +3,7 @@ import { buttonClass } from '@/components/ui/button';
 import { Card, EmptyState } from '@/components/ui/surface';
 import type { TripCard } from '../server/screens';
 import { TripCardView } from './trip-card';
+import { PhotoPopup } from './photo-popup';
 
 /** Absen Trip Hari Ini (KEH-L19): trip per tanggal + foto awak, perlu perhatian, Tidak jalan. */
 export function TripAttendanceScreen({ date, today, prev, next, trips, attention, notRunning, canOpenTrip }: {
@@ -30,7 +31,7 @@ export function TripAttendanceScreen({ date, today, prev, next, trips, attention
             key={t.id} card={t} href={canOpenTrip ? `/logistics/trips/${t.id}` : null}
             extra={t.photoUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <a href={t.photoUrl} target="_blank" rel="noreferrer"><img src={t.photoUrl} alt={`Foto awak ${t.number}`} className="max-h-40 rounded-lg" /></a>
+              <PhotoPopup src={t.photoUrl} alt={`Foto awak ${t.number}`}><img src={t.photoUrl} alt={`Foto awak ${t.number}`} loading="lazy" className="max-h-40 rounded-lg" /></PhotoPopup>
             ) : null}
           />
         ))}

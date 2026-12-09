@@ -13,6 +13,7 @@ import { RETURN_ITEMS_MAX, cleanReturnItems } from '../rules/returned-goods';
 import type { PickupOutcome } from '../rules/return-pickups';
 import type { ReturnPickupView } from '../server/return-pickups';
 import { LiveCamera, photoForm, readLocation } from './capture';
+import { PhotoLink } from './photo-popup';
 
 const OUTCOME_TITLES: Record<PickupOutcome, string> = { PICKED: 'Retur diambil', NO_GOODS: 'Tidak ada barang', TOMORROW: 'Kirim Besok' };
 
@@ -35,7 +36,7 @@ function PickupBody({ p }: { p: ReturnPickupView }) {
             {p.events.map((e, n) => (
               <li key={n}>
                 {e.on} {e.at} · {e.label}{e.tripNumber ? ` (${e.tripNumber})` : ''} · {e.by}{e.note ? `: ${e.note}` : ''}
-                {e.photoUrl && <> · <a className="underline" href={e.photoUrl} target="_blank" rel="noreferrer">foto</a></>}
+                {e.photoUrl && <> · <PhotoLink href={e.photoUrl} label="foto" /></>}
               </li>
             ))}
           </ul>

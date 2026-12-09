@@ -13,6 +13,7 @@ import { rupiah } from '../rules/rates';
 import type { ToRecordRow } from '../server/store-payments';
 import { NewBadge } from '@/components/ui/new-badge';
 import { KasirSeenBadge } from './kasir-seen';
+import { PhotoLink } from './photo-popup';
 
 function RecordCard({ row, onRecord }: { row: ToRecordRow; onRecord?: (row: ToRecordRow) => void }) {
   return (
@@ -31,7 +32,7 @@ function RecordCard({ row, onRecord }: { row: ToRecordRow; onRecord?: (row: ToRe
             <span className="text-ink-muted"> · {row.source ? `${row.source} · perjalanan` : 'trip'} <Link href={row.tripHref} className="underline">{row.tripNumber}</Link></span>
           </p>
           <p className="text-sm text-ink-muted">
-            Laporan {row.reportLabel}{row.reportNote ? `: ${row.reportNote}` : ''} · <a href={row.photoUrl} target="_blank" rel="noreferrer" className="underline">Foto</a>
+            Laporan {row.reportLabel}{row.reportNote ? `: ${row.reportNote}` : ''} · <PhotoLink href={row.photoUrl} label="Foto" />
           </p>
           {row.note && <p className="text-sm">{row.note}</p>}
           <p className="text-xs text-ink-muted">

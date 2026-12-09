@@ -80,3 +80,10 @@ cocok (tidak menimpa), dengan audit `PO_INVOICE_NUMBER_FILLED`. Audit lain: `SUP
 ## Di luar lingkup
 
 Hutang awal tanpa barang (ditunda), saldo lebih supplier (`supplier_credit_entries`, saat ini 0) tidak ikut hitungan cocok, saran bayar terkunci sebelum cocok (Tahap 5).
+
+## Rilis
+
+Status: tayang staging e1301e6a (commit fitur 4cbb98f5), lolos uji owner di staging 2026-12-09 ("yang sebelumnya sudah
+aman, lanjutkan"; skenario tidak dirinci). Dirilis Backoffice 1.107.161 (migrasi petshop `0089`) — tayang produksi,
+menunggu uji coba di toko. Hak baru `payable.reconcile` → Owner/GM keluar lalu masuk lagi. Exit plan: saklar
+`supplier_reconcile_enabled` OFF, atau revert PR (tabel baru dibiarkan). Berikutnya: Tahap 3 Cek Akhir Bulan.

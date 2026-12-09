@@ -1,7 +1,0 @@
-<!-- tayang: 2026-12-09 08:59 -->
-### Changed
-- Logistik › Titipan Toko: titipan toko sekarang dicatat di **Deposit Pelanggan kasir** (satu buku, tidak ada catatan kedua di HRIS). Sesudah uang titipan diperiksa di Terima Uang, Finance mencatatnya sebagai **Isi Deposit** toko itu di Back Office. Halaman Titipan Toko menampilkan saldo Deposit Pelanggan kasir per cabang (hanya dibaca). Tombol **Pakai untuk nota** dan **Kembalikan tunai** dihapus dari HRIS; keduanya dikerjakan di Back Office.
-### Added
-- Logistik › Perlu dicatat di kasir › **Titipan toko: Isi Deposit di kasir**: titipan yang sudah diperiksa muncul di sini, lalu dicentang sendiri (paling lama 10 menit) bila di kasir ada Isi Deposit toko itu dengan nominal sama. Bila nominalnya beda, atau yang ditemukan hanya pelunasan biasa, baris diberi tanda **Cocokkan** dan dicentang manual dengan **Sudah dicatat**.
-- Logistik › Perlu dicatat di kasir › **Uang toko belum masuk kasir**: uang dari driver / antar sendiri yang sudah diperiksa di Terima Uang tetapi Pelunasan Piutang nota itu di kasir belum penuh. Baris hilang sendiri sesudah pelunasannya masuk.
-- Logistik › Perlu dicatat di kasir › **Batal kirim: batalkan nota di kasir**: kiriman truk / antar sendiri yang diputuskan Batal kirim tetapi notanya masih berlaku di kasir. Baris hilang sendiri sesudah nota dibatalkan di kasir. Bila nota tetap berlaku (mis. toko ambil sendiri), tekan **Tidak perlu dibatalkan** dan isi alasannya. Ada kartu Beranda untuk daftar ini.

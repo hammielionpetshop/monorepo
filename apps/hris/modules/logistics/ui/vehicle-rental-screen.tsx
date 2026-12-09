@@ -10,6 +10,7 @@ import { Alert, Badge, Card, EmptyState } from '@/components/ui/surface';
 import { useToast } from '@/components/ui/toast';
 import { postJson } from '@/lib/post-json';
 import type { VehicleRentalScreenData } from '../server/vehicle-rental';
+import { PhotoLink } from './photo-popup';
 
 const rp = (n: number) => `Rp${new Intl.NumberFormat('id-ID').format(n)}`;
 
@@ -154,7 +155,7 @@ export function VehicleRentalScreen(data: VehicleRentalScreenData) {
                       </span>
                       <span className="flex items-center gap-2">
                         {p.cancelled && <Badge tone="danger">Batal {p.cancelled.on} oleh {p.cancelled.by}: {p.cancelled.reason}</Badge>}
-                        {p.hasProof && <a className="underline" href={`/api/logistics/vehicle-rental-proof?payment=${p.id}`} target="_blank" rel="noreferrer">Foto bukti</a>}
+                        {p.hasProof && <PhotoLink href={`/api/logistics/vehicle-rental-proof?payment=${p.id}`} label="Foto bukti" />}
                         {p.canCancel && <Button size="sm" variant="ghost" onClick={() => { setError(null); setCancel({ id: p.id, reason: '' }); }}>Batalkan</Button>}
                       </span>
                     </li>

@@ -9,6 +9,7 @@ import type { CheckSource, MoneyCheckTab, MoneyPaymentView } from '../server/mon
 import type { ShortHandoverView } from '../server/short-handovers';
 import { MoneyCheckButton, MoneyCheckVoidButton } from './money-check-actions';
 import { ShortSettleButton, ShortSettlementVoidButton } from './short-handover-actions';
+import { PhotoLink } from './photo-popup';
 
 const TABS: { key: MoneyCheckTab; label: string }[] = [
   { key: 'WAITING', label: 'Belum diperiksa' }, { key: 'DONE', label: 'Sudah diperiksa' }, { key: 'DIFF', label: 'Selisih' },
@@ -61,7 +62,7 @@ function ShortCard({ v }: { v: ShortHandoverView }) {
           {v.settlements.map((x) => (
             <li key={`s${x.id}`} className="flex flex-wrap items-center gap-2">
               <span>{x.label}{x.amount != null ? <> <b className="tabular-nums">{rupiah(x.amount)}</b></> : null} · {x.note} · {x.by} {x.on} {x.at}</span>
-              {x.proofUrl && <a href={x.proofUrl} target="_blank" rel="noreferrer" className="text-xs underline">Foto bukti</a>}
+              {x.proofUrl && <PhotoLink href={x.proofUrl} label="Foto bukti" className="text-xs" />}
               {x.canVoid && <ShortSettlementVoidButton id={x.id} label={x.label} />}
             </li>
           ))}
@@ -92,7 +93,7 @@ function PaymentCard({ p, tab }: { p: MoneyPaymentView; tab: MoneyCheckTab }) {
         <span className="inline-flex flex-wrap items-center gap-2">
           <span className="tabular-nums font-semibold">{p.kindLabel} {rupiah(p.received)}</span>
           {p.red && <Badge tone="danger">lebih dari 3 hari</Badge>}
-          {p.proofUrl && <a href={p.proofUrl} target="_blank" rel="noreferrer" className="text-sm underline">Bukti transfer</a>}
+          {p.proofUrl && <PhotoLink href={p.proofUrl} label="Bukti transfer" className="text-sm" />}
           {p.customerUrl && <a href={p.customerUrl} target="_blank" rel="noreferrer" className={buttonClass({ variant: 'ghost', size: 'sm' })}>Piutang di BO</a>}
         </span>
       </div>
