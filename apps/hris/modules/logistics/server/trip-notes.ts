@@ -16,6 +16,8 @@ import { goLiveConfig, preLiveSql } from './go-live';
 import { pointsOf, type ApprovedPoint } from './store-points';
 import { loadPhotoStates, type LoadPhotoState } from './load-reports';
 import { moneyPhotoIds, openVisitBills, visitMoneyView, type VisitPaymentView, type VisitReportView } from './store-payments';
+import { noteItemsOf } from './note-items';
+import type { NoteItemOption } from '../rules/report-items';
 import { returnPickupPhotoIds, returnPickupsOnClose, tripReturnPickupsView, type ReturnPickupView } from './return-pickups';
 
 // Surat jalan di trip (spec LT1 §3.3–3.5, LT1b-1). Data kasir dibaca lewat view logistics.pos_* (migrasi logistics 0003);
@@ -330,6 +332,8 @@ export type TripVisitView = {
   bill: number | null; payment: VisitPaymentView | null; reports: VisitReportView[];
   /** Cabang asal surat jalan kunjungan ini (pilihan pemilik barang retur, spec LT1 §14.1 butir 2). */
   origins: { id: number; name: string }[];
+  /** Isi nota kunjungan toko yang sudah Terkirim: pilihan barang laporan kejadian (Logistik Tahap 4). */
+  items: NoteItemOption[];
 };
 export type TripPickupView = { id: number; origin: string; status: PickupStatus; statusLabel: string; reason: string | null; photoUrl: string | null; noteCount: number };
 
@@ -352,7 +356,9 @@ export async function tripNotesView(tripId: number, executor: Executor = db): Pr
   const loads = await loadPhotoStates(links.filter((l) => l.note.kind === 'SALE').map((l) => ({ transactionId: l.note.docId, originBranchId: l.note.originBranchId })));
   const customerIds = [...new Set(visits.map((v) => v.customerId).filter((id): id is number => id != null))];
   const storeVisitIds = visits.filter((v) => v.customerId != null).map((v) => v.id);
-  const [contacts, names, points, radius, bills, money] = await Promise.all([
+  const reportable = new Set(visits.filter((v) => v.customerId != null && v.status === 'DELIVERED').map((v) => v.id));
+  const reportLinks = links.filter((l) => reportable.has(l.visitId));
+  const [contacts, names, points, radius, bills, money, noteItems] = await Promise.all([
     customerIds.length ? executor.execute<{ id: number; phone: string | null; address: string | null; delivery_note: string | null }>(sql`
       select c.id, c.phone, c.address, st.delivery_note from logistics.pos_customers c left join logistics.stores st on st.customer_id = c.id
       where c.id in (${ids(customerIds)})`) : [],
@@ -361,6 +367,7 @@ export async function tripNotesView(tripId: number, executor: Executor = db): Pr
     visits.some((v) => v.distanceM != null) ? settingOn<number>('logistics.store_radius_m', wibDate(new Date())) : 100,
     openVisitBills(visits.filter((v) => v.customerId != null && v.status === 'OPEN').map((v) => v.id), executor),
     visitMoneyView(tripId, storeVisitIds, executor),
+    noteItemsOf(reportLinks.map((l) => ({ kind: l.note.kind as NoteKind, docId: l.note.docId, number: l.note.number })), executor),
   ]);
   const contactOf = new Map(contacts.map((c) => [Number(c.id), c]));
   const today = wibDate(new Date());
@@ -405,6 +412,7 @@ export async function tripNotesView(tripId: number, executor: Executor = db): Pr
         reports: money.reports.filter((r) => r.visitId === v.id).map((r) => r.view),
         origins: [...new Map(mine.map((l) => [l.note.originBranchId, live.get(noteKey(l.note.kind as NoteKind, l.note.docId))?.origin ?? `Cabang #${l.note.originBranchId}`])).entries()]
           .map(([id, name]) => ({ id, name })),
+        items: reportable.has(v.id) ? noteItems.filter((i) => mine.some((l) => l.note.kind === i.kind && l.note.docId === i.docId)) : [],
       };
     }),
     pickups: pickups.map((p) => ({

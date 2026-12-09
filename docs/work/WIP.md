@@ -160,8 +160,9 @@ Owner menjawab daftar uji (skenario tidak dirinci):
   tahap 2 Surat Jalan mulai pakai (`feat/hris-surat-jalan-mulai-pakai`, migrasi logistics 0021), tahap 3a Perlu dicatat di kasir dicentang
   otomatis (`feat/hris-catat-kasir-otomatis`, di atas tahap 2, migrasi logistics 0022), tahap 3b titipan toko jadi Isi Deposit Pelanggan kasir
   + uang toko belum masuk kasir + Batal kirim di Perlu dicatat di kasir (`feat/hris-catat-kasir-3b`, di atas tahap 3a, migrasi logistics 0023,
-  keputusan owner 2026-12-09 di spec titipan-toko §11) **tayang staging — menunggu uji owner**. Berikutnya tahap 4 (laporan kejadian pilih
-  barang nota), 5 (rampingkan menu Logistik).
+  keputusan owner 2026-12-09 di spec titipan-toko §11), tahap 4 laporan kejadian pilih barang dari isi nota (`feat/hris-laporan-kejadian-barang`,
+  di atas tahap 3b, migrasi logistics 0024, uji owner di spec LT1 §18) **tayang staging — menunggu uji owner**. Berikutnya tahap 5
+  (rampingkan menu Logistik).
 - **Posisi Akhir Bulan** (`feat/bo-posisi-akhir-bulan`, migrasi petshop 0086, Tahap 1 rangkaian Cek Akhir Bulan):
   tayang staging 2026-12-08; temuan uji owner 2026-12-09 (satuan besar, Lihat Posisi Saat Ini, Batalkan catatan
   manual, migrasi petshop 0087) dan asal stok per supplier (migrasi petshop 0088: kolom Asal, tanda "N supplier",

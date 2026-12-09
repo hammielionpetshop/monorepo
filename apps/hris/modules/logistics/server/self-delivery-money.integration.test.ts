@@ -144,7 +144,9 @@ describe.skipIf(!ADMIN_URL)('LT3d: Uang & laporan antar sendiri', () => {
 
     expect(await lg.addSelfStopReport(kasir, tripId, stop.a, { kind: 'RETURN', note: 'rusak', items: [] }, jpeg())).toMatchObject({ ok: false, status: 400 });
     expect(await lg.addSelfStopReport(await actorOf(ids.pramu), tripId, stop.a, { kind: 'DAMAGED' }, jpeg())).toMatchObject({ ok: false, status: 404 });
-    expect((await lg.addSelfStopReport(kasir, tripId, stop.a, { kind: 'DAMAGED', note: '1 sak sobek' }, jpeg())).ok).toBe(true);
+    // Tahap 4: nota tanpa barang (hanya ongkir) → barang diketik; Rusak wajib barang.
+    expect(await lg.addSelfStopReport(kasir, tripId, stop.a, { kind: 'DAMAGED', note: '1 sak sobek' }, jpeg())).toMatchObject({ ok: false, status: 400 });
+    expect((await lg.addSelfStopReport(kasir, tripId, stop.a, { kind: 'DAMAGED', note: '1 sak sobek', items: [{ name: 'Pasir 10 kg', quantity: 1, unit: 'sak' }] }, jpeg())).ok).toBe(true);
     const [report] = await sql`select visit_id, self_stop_id, self_trip_id, customer_id from logistics.visit_reports`;
     expect(report).toMatchObject({ visit_id: null, self_stop_id: stop.a, self_trip_id: tripId, customer_id: pos.sinar });
     const [told] = await sql`select count(*)::int as n from hris.notifications where kind = 'logistics.visit_report' and recipient_account_id = ${ids.finance + 1000}`;

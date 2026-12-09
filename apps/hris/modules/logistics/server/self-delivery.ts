@@ -15,6 +15,8 @@ import { SELF_DECISION_LABELS, SELF_EVENT_LABELS, tripLate, type SelfDecision, t
 import { PAYMENT_LABELS, REPORT_LABELS, billOf, cleanPayment, cleanPromise, leftToCollect, type PaymentMethod, type ReportKind } from '../rules/store-payments';
 import { addDays, validPoint, wibClock, wibDate, type IsoDate } from '../rules/trip';
 import { FORBIDDEN, accountsOf, fail, isUniqueViolation, peopleNames, type Executor } from './data';
+import { noteItemsOf } from './note-items';
+import type { NoteItemOption } from '../rules/report-items';
 import { distanceFromPoint, pointsOf } from './store-points';
 
 // Antar sendiri di HP pengantar (spec LT1 §15.2, LT3b). Tugas antar dibaca hidup dari nota kasir "Diantar kurir cabang"
@@ -402,6 +404,8 @@ export type SelfStopView = {
   } | null;
   /** Lapor masalah / retur dari tujuan ini (spec LT1 §15.4 butir 3). */
   reports: SelfReportView[];
+  /** Isi nota tujuan Terkirim selama perjalanan berjalan: pilihan barang Lapor masalah (Logistik Tahap 4). */
+  items: NoteItemOption[];
   officeClosed: boolean; decision: { kind: SelfDecision; label: string; reason: string | null; at: string } | null; backofficeUrl: string | null;
   distanceM: number | null; mapUrl: string | null; hasPoint: boolean; pointPending: boolean; photoUrl: string | null; proofUrl: string | null;
 };
@@ -429,11 +433,14 @@ export async function tripViews(rows: (typeof selfTrips.$inferSelect)[], executo
       select id, self_stop_id, kind, note, close_note, carried_back from logistics.visit_reports where self_trip_id in (${ids(tripIds)}) order by id`),
   ]);
   const txIds = stops.map((s) => s.transactionId);
-  const [sales, bills, points] = await Promise.all([
+  const running = new Set(rows.filter((t) => t.status === 'RUNNING').map((t) => t.id));
+  const reportable = stops.filter((s) => running.has(s.tripId) && s.status === 'DELIVERED');
+  const [sales, bills, points, noteItems] = await Promise.all([
     txIds.length ? executor.execute<{ id: number; status: string; customer_phone: string | null; address: string | null }>(sql`
       select id, status, customer_phone, address from logistics.pos_courier_sales where id in (${ids(txIds)})`) : [],
     billsOf(stops.filter((s) => s.status === 'OPEN').map((s) => s.transactionId), executor),
     pointsOf(stops.map((s) => s.customerId).filter((c): c is number => c != null), executor),
+    noteItemsOf(reportable.map((s) => ({ kind: 'SALE' as const, docId: s.transactionId, number: s.trxNumber })), executor),
   ]);
   const sale = new Map(sales.map((s) => [Number(s.id), s]));
   const branchName = new Map(branches.map((b) => [Number(b.id), b.name]));
@@ -479,6 +486,7 @@ export async function tripViews(rows: (typeof selfTrips.$inferSelect)[], executo
           id: Number(r.id), label: REPORT_LABELS[r.kind as ReportKind] ?? r.kind, note: r.note, closeNote: r.close_note, carriedBack: r.carried_back,
           photoUrl: `/api/logistics/self-photo?trip=${t.id}&kind=report&report=${r.id}`,
         })),
+        items: reportable.includes(s) ? noteItems.filter((i) => i.docId === s.transactionId) : [],
         officeClosed: s.officeClosed,
         decision: s.decision ? {
           kind: s.decision as SelfDecision, label: SELF_DECISION_LABELS[s.decision as SelfDecision], reason: s.decisionReason, at: stamp(s.decidedAt)!,

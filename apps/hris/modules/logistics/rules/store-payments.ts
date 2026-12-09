@@ -46,18 +46,19 @@ export function leftToCollect(method: PaymentMethod, bill: number, received: num
 
 export type ReportKind = 'WRONG_ITEM' | 'SHORT' | 'DAMAGED' | 'PRICE' | 'RETURN' | 'OTHER';
 export const REPORT_KINDS: { code: ReportKind; label: string }[] = [
-  { code: 'WRONG_ITEM', label: 'Barang salah' }, { code: 'SHORT', label: 'Barang kurang' }, { code: 'DAMAGED', label: 'Barang rusak' },
-  { code: 'PRICE', label: 'Harga beda' }, { code: 'RETURN', label: 'Retur (dibawa pulang)' }, { code: 'OTHER', label: 'Kendala lain' },
+  { code: 'WRONG_ITEM', label: 'Salah muat' }, { code: 'SHORT', label: 'Kurang / lupa muat' }, { code: 'DAMAGED', label: 'Rusak' },
+  { code: 'RETURN', label: 'Retur (dibawa pulang)' }, { code: 'PRICE', label: 'Harga beda' }, { code: 'OTHER', label: 'Lainnya' },
 ];
 export const REPORT_LABELS = Object.fromEntries(REPORT_KINDS.map((k) => [k.code, k.label])) as Record<ReportKind, string>;
 
-/** Laporan kunjungan (§13.5 butir 4, §14.2 butir 2): jenis baku, catatan ≤ 300 (wajib ≥ 5 huruf untuk Kendala lain dan Harga beda). */
+/** Laporan kunjungan (§13.5 butir 4, §14.2 butir 2): jenis baku, catatan ≤ 300 (wajib ≥ 5 huruf untuk Lainnya, Harga beda, dan Salah muat). */
 export function cleanReport(kind: string | null | undefined, note: string | null | undefined):
   { ok: true; kind: ReportKind; note: string | null } | { ok: false; error: string } {
   if (!REPORT_KINDS.some((k) => k.code === kind)) return { ok: false, error: 'Pilih jenis laporan.' };
   const text = (note ?? '').replace(/\s+/g, ' ').trim();
   if (text.length > 300) return { ok: false, error: 'Catatan paling panjang 300 huruf.' };
   if (kind === 'OTHER' && text.length < REASON_MIN) return { ok: false, error: `Ceritakan kendalanya, paling sedikit ${REASON_MIN} huruf.` };
+  if (kind === 'WRONG_ITEM' && text.length < REASON_MIN) return { ok: false, error: `Tulis barang yang seharusnya dikirim, paling sedikit ${REASON_MIN} huruf.` };
   if (kind === 'PRICE' && text.length < REASON_MIN) return { ok: false, error: `Tulis harga yang diminta toko, paling sedikit ${REASON_MIN} huruf.` };
   return { ok: true, kind: kind as ReportKind, note: text || null };
 }

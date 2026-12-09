@@ -169,6 +169,13 @@
       "when": 1796780953166,
       "tag": "0023_lt7b_catat_kasir_3b",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1796782983318,
+      "tag": "0024_lt8_laporan_kejadian_barang",
+      "breakpoints": true
     }
   ]
 }

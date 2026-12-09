@@ -96,6 +96,16 @@ describe.skipIf(!ADMIN_URL)('LT1b-3: uang dan laporan di toko', () => {
       await sale('TRX-A', pos.sinar, 150000, 'PARTIAL'), await sale('TRX-B', pos.sinar, null),
       await sale('TRX-C', pos.maju, 200000), await sale('TRX-D', pos.depan, 100000), await sale('TRX-E', pos.lunas, 0, 'PAID'),
     ];
+    // Isi nota TRX-C (Logistik Tahap 4, view pos_note_items): 2 barang + 1 jasa yang tidak boleh muncul.
+    const [sak] = await sql`insert into petshop.units_of_measure (code, name, is_base) values ('SAK', 'sak', true) returning id`;
+    const product = async (name: string, kind = 'BARANG') => {
+      const [row] = await sql`insert into petshop.products (name, base_uom_id, product_kind) values (${name}, ${sak.id}, ${kind}) returning id`;
+      return Number(row.id);
+    };
+    for (const [name, qty, kind] of [['Royal Canin 2 kg', 3, 'BARANG'], ['Whiskas 1 kg', 2, 'BARANG'], ['Mandi kucing', 1, 'JASA_GROOMING']] as const) {
+      await sql`insert into petshop.transaction_items (transaction_id, product_id, product_name, uom_id, qty, total_price)
+        values (${notes[2]}, ${await product(name, kind)}, ${name}, ${sak.id}, ${qty}, 10000)`;
+    }
 
     lg = await import('@/modules/logistics');
     const { loadActor } = await import('@/modules/access');
@@ -172,12 +182,26 @@ describe.skipIf(!ADMIN_URL)('LT1b-3: uang dan laporan di toko', () => {
     const kenek = await actorOf(ids.kenek);
     const maju = await visitOf('Toko Maju');
     expect(await lg.addVisitReport(kenek, tripId, maju.id, { kind: 'OTHER', note: 'x' }, jpeg())).toMatchObject({ ok: false, status: 400 });
+    // Tahap 4: pilihan barang = isi nota kunjungan (tanpa jasa); Rusak wajib barang, jumlah paling banyak jumlah di nota.
+    expect(maju.items.map((i) => [i.name, i.quantity, i.unit, i.noteNumber])).toEqual([['Royal Canin 2 kg', 3, 'sak', 'TRX-C'], ['Whiskas 1 kg', 2, 'sak', 'TRX-C']]);
+    const [royal, whiskas] = maju.items;
     expect(await lg.addVisitReport(kenek, tripId, maju.id, { kind: 'DAMAGED', note: '2 sak sobek' }, null)).toMatchObject({ ok: false, status: 400 });
-    expect((await lg.addVisitReport(kenek, tripId, maju.id, { kind: 'DAMAGED', note: '2 sak sobek' }, jpeg())).ok).toBe(true);
-    expect((await lg.addVisitReport(kenek, tripId, maju.id, { kind: 'RETURN', note: '1 dus', items: [{ name: 'Whiskas 1 kg', quantity: 1, unit: 'dus' }] }, jpeg())).ok).toBe(true);
-    expect((await visitOf('Toko Maju')).reports.map((r) => [r.label, r.carriedBack])).toEqual([['Barang rusak', false], ['Retur (dibawa pulang)', true]]);
+    expect(await lg.addVisitReport(kenek, tripId, maju.id, { kind: 'DAMAGED', note: '2 sak sobek' }, jpeg())).toMatchObject({ ok: false, status: 400 });
+    expect(await lg.addVisitReport(kenek, tripId, maju.id, { kind: 'DAMAGED', items: [{ ref: royal.ref, quantity: 4 }] }, jpeg())).toMatchObject({ ok: false, status: 400 });
+    expect(await lg.addVisitReport(kenek, tripId, maju.id, { kind: 'DAMAGED', items: [{ ref: 'S999999', quantity: 1 }] }, jpeg())).toMatchObject({ ok: false, status: 400 });
+    expect(await lg.addVisitReport(kenek, tripId, maju.id, { kind: 'WRONG_ITEM', items: [{ ref: royal.ref, quantity: 1 }] }, jpeg())).toMatchObject({ ok: false, status: 400 });
+    expect((await lg.addVisitReport(kenek, tripId, maju.id, { kind: 'DAMAGED', note: '2 sak sobek', items: [{ ref: royal.ref, quantity: 2 }] }, jpeg())).ok).toBe(true);
+    expect((await lg.addVisitReport(kenek, tripId, maju.id, {
+      kind: 'RETURN', note: '1 dus', items: [{ ref: whiskas.ref, quantity: 1 }, { name: 'Pasir Wangi', quantity: 1, unit: 'dus' }],
+    }, jpeg())).ok).toBe(true);
+    expect((await visitOf('Toko Maju')).reports.map((r) => [r.label, r.carriedBack])).toEqual([['Rusak', false], ['Retur (dibawa pulang)', true]]);
+    expect(await sql`select name, quantity::text, unit, note_kind, product_id is not null as product from logistics.visit_report_items order by id`).toEqual([
+      { name: 'Royal Canin 2 kg', quantity: '2.00', unit: 'sak', note_kind: 'SALE', product: true },
+      { name: 'Whiskas 1 kg', quantity: '1.00', unit: 'sak', note_kind: 'SALE', product: true },
+      { name: 'Pasir Wangi', quantity: '1.00', unit: 'dus', note_kind: null, product: false },
+    ]);
     const [told] = await sql`select title, link from hris.notifications where kind = 'logistics.visit_report' and recipient_account_id = ${ids.kg + 1000} order by id limit 1`;
-    expect(told).toMatchObject({ title: 'Barang rusak: Toko Maju (trip TR-261106-1)', link: '/logistics/store-reports' });
+    expect(told).toMatchObject({ title: 'Rusak: Toko Maju (trip TR-261106-1)', link: '/logistics/store-reports' });
     // Harga beda (§14.2 butir 2) wajib catatan harga yang diminta toko.
     expect(await lg.addVisitReport(kenek, tripId, maju.id, { kind: 'PRICE' }, jpeg())).toMatchObject({ ok: false, status: 400 });
     expect(await lg.openReportCount(await actorOf(ids.kg))).toBe(0);
@@ -251,7 +275,7 @@ describe.skipIf(!ADMIN_URL)('LT1b-3: uang dan laporan di toko', () => {
     const finance = await actorOf(ids.finance);
     const kenek = await actorOf(ids.kenek);
     const maju = await visitOf('Toko Maju');
-    expect((await lg.addVisitReport(kenek, tripId, maju.id, { kind: 'DAMAGED', note: '1 sak sobek' }, jpeg())).ok).toBe(true);
+    expect((await lg.addVisitReport(kenek, tripId, maju.id, { kind: 'DAMAGED', note: '1 sak sobek', items: [{ ref: maju.items[0].ref, quantity: 1 }] }, jpeg())).ok).toBe(true);
     expect((await lg.addVisitReport(kenek, tripId, maju.id, { kind: 'RETURN', note: '1 dus', items: [{ name: 'Whiskas 1 kg', quantity: 1, unit: 'dus' }] }, jpeg())).ok).toBe(true);
     const [cutReport, retReport] = (await lg.visitReportsScreen(finance))!.open;
     const noteId = cutReport.noteOptions[0].id;

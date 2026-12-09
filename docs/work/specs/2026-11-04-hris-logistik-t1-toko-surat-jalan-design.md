@@ -622,3 +622,24 @@ Arahan owner (2026-11-05): modul Keuangan ada di rancangan v3 (aturan `06-keuang
 **Data.** Tanpa migrasi `logistics`. Migrasi `hris` 0052: hak `logistics.report.view`. Kode: `modules/logistics/rules/logistics-report.ts` (rentang, penjumlahan, CSV), `server/logistics-report.ts` (kueri baca), `ui/logistics-report-screen.tsx`, `/api/logistics/report`.
 
 **Di luar LT5b:** angka rupiah ritase/upah (ada di Ritase & slip), piutang, saringan per cabang/mobil di layar, unduh Excel .xlsx.
+
+## 18. Laporan kejadian pilih barang dari nota (rencana mundur Logistik tahap 4, owner setuju 2026-12-09)
+
+Sebelumnya driver mengetik nama barang, jumlah, dan satuan sendiri (hanya untuk Retur). Owner: driver tidak paham teknologi,
+jadi barang dipilih dari isi nota.
+
+| # | Aturan |
+|---|---|
+| 1 | Jenis laporan: **Salah muat**, **Kurang / lupa muat**, **Rusak**, **Retur (dibawa pulang)**, **Harga beda**, **Lainnya** (kode lama WRONG_ITEM, SHORT, DAMAGED, RETURN, PRICE, OTHER tetap) |
+| 2 | Langkah formulir: 1 jenis → 2 barang (isi nota kunjungan/tujuan, tombol − jumlah +, paling banyak jumlah di nota) → 3 catatan → 4 foto kamera (wajib) |
+| 3 | Barang wajib untuk Salah muat / Kurang / Rusak / Retur; Harga beda dan Lainnya boleh tanpa barang |
+| 4 | Catatan wajib (≥ 5 huruf) untuk Salah muat ("barang yang seharusnya"), Harga beda, Lainnya |
+| 5 | Jalan keluar: **+ Barang tidak ada di nota** → ketik nama, jumlah, satuan (aturan rincian retur lama). Bila nota tanpa barang (mis. data lama), kotak ketik langsung tampil |
+| 6 | Isi nota dibaca dari view baca-saja `logistics.pos_note_items` (migrasi logistics 0024): nota kasir = `transaction_items` produk BARANG (tanpa jasa/ongkir); PO Internal = `inter_branch_transfer_items`, jumlah dikirim bila sudah dikirim, selain itu jumlah diminta |
+| 7 | Rincian tersimpan di `visit_report_items` + asal (`note_kind`, `note_item_id`, `product_id`); nama/satuan disalin saat lapor. Laporan Toko menampilkan barang untuk semua jenis; barang ketikan bertanda "(di luar nota)" |
+| 8 | Berlaku di Trip Saya (truk, semua surat jalan kunjungan itu) dan Antar Sendiri (nota tujuan itu). Jemput Retur tetap mengetik barang (tidak ada nota) |
+
+Kode: `rules/report-items.ts`, `server/note-items.ts`, `ui/report-form.tsx` (kotak wajib memakai `data-required`).
+Panduan: halaman Trip Saya, Antar Sendiri, dan Laporan Toko belum punya tombol Panduan (ditawarkan ke owner).
+
+**Uji owner (staging):** (1) Trip Saya → kunjungan Terkirim → Lapor masalah → pilih **Rusak** → daftar barang nota tampil → tekan + 2 kali pada satu barang → foto → Kirim. (2) Coba Kirim tanpa memilih barang → kotak barang merah. (3) **Salah muat** tanpa catatan → kotak catatan merah. (4) **+ Barang tidak ada di nota** → ketik barang → Kirim. (5) HRIS › Logistik › Laporan Toko → barang tampil, barang ketikan bertanda "(di luar nota)". (6) Antar Sendiri → tujuan Terkirim → Lapor masalah → barang nota tampil.

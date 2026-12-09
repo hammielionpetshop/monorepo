@@ -53,7 +53,7 @@ export function SelfDeliveryScreen({ data }: { data: SelfDeliveryScreenData }) {
   // Lapor masalah / retur dan koreksi cara bayar oleh PJ sebelum Foto 3 (spec LT1 §15.4 butir 2, 3).
   if (step?.kind === 'report') {
     return (
-      <ReportForm destination={step.stop.destination} origins={[]} endpoint={API} fields={{ action: 'self_report', tripId: trip!.id, stopId: step.stop.id }}
+      <ReportForm destination={step.stop.destination} origins={[]} items={step.stop.items} endpoint={API} fields={{ action: 'self_report', tripId: trip!.id, stopId: step.stop.id }}
         hint="Finance yang memutuskan potong nota. Retur dibawa pulang ke cabang Anda." onDone={done} />
     );
   }
