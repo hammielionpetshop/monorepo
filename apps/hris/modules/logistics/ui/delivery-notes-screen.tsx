@@ -94,7 +94,7 @@ export function DeliveryNotesScreen({ tab, tabs, rows, truncated, from, today, h
       )}
       {tab === 'DROPPED' && <p className="text-sm text-ink-muted">Dibatalkan logistik. Pemilik atau GM bisa membuka lagi sampai {reopenDays} hari sesudah dibatalkan.</p>}
       {!hasBackoffice && <Alert tone="warn">Alamat Back Office belum diatur, jadi tombol Ubah tidak tampil. Buka Back Office › Transaksi lalu cari nomornya.</Alert>}
-      {truncated && <Alert tone="warn">Daftar terlalu panjang; hanya 300 terlama per jenis yang ditampilkan. Persempit dengan saringan.</Alert>}
+      {truncated && <Alert tone="warn">Daftar terlalu panjang; hanya 300 nota per jenis yang ditampilkan. Nota lain tetap bisa ditemukan: ketik nomor nota atau nama toko di kotak cari, atau pilih cabang asal / rute, lalu tekan Tampilkan.</Alert>}
 
       {cutoverTab ? (
         <CutoverChecklist

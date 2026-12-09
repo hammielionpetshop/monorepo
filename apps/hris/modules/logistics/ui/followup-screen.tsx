@@ -12,6 +12,7 @@ import { useToast } from '@/components/ui/toast';
 import { postJson } from '@/lib/post-json';
 import { rupiah } from '../rules/rates';
 import type { FollowupRow } from '../server/driver-trip';
+import { PhotoLink } from './photo-popup';
 
 type Recent = FollowupRow & { fuelState: string | null; conditionState: string | null };
 
@@ -48,7 +49,7 @@ export function FollowupScreen({ condition, recent }: { condition: FollowupRow[]
               <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line p-2 text-sm">
                 <span>
                   <span className="font-medium">{r.vehicle}</span>: {r.conditionNote}
-                  {r.photoUrl && <> · <a href={r.photoUrl} target="_blank" rel="noreferrer" className="underline">Foto</a></>}
+                  {r.photoUrl && <> · <PhotoLink href={r.photoUrl} label="Foto" /></>}
                   <span className="block text-ink-muted">{r.driver}, {r.sentOn} {r.sentAt} · {tripLink(r)}</span>
                 </span>
                 <Button size="sm" variant="secondary" onClick={() => { setClosing(r); setNote(''); setError(null); }}>Selesai</Button>

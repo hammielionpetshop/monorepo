@@ -7,6 +7,7 @@ import { rupiah } from '../rules/rates';
 import type { PaymentMethod } from '../rules/store-payments';
 import type { PaymentSourceFilter, PaymentTripSummary, StorePaymentRow } from '../server/store-payments';
 import { PaymentCorrectButton } from './payment-correct';
+import { PhotoLink } from './photo-popup';
 
 type Totals = { cash: number; transfer: number; left: number; visits: number; cashTruck: number; cashSelf: number };
 const TONES: Record<PaymentMethod, 'info' | 'ok' | 'warn' | 'danger'> = { NONE: 'info', CASH: 'ok', TRANSFER: 'ok', PARTIAL: 'warn', TEMPO: 'danger' };
@@ -103,7 +104,7 @@ export function StorePaymentsScreen({ date, rows, trips, totals, source, branchI
             key: 'promise', header: 'Janji bayar',
             render: (r) => (r.promiseDate ? <span className="tabular-nums">{r.promiseDate}{r.overdue && <> <Badge tone="danger">Lewat janji</Badge></>}</span> : '—'),
           },
-          { key: 'proof', header: 'Bukti', render: (r) => (r.proofUrl ? <a href={r.proofUrl} target="_blank" rel="noreferrer" className="underline">Bukti transfer</a> : '—') },
+          { key: 'proof', header: 'Bukti', render: (r) => (r.proofUrl ? <PhotoLink href={r.proofUrl} label="Bukti transfer" /> : '—') },
           {
             key: 'correct', header: '',
             render: (r) => (r.canCorrect ? (
