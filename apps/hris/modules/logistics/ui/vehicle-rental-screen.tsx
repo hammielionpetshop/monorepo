@@ -16,7 +16,7 @@ const rp = (n: number) => `Rp${new Intl.NumberFormat('id-ID').format(n)}`;
 type Row = VehicleRentalScreenData['rows'][number];
 type PayDraft = { row: Row; kind: 'PAYMENT' | 'TOP_UP'; due: number; occurredOn: string; placeId: string; amount: string; reason: string; photo: File | null };
 
-/** Logistik › Sewa Mobil (F2-5b, spec F2-5 §3.3): rekap ritase mobil sewa per bulan, Bayar, Bayar susulan, batal. */
+/** Logistik › Mobil › Sewa Mobil (F2-5b, spec F2-5 §3.3): rekap ritase mobil sewa per bulan, Bayar, Bayar susulan, batal. */
 export function VehicleRentalScreen(data: VehicleRentalScreenData) {
   const router = useRouter();
   const toast = useToast();
@@ -83,7 +83,7 @@ export function VehicleRentalScreen(data: VehicleRentalScreenData) {
       {error && !pay && !cancel && <Alert tone="danger">{error}</Alert>}
 
       {data.rows.length === 0 ? (
-        <EmptyState title="Belum ada mobil sewa">Tandai mobil sebagai Sewa di Logistik › Mobil & Rute.</EmptyState>
+        <EmptyState title="Belum ada mobil sewa">Tandai mobil sebagai Sewa di Logistik › Mobil › tombol Pengaturan › Mobil & Rute.</EmptyState>
       ) : (
         <>
           <Card className="grid gap-2 text-sm sm:grid-cols-3">

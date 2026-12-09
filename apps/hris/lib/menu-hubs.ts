@@ -433,8 +433,90 @@ export const OFFICE_HUBS: MenuHub[] = [
   },
 ];
 
-/** Semua menu bertab (Saya + Kantor + Penggajian). */
-export const MENU_HUBS: MenuHub[] = [...SELF_HUBS, ...OFFICE_HUBS, ...PAYROLL_HUBS];
+/**
+ * Logistik (permintaan owner 2026-12-09, Logistik tahap 5): 20 menu Logistik kantor jadi 8 menu, 5 di antaranya
+ * bertab. Alamat halaman dan hak tiap halaman sama dengan menu lamanya; menu bertab beralamat `/logistics/<menu>`
+ * supaya tetap di web Logistik bila web dipisah.
+ */
+export const LOGISTICS_HUBS: MenuHub[] = [
+  {
+    id: 'logistik-pengiriman',
+    href: '/logistics/pengiriman',
+    label: 'Pengiriman',
+    crumb: 'Logistik',
+    icon: 'truck',
+    description: 'Trip driver, surat jalan nota truk dan PO Internal, jemput retur dari toko, dan barang yang kembali ke gudang.',
+    tabs: [
+      { label: 'Trip', links: [{ href: '/logistics/trips', label: 'Trip', action: 'logistics.trip.view' }] },
+      { label: 'Surat Jalan', links: [{ href: '/logistics/delivery-notes', label: 'Surat Jalan', action: 'logistics.delivery_note.view' }] },
+      { label: 'Jemput Retur', links: [{ href: '/logistics/return-pickups', label: 'Jemput Retur', action: ['logistics.return_pickup.manage', 'logistics.trip.manage', 'logistics.trip.view'] }] },
+      { label: 'Barang Kembali', links: [{ href: '/logistics/returned-goods', label: 'Barang Kembali', action: ['logistics.returned_goods.receive', 'logistics.trip.view'] }] },
+    ],
+    settings: [],
+  },
+  {
+    id: 'logistik-antar-cabang',
+    href: '/logistics/antar-cabang',
+    label: 'Antar Cabang',
+    crumb: 'Logistik',
+    icon: 'truck',
+    description: 'Laporan muat barang di toko dan pengantaran oleh karyawan cabang sendiri (Antar Sendiri) beserta pemeriksaannya di kantor.',
+    tabs: [
+      { label: 'Laporan Muat Toko', links: [{ href: '/logistics/load-reports', label: 'Laporan Muat Toko', action: ['logistics.load_report.create', 'logistics.load_report.view'] }] },
+      { label: 'Antar Sendiri', links: [{ href: '/logistics/self-delivery', label: 'Antar Sendiri', action: ['logistics.self_delivery.run', 'logistics.self_delivery.cash_receive', 'logistics.self_delivery.view'] }] },
+      { label: 'Antar Sendiri · Kantor', links: [{ href: '/logistics/self-delivery/office', label: 'Antar Sendiri · Kantor', action: ['logistics.self_delivery.view', 'logistics.self_delivery.manage'] }] },
+    ],
+    settings: [],
+  },
+  {
+    id: 'logistik-uang-toko',
+    href: '/logistics/uang-toko',
+    label: 'Uang Toko',
+    crumb: 'Logistik',
+    icon: 'table',
+    description: 'Uang yang dibawa driver dari toko, penerimaannya di kantor, titipan toko, dan daftar yang perlu dicatat di kasir.',
+    tabs: [
+      { label: 'Uang dari Toko', links: [{ href: '/logistics/store-money', label: 'Uang dari Toko', action: 'logistics.store_payment.view' }] },
+      { label: 'Terima Uang', links: [{ href: '/logistics/money-checks', label: 'Terima Uang', action: ['logistics.money_check.do', 'logistics.store_payment.view', 'other_deduction.propose'] }] },
+      { label: 'Titipan Toko', links: [{ href: '/logistics/store-deposits', label: 'Titipan Toko', action: ['logistics.money_check.do', 'logistics.store_payment.view'] }] },
+      { label: 'Perlu dicatat di kasir', links: [{ href: '/logistics/cashier-entries', label: 'Perlu dicatat di kasir', action: 'logistics.note_cut.decide' }] },
+    ],
+    settings: [],
+  },
+  {
+    id: 'logistik-toko',
+    href: '/logistics/toko',
+    label: 'Toko',
+    crumb: 'Logistik',
+    icon: 'users',
+    description: 'Data toko pelanggan, laporan kejadian di toko (kurang, rusak, retur, harga beda), dan kunjungan di luar titik toko.',
+    tabs: [
+      { label: 'Data Toko', links: [{ href: '/logistics/stores', label: 'Data Toko', action: 'logistics.store.view' }] },
+      { label: 'Laporan Toko', links: [{ href: '/logistics/store-reports', label: 'Laporan Toko', action: 'logistics.delivery_note.view' }] },
+      { label: 'Di Luar Titik', links: [{ href: '/logistics/off-site', label: 'Di Luar Titik', action: 'logistics.outside_point.review' }] },
+    ],
+    settings: [],
+  },
+  {
+    id: 'logistik-mobil',
+    href: '/logistics/mobil',
+    label: 'Mobil',
+    crumb: 'Logistik',
+    icon: 'truck',
+    description: 'Bensin dan tindak lanjut mobil, serta rekap dan pembayaran mobil sewa per ritase.',
+    tabs: [
+      { label: 'Bensin & Mobil', links: [{ href: '/logistics/fuel', label: 'Bensin & Mobil', action: ['logistics.vehicle_followup.manage', 'logistics.fuel.record'] }] },
+      { label: 'Sewa Mobil', links: [{ href: '/logistics/vehicle-rental', label: 'Sewa Mobil', action: ['logistics.vehicle_rental.view', 'logistics.vehicle_rental.pay'] }] },
+    ],
+    settings: [
+      { label: 'Mobil & Rute', links: [{ href: '/logistics/vehicles-routes', label: 'Mobil & Rute', action: ['logistics.fleet.manage', 'logistics.trip.view'] }] },
+    ],
+    settingsNote: 'Daftar mobil (milik sendiri atau sewa) dan rute pengiriman.',
+  },
+];
+
+/** Semua menu bertab (Saya + Kantor + Penggajian + Logistik). */
+export const MENU_HUBS: MenuHub[] = [...SELF_HUBS, ...OFFICE_HUBS, ...PAYROLL_HUBS, ...LOGISTICS_HUBS];
 
 /** Nama kelompok untuk Cari menu, mis. "Penggajian › Gajian Staf" atau "Saya › Kehadiran Saya". */
 export function hubSearchLabel(hub: MenuHub): string {

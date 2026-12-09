@@ -177,7 +177,7 @@ const toPaymentRecord = (p: PaymentRow) => ({
   id: p.id, kind: p.kind as RentalPaymentKind, amount: p.amount, billedAmount: p.billedAmount, paidAt: p.paidAt, cancelled: !!p.cancelledAt,
 });
 
-/** Layar Logistik › Sewa Mobil: rekap per bulan per mobil sewa. */
+/** Layar Logistik › Mobil › Sewa Mobil: rekap per bulan per mobil sewa. */
 export async function vehicleRentalScreen(actor: Actor | null, monthParam: string | null) {
   if (!actor || !canViewRental(actor)) return null;
   const today = wibDate(new Date());

@@ -60,7 +60,7 @@ export async function createReturnPickup(
       await addEvent(tx, [{ pickupId: row.id, kind: 'CREATED', note: clean.reason, byAccountId: actor.accountId, at: now }]);
       await notify(tx, await managerAccounts(), {
         kind: 'logistics.return_pickup', title: `Tugas jemput retur: ${customer.name}`,
-        body: `${clean.reason}. Masukkan ke trip di Logistik › Jemput Retur atau saat membuat trip.`,
+        body: `${clean.reason}. Masukkan ke trip di Logistik › Pengiriman › Jemput Retur atau saat membuat trip.`,
         link: '/logistics/return-pickups', entity: 'return_pickup', entityId: row.id,
       }, actor.accountId);
       return { ok: true as const, data: { id: row.id } };

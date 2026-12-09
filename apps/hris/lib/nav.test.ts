@@ -67,7 +67,7 @@ describe('navForWeb (F2-7b §3)', () => {
 
   it('web Logistik: hanya Beranda, Trip Saya, Pemberitahuan, dan kelompok Logistik', () => {
     const list = hrefs(navForWeb(NAV_GROUPS, 'logistik', true));
-    expect(list).toEqual(expect.arrayContaining(['/', '/my-trips', '/notifications', '/logistics/trips', '/logistics/vehicle-rental']));
+    expect(list).toEqual(expect.arrayContaining(['/', '/my-trips', '/notifications', '/logistics/pengiriman', '/logistics/mobil', '/logistics/trip-counts']));
     expect(list.every((href) => ['/', '/my-trips', '/notifications'].includes(href) || href.startsWith('/logistics/'))).toBe(true);
   });
 

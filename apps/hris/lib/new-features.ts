@@ -9,6 +9,12 @@
  *   rilis produksi di branch rilis.
  */
 export const NEW_FEATURES: Record<string, string> = {
+  // Logistik tahap 5: menu Logistik kantor 20 jadi 8, lima bertab (owner 9 Des 2026; tanggal = tayang staging)
+  '/logistics/pengiriman': '2026-12-09',
+  '/logistics/antar-cabang': '2026-12-09',
+  '/logistics/uang-toko': '2026-12-09',
+  '/logistics/toko': '2026-12-09',
+  '/logistics/mobil': '2026-12-09',
   // Kantor tahap 2: Persetujuan, Karyawan, Kehadiran, Toko & Kinerja jadi menu bertab (owner 8 Des 2026; tanggal = tayang staging)
   '/kantor/persetujuan': '2026-12-08',
   '/kantor/karyawan': '2026-12-08',
