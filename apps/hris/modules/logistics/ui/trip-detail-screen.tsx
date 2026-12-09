@@ -18,6 +18,8 @@ import { TripCardView } from './trip-card';
 import { ReasonDialog, TripReturnPickups } from './return-pickups-ui';
 import type { ReturnPickupView } from '../server/return-pickups';
 import { PhotoLink, PhotoPopup } from './photo-popup';
+import { TripThread } from './trip-messages';
+import type { ThreadMessage } from '../server/trip-messages';
 
 type Option = { id: number; name: string };
 type Props = {
@@ -32,6 +34,7 @@ type Props = {
   cancel: { reason: string } | null;
   wages: { id: number; name: string; roleLabel: string; kindLabel: string; route: string; withAssistant: boolean; cancelled: boolean; cancelReason: string | null }[];
   canManage: boolean; canCancelWage: boolean; canClose: boolean; isCrew: boolean;
+  messages: ThreadMessage[]; canMessage: boolean;
   addOptions: { drivers: Option[]; assistants: Option[]; suppliers: Option[] } | null;
   emptyBedPhotoUrl: string | null; fuelGaugePhotoUrl: string | null;
   endReport: { by: string; at: string; conditionLabel: string; conditionNote: string | null; fuel: number | null; problemNote: string | null; photoUrl: string | null } | null;
@@ -137,6 +140,10 @@ export function TripDetailScreen(props: Props) {
         {props.canClose && card.status === 'RUNNING' && <Button size="sm" variant="danger" onClick={() => open({ kind: 'close' })}>Tutup atas nama driver</Button>}
         {props.isCrew && card.status !== 'DONE' && card.status !== 'CANCELLED' && <Link href="/my-trips" className={buttonClass({ size: 'sm', variant: 'secondary' })}>Buka Trip Saya</Link>}
       </div>
+
+      {!props.isCrew && (props.canMessage || props.messages.length > 0) && (
+        <Card><TripThread tripId={card.id} messages={props.messages} canSend={props.canMessage} office /></Card>
+      )}
 
       {props.cancel && <Alert tone="danger" title="Trip dibatalkan">{props.cancel.reason}</Alert>}
       {props.officeClose && (

@@ -48,6 +48,7 @@ export { TripsScreen } from './ui/trips-screen';
 export { TripForm } from './ui/trip-form';
 export { TripDetailScreen } from './ui/trip-detail-screen';
 export { MyTripsScreen } from './ui/my-trips-screen';
+export { MessageGate, TripThread } from './ui/trip-messages';
 export { FleetScreen } from './ui/fleet-screen';
 export { WagesScreen } from './ui/wages-screen';
 export { TripAttendanceScreen } from './ui/trip-attendance-screen';
@@ -71,6 +72,11 @@ export {
   type KasirChange, type NoteKey, type PickupStatus, type VisitStatus,
 } from './rules/trip-notes';
 export { finishPickup, releaseVisit, type TripNoteView, type TripPickupView, type TripVisitView } from './server/trip-notes';
+// Perbaikan Logistik Tahap 5: pesan kantor ↔ awak trip.
+export { MESSAGE_MAX, MESSAGE_MIN } from './rules/trip-messages';
+export {
+  myUnreadMessages, readTripMessages, sendTripMessage, unreadBlock, type ThreadMessage, type UnreadMessage,
+} from './server/trip-messages';
 export {
   CONDITION_LABELS, OTHER, PHASE_LABELS, VISIT_REASONS, cleanEndReport, deliverProblem, endReportDue, headHomeProblem, reopenOpen, tripPhase, visitReason,
   type Condition, type TripPhase, type VisitOutcome,

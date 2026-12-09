@@ -1429,3 +1429,43 @@ export const tripPhotos = logisticsSchema.table(
     check('trip_photos_position', sql`${t.position} between 1 and 10`),
   ],
 );
+
+/**
+ * Pesan trip dua arah (Perbaikan Logistik Tahap 5, owner 9 Des 2026). OFFICE = dari kantor (pemegang `logistics.trip.manage`) ke awak;
+ * CREW = balasan bebas dari awak. Pesan kantor wajib dibaca tiap awak (trip_message_reads); balasan awak ditandai dilihat kantor
+ * saat Rincian trip dibuka. Tidak dihapus dan tidak diubah isinya.
+ */
+export const tripMessages = logisticsSchema.table(
+  'trip_messages',
+  {
+    id: serial('id').primaryKey(),
+    tripId: integer('trip_id').notNull().references(() => trips.id),
+    direction: text('direction').notNull(),
+    body: text('body').notNull(),
+    senderAccountId: integer('sender_account_id').notNull(),
+    /** Orang pengirim (kantor atau awak), untuk nama di layar. */
+    senderEmployeeId: integer('sender_employee_id').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    /** Balasan awak (CREW) pertama kali dilihat kantor di Rincian trip. */
+    officeSeenAt: timestamp('office_seen_at', { withTimezone: true }),
+    officeSeenByAccountId: integer('office_seen_by_account_id'),
+  },
+  (t) => [
+    index('trip_messages_trip_idx').on(t.tripId),
+    check('trip_messages_direction', sql`${t.direction} in ('OFFICE', 'CREW')`),
+    check('trip_messages_body', sql`length(btrim(${t.body})) between 2 and 500`),
+    check('trip_messages_seen', sql`(${t.officeSeenAt} is null) = (${t.officeSeenByAccountId} is null) and (${t.officeSeenAt} is null or ${t.direction} = 'CREW')`),
+  ],
+);
+
+/** Tanda "Sudah saya baca" per awak untuk pesan kantor (ditahan beberapa detik di layar). */
+export const tripMessageReads = logisticsSchema.table(
+  'trip_message_reads',
+  {
+    id: serial('id').primaryKey(),
+    messageId: integer('message_id').notNull().references(() => tripMessages.id),
+    employeeId: integer('employee_id').notNull(),
+    readAt: timestamp('read_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('trip_message_reads_unique').on(t.messageId, t.employeeId), index('trip_message_reads_employee_idx').on(t.employeeId)],
+);

@@ -7,7 +7,7 @@ import {
   removeCrew, reopenNote, retryVisit, reviewOutside, saveRoute, saveVehicle, setFleetActive, setGarageBranch, turnFenceOff, turnFenceOn, unmarkReady, updateDraft,
   assignReturnPickup, cancelReturnPickup, createReturnPickup, releaseReturnPickup,
   checkDeposit, recordDeposit, voidDeposit, keepDroppedNote,
-  checkCutoverNotes, setGoLive, undoCutover,
+  checkCutoverNotes, setGoLive, undoCutover, readTripMessages, sendTripMessage,
 } from '@/modules/logistics';
 import { valueTripWagesAfter } from '@/lib/trip-wage-sync';
 
@@ -79,6 +79,9 @@ const bodySchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('record_deposit'), id, ref: z.string().max(200) }),
   // Tahap 3b: Batal kirim yang notanya tidak perlu dibatalkan di kasir.
   z.object({ action: z.literal('keep_dropped_note'), source: z.enum(['TRUCK', 'SELF']), refId: id, reason }),
+  // Perbaikan Logistik Tahap 5: pesan kantor ↔ awak trip, dan "Sudah saya baca".
+  z.object({ action: z.literal('send_message'), tripId: id, body: z.string().max(600) }),
+  z.object({ action: z.literal('read_messages'), ids: z.array(id).min(1).max(50) }),
 ]);
 
 // Logistik Minimal (spec L6 §3). Hak diperiksa di layanan per tindakan; aksi berfoto lewat /api/logistics/upload.
@@ -132,6 +135,8 @@ export async function POST(req: Request) {
       case 'void_deposit': return voidDeposit(actor, body.id, body.reason);
       case 'record_deposit': return recordDeposit(actor, body.id, body.ref);
       case 'keep_dropped_note': return keepDroppedNote(actor, body);
+      case 'send_message': return sendTripMessage(actor, body.tripId, body.body);
+      case 'read_messages': return readTripMessages(actor, body.ids);
     }
   })();
   if (result.ok && actor) {

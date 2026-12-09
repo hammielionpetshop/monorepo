@@ -20,6 +20,10 @@ export function TripCardView({ card, href, extra }: { card: TripCard; href?: str
           <Badge tone={card.tone}>{card.statusLabel}</Badge>
           {card.hanging && <Badge tone="danger">Menggantung</Badge>}
           {card.officeClosed && <Badge tone="warn">Ditutup kantor</Badge>}
+          {card.messages && card.messages.unread > 0 && (
+            <Badge tone={card.messages.late ? 'danger' : 'warn'}>{card.messages.unread} pesan belum dibaca awak</Badge>
+          )}
+          {card.messages && card.messages.replies > 0 && <Badge tone="warn">{card.messages.replies} balasan awak baru</Badge>}
         </div>
       </div>
       <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm">

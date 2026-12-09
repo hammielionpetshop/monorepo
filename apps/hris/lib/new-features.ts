@@ -338,6 +338,7 @@ export const NEW_FEATURES: Record<string, string> = {
   'fitur/titipan-isi-deposit': '2026-12-09', // Logistik Tahap 3b: titipan toko dicatat sebagai Isi Deposit Pelanggan kasir
   'fitur/kasir-followups': '2026-12-09', // Logistik Tahap 3b: uang toko belum masuk kasir + Batal kirim → batalkan nota di kasir
   'fitur/hak-dasar-jabatan': '2026-12-10', // Perbaikan Logistik Tahap 2: tombol Isi hak dasar di Hak Akses Jabatan (jabatan baru otomatis diberi)
+  'fitur/pesan-trip': '2026-12-10', // Perbaikan Logistik Tahap 5: pesan kantor ↔ awak trip (wajib dibaca)
 };
 
 function addDays(date: string, days: number): string {

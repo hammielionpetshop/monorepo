@@ -26,6 +26,8 @@ import { PaymentCorrectForm, PromiseField, defaultPromise } from './payment-corr
 import { ReportFields, ReportForm, useReportDraft } from './report-form';
 import { StepHeader } from './step-header';
 import { PickupFlow, TripReturnPickups } from './return-pickups-ui';
+import { TripThread } from './trip-messages';
+import type { ThreadMessage } from '../server/trip-messages';
 import type { PickupOutcome } from '../rules/return-pickups';
 import type { ReturnPickupView } from '../server/return-pickups';
 
@@ -79,8 +81,8 @@ function returnsOf(delivery: Delivery | undefined): string[] {
  * Trip Saya (spec L6 §4, LT1 §13.3): Berangkat (trip Siap Kirim) → kunjungan → Foto bak kosong (Menuju Garasi) → Sampai Garasi
  * dengan foto amper → Laporan Pulang driver.
  */
-export function MyTripsScreen({ headline, trips, weekCount, weekStart, delivery, pendingReports, myId, pointAccuracyM }: {
-  headline: string; trips: TripCard[]; weekCount: { ritase: number; shopping: number }; weekStart: string;
+export function MyTripsScreen({ headline, trips, weekCount, weekStart, delivery, pendingReports, myId, pointAccuracyM, threads }: {
+  headline: string; trips: TripCard[]; weekCount: { ritase: number; shopping: number }; weekStart: string; threads: Record<number, ThreadMessage[]>;
   delivery: Record<number, Delivery>; pendingReports: EndReportPending[]; myId: number; today?: string; pointAccuracyM: number;
 }) {
   const router = useRouter();
@@ -338,6 +340,7 @@ export function MyTripsScreen({ headline, trips, weekCount, weekStart, delivery,
               <TripReturnPickups tripId={t.id} returns={d.returns}
                 onAction={t.phase === 'RUNNING' ? (p, outcome) => begin({ kind: 'returnPickup', tripId: t.id, pickup: p, outcome }) : undefined} />
             )}
+            <TripThread tripId={t.id} messages={threads[t.id] ?? []} canSend={t.status === 'RUNNING' || t.phase === 'READY'} office={false} />
             {t.phase === 'READY' && <Button block className="min-h-12" onClick={() => begin({ kind: 'depart', tripId: t.id })}>Berangkat</Button>}
             {t.phase === 'RUNNING' && (left.length ? (
               <div className="space-y-2">

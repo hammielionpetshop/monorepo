@@ -190,6 +190,13 @@
       "when": 1796857449609,
       "tag": "0026_lt10_salah_nota",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1796858572319,
+      "tag": "0027_lt11_pesan_trip",
+      "breakpoints": true
     }
   ]
 }
