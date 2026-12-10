@@ -1,6 +1,0 @@
-<!-- tayang: 2026-12-10 09:00 -->
-### Added
-- Logistik › Mobil › Pengaturan (Mobil & Rute) dan halaman baru **Jalan keluar driver**: **Mode uji coba Logistik** yang dinyalakan Pemilik/GM sampai tanggal tertentu (paling lama 60 hari, mati sendiri). Selama menyala, HP awak yang kameranya tidak bisa dibuka boleh **memilih foto dari galeri**, dan **Sampai Garasi** tanpa GPS atau di luar titik garasi boleh lanjut dengan **alasan**.
-- Logistik › Trip Saya: setiap layar langkah driver/kenek yang gagal disimpan kini punya tombol **Lanjut tanpa sistem** — awak menulis apa yang terjadi, tercatat untuk kantor, lalu kembali bekerja tanpa menunggu. Bila sistem benar-benar mati, layar memberi petunjuk lapor lewat WA ke Kepala Gudang.
-- Logistik › **Jalan keluar driver** (dibuka dari Dashboard Logistik atau Mobil & Rute): daftar foto galeri, Sampai Garasi tanpa GPS, dan Lanjut tanpa sistem; Kepala Gudang menandai **Sudah dicek** sesudah membetulkan datanya. Dashboard Logistik menampilkan jumlah yang belum dicek, dan Kepala Gudang mendapat notifikasi tiap Lanjut tanpa sistem.
-- Tombol **📖 Buku Panduan** baru di Logistik › Trip Saya (HP driver/kenek), Mobil & Rute, dan Jalan keluar driver: cara pakai langkah demi langkah dalam bahasa sederhana, termasuk apa yang harus dilakukan bila kamera, GPS, atau sistem gagal.
