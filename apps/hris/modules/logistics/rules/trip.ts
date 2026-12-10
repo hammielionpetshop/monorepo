@@ -117,28 +117,6 @@ export function validPoint(latitude: unknown, longitude: unknown): boolean {
     && Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180 && !(latitude === 0 && longitude === 0);
 }
 
-export type GarageCheck =
-  | { ok: true; distanceM: number | null; fenceOff: boolean }
-  | { ok: false; error: string };
-
-/**
- * Sampai Garasi wajib di titik cabang garasi (LOG-29); pagar uji yang menyala melewatkan pemeriksaan titik saja (LOG-104).
- */
-export function garageCheck(input: {
-  point: { latitude: number; longitude: number } | null;
-  garage: { latitude: number; longitude: number; radiusM: number; name: string } | null;
-  fenceOff: boolean;
-}): GarageCheck {
-  const distanceM = input.point && input.garage ? distanceMeters(input.point, input.garage) : null;
-  if (input.fenceOff) return { ok: true, distanceM, fenceOff: true };
-  if (!input.garage) return { ok: false, error: 'Titik garasi belum diatur. Hubungi Kepala Gudang atau Pemilik.' };
-  if (!input.point) return { ok: false, error: 'Nyalakan lokasi lalu coba lagi. HP bermasalah? Minta Kepala Gudang menutup trip atas nama driver.' };
-  if (distanceM! > input.garage.radiusM) {
-    return { ok: false, error: `Anda ${distanceM} m dari ${input.garage.name} (batas ${input.garage.radiusM} m). Sampai Garasi hanya di titik ${input.garage.name}.` };
-  }
-  return { ok: true, distanceM, fenceOff: false };
-}
-
 /** Trip Berjalan menggantung bila belum Selesai sampai jam batas hari sesudah tanggal trip (LOG-31). */
 export function isHanging(tripDate: IsoDate | null, now: Date, hour: number): boolean {
   if (!tripDate) return false;

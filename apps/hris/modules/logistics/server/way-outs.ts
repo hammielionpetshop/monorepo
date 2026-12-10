@@ -10,7 +10,7 @@ import {
 import { FORBIDDEN, fail, managerAccounts, peopleNames, type Executor } from './data';
 
 // Jalan keluar driver (Perbaikan Logistik Tahap 7, owner 9 Des 2026): sistem masih uji coba, driver tidak boleh menunggu.
-// Mode uji coba (Pemilik/GM) membuka foto galeri bila kamera gagal dan Sampai Garasi beralasan bila GPS gagal; "Lanjut tanpa
+// Mode uji coba (Pemilik/GM) membuka foto galeri bila kamera gagal (Sampai Garasi tanpa cek GPS sejak 10 Des 2026); "Lanjut tanpa
 // sistem" selalu ada saat simpan gagal. Semua dicatat di way_outs dan dicek kantor (pemegang logistics.trip.manage).
 
 const MANAGE = 'logistics.trip.manage';
@@ -40,7 +40,7 @@ export async function setTrialMode(actor: Actor | null, until: string | null, re
     await tx.insert(config).values({ id: 1, ...values }).onConflictDoUpdate({ target: config.id, set: values });
     await notify(tx, recipients, until
       ? { kind: 'logistics.trial_on', title: `Mode uji coba Logistik menyala sampai ${until}`, body: reason.trim(), link: '/logistics/way-outs', entity: 'logistics_trial', entityId: null }
-      : { kind: 'logistics.trial_off', title: 'Mode uji coba Logistik dimatikan', body: 'Aturan foto kamera langsung dan titik garasi berlaku penuh lagi.', link: '/logistics/way-outs', entity: 'logistics_trial', entityId: null },
+      : { kind: 'logistics.trial_off', title: 'Mode uji coba Logistik dimatikan', body: 'Aturan foto kamera langsung berlaku penuh lagi.', link: '/logistics/way-outs', entity: 'logistics_trial', entityId: null },
     actor.accountId);
   });
   return { ok: true, data: undefined };

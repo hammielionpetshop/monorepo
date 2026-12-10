@@ -1,7 +1,7 @@
 // Pintu modul `logistics` (Logistik Minimal, spec L6). Satu-satunya modul HRIS yang menyentuh tabel `@petshop/logistics`;
 // modul lain dan app/ hanya mengimpor dari sini (scripts/check-module-boundaries.mjs, eslint).
 export {
-  ROLE_LABELS, ROUTE_KIND_LABELS, STATUS_LABELS, WAGE_KIND_LABELS, contentProblem, crewProblem, fridayOf, garageCheck, isHanging, manualDateProblem,
+  ROLE_LABELS, ROUTE_KIND_LABELS, STATUS_LABELS, WAGE_KIND_LABELS, contentProblem, crewProblem, fridayOf, isHanging, manualDateProblem,
   addDays, tripNumber, wagesFor, wibDate, type CrewRole, type RouteKind, type TripStatus, type WageKind,
 } from './rules/trip';
 export {
