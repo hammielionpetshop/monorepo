@@ -130,6 +130,8 @@ describe.skipIf(!ADMIN_URL)('L7a: tarif ritase dan upah ritase', () => {
     at('08:00');
     expect((await lg.departTrip(await actorOf(ids.driver), tripId, jpeg(), null)).ok).toBe(true);
     const [shop] = await sql`select id from logistics.trip_shopping where trip_id = ${tripId}`;
+    // Tujuan berikutnya (owner 10 Des 2026): awak menekan Menuju ke sini dulu.
+    expect((await lg.headTo(await actorOf(ids.driver), tripId, 'SHOPPING', Number(shop.id))).ok).toBe(true);
     expect((await lg.finishShopping(await actorOf(ids.driver), tripId, Number(shop.id), jpeg(), [jpeg()])).ok).toBe(true);
     at('15:00');
     expect((await lg.headHome(await actorOf(ids.driver), tripId, jpeg(), null)).ok).toBe(true);

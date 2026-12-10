@@ -1511,3 +1511,33 @@ export const wayOuts = logisticsSchema.table(
     check('way_outs_checked', sql`(${t.checkedAt} is null) = (${t.checkedByAccountId} is null)`),
   ],
 );
+
+/**
+ * Tujuan berikutnya (Logistik Tahap B, owner 10 Des 2026): awak menekan "Menuju ke sini" sebelum mencatat hasil kunjungan,
+ * ambil barang, jemput retur, atau belanja, supaya kantor tahu trip sedang menuju ke mana. Satu tujuan terbuka per trip;
+ * pindah tujuan menutup yang lama (SWITCHED, tercatat jamnya). Tujuan yang sudah dicatat hasilnya dianggap selesai tanpa
+ * menulis baris ini (dibaca dari status tujuannya); baris ditutup NEXT saat awak memilih tujuan berikutnya. Tidak dihapus.
+ */
+export const tripHeadings = logisticsSchema.table(
+  'trip_headings',
+  {
+    id: serial('id').primaryKey(),
+    tripId: integer('trip_id').notNull().references(() => trips.id),
+    /** VISIT (trip_visits), PICKUP (trip_pickups), RETURN (return_pickups), SHOPPING (trip_shopping). */
+    kind: text('kind').notNull(),
+    targetId: integer('target_id').notNull(),
+    /** Nama tujuan saat dipilih (toko / cabang / supplier). */
+    targetName: text('target_name').notNull(),
+    startedAt: timestamp('started_at', { withTimezone: true }).notNull().defaultNow(),
+    startedByEmployeeId: integer('started_by_employee_id').notNull(),
+    endedAt: timestamp('ended_at', { withTimezone: true }),
+    /** SWITCHED = pindah sebelum tujuan ini selesai; NEXT = tujuan ini sudah selesai, awak memilih berikutnya. */
+    endKind: text('end_kind'),
+  },
+  (t) => [
+    uniqueIndex('trip_headings_one_open').on(t.tripId).where(sql`${t.endedAt} is null`),
+    index('trip_headings_trip_idx').on(t.tripId),
+    check('trip_headings_kind', sql`${t.kind} in ('VISIT', 'PICKUP', 'RETURN', 'SHOPPING')`),
+    check('trip_headings_ended', sql`(${t.endedAt} is null) = (${t.endKind} is null) and (${t.endKind} is null or ${t.endKind} in ('SWITCHED', 'NEXT'))`),
+  ],
+);

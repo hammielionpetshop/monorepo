@@ -47,7 +47,9 @@ export async function logisticsDashboard(actor: Actor | null): Promise<{ section
     const [trips, selfTrips, names] = await Promise.all([runningTripsBoard(), runningSelfTrips(), peopleNames()]);
     const rows: BoardRow[] = trips.map((t) => ({
       key: `trip-${t.id}`, label: `Trip ${t.number}`, value: t.phase === 'HEADING_HOME' ? 'Menuju Garasi' : 'Berjalan',
-      detail: `${t.vehicle}${t.route ? `, ${t.route}` : ''} · ${t.crew.filter((c) => !c.removed).map((c) => c.name).join(', ')}`
+      // Tujuan berikutnya (owner 10 Des 2026): kantor tahu trip sedang menuju ke mana.
+      detail: (t.phase === 'RUNNING' ? (t.heading ? `Menuju ${t.heading.label} sejak ${t.heading.since} · ` : 'Belum memilih tujuan · ') : '')
+        + `${t.vehicle}${t.route ? `, ${t.route}` : ''} · ${t.crew.filter((c) => !c.removed).map((c) => c.name).join(', ')}`
         + (t.messages?.unread ? ` · ${t.messages.unread} pesan belum dibaca awak` : '') + (t.messages?.replies ? ` · ${t.messages.replies} balasan awak baru` : ''),
       href: `/logistics/trips/${t.id}`, tone: t.hanging || t.messages?.late ? 'danger' : t.messages?.replies ? 'warn' : undefined,
     }));

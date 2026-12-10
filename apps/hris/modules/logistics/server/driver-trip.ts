@@ -19,6 +19,7 @@ import { openVisitBills, recordPayment, type PaymentInput } from './store-paymen
 import { activeKeys, endLinks, reshapeTrip, settleOnClose, tripNotesView } from './trip-notes';
 import { openPickupStores } from './return-pickups';
 import { saveUploads } from './trip-photos';
+import { headingNeeded } from './trip-heading';
 import { VISIT_PHOTOS, photoCountProblem } from '../rules/trip-photos';
 
 // Alur trip di HP driver (spec LT1 §13.3, LT1b-2a). Semua langkah lewat pintu server ini (LOG-24).
@@ -125,6 +126,9 @@ export async function processVisit(
   const [visit] = await db.select().from(tripVisits).where(and(eq(tripVisits.id, visitId), eq(tripVisits.tripId, tripId))).limit(1);
   if (!visit) return fail(404, 'Kunjungan tidak ditemukan.');
   if (visit.status !== 'OPEN') return fail(409, await alreadyProcessed(visitId));
+  // Wajib Menuju ke sini dulu (Tujuan berikutnya, owner 10 Des 2026).
+  const needHeading = await headingNeeded(db, tripId, { kind: 'VISIT', targetId: visitId });
+  if (needHeading) return fail(409, needHeading);
   if (input.outcome === 'DELIVERED') {
     const view = (await tripNotesView(tripId)).visits.find((v) => v.id === visitId);
     const problem = deliverProblem({

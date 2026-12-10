@@ -490,10 +490,13 @@ export const SETTINGS_GUIDES: Record<string, SettingsGuide> = {
     title: 'Trip Saya',
     purpose: 'Layar HP driver dan kenek selama trip: Berangkat, antar ke toko, ambil barang, belanja, pulang ke garasi, dan melihat upah ritase. Letak: HRIS › Saya › Trip Saya. Berangkat = absen masuk, Sampai Garasi = absen pulang.',
     analogy: 'Seperti buku jalan sopir yang diisi di tiap pemberhentian, hanya saja bukti tulisannya diganti foto. Kantor bisa melihat buku jalan itu kapan saja tanpa menelepon.',
-    example: 'Trip TR-261210-1, L300 rute Garut, driver Dedi dan kenek Eko. 08.10 Berangkat (foto awak di mobil). 10.30 Toko A: Foto bongkar 3 foto → Cara bayar Lunas tunai Rp1.250.000 → Ada masalah? Tidak → Simpan. 15.30 Foto bak kosong, 16.20 Sampai Garasi + foto amper bensin. Di kotak Upah minggu ini bertambah 1 ritase.',
+    example: 'Trip TR-261210-1, L300 rute Garut, driver Dedi dan kenek Eko. 08.10 Berangkat (foto awak di mobil). 09.50 tekan Menuju ke sini di Toko A (kantor melihat "Sedang menuju Toko A sejak 09.50"). 10.30 Toko A: Foto bongkar 3 foto → Cara bayar Lunas tunai Rp1.250.000 → Ada masalah? Tidak → Simpan. 15.30 Foto bak kosong, 16.20 Sampai Garasi + foto amper bensin. Di kotak Upah minggu ini bertambah 1 ritase.',
     steps: [
       'Tunggu trip muncul di Trip Saya. Trip baru muncul sesudah Kepala Gudang menekan Siap Kirim.',
+      'Baru (10 Des 2026): Trip Saya punya dua tab. Tab Berjalan berisi trip Siap Kirim, Berjalan, dan Menuju Garasi; trip yang sedang jalan paling atas. Tab Selesai berisi trip yang sudah Sampai Garasi atau dibatalkan kantor selama 30 hari terakhir, terbaru di atas, dikelompokkan per tanggal. Tekan Lihat rincian untuk melihat toko, foto, dan upah trip itu (hanya dilihat, tidak bisa diubah). Tab yang dipilih tetap diingat, dan sesudah menyimpan satu langkah layar kembali ke tempat semula.',
       'Tekan Berangkat, lalu foto semua awak di dalam mobil. Foto ini jadi absen masuk seluruh awak.',
+      'Sebelum jalan ke sebuah tempat (toko, ambil barang di cabang, jemput retur, atau supplier belanja), tekan Menuju ke sini di tempat itu. Kotak di atas kartu trip berubah menjadi "Sedang menuju … sejak jam …" dan kantor melihat tulisan yang sama di Logistik › Trip dan Dashboard. Tombol Terkirim, Barang sudah diambil, Diambil, dan Belanja selesai hanya muncul di tempat yang sedang dituju.',
+      'Berubah rencana di jalan: tekan Menuju ke sini di tempat lain, lalu Ya, pindah. Jam pindahnya tercatat di Riwayat tujuan rincian trip; tempat lama tetap di daftar dan bisa dituju lagi.',
       'Di tiap toko tekan Terkirim, lalu ikuti tulisan "Langkah x dari y": foto barang yang diturunkan (1–10 foto) → pilih cara bayar (Lunas transfer wajib foto bukti) → jawab "Ada masalah?" → bila ada, pilih jenisnya dan barang di nota → Periksa → Simpan.',
       'Toko tutup atau barang ditolak: tekan Kirim Besok atau Gagal, pilih alasan, lalu foto keadaan di tempat.',
       'Ambil barang di cabang: foto barang tiap nota satu per satu. Belanja di supplier: foto nota supplier, lalu 1–5 foto barang belanjaan.',
@@ -510,6 +513,7 @@ export const SETTINGS_GUIDES: Record<string, SettingsGuide> = {
       'Foto harus dari kamera langsung. Hanya saat pengumuman kuning "Mode uji coba Logistik menyala" tampil, kamera yang gagal boleh diganti foto dari galeri.',
       'Sampai Garasi ditolak karena GPS mati atau di luar titik garasi: saat mode uji coba menyala, tulis alasannya lalu tekan Sampai Garasi dengan alasan. Saat mode uji coba mati, minta Kepala Gudang menutup trip atas nama driver.',
       'Upah yang belum bertarif atau masih dihitung diberi tanda. Rupiah pasti tampil sesudah Sampai Garasi.',
+      'Tombol Terkirim tidak ada, yang ada hanya Menuju ke sini? Tempat itu belum dipilih sebagai tujuan. Tekan Menuju ke sini dulu. Pesan "Tekan Menuju ke sini di tujuan ini dulu" artinya sama.',
     ],
   },
   '/logistics/vehicles-routes': {

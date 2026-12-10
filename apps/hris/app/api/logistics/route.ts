@@ -8,6 +8,7 @@ import {
   assignReturnPickup, cancelReturnPickup, createReturnPickup, releaseReturnPickup,
   checkDeposit, recordDeposit, voidDeposit, keepDroppedNote,
   checkCutoverNotes, setGoLive, undoCutover, readTripMessages, sendTripMessage, checkWayOut, recordWayOut, setTrialMode,
+  headTo,
 } from '@/modules/logistics';
 import { valueTripWagesAfter } from '@/lib/trip-wage-sync';
 
@@ -37,6 +38,8 @@ const bodySchema = z.discriminatedUnion('action', [
   // LT2c (spec LT1 §14.3): Tetap antar nota yang berubah di kasir sesudah masuk trip.
   z.object({ action: z.literal('keep_kasir_change'), tripId: id, noteId: id }),
   z.object({ action: z.literal('retry_visit'), tripId: id, visitId: id }),
+  // Tujuan berikutnya (Logistik Tahap B, owner 10 Des 2026): awak memilih tujuan yang sedang dituju.
+  z.object({ action: z.literal('head_to'), tripId: id, kind: z.enum(['VISIT', 'PICKUP', 'RETURN', 'SHOPPING']), targetId: id }),
   z.object({ action: z.literal('decide_note'), noteId: id, decision: z.enum(['RESEND', 'DROP']), reason }),
   z.object({ action: z.literal('reopen_note'), noteId: id }),
   // Logistik Tahap 2 (spec LT1 §12.4): tanggal mulai pakai + centang nota lama sekaligus.
@@ -118,6 +121,7 @@ export async function POST(req: Request) {
       case 'unready': return unmarkReady(actor, body.tripId);
       case 'keep_kasir_change': return keepKasirChange(actor, body.tripId, body.noteId);
       case 'retry_visit': return retryVisit(actor, body.tripId, body.visitId);
+      case 'head_to': return headTo(actor, body.tripId, body.kind, body.targetId);
       case 'decide_note': return decideNote(actor, body.noteId, body.decision, body.reason);
       case 'reopen_note': return reopenNote(actor, body.noteId);
       case 'set_go_live': return setGoLive(actor, body.goLiveOn, body.paidLateDays);

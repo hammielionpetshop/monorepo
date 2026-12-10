@@ -3,6 +3,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { withHeading } from './heading-test-helpers';
 import type { Actor } from '@/modules/access';
 
 // LT2c nota berubah di kasir sesudah masuk trip (spec LT1 §14.3) pada DB sintetis dengan stub kasir. Jalan bila ROLES_TEST_ADMIN_URL diisi.
@@ -99,7 +100,7 @@ describe.skipIf(!ADMIN_URL)('LT2c: nota berubah di kasir', () => {
       values ('IBT-A', 1, 3, 'IN_TRANSIT', 'TRUCK', '2026-11-05 01:00:00'::text::timestamp) returning id`;
     pos.ibt = Number(ibt.id);
 
-    lg = await import('@/modules/logistics');
+    lg = withHeading(await import('@/modules/logistics'));
     const { loadActor } = await import('@/modules/access');
     actorOf = (employeeId) => loadActor(employeeId + 1000, employeeId);
   });

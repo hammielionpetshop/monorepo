@@ -3,6 +3,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { withHeading } from './heading-test-helpers';
 import type { Actor } from '@/modules/access';
 
 // LT1b-2a alur trip HP driver (spec LT1 §13.3) pada DB sintetis dengan stub kasir. Jalan bila ROLES_TEST_ADMIN_URL diisi.
@@ -101,7 +102,7 @@ describe.skipIf(!ADMIN_URL)('LT1b-2a: alur trip HP driver', () => {
       values ('IBT-A', 1, 3, 'IN_TRANSIT', 'TRUCK', '2026-11-05 01:00:00'::text::timestamp) returning id`;
     pos.ibt = Number(ibt.id);
 
-    lg = await import('@/modules/logistics');
+    lg = withHeading(await import('@/modules/logistics'));
     const { loadActor } = await import('@/modules/access');
     actorOf = (employeeId) => loadActor(employeeId + 1000, employeeId);
   });
@@ -173,6 +174,32 @@ describe.skipIf(!ADMIN_URL)('LT1b-2a: alur trip HP driver', () => {
     expect(pickupDone.photos[0].label).toMatch(/^Foto /);
   });
 
+  it('Tujuan berikutnya: hasil hanya di tujuan yang dituju; pindah tujuan tercatat; kantor melihat tujuan aktif', async () => {
+    // Modul asli tanpa pembungkus withHeading: syarat wajibnya diuji di sini (owner 10 Des 2026).
+    const raw = await import('@/modules/logistics');
+    const driver = await actorOf(ids.driver);
+    const maju = await visitOf('Toko Maju');
+    const depan = await visitOf('Toko Depan');
+    expect(await raw.processVisit(driver, tripId, maju.id, { outcome: 'TOMORROW', reasonCode: 'CLOSED' }, jpeg()))
+      .toMatchObject({ ok: false, status: 409, error: raw.NEED_HEADING });
+    expect(await raw.headTo(await actorOf(ids.kg), tripId, 'VISIT', maju.id)).toMatchObject({ ok: false, status: 403 });
+    expect(await raw.headTo(driver, tripId, 'VISIT', (await visitOf('Toko Sinar')).id)).toMatchObject({ ok: false, status: 409 });
+    expect(await raw.headTo(driver, tripId, 'NOPE', maju.id)).toMatchObject({ ok: false, status: 400 });
+    at('09:30');
+    expect(await raw.headTo(driver, tripId, 'VISIT', maju.id)).toMatchObject({ ok: true, data: { label: 'Toko Maju' } });
+    expect((await raw.headTo(driver, tripId, 'VISIT', maju.id)).ok).toBe(true);
+    at('09:40');
+    expect((await raw.headTo(await actorOf(ids.kenek), tripId, 'VISIT', depan.id)).ok).toBe(true);
+    expect(await raw.processVisit(driver, tripId, maju.id, { outcome: 'TOMORROW', reasonCode: 'CLOSED' }, jpeg()))
+      .toMatchObject({ ok: false, error: raw.NEED_HEADING });
+    const detail = (await raw.tripDetailScreen(await actorOf(ids.kg), tripId))!;
+    expect(detail.card.heading).toMatchObject({ kind: 'VISIT', targetId: depan.id, label: 'Toko Depan', since: '09.40' });
+    expect(detail.headingHistory.slice(-2).map((h) => [h.label, h.at, h.switchedAt])).toEqual([['Toko Maju', '09.30', '09.40'], ['Toko Depan', '09.40', null]]);
+    const [open] = await sql`select count(*)::int as n from logistics.trip_headings where trip_id = ${tripId} and ended_at is null`;
+    expect(open.n).toBe(1);
+    expect((await raw.myTripsScreen(driver))!.trips[0].heading).toMatchObject({ label: 'Toko Depan' });
+  });
+
   it('Kirim Besok dengan alasan baku → Menunggu tertunda; Coba lagi membawa kembali; Gagal → Perlu keputusan + pemberitahuan', async () => {
     const driver = await actorOf(ids.driver);
     let maju = await visitOf('Toko Maju');
@@ -211,6 +238,13 @@ describe.skipIf(!ADMIN_URL)('LT1b-2a: alur trip HP driver', () => {
     const [trip] = await sql`select status, fuel_gauge_photo_file_id, empty_bed_photo_file_id from logistics.trips where id = ${tripId}`;
     expect(trip.status).toBe('DONE');
     expect(trip.fuel_gauge_photo_file_id).toBeTruthy();
+    // Tab Berjalan/Selesai (owner 10 Des 2026): trip selesai pindah ke tab Selesai, rincian hanya bila dibuka.
+    const done = (await lg.myTripsScreen(await actorOf(ids.driver)))!;
+    expect(done.trips).toEqual([]);
+    expect(done.history.map((t) => [t.id, t.status])).toEqual([[tripId, 'DONE']]);
+    expect(done.openTrip).toBeNull();
+    expect((await lg.myTripsScreen(await actorOf(ids.driver), tripId))!.openTrip?.id).toBe(tripId);
+    expect(done.headline).toMatch(/^Pulang tercatat/);
   });
 
   it('Laporan Pulang: hanya driver, sekali; bensin dan mobil masuk Bensin & Mobil sampai ditindaklanjuti', async () => {

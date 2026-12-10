@@ -213,6 +213,7 @@ export const NEW_FEATURES: Record<string, string> = {
   'fitur/kasbon-khusus': '2026-12-02', // tombol Kasbon Khusus di Gaji › Kasbon
   // L6 Logistik Minimal (tanggal tayang staging; diganti tanggal rilis produksi di branch rilis).
   '/my-trips': '2026-12-02',
+  'fitur/trip-saya-tab-selesai': '2026-12-10', // Trip Saya: tab Berjalan/Selesai + posisi layar tetap (tanggal tayang staging)
   '/logistics/trips': '2026-12-02',
   '/logistics/trip-counts': '2026-12-02',
   '/logistics/vehicles-routes': '2026-12-02',
@@ -342,6 +343,7 @@ export const NEW_FEATURES: Record<string, string> = {
   'fitur/trip-saya-upah': '2026-12-10', // Perbaikan Logistik Tahap 6: Rupiah upah per trip + total minggu di Trip Saya
   'fitur/tambah-nota-berjalan': '2026-12-10', // Tambah surat jalan yang lupa ke trip yang sudah berangkat
   'fitur/logistik-jalan-keluar': '2026-12-10', // Perbaikan Logistik Tahap 7: mode uji coba + Jalan keluar driver
+  'fitur/tujuan-berikutnya': '2026-12-10', // Logistik Tahap B: Menuju ke sini (tujuan berikutnya) di Trip Saya, terlihat kantor
 };
 
 function addDays(date: string, days: number): string {

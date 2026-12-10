@@ -3,6 +3,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { withHeading } from './heading-test-helpers';
 import type { Actor } from '@/modules/access';
 
 // A2 tugas jemput retur (spec docs/work/specs/2026-11-08-jemput-retur-design.md) pada DB sintetis dengan stub kasir.
@@ -92,7 +93,7 @@ describe.skipIf(!ADMIN_URL)('A2: tugas jemput retur', () => {
     pos.lain = await customer('Toko Lain');
     pos.maju = await customer('Toko Maju');
 
-    lg = await import('@/modules/logistics');
+    lg = withHeading(await import('@/modules/logistics'));
     const { loadActor } = await import('@/modules/access');
     actorOf = (employeeId) => loadActor(employeeId + 1000, employeeId);
   });
