@@ -11,6 +11,7 @@ import { ITEMS_REQUIRED, cleanReportItems, type NoteItemOption, type ReportItemI
 import { REPORT_KINDS, type ReportKind } from '../rules/store-payments';
 import { LiveCamera, photoForm } from './capture';
 import { StepHeader } from './step-header';
+import { StepError } from './way-outs';
 
 const NOTE_LABELS: Record<ReportKind, string> = {
   WRONG_ITEM: 'Barang yang seharusnya dikirim (wajib)', WRONG_NOTE: 'Barang yang sebenarnya dipesan toko (wajib)',
@@ -162,9 +163,11 @@ export function ReportFields({ draft, start = 1 }: { draft: ReportDraft; start?:
  * pilih barang dari isi nota dengan tombol + / − (barang yang tidak ada di nota boleh diketik), catatan, foto kamera langsung.
  * Dipakai Trip Saya (truk, masalah tambahan sesudah Terkirim) dan Antar Sendiri. `fields` = isian tetap untuk API.
  */
-export function ReportForm({ destination, origins, items: noteItems, endpoint, fields, hint, onDone }: {
+export function ReportForm({ destination, origins, items: noteItems, endpoint, fields, hint, onDone, wayOutTripId }: {
   destination: string; origins: { id: number; name: string }[]; items: NoteItemOption[]; endpoint: string;
   fields: Record<string, string | number>; hint: string; onDone: (saved: boolean) => void;
+  /** Trip truk (bukan Antar Sendiri): kotak salah diberi "Lanjut tanpa sistem" (Perbaikan Logistik Tahap 7). */
+  wayOutTripId?: number;
 }) {
   const toast = useToast();
   const draft = useReportDraft(noteItems, origins);
@@ -190,7 +193,9 @@ export function ReportForm({ destination, origins, items: noteItems, endpoint, f
     <Card className="space-y-3">
       <StepHeader place={`Lapor masalah · ${destination}`} title="Isi masalahnya, lalu foto barangnya" shoot="barang yang bermasalah (salah, kurang, rusak, retur), label atau isinya terlihat jelas." />
       <p className="text-sm text-ink-muted">{hint}</p>
-      {error && <Alert tone="danger">{error}</Alert>}
+      {wayOutTripId != null
+        ? <StepError error={error} step={`Lapor masalah · ${destination}`} tripId={wayOutTripId} onLeave={() => onDone(false)} />
+        : error && <Alert tone="danger">{error}</Alert>}
       <ReportFields draft={draft} />
       <p className="text-sm font-medium">{draft.kind ? '4.' : '2.'} Foto barangnya (wajib)</p>
       {photo ? (

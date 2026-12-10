@@ -160,3 +160,9 @@ export { OutsideScreen } from './ui/outside-screen';
 export { REPORT_TABS, reportRange, type ReportTab } from './rules/logistics-report';
 export { logisticsReportDownload, logisticsReportScreen, reportParts, type ReportQuery } from './server/logistics-report';
 export { LogisticsReportScreen } from './ui/logistics-report-screen';
+// Perbaikan Logistik Tahap 7: jalan keluar driver + mode uji coba.
+export { WAY_OUT_LABELS, trialActive, type WayOutKind } from './rules/way-outs';
+export {
+  checkWayOut, countOpenWayOuts, recordWayOut, setTrialMode, trialState, wayOutsScreen, type TrialState, type WayOutRow,
+} from './server/way-outs';
+export { TrialPanel, WayOutsScreen } from './ui/way-outs-screen';

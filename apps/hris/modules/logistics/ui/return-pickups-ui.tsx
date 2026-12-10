@@ -14,6 +14,7 @@ import type { PickupOutcome } from '../rules/return-pickups';
 import type { ReturnPickupView } from '../server/return-pickups';
 import { LiveCamera, photoForm, readLocation } from './capture';
 import { StepHeader } from './step-header';
+import { StepError } from './way-outs';
 import { PhotoLink } from './photo-popup';
 
 const OUTCOME_TITLES: Record<PickupOutcome, string> = { PICKED: 'Retur diambil', NO_GOODS: 'Tidak ada barang', TOMORROW: 'Kirim Besok' };
@@ -131,7 +132,7 @@ export function PickupFlow({ tripId, pickup, outcome, onDone }: {
         shoot={picked ? 'barang retur yang diambil, sudah di mobil.' : 'keadaan toko (tutup, tidak ada barang, dst.).'}
       />
       <p className="text-sm">{pickup.reason}{pickup.estimate ? ` · perkiraan: ${pickup.estimate}` : ''}</p>
-      {error && <Alert tone="danger">{error}</Alert>}
+      <StepError error={error} step={`Jemput retur · ${pickup.store}`} tripId={tripId} onLeave={() => onDone(true)} />
       {picked && (
         <div className="space-y-2">
           <p className="text-sm font-medium">Barang retur yang diambil (milik {pickup.owner})</p>

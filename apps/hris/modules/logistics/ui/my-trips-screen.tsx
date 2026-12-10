@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQueueHold } from '@/components/queue';
 import { Button } from '@/components/ui/button';
 import { Field, Input, Textarea } from '@/components/ui/field';
@@ -27,6 +27,7 @@ import { ReportFields, ReportForm, useReportDraft } from './report-form';
 import { StepHeader } from './step-header';
 import { PickupFlow, TripReturnPickups } from './return-pickups-ui';
 import { TripThread } from './trip-messages';
+import { StepError, TrialBanner, WayOutProvider, useWayOut, type TrialView } from './way-outs';
 import { TripWageLines, WeekWagesCard, type TripWagesView } from './my-trip-wages';
 import type { ThreadMessage } from '../server/trip-messages';
 import type { PickupOutcome } from '../rules/return-pickups';
@@ -82,10 +83,18 @@ function returnsOf(delivery: Delivery | undefined): string[] {
  * Trip Saya (spec L6 §4, LT1 §13.3): Berangkat (trip Siap Kirim) → kunjungan → Foto bak kosong (Menuju Garasi) → Sampai Garasi
  * dengan foto amper → Laporan Pulang driver.
  */
-export function MyTripsScreen({ headline, trips, wages, delivery, pendingReports, myId, pointAccuracyM, threads }: {
+type ScreenProps = {
   headline: string; trips: TripCard[]; wages: TripWagesView | null; threads: Record<number, ThreadMessage[]>;
   delivery: Record<number, Delivery>; pendingReports: EndReportPending[]; myId: number; today?: string; pointAccuracyM: number;
-}) {
+  /** Mode uji coba Logistik (Perbaikan Logistik Tahap 7). */
+  trial: TrialView;
+};
+
+export function MyTripsScreen(props: ScreenProps) {
+  return <WayOutProvider trial={props.trial}><TripsView {...props} /></WayOutProvider>;
+}
+
+function TripsView({ headline, trips, wages, delivery, pendingReports, myId, pointAccuracyM, threads, trial }: ScreenProps) {
   const router = useRouter();
   const toast = useToast();
   const [step, setStep] = useState<Step>(null);
@@ -99,6 +108,12 @@ export function MyTripsScreen({ headline, trips, wages, delivery, pendingReports
   const [error, setError] = useState<string | null>(null);
   // Antrean menunggu selama Laporan Pulang atau langkah trip sedang diisi (spec F3-4 §2 butir 5).
   useQueueHold(report !== null || step !== null);
+  // Alasan Sampai Garasi tanpa GPS / di luar titik saat mode uji coba (Perbaikan Logistik Tahap 7).
+  const [override, setOverride] = useState('');
+  // Trip yang sedang dikerjakan: kamera boleh galeri (mode uji coba), dicatat ke trip ini.
+  const { setTripId } = useWayOut();
+  const activeTrip = report?.tripId ?? step?.tripId ?? null;
+  useEffect(() => setTripId(activeTrip), [activeTrip, setTripId]);
 
   function begin(next: Step) {
     setError(null);
@@ -106,6 +121,7 @@ export function MyTripsScreen({ headline, trips, wages, delivery, pendingReports
     setPhotos([]);
     setReasonCode('');
     setNote('');
+    setOverride('');
     setStep(next);
   }
 
@@ -128,7 +144,7 @@ export function MyTripsScreen({ headline, trips, wages, delivery, pendingReports
     router.refresh();
   }
 
-  async function sendPhoto() {
+  async function sendPhoto(withReason = false) {
     if (!step || step.kind === 'point' || step.kind === 'deliver' || step.kind === 'report' || step.kind === 'payment' || step.kind === 'returnPickup'
       || step.kind === 'shop' || step.kind === 'pickup') return;
     if (step.kind === 'visit' ? !photos.length : !photo) return;
@@ -147,7 +163,7 @@ export function MyTripsScreen({ headline, trips, wages, delivery, pendingReports
           return form;
         }
         case 'home': return photoForm({ action: 'head_home', tripId: step.tripId, earlyReason: step.early ? note : null }, photo);
-        case 'arrive': return photoForm({ action: 'arrive', tripId: step.tripId, ...where }, photo);
+        case 'arrive': return photoForm({ action: 'arrive', tripId: step.tripId, ...where, overrideReason: withReason ? override : null }, photo);
       }
     })();
     const result = await postJson('/api/logistics/upload', form);
@@ -226,7 +242,16 @@ export function MyTripsScreen({ headline, trips, wages, delivery, pendingReports
     return (
       <Card className="mx-auto max-w-md space-y-3">
         <StepHeader place={place} title={title} shoot={hint} />
-        {error && <Alert tone="danger">{error}</Alert>}
+        <StepError error={error} step={place} tripId={step.tripId} onLeave={() => setStep(null)} />
+        {step.kind === 'arrive' && error && photo && trial.active && (
+          <div className="space-y-2 rounded-lg border border-line p-3">
+            <p className="text-sm">Mode uji coba menyala: GPS mati atau belum di titik garasi? Tulis alasannya, lalu tekan Sampai Garasi dengan alasan. Tercatat untuk dicek Kepala Gudang.</p>
+            <Field id="arrive-override" label="Alasan" required>
+              <Textarea id="arrive-override" required minLength={5} maxLength={500} value={override} onChange={(e) => setOverride(e.target.value)} placeholder="Contoh: GPS HP tidak mau menyala, mobil sudah di garasi gudang" />
+            </Field>
+            <Button block loading={busy} data-check-required onClick={() => { if (override.trim().length >= 5) void sendPhoto(true); }} className="min-h-12">Sampai Garasi dengan alasan</Button>
+          </div>
+        )}
         {step.kind === 'visit' && (
           <ul className="text-sm">{step.visit.notes.map((n) => <li key={n.key} className="tabular-nums">{n.number} <span className="text-ink-muted">dari {n.origin}</span></li>)}</ul>
         )}
@@ -261,7 +286,7 @@ export function MyTripsScreen({ headline, trips, wages, delivery, pendingReports
           <>
             <PhotoSet photos={photos} onChange={setPhotos} limit={VISIT_PHOTOS} label="Ambil foto" onError={setError} />
             {photos.length > 0 && (
-              <Button block loading={busy} disabled={!reasonReady} onClick={sendPhoto} className="min-h-12">{label}</Button>
+              <Button block loading={busy} disabled={!reasonReady} onClick={() => sendPhoto()} className="min-h-12">{label}</Button>
             )}
             {photos.length > 0 && !reasonReady && <p className="text-xs text-ink-muted">Pilih alasan dulu (Lainnya wajib keterangan).</p>}
           </>
@@ -270,7 +295,7 @@ export function MyTripsScreen({ headline, trips, wages, delivery, pendingReports
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={URL.createObjectURL(photo)} alt="Pratinjau foto" className="w-full rounded-lg" />
             <div className="flex gap-2">
-              <Button block loading={busy} disabled={!reasonReady} onClick={sendPhoto} className="min-h-12">{label}</Button>
+              <Button block loading={busy} disabled={!reasonReady} onClick={() => sendPhoto()} className="min-h-12">{label}</Button>
               <Button variant="secondary" disabled={busy} onClick={() => setPhoto(null)} className="min-h-12">Ulangi</Button>
             </div>
             {!reasonReady && <p className="text-xs text-ink-muted">{reasons ? 'Pilih alasan dulu (Lainnya wajib keterangan).' : 'Tulis alasannya, paling sedikit 5 huruf.'}</p>}
@@ -294,6 +319,7 @@ export function MyTripsScreen({ headline, trips, wages, delivery, pendingReports
           <Button size="sm" className="mt-2" onClick={() => setReport(r)}>Isi Laporan Pulang</Button>
         </Alert>
       ))}
+      <TrialBanner trial={trial} />
       {error && <Alert tone="danger">{error}</Alert>}
       {!trips.length ? (
         <EmptyState title="Belum ada trip hari ini">Trip muncul di sini setelah Kepala Gudang menandainya Siap Kirim. Hari ini tercatat Tidak jalan bila tidak ada trip sampai malam.</EmptyState>
@@ -472,7 +498,7 @@ function DeliverFlow({ step, onDone }: { step: Extract<Step, { kind: 'deliver' }
     <div className="mx-auto max-w-md" data-required-scope>
     <Card className="space-y-3">
       <StepHeader place={`Terkirim · ${step.visit.destination}`} step={at} total={pages.length} title={DELIVER_TITLES[page]} shoot={DELIVER_SHOOT[page]} />
-      {error && <Alert tone="danger">{error}</Alert>}
+      <StepError error={error} step={`Terkirim · ${step.visit.destination}`} tripId={step.tripId} onLeave={() => onDone(true)} />
       <ul className="text-sm">{step.visit.notes.map((n) => <li key={n.key} className="tabular-nums">{n.number} <span className="text-ink-muted">dari {n.origin}</span></li>)}</ul>
       <p className="text-sm">Tagihan: <b className="tabular-nums">{bill > 0 ? rupiah(bill) : 'tidak ada (lunas di kasir)'}</b></p>
       {page === 'PHOTO' && (
@@ -627,7 +653,7 @@ function ReportFlow({ step, onDone }: { step: Extract<Step, { kind: 'report' }>;
     <ReportForm
       destination={step.visit.destination} origins={step.visit.origins} items={step.visit.items} endpoint="/api/logistics/upload"
       fields={{ action: 'visit_report', tripId: step.tripId, visitId: step.visit.id }}
-      hint="Kantor yang memutuskan potong nota. Retur boleh langsung dibawa pulang." onDone={onDone}
+      hint="Kantor yang memutuskan potong nota. Retur boleh langsung dibawa pulang." onDone={onDone} wayOutTripId={step.tripId}
     />
   );
 }
@@ -684,7 +710,7 @@ function PointFlow({ step, limitM, onDone }: { step: Extract<Step, { kind: 'poin
         shoot="depan toko, papan nama terlihat."
       />
       {correction && <p className="text-sm text-ink-muted">Titik lama tetap dipakai sampai yang baru disetujui.</p>}
-      {error && <Alert tone="danger">{error}</Alert>}
+      <StepError error={error} step={`${correction ? 'Laporkan titik salah' : 'Pasang titik toko'} · ${step.visit.destination}`} tripId={step.tripId} onLeave={() => onDone(false)} />
       <div className="space-y-1">
         <Button block variant={where ? 'secondary' : 'primary'} className="min-h-12" loading={reading} onClick={locate}>
           {where ? 'Baca lokasi lagi' : 'Baca lokasi HP'}
@@ -754,7 +780,7 @@ function EndReportFlow({ report, onDone }: { report: EndReportPending; onDone: (
         title={page === 'CONDITION' ? 'Keadaan mobil' : page === 'FUEL' ? 'Perlu isi bensin besok?' : 'Ada masalah lain?'}
         shoot={page === 'CONDITION' && condition === 'ATTENTION' ? 'bagian mobil yang bermasalah (boleh dilewati).' : null}
       />
-      {error && <Alert tone="danger">{error}</Alert>}
+      <StepError error={error} step="Laporan Pulang" tripId={report.tripId} onLeave={onDone} />
       {page === 'CONDITION' && (
         <>
           <div className="grid grid-cols-2 gap-2">
@@ -845,7 +871,7 @@ function ShopFlow({ step, onDone }: { step: Extract<Step, { kind: 'shop' }>; onD
         title={page === 'RECEIPT' ? 'Foto nota supplier' : 'Foto barang belanjaan'}
         shoot={page === 'RECEIPT' ? 'nota dari supplier; tulisan dan angka harus terbaca jelas.' : 'barang yang dibeli, sudah di mobil. Ambil 1 sampai 5 foto supaya semua barang terlihat.'}
       />
-      {error && <Alert tone="danger">{error}</Alert>}
+      <StepError error={error} step={`Belanja ${step.name}`} tripId={step.tripId} onLeave={() => onDone(false)} />
       {page === 'RECEIPT' && (receipt ? (
         <>
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -916,7 +942,7 @@ function LoadNotesFlow({ step, onDone }: { step: Extract<Step, { kind: 'pickup' 
         title={next ? `Foto barang nota ${next.number}` : 'Semua nota sudah difoto: simpan'}
         shoot={next ? 'barang nota ini yang sudah dimuat ke mobil, bersama notanya bila bisa.' : null}
       />
-      {error && <Alert tone="danger">{error}</Alert>}
+      <StepError error={error} step={`Ambil barang di ${step.name}`} tripId={step.tripId} onLeave={() => onDone(false)} />
       <ul className="space-y-1 text-sm">
         {step.notes.map((n) => (
           <li key={n.id} className="flex items-center justify-between gap-2">

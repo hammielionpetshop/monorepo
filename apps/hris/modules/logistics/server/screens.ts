@@ -21,6 +21,7 @@ import { paymentProofIds } from './store-payments';
 import { returnedGoodsPhotoIds } from './returned-goods';
 import { messageBadges, myUnreadMessages, tripThread } from './trip-messages';
 import { messageOpen } from '../rules/trip-messages';
+import { trialState } from './way-outs';
 
 export type NoteOption = {
   key: NoteKey; kind: 'SALE' | 'TRANSFER'; number: string; on: string; age: number; origin: string; originId: number; destination: string;
@@ -218,6 +219,7 @@ export async function myTripsScreen(actor: Actor | null) {
     today, headline, trips: list.filter((c) => c.status !== 'CANCELLED'), delivery: Object.fromEntries(delivery), pendingReports: await pendingEndReports(actor), myId: actor.personId,
     threads: Object.fromEntries(threads), unread: await myUnreadMessages(actor.personId),
     pointAccuracyM: Number(await settingOn<number>('logistics.point_accuracy_m', today)),
+    trial: await trialState(today).then((t) => ({ active: t.active, until: t.until })),
   };
 }
 

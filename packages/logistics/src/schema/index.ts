@@ -271,6 +271,15 @@ export const config = logisticsSchema.table(
     paidLateDays: integer('paid_late_days').notNull().default(3),
     goLiveByAccountId: integer('go_live_by_account_id'),
     goLiveAt: timestamp('go_live_at', { withTimezone: true }),
+    /**
+     * Mode uji coba Logistik (Perbaikan Logistik Tahap 7, owner 9 Des 2026): berlaku sampai tanggal ini (WIB, termasuk). Selama
+     * berlaku, kamera gagal boleh pakai foto galeri dan Sampai Garasi tanpa GPS/di luar titik boleh lanjut dengan alasan; semuanya
+     * dicatat di Jalan keluar driver. Kosong = mati.
+     */
+    trialUntil: date('trial_until', { mode: 'string' }),
+    trialReason: text('trial_reason'),
+    trialByAccountId: integer('trial_by_account_id'),
+    trialAt: timestamp('trial_at', { withTimezone: true }),
     updatedByAccountId: integer('updated_by_account_id'),
     updatedAt: timestamp('updated_at', { withTimezone: true }),
   },
@@ -1468,4 +1477,37 @@ export const tripMessageReads = logisticsSchema.table(
     readAt: timestamp('read_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex('trip_message_reads_unique').on(t.messageId, t.employeeId), index('trip_message_reads_employee_idx').on(t.employeeId)],
+);
+
+/**
+ * Jalan keluar driver (Perbaikan Logistik Tahap 7): langkah awak yang diselesaikan di luar aturan biasa, untuk dicek kantor.
+ * GALLERY = foto dari galeri karena kamera gagal (mode uji coba); NO_GPS = Sampai Garasi tanpa GPS / di luar titik garasi
+ * (mode uji coba); OFFLINE = "Lanjut tanpa sistem": simpan gagal, awak menulis apa yang terjadi lalu lanjut bekerja.
+ */
+export const wayOuts = logisticsSchema.table(
+  'way_outs',
+  {
+    id: serial('id').primaryKey(),
+    kind: text('kind').notNull(),
+    tripId: integer('trip_id').references(() => trips.id),
+    employeeId: integer('employee_id').notNull(),
+    accountId: integer('account_id').notNull(),
+    /** Langkah di layar awak, mis. "Sampai Garasi" atau "Terkirim · Toko A". */
+    step: text('step').notNull(),
+    /** Pesan penolakan/gangguan yang dilihat awak. */
+    problem: text('problem'),
+    note: text('note').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    checkedAt: timestamp('checked_at', { withTimezone: true }),
+    checkedByAccountId: integer('checked_by_account_id'),
+    checkNote: text('check_note'),
+  },
+  (t) => [
+    index('way_outs_open_idx').on(t.checkedAt),
+    index('way_outs_trip_idx').on(t.tripId),
+    check('way_outs_kind', sql`${t.kind} in ('GALLERY', 'NO_GPS', 'OFFLINE')`),
+    check('way_outs_step', sql`length(btrim(${t.step})) between 1 and 120`),
+    check('way_outs_note', sql`length(btrim(${t.note})) between 5 and 500`),
+    check('way_outs_checked', sql`(${t.checkedAt} is null) = (${t.checkedByAccountId} is null)`),
+  ],
 );

@@ -13,6 +13,7 @@ import { countPendingNotes, countReturnedGoodsWaiting } from './returned-goods';
 import { runningTripsBoard } from './screens';
 import { countSelfCashWaitingAll } from './self-delivery';
 import { countSelfAttention, runningSelfTrips } from './self-delivery-office';
+import { countOpenWayOuts } from './way-outs';
 
 // Dashboard Logistik (spec LT1 §17.1 butir 7, 8; LOG-80, 140, 141): hanya membaca angka dari fungsi hitung modul pemiliknya,
 // tanpa tombol pengubah. Tiap baris punya tautan Buka ke layar pemiliknya.
@@ -60,10 +61,10 @@ export async function logisticsDashboard(actor: Actor | null): Promise<{ section
   }
 
   if (parts.delivery) {
-    const [follow, pending, kasir, self, goods, reports, unrecorded, points, outside] = await Promise.all([
+    const [follow, pending, kasir, self, goods, reports, unrecorded, points, outside, wayOuts] = await Promise.all([
       countFollowup(), countPendingNotes(), countKasirChanges(),
       countSelfAttention(null), countReturnedGoodsWaiting(), countOpenReports(), countUnrecorded(), countPendingPoints(),
-      outsideWaitingCounts(),
+      outsideWaitingCounts(), countOpenWayOuts(),
     ]);
     const rows: BoardRow[] = [];
     const add = (row: BoardRow, count: number) => { if (count) rows.push(row); };
@@ -77,6 +78,7 @@ export async function logisticsDashboard(actor: Actor | null): Promise<{ section
     add({ key: 'unrecorded', label: 'Potong nota / retur belum dicatat di kasir', value: n(unrecorded.waiting), detail: unrecorded.red ? `${unrecorded.red} lebih dari 3 hari` : undefined, href: '/logistics/cashier-entries', tone: unrecorded.red ? 'danger' : 'warn' }, unrecorded.waiting);
     add({ key: 'points', label: 'Titik toko menunggu persetujuan', value: n(points), href: '/logistics/stores?tab=titik' }, points);
     add({ key: 'outside', label: 'Kiriman di luar titik belum ditinjau', value: n(outside.waiting), detail: outside.red ? `${outside.red} lebih dari 3 hari` : undefined, href: '/logistics/off-site', tone: outside.red ? 'danger' : 'warn' }, outside.waiting);
+    add({ key: 'way-outs', label: 'Jalan keluar driver belum dicek', value: n(wayOuts), detail: 'Foto galeri, Sampai Garasi tanpa GPS, Lanjut tanpa sistem', href: '/logistics/way-outs', tone: 'warn' }, wayOuts);
     sections.push({ key: 'DELIVERY', title: 'Pengiriman', rows });
   }
 

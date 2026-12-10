@@ -105,7 +105,7 @@ export async function POST(req: Request) {
       }, photo);
     }
     if (action === 'head_home') return headHome(actor, tripId, photo, text(form.get('earlyReason'), 500));
-    if (action === 'arrive') return arriveTrip(actor, tripId, point, photo);
+    if (action === 'arrive') return arriveTrip(actor, tripId, point, photo, text(form.get('overrideReason'), 500));
     if (action === 'end_report') {
       return sendEndReport(actor, tripId, {
         condition: text(form.get('condition'), 20) ?? '', conditionNote: text(form.get('conditionNote'), 600),
