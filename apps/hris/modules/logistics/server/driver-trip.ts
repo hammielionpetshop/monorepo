@@ -1,5 +1,5 @@
 import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
-import { deliveryNoteEvents, deliveryNotes, routes, tripEndReports, tripShopping, trips, tripVisitNotes, tripVisits, vehicles } from '@petshop/logistics';
+import { deliveryNoteEvents, deliveryNotes, routes, tripEndReports, tripPhotos, tripShopping, trips, tripVisitNotes, tripVisits, vehicles } from '@petshop/logistics';
 import { db } from '@/lib/db';
 import { can, listEmployeesWithAnyAction, type Actor, type ServiceResult } from '@/modules/access';
 import { saveUpload } from '@/modules/files';
@@ -18,6 +18,8 @@ import { distanceFromPoint } from './store-points';
 import { openVisitBills, recordPayment, type PaymentInput } from './store-payments';
 import { activeKeys, endLinks, reshapeTrip, settleOnClose, tripNotesView } from './trip-notes';
 import { openPickupStores } from './return-pickups';
+import { saveUploads } from './trip-photos';
+import { VISIT_PHOTOS, photoCountProblem } from '../rules/trip-photos';
 
 // Alur trip di HP driver (spec LT1 §13.3, LT1b-2a). Semua langkah lewat pintu server ini (LOG-24).
 
@@ -111,8 +113,11 @@ class VisitRollback extends Error {
  * Terkirim → surat jalan Terkirim; Kirim Besok → kembali Menunggu, tertunda +1; Gagal → Perlu keputusan.
  */
 export async function processVisit(
-  actor: Actor | null, tripId: number, visitId: number, input: VisitInput, photo: File | null, proof: File | null = null,
+  actor: Actor | null, tripId: number, visitId: number, input: VisitInput, photo: File | File[] | null, proof: File | null = null,
 ): Promise<ServiceResult> {
+  // Foto bongkar / kunjungan 1–10 (Perbaikan Logistik Tahap 3); foto pertama tetap di trip_visits.photo_file_id.
+  const photos = Array.isArray(photo) ? photo : photo ? [photo] : [];
+  if (photos.length > VISIT_PHOTOS.max) return fail(400, photoCountProblem(photos.length, VISIT_PHOTOS)!);
   const reason = input.outcome === 'DELIVERED' ? null : visitReason(input.outcome, input.reasonCode ?? '', input.note);
   if (reason && !reason.ok) return fail(400, reason.error);
   const running = await runningForCrew(actor, tripId);
@@ -144,8 +149,9 @@ export async function processVisit(
       proofId = proofUpload.data.id;
     }
   }
-  const upload = await saveUpload(actor, photo);
+  const upload = await saveUploads(actor, photos);
   if (!upload.ok) return upload;
+  const [firstPhoto, ...morePhotos] = upload.data;
   const where = cleanPoint(input.point);
   const me = actor!;
   try {
@@ -154,11 +160,16 @@ export async function processVisit(
     // Jarak dari titik toko Disetujui hanya dicatat untuk Terkirim (spec LT1 §13.4 butir 5).
     const distanceM = input.outcome === 'DELIVERED' ? await distanceFromPoint(tx, visit.customerId, where) : null;
     const [done] = await tx.update(tripVisits).set({
-      status: input.outcome, processedAt: now, processedByEmployeeId: me.personId, photoFileId: upload.data.id,
+      status: input.outcome, processedAt: now, processedByEmployeeId: me.personId, photoFileId: firstPhoto,
       reason: reason?.ok ? reason.text : null, reasonCode: reason?.ok ? reason.code : null,
       latitude: where?.latitude ?? null, longitude: where?.longitude ?? null, accuracyM: where?.accuracy ?? null, distanceM,
     }).where(and(eq(tripVisits.id, visitId), eq(tripVisits.status, 'OPEN'))).returning({ id: tripVisits.id });
     if (!done) return fail(409, await alreadyProcessed(visitId));
+    if (morePhotos.length) {
+      await tx.insert(tripPhotos).values(morePhotos.map((fileId, i) => ({
+        tripId, kind: 'VISIT', visitId, position: i + 2, fileId, takenByEmployeeId: me.personId, takenAt: now,
+      })));
+    }
     const [trip] = await tx.select({ status: trips.status, heading: trips.headingHomeAt, number: trips.number }).from(trips).where(eq(trips.id, tripId)).for('update');
     if (trip.status !== 'RUNNING' || trip.heading) throw new VisitRollback(409, 'Trip ini sudah Menuju Garasi atau ditutup.');
     if (paying) {

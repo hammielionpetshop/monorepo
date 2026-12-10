@@ -325,7 +325,7 @@ function PositionList({ data, canEditHighRights }: { data: OrganizationData; can
             }}
             className="space-y-3"
           >
-            {!form.id && <Alert tone="info">Jabatan baru lahir tanpa hak apa pun. Hak diatur Pemilik atau GM di Hak Akses Jabatan.</Alert>}
+            {!form.id && <Alert tone="info">Jabatan baru otomatis diberi hak dasar diri sendiri (absen, jadwal & kehadiran sendiri, profil, ganti password, Tugas Saya, dll.) supaya pemegangnya langsung bisa absen. Hak tambahan diatur Pemilik atau GM di Hak Akses Jabatan.</Alert>}
             {form.fullAccess && <Alert tone="info">Jabatan berhak penuh: tanda dan status aktifnya tidak bisa diubah dari layar.</Alert>}
             <Field id="position-name" label="Nama jabatan">
               <Input id="position-name" value={form.name} required maxLength={100}

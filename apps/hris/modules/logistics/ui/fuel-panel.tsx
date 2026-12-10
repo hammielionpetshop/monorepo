@@ -15,6 +15,7 @@ import { NO_REQUEST_REASONS } from '../rules/fuel';
 import { rupiah } from '../rules/rates';
 import type { FollowupRow } from '../server/driver-trip';
 import type { FuelFillRow } from '../server/fuel';
+import { PhotoLink } from './photo-popup';
 
 type Option = { id: number; label: string; lastDriverId: number | null };
 type Driver = { id: number; name: string };
@@ -163,7 +164,7 @@ export function FuelPanel({ requests, canRecord, vehicles, drivers, fills, perio
               key: 'actions', header: '',
               render: (r) => (
                 <span className="flex flex-wrap gap-2">
-                  <a href={r.receiptUrl} target="_blank" rel="noreferrer" className="text-sm underline">Struk</a>
+                  <PhotoLink href={r.receiptUrl} label="Struk" className="text-sm" />
                   {r.canChange && <Button size="sm" variant="secondary" onClick={() => open({ kind: 'correct', fill: r })}>Ubah</Button>}
                   {r.canChange && <Button size="sm" variant="secondary" onClick={() => open({ kind: 'void', fill: r })}>Batal</Button>}
                 </span>

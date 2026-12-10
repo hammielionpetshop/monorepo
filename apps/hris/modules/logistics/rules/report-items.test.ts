@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { cleanReportItems, noteItemRef, type NoteItemOption } from './report-items';
-import { cleanReport } from './store-payments';
+import { cleanReport, cutReasonOf } from './store-payments';
 
 const option = (itemId: number, name: string, quantity: number): NoteItemOption => ({
   ref: noteItemRef('SALE', itemId), kind: 'SALE', docId: 7, itemId, productId: itemId * 10, name, quantity, unit: 'sak', noteNumber: 'TRX-1',
@@ -39,5 +39,14 @@ describe('laporan kejadian: pilih barang dari nota (Logistik Tahap 4)', () => {
   it('Salah muat wajib catatan barang yang seharusnya', () => {
     expect(cleanReport('WRONG_ITEM', '')).toMatchObject({ ok: false });
     expect(cleanReport('WRONG_ITEM', 'harusnya 2 kg')).toEqual({ ok: true, kind: 'WRONG_ITEM', note: 'harusnya 2 kg' });
+  });
+
+  it('Salah nota (Perbaikan Logistik Tahap 4): wajib catatan barang yang dipesan toko dan barang dari nota; alasan potongan bawaan Barang salah', () => {
+    expect(cleanReport('WRONG_NOTE', '')).toMatchObject({ ok: false });
+    expect(cleanReport('WRONG_NOTE', 'pesan Whiskas')).toEqual({ ok: true, kind: 'WRONG_NOTE', note: 'pesan Whiskas' });
+    expect(cleanReportItems('WRONG_NOTE', [], NOTA)).toMatchObject({ ok: false });
+    expect(cleanReportItems('WRONG_NOTE', [{ ref: NOTA[0].ref, quantity: 1 }], NOTA)).toMatchObject({ ok: true });
+    expect(cutReasonOf('WRONG_NOTE')).toBe('WRONG_ITEM');
+    expect(cutReasonOf('RETURN')).toBe('OTHER');
   });
 });

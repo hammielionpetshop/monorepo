@@ -153,7 +153,10 @@ describe.skipIf(!ADMIN_URL)('LT1b-2a: alur trip HP driver', () => {
     at('09:15');
     expect(await lg.processVisit(await actorOf(ids.kg), tripId, sinar.id, { outcome: 'DELIVERED' }, jpeg())).toMatchObject({ ok: false, status: 403 });
     expect(await lg.processVisit(await actorOf(ids.driver), tripId, sinar.id, { outcome: 'DELIVERED' }, null)).toMatchObject({ ok: false, status: 400 });
-    expect((await lg.processVisit(await actorOf(ids.driver), tripId, sinar.id, { outcome: 'DELIVERED', point: GUDANG }, jpeg())).ok).toBe(true);
+    // Perbaikan Logistik Tahap 3: foto bongkar 1–10; lebih dari 10 ditolak, foto ke-2 dst. masuk trip_photos.
+    expect(await lg.processVisit(await actorOf(ids.driver), tripId, sinar.id, { outcome: 'DELIVERED' }, Array.from({ length: 11 }, jpeg)))
+      .toMatchObject({ ok: false, status: 400, error: expect.stringContaining('Paling banyak 10') });
+    expect((await lg.processVisit(await actorOf(ids.driver), tripId, sinar.id, { outcome: 'DELIVERED', point: GUDANG }, [jpeg(), jpeg(), jpeg()])).ok).toBe(true);
     expect(await lg.processVisit(await actorOf(ids.kenek), tripId, sinar.id, { outcome: 'DELIVERED' }, jpeg()))
       .toMatchObject({ ok: false, status: 409, error: 'Sudah diproses Dedi pukul 09.15.' });
     expect(await noteStatus('TRX-A')).toMatchObject({ status: 'DELIVERED' });
@@ -161,6 +164,13 @@ describe.skipIf(!ADMIN_URL)('LT1b-2a: alur trip HP driver', () => {
     const done = await visitOf('Toko Sinar');
     expect(done).toMatchObject({ status: 'DELIVERED', by: 'Dedi' });
     expect(done.photoUrl).toMatch(/^\/api\/logistics\/photo\?trip=/);
+    expect(done.photoUrls).toHaveLength(3);
+    expect(done.photoUrls[0]).toBe(done.photoUrl);
+    const [extra] = await sql`select count(*)::int as n, min(position) as first from logistics.trip_photos where visit_id = ${sinar.id} and kind = 'VISIT'`;
+    expect(extra).toMatchObject({ n: 2, first: 2 });
+    const pickupDone = (await lg.tripDetailScreen(await actorOf(ids.kg), tripId))!.delivery.pickups.find((p) => p.status === 'DONE')!;
+    expect(pickupDone.photos.length).toBeGreaterThan(0);
+    expect(pickupDone.photos[0].label).toMatch(/^Foto /);
   });
 
   it('Kirim Besok dengan alasan baku → Menunggu tertunda; Coba lagi membawa kembali; Gagal → Perlu keputusan + pemberitahuan', async () => {

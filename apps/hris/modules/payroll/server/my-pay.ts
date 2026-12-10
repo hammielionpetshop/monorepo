@@ -1,9 +1,10 @@
 import { and, asc, desc, eq, inArray, lte, ne } from 'drizzle-orm';
-import { bonusEntries, bonusTypes, offSlipClaims, payslipLines, payslipPayments, payslipSteps, payslips } from '@petshop/hris-db/schema/payroll';
+import { bonusEntries, bonusTypes, offSlipClaims, payslipLines, payslipPayments, payslipSteps, payslips, tripWageValues } from '@petshop/hris-db/schema/payroll';
 import { db } from '@/lib/db';
 import type { Actor } from '@/modules/access';
 import { plannedWorkDays, slipHoldFacts, unexplainedDays } from '@/modules/attendance';
 import { todayWib } from '@/modules/employees';
+import { ritaseRows, tripNumbers } from '@/modules/logistics';
 import { LINE_LABELS, type LineKey } from '../rules/attendance-pay';
 import { BONUS_STATUS_LABELS, entryKindLabel, type BonusStatus } from '../rules/bonus';
 import {
@@ -139,27 +140,47 @@ async function claimsIn(personId: number, periodStart: IsoDate): Promise<{ claim
   });
 }
 
-export type UpahRow = { date: IsoDate; label: string; amount: number; note: string | null };
+export type UpahRow = { date: IsoDate; label: string; amount: number; note: string | null; trip: 'RITASE' | 'SHOPPING' | null };
 export type HitunganLine = { key: string; label: string; sign: 1 | -1; amount: number; days: { workDate: IsoDate; text: string; amount: number; note: string | null }[] };
 
-/** Tab Upah (spec L4g §3.1, §9 butir 2): baris pendapatan per tanggal kejadian; ritase dan bongkaran menyusul L7. */
+/** Nomor trip ("Trip TRP-…") untuk baris upah ritase di slip: Buku Upah → baris ritase → trip. */
+async function tripNumbersOfValues(valueIds: number[]): Promise<Map<number, string>> {
+  if (!valueIds.length) return new Map();
+  const values = await db.select({ id: tripWageValues.id, wageId: tripWageValues.wageId }).from(tripWageValues).where(inArray(tripWageValues.id, valueIds));
+  const ritase = await ritaseRows({ ids: [...new Set(values.map((v) => v.wageId))] });
+  const tripOfWage = new Map(ritase.map((r) => [r.id, r.tripId]));
+  const numbers = await tripNumbers([...new Set(ritase.map((r) => r.tripId).filter((id): id is number => id != null))]);
+  const out = new Map<number, string>();
+  for (const v of values) {
+    const tripId = tripOfWage.get(v.wageId);
+    out.set(v.id, tripId != null ? `Trip ${numbers.get(tripId) ?? `#${tripId}`}` : 'dicatat kantor');
+  }
+  return out;
+}
+
+/** Tab Upah (spec L4g §3.1, §9 butir 2): baris pendapatan per tanggal kejadian, termasuk upah ritase/belanja slip mingguan. */
 async function upahRows(view: SlipView, estimate: boolean): Promise<UpahRow[]> {
   const rows: UpahRow[] = [];
   const end = view.period.start ? periodEndOf(view.period.start) : null;
   const bonusIds = view.income.flatMap((l) => l.details.bonusIds ?? []);
   const bonusRows = bonusIds.length ? await db.select({ entry: bonusEntries, typeName: bonusTypes.name }).from(bonusEntries)
     .leftJoin(bonusTypes, eq(bonusTypes.id, bonusEntries.typeId)).where(inArray(bonusEntries.id, bonusIds)) : [];
+  const tripOf = await tripNumbersOfValues(view.income.map((l) => l.details.tripValueId).filter((id): id is number => id != null));
   for (const line of view.income) {
     if (line.lineKind === 'BASE') {
-      rows.push({ date: end!, label: estimate ? 'Gaji tetap (perkiraan)' : 'Gaji tetap', amount: line.amount, note: null });
+      rows.push({ date: end!, label: estimate ? 'Gaji tetap (perkiraan)' : 'Gaji tetap', amount: line.amount, note: null, trip: null });
     } else if (line.details.bonusIds?.length) {
       for (const { entry, typeName } of bonusRows.filter((b) => line.details.bonusIds!.includes(b.entry.id))) {
-        rows.push({ date: entry.occurredOn, label: `Bonus ${entryKindLabel(entry.kind, typeName).toLowerCase()}`, amount: entry.amount, note: entry.serviceName ?? entry.note ?? null });
+        rows.push({ date: entry.occurredOn, label: `Bonus ${entryKindLabel(entry.kind, typeName).toLowerCase()}`, amount: entry.amount, note: entry.serviceName ?? entry.note ?? null, trip: null });
       }
     } else if (line.details.days?.length) {
-      for (const d of line.details.days) if (d.amount > 0) rows.push({ date: d.workDate, label: line.label, amount: d.amount, note: d.text });
+      for (const d of line.details.days) if (d.amount > 0) rows.push({ date: d.workDate, label: line.label, amount: d.amount, note: d.text, trip: null });
+    } else if (line.details.tripValueId != null) {
+      // Upah ritase/belanja (Perbaikan Logistik Tahap 6): nomor trip + keterangan (Rp0/belum bertarif/tanggal asal).
+      const note = [tripOf.get(line.details.tripValueId) ?? null, line.details.text ?? null].filter(Boolean).join(' · ');
+      rows.push({ date: line.details.date ?? end!, label: line.label, amount: line.amount, note: note || null, trip: line.lineKind === 'SHOPPING' ? 'SHOPPING' : 'RITASE' });
     } else {
-      rows.push({ date: line.details.date ?? end!, label: line.label, amount: line.amount, note: line.originPeriod ? `periode asal ${longDate(line.originPeriod)}` : null });
+      rows.push({ date: line.details.date ?? end!, label: line.label, amount: line.amount, note: line.originPeriod ? `periode asal ${longDate(line.originPeriod)}` : null, trip: null });
     }
   }
   return rows.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));

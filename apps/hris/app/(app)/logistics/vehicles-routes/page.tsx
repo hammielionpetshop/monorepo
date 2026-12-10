@@ -1,8 +1,9 @@
 import { NewBadge } from '@/components/ui/new-badge';
 import { PageHeader } from '@/components/ui/surface';
+import { SettingsGuideButton } from '@/modules/guides';
 import { requirePageAnyAction } from '@/lib/authz';
 import { NoAccess } from '@/modules/access';
-import { FleetScreen, VehicleRentalPanel, fleetScreen, vehicleRentalSettings, wibDate } from '@/modules/logistics';
+import { FleetScreen, TrialPanel, VehicleRentalPanel, countOpenWayOuts, fleetScreen, trialState, vehicleRentalSettings, wibDate } from '@/modules/logistics';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,11 +13,12 @@ export default async function FleetPage() {
   if (!actor) return <NoAccess />;
   const data = await fleetScreen(actor);
   if (!data) return <NoAccess />;
-  const rental = await vehicleRentalSettings(actor);
+  const [rental, trial, open] = await Promise.all([vehicleRentalSettings(actor), trialState(), countOpenWayOuts()]);
   return (
     <>
-      <PageHeader title="Mobil & Rute" description="Rute belanja = nama supplier. Supplier baru cukup ditambah sebagai rute belanja." actions={<NewBadge feature="/logistics/vehicles-routes" />} />
+      <PageHeader title="Mobil & Rute" description="Rute belanja = nama supplier. Supplier baru cukup ditambah sebagai rute belanja." actions={<><NewBadge feature="/logistics/vehicles-routes" /><SettingsGuideButton guideKey="/logistics/vehicles-routes" /></>} />
       <FleetScreen {...data} />
+      <div className="mt-4"><TrialPanel trial={trial} canSet={actor.fullAccess} today={wibDate(new Date())} open={open} /></div>
       <div className="mt-4"><VehicleRentalPanel {...rental} vehicles={data.vehicles} today={wibDate(new Date())} /></div>
     </>
   );

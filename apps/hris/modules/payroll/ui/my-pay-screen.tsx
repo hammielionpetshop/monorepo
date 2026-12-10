@@ -244,8 +244,17 @@ function WeeklyCard({ weekly }: { weekly: NonNullable<Data['weekly']> }) {
 
 function UpahTab({ data }: { data: Data }) {
   if (!data.upah.length) return <Empty what="upah" />;
+  const ritase = data.upah.filter((r) => r.trip === 'RITASE');
+  const shopping = data.upah.filter((r) => r.trip === 'SHOPPING');
+  const tripTotal = [...ritase, ...shopping].reduce((s, r) => s + r.amount, 0);
   return (
     <Card className="text-sm">
+      {ritase.length + shopping.length > 0 && (
+        <p className="mb-2 flex flex-wrap items-center gap-2 rounded-lg bg-canvas p-2">
+          <span>{ritase.length} ritase, {shopping.length} belanja = <b className="tabular-nums">{rupiah(tripTotal)}</b></span>
+          <NewBadge feature="fitur/trip-saya-upah" />
+        </p>
+      )}
       <ul className="divide-y divide-line">
         {data.upah.map((r, i) => (
           <li key={`${r.date}-${r.label}-${i}`} className="flex flex-wrap justify-between gap-2 py-2">
@@ -254,7 +263,7 @@ function UpahTab({ data }: { data: Data }) {
           </li>
         ))}
       </ul>
-      <p className="mt-2 text-xs text-ink-muted">Ritase dan bongkaran akan tampil di sini setelah fitur gaji driver tersedia.</p>
+      <p className="mt-2 text-xs text-ink-muted">Upah ritase dan upah belanja driver/kenek ada di slip mingguan (pilih periode &quot;minggu …&quot; di atas). Rincian per trip juga tampil di Trip Saya.</p>
     </Card>
   );
 }

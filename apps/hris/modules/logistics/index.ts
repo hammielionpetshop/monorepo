@@ -48,6 +48,7 @@ export { TripsScreen } from './ui/trips-screen';
 export { TripForm } from './ui/trip-form';
 export { TripDetailScreen } from './ui/trip-detail-screen';
 export { MyTripsScreen } from './ui/my-trips-screen';
+export { MessageGate, TripThread } from './ui/trip-messages';
 export { FleetScreen } from './ui/fleet-screen';
 export { WagesScreen } from './ui/wages-screen';
 export { TripAttendanceScreen } from './ui/trip-attendance-screen';
@@ -70,7 +71,12 @@ export {
   MAX_NOTES_PER_TRIP, PICKUP_LABELS, VISIT_LABELS, kasirChange, noteKey, parseNoteKey, pickupOrigins, planVisits, tripNotesProblem,
   type KasirChange, type NoteKey, type PickupStatus, type VisitStatus,
 } from './rules/trip-notes';
-export { finishPickup, releaseVisit, type TripNoteView, type TripPickupView, type TripVisitView } from './server/trip-notes';
+export { addNotesToRunningTrip, finishPickup, releaseVisit, type TripNoteView, type TripPickupView, type TripVisitView } from './server/trip-notes';
+// Perbaikan Logistik Tahap 5: pesan kantor ↔ awak trip.
+export { MESSAGE_MAX, MESSAGE_MIN } from './rules/trip-messages';
+export {
+  myUnreadMessages, readTripMessages, sendTripMessage, unreadBlock, type ThreadMessage, type UnreadMessage,
+} from './server/trip-messages';
 export {
   CONDITION_LABELS, OTHER, PHASE_LABELS, VISIT_REASONS, cleanEndReport, deliverProblem, endReportDue, headHomeProblem, reopenOpen, tripPhase, visitReason,
   type Condition, type TripPhase, type VisitOutcome,
@@ -154,3 +160,9 @@ export { OutsideScreen } from './ui/outside-screen';
 export { REPORT_TABS, reportRange, type ReportTab } from './rules/logistics-report';
 export { logisticsReportDownload, logisticsReportScreen, reportParts, type ReportQuery } from './server/logistics-report';
 export { LogisticsReportScreen } from './ui/logistics-report-screen';
+// Perbaikan Logistik Tahap 7: jalan keluar driver + mode uji coba.
+export { WAY_OUT_LABELS, trialActive, type WayOutKind } from './rules/way-outs';
+export {
+  checkWayOut, countOpenWayOuts, recordWayOut, setTrialMode, trialState, wayOutsScreen, type TrialState, type WayOutRow,
+} from './server/way-outs';
+export { TrialPanel, WayOutsScreen } from './ui/way-outs-screen';

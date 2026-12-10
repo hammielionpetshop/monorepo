@@ -5,6 +5,7 @@ import { Badge, Card } from '@/components/ui/surface';
 import { rupiah } from '../rules/rates';
 import type { TripNoteView, TripPickupView, TripVisitView } from '../server/trip-notes';
 import { LoadPhotoBadge } from './load-photo-badge';
+import { PhotoLink } from './photo-popup';
 
 function ChangeBadge({ note }: { note: TripNoteView }) {
   if (!note.change) return null;
@@ -59,7 +60,8 @@ export function TripNotesPanel({ visits, pickups, onRelease, onKeep, onPickup, o
                 <span className="text-ink-muted">({p.noteCount} surat jalan)</span>
                 <Badge tone={p.status === 'DONE' ? 'ok' : p.status === 'OPEN' ? 'info' : 'warn'}>{p.statusLabel}</Badge>
                 {p.reason && p.status !== 'DONE' && <span className="text-ink-muted">· {p.reason}</span>}
-                {p.photoUrl && <a href={p.photoUrl} target="_blank" rel="noreferrer" className="underline">Foto barang</a>}
+                {p.photos.length ? p.photos.map((f) => <PhotoLink key={f.url} href={f.url} label={f.label} />)
+                  : p.photoUrl && <PhotoLink href={p.photoUrl} label="Foto barang" />}
               </span>
               {onPickup && p.status === 'OPEN' && <Button size="sm" onClick={() => onPickup(p)}>Barang sudah diambil</Button>}
             </li>
@@ -80,7 +82,7 @@ export function TripNotesPanel({ visits, pickups, onRelease, onKeep, onPickup, o
                   <Badge tone={v.tone}>{v.statusLabel}</Badge>
                   {v.at && <span className="text-ink-muted">{v.at}{v.by ? ` · ${v.by}` : ''}</span>}
                   {v.reason && v.status !== 'OPEN' && <span className="text-ink-muted">· {v.reason}</span>}
-                  {v.photoUrl && <a href={v.photoUrl} target="_blank" rel="noreferrer" className="underline">Foto</a>}
+                  {v.photoUrls.map((url, i) => <PhotoLink key={url} href={url} label={v.photoUrls.length > 1 ? `Foto ${i + 1}` : 'Foto'} />)}
                 </span>
                 {onRelease && v.status === 'OPEN' && <Button size="sm" variant="ghost" onClick={() => onRelease(v)}>Lepas</Button>}
               </div>
@@ -114,7 +116,7 @@ export function TripNotesPanel({ visits, pickups, onRelease, onKeep, onPickup, o
                   <Badge tone={v.payment.method === 'TEMPO' ? 'danger' : v.payment.method === 'PARTIAL' ? 'warn' : 'ok'}>{v.payment.label}</Badge>
                   {v.payment.bill > 0 && <span className="tabular-nums">diterima {rupiah(v.payment.received)} dari {rupiah(v.payment.bill)}</span>}
                   {v.payment.left > 0 && <span className="tabular-nums text-ink-muted">· sisa ditagih {rupiah(v.payment.left)}</span>}
-                  {v.payment.proofUrl && <a href={v.payment.proofUrl} target="_blank" rel="noreferrer" className="underline">Bukti transfer</a>}
+                  {v.payment.proofUrl && <PhotoLink href={v.payment.proofUrl} label="Bukti transfer" />}
                   {v.payment.promiseDate && <span className="tabular-nums">· janji bayar {v.payment.promiseDate}</span>}
                   {v.payment.correctionReason && <span className="text-ink-muted">· dikoreksi: {v.payment.correctionReason}</span>}
                 </p>
@@ -128,7 +130,7 @@ export function TripNotesPanel({ visits, pickups, onRelease, onKeep, onPickup, o
                       {r.items.length > 0 && <span>{r.items.map((i) => `${i.name} ${i.quantity} ${i.unit}`).join(', ')}</span>}
                       <span className="text-ink-muted">· {r.by} {r.at}{r.closed ? ` · ${r.decision ? 'keputusan' : 'selesai'}: ${r.closeNote}` : ''}</span>
                       {r.decision?.recorded && <Badge tone="ok">Sudah dicatat di kasir</Badge>}
-                      <a href={r.photoUrl} target="_blank" rel="noreferrer" className="underline">Foto</a>
+                      <PhotoLink href={r.photoUrl} label="Foto" />
                     </li>
                   ))}
                 </ul>
