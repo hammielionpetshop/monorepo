@@ -27,6 +27,7 @@ import { ReportFields, ReportForm, useReportDraft } from './report-form';
 import { StepHeader } from './step-header';
 import { PickupFlow, TripReturnPickups } from './return-pickups-ui';
 import { TripThread } from './trip-messages';
+import { HeadingMark, isHeading, useHeadTo } from './heading-ui';
 import { StepError, TrialBanner, WayOutProvider, useWayOut, type TrialView } from './way-outs';
 import { TripWageLines, WeekWagesCard, type TripWagesView } from './my-trip-wages';
 import type { ThreadMessage } from '../server/trip-messages';
@@ -113,6 +114,8 @@ function TripsView({ headline, trips, wages, delivery, pendingReports, myId, poi
   // Trip yang sedang dikerjakan: kamera boleh galeri (mode uji coba), dicatat ke trip ini.
   const { setTripId } = useWayOut();
   const activeTrip = report?.tripId ?? step?.tripId ?? null;
+  // Tujuan berikutnya (Logistik Tahap B, owner 10 Des 2026).
+  const heading = useHeadTo();
   useEffect(() => setTripId(activeTrip), [activeTrip, setTripId]);
 
   function begin(next: Step) {
@@ -320,6 +323,7 @@ function TripsView({ headline, trips, wages, delivery, pendingReports, myId, poi
         </Alert>
       ))}
       <TrialBanner trial={trial} />
+      {heading.dialog}
       {error && <Alert tone="danger">{error}</Alert>}
       {!trips.length ? (
         <EmptyState title="Belum ada trip hari ini">Trip muncul di sini setelah Kepala Gudang menandainya Siap Kirim. Hari ini tercatat Tidak jalan bila tidak ada trip sampai malam.</EmptyState>
@@ -343,6 +347,16 @@ function TripsView({ headline, trips, wages, delivery, pendingReports, myId, poi
               </p>
             )}
             {t.earlyFinish && <p className="text-sm text-ink-muted">Selesai lebih awal: {t.earlyFinish}</p>}
+            {t.phase === 'RUNNING' && (
+              <Alert tone={t.heading ? 'info' : 'warn'} title={t.heading ? `Sedang menuju ${t.heading.label}` : 'Pilih tujuan berikutnya'}>
+                <span className="flex flex-wrap items-center gap-1">
+                  {t.heading
+                    ? `Sejak ${t.heading.since}. Catat hasilnya di tujuan ini, atau tekan Menuju ke sini di tujuan lain bila pindah.`
+                    : 'Tekan Menuju ke sini di tempat yang akan Anda datangi sekarang. Tombol Terkirim dan lainnya muncul sesudahnya.'}
+                  <NewBadge feature="fitur/tujuan-berikutnya" />
+                </span>
+              </Alert>
+            )}
             {wages && <TripWageLines lines={wages.byTrip[t.id]} done={t.status === 'DONE'} />}
             {t.shopping.length > 0 && (
               <ul className="space-y-2">
@@ -350,8 +364,13 @@ function TripsView({ headline, trips, wages, delivery, pendingReports, myId, poi
                   <li key={s.id} className="flex items-center justify-between gap-2 rounded-lg border border-line p-2 text-sm">
                     <span>Belanja {s.name}</span>
                     {s.status === 'DONE' ? <Badge tone="ok">Selesai</Badge>
-                      : t.phase === 'RUNNING' ? <Button size="sm" onClick={() => begin({ kind: 'shop', tripId: t.id, shoppingId: s.id, name: s.name })}>Belanja selesai</Button>
-                        : <Badge>Belum</Badge>}
+                      : t.phase !== 'RUNNING' ? <Badge>Belum</Badge>
+                        : isHeading(t.heading, 'SHOPPING', s.id) ? (
+                          <span className="flex flex-wrap items-center justify-end gap-1">
+                            {t.heading && <HeadingMark heading={t.heading} />}
+                            <Button size="sm" onClick={() => begin({ kind: 'shop', tripId: t.id, shoppingId: s.id, name: s.name })}>Belanja selesai</Button>
+                          </span>
+                        ) : <Button size="sm" variant="secondary" onClick={() => heading.forTrip(t.id, t.heading)('SHOPPING', s.id, `belanja ${s.name}`)}>Menuju ke sini</Button>}
                   </li>
                 ))}
               </ul>
@@ -362,11 +381,13 @@ function TripsView({ headline, trips, wages, delivery, pendingReports, myId, poi
                 onPickup={t.phase === 'RUNNING' ? (p) => begin({ kind: 'pickup', tripId: t.id, pickupId: p.id, name: p.origin, notes: p.notes }) : undefined}
                 onVisit={t.phase === 'RUNNING' ? (v, action) => onVisit(t.id, v, action) : undefined}
                 onPoint={t.phase === 'RUNNING' ? (v, pointKind) => begin({ kind: 'point', tripId: t.id, visit: v, pointKind }) : undefined}
+                heading={t.heading} onHeadTo={t.phase === 'RUNNING' ? heading.forTrip(t.id, t.heading) : undefined}
               />
             )}
             {d && (
               <TripReturnPickups tripId={t.id} returns={d.returns}
-                onAction={t.phase === 'RUNNING' ? (p, outcome) => begin({ kind: 'returnPickup', tripId: t.id, pickup: p, outcome }) : undefined} />
+                onAction={t.phase === 'RUNNING' ? (p, outcome) => begin({ kind: 'returnPickup', tripId: t.id, pickup: p, outcome }) : undefined}
+                heading={t.heading} onHeadTo={t.phase === 'RUNNING' ? heading.forTrip(t.id, t.heading) : undefined} />
             )}
             <TripThread tripId={t.id} messages={threads[t.id] ?? []} canSend={t.status === 'RUNNING' || t.phase === 'READY'} office={false} />
             {t.phase === 'READY' && <Button block className="min-h-12" onClick={() => begin({ kind: 'depart', tripId: t.id })}>Berangkat</Button>}

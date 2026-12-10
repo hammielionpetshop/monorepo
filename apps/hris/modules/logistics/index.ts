@@ -166,3 +166,5 @@ export {
   checkWayOut, countOpenWayOuts, recordWayOut, setTrialMode, trialState, wayOutsScreen, type TrialState, type WayOutRow,
 } from './server/way-outs';
 export { TrialPanel, WayOutsScreen } from './ui/way-outs-screen';
+export { headTo, headingsFor, tripHeadingView, type HeadingHistoryItem, type HeadingNow, type TripHeadingView } from './server/trip-heading';
+export { NEED_HEADING, headingLabel, type HeadingKind } from './rules/trip-heading';

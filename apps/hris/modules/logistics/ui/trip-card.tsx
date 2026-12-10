@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
+import { NewBadge } from '@/components/ui/new-badge';
 import { Badge, Card } from '@/components/ui/surface';
 import type { TripCard } from '../server/screens';
 
@@ -39,6 +40,14 @@ export function TripCardView({ card, href, extra }: { card: TripCard; href?: str
         {card.departedAt ? `Tanggal trip ${card.tripDate} · Berangkat ${card.departedAt}` : `Dibuat ${card.createdOn}, belum berangkat`}
         {card.finishedAt ? ` · Pulang ${card.finishedAt}` : card.status === 'RUNNING' ? ' · belum Sampai Garasi' : ''}
       </p>
+      {card.phase === 'RUNNING' && (
+        <p className="flex flex-wrap items-center gap-1 text-sm">
+          {card.heading
+            ? <>Sedang menuju <b>{card.heading.label}</b> <span className="text-ink-muted">sejak {card.heading.since}</span></>
+            : <span className="text-ink-muted">Awak belum memilih tujuan berikutnya.</span>}
+          <NewBadge feature="fitur/tujuan-berikutnya" />
+        </p>
+      )}
       {extra}
     </Card>
   );

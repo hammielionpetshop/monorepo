@@ -3,6 +3,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { withHeading } from './heading-test-helpers';
 import type { Actor } from '@/modules/access';
 
 // LT1b-3 uang dan laporan di toko (spec LT1 §13.5) + LT2b potong nota, koreksi cara bayar, janji bayar (§14.2) pada DB sintetis dengan stub kasir. Jalan bila ROLES_TEST_ADMIN_URL diisi.
@@ -107,7 +108,7 @@ describe.skipIf(!ADMIN_URL)('LT1b-3: uang dan laporan di toko', () => {
         values (${notes[2]}, ${await product(name, kind)}, ${name}, ${sak.id}, ${qty}, 10000)`;
     }
 
-    lg = await import('@/modules/logistics');
+    lg = withHeading(await import('@/modules/logistics'));
     const { loadActor } = await import('@/modules/access');
     actorOf = (employeeId) => loadActor(employeeId + 1000, employeeId);
     const kg = await actorOf(ids.kg);

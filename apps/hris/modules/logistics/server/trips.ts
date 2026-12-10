@@ -20,6 +20,7 @@ import { saveUploads } from './trip-photos';
 import { SHOPPING_GOODS_PHOTOS, photoCountProblem } from '../rules/trip-photos';
 import { PickupConflict, syncDraftPickups } from './return-pickups';
 import { TripNotesConflict, checkNoteKeys, releaseAllOnCancel, settleOnClose, syncDraftNotes, type LiveNote } from './trip-notes';
+import { headingNeeded } from './trip-heading';
 import { tripNotesProblem } from '../rules/trip-notes';
 
 export type TripInput = {
@@ -352,6 +353,8 @@ export async function finishShopping(
   if (loaded.trip.headingHomeAt) return fail(409, 'Trip sudah Menuju Garasi.');
   const task = loaded.shopping.find((s) => s.id === shoppingId);
   if (!task || task.status !== 'OPEN') return fail(409, 'Belanja ini sudah selesai atau sudah dilepas.');
+  const needHeading = await headingNeeded(db, id, { kind: 'SHOPPING', targetId: shoppingId });
+  if (needHeading) return fail(409, needHeading);
   const goodsProblem = photoCountProblem(goods.length, SHOPPING_GOODS_PHOTOS);
   if (goodsProblem) return fail(400, goodsProblem);
   const upload = await saveUpload(actor, photo);

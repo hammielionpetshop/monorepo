@@ -3,6 +3,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { withHeading } from './heading-test-helpers';
 import type { Actor } from '@/modules/access';
 
 // L6 Logistik Minimal (spec L6 §8, PRD 08 §5) pada DB sintetis, tanggal lampau. Jalan bila ROLES_TEST_ADMIN_URL diisi.
@@ -80,7 +81,7 @@ describe.skipIf(!ADMIN_URL)('L6: trip, absen lewat trip, dan ritase', () => {
     }
     route = Object.fromEntries((await sql`select id, name from logistics.routes`).map((r) => [r.name, Number(r.id)]));
     vehicle = Object.fromEntries((await sql`select id, name from logistics.vehicles`).map((r) => [r.name, Number(r.id)]));
-    lg = await import('@/modules/logistics');
+    lg = withHeading(await import('@/modules/logistics'));
     const { loadActor } = await import('@/modules/access');
     actorOf = (employeeId) => loadActor(employeeId + 1000, employeeId);
   });
