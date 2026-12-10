@@ -41,12 +41,11 @@ export function TrialPanel({ trial, canSet, today, open }: { trial: TrialState; 
     <Card className="space-y-3">
       <h2 className="flex items-center gap-2 font-semibold">Mode uji coba Logistik <NewBadge feature="fitur/logistik-jalan-keluar" /></h2>
       <p className="text-sm text-ink-muted">
-        Selama menyala: kamera HP awak gagal → boleh foto dari galeri; Sampai Garasi tanpa GPS atau di luar titik garasi → boleh lanjut
-        dengan alasan. Tombol &quot;Lanjut tanpa sistem&quot; untuk simpan yang gagal selalu ada. Semua tercatat di Jalan keluar driver.
+        Selama menyala: kamera HP awak gagal → boleh foto dari galeri. Sampai Garasi tidak memeriksa lokasi HP lagi. Tombol &quot;Lanjut tanpa sistem&quot; untuk simpan yang gagal selalu ada. Semua tercatat di Jalan keluar driver.
       </p>
       {trial.active
         ? <Alert tone="warn">Menyala sampai {trial.until}{trial.byName ? `, diatur ${trial.byName}` : ''}. Alasan: {trial.reason ?? '-'}</Alert>
-        : <Alert tone="info">Mati. Aturan foto kamera langsung dan titik garasi berlaku penuh.</Alert>}
+        : <Alert tone="info">Mati. Aturan foto kamera langsung berlaku penuh.</Alert>}
       <p className="text-sm">
         <Link href="/logistics/way-outs" className="font-medium underline">Buka Jalan keluar driver</Link>
         {open > 0 && <> <Badge tone="warn">{open} belum dicek</Badge></>}
