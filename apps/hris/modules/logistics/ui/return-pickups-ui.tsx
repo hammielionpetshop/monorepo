@@ -13,6 +13,8 @@ import { RETURN_ITEMS_MAX, cleanReturnItems } from '../rules/returned-goods';
 import type { PickupOutcome } from '../rules/return-pickups';
 import type { ReturnPickupView } from '../server/return-pickups';
 import { LiveCamera, photoForm, readLocation } from './capture';
+import { StepHeader } from './step-header';
+import { StepError } from './way-outs';
 import { PhotoLink } from './photo-popup';
 
 const OUTCOME_TITLES: Record<PickupOutcome, string> = { PICKED: 'Retur diambil', NO_GOODS: 'Tidak ada barang', TOMORROW: 'Kirim Besok' };
@@ -125,12 +127,12 @@ export function PickupFlow({ tripId, pickup, outcome, onDone }: {
 
   return (
     <Card className="mx-auto max-w-md space-y-3">
-      <div>
-        <p className="text-sm text-ink-muted">Jemput retur · {pickup.store}</p>
-        <h2 className="font-semibold">{OUTCOME_TITLES[outcome]}</h2>
-      </div>
+      <StepHeader
+        place={`Jemput retur · ${pickup.store}`} title={picked ? `${OUTCOME_TITLES[outcome]}: tulis barangnya, lalu foto` : `${OUTCOME_TITLES[outcome]}: tulis alasannya, lalu foto`}
+        shoot={picked ? 'barang retur yang diambil, sudah di mobil.' : 'keadaan toko (tutup, tidak ada barang, dst.).'}
+      />
       <p className="text-sm">{pickup.reason}{pickup.estimate ? ` · perkiraan: ${pickup.estimate}` : ''}</p>
-      {error && <Alert tone="danger">{error}</Alert>}
+      <StepError error={error} step={`Jemput retur · ${pickup.store}`} tripId={tripId} onLeave={() => onDone(true)} />
       {picked && (
         <div className="space-y-2">
           <p className="text-sm font-medium">Barang retur yang diambil (milik {pickup.owner})</p>

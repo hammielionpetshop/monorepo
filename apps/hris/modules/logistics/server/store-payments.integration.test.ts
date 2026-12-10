@@ -323,6 +323,15 @@ describe.skipIf(!ADMIN_URL)('LT1b-3: uang dan laporan di toko', () => {
   it('laporan hanya sesudah Terkirim dan selama trip Berjalan', async () => {
     const lunas = await visitOf('Toko Lunas');
     const driver = await actorOf(ids.driver);
+    // Perbaikan Logistik Tahap 4: Salah nota wajib catatan barang yang dipesan toko + barang dari nota; tersimpan di DB (migrasi 0026).
+    const maju = await visitOf('Toko Maju');
+    const [royal] = maju.items;
+    expect(await lg.addVisitReport(driver, tripId, maju.id, { kind: 'WRONG_NOTE', items: [{ ref: royal.ref, quantity: 1 }] }, jpeg())).toMatchObject({ ok: false, status: 400 });
+    expect(await lg.addVisitReport(driver, tripId, maju.id, { kind: 'WRONG_NOTE', note: 'toko pesan Whiskas 2 sak' }, jpeg())).toMatchObject({ ok: false, status: 400 });
+    expect((await lg.addVisitReport(driver, tripId, maju.id, { kind: 'WRONG_NOTE', note: 'toko pesan Whiskas 2 sak', items: [{ ref: royal.ref, quantity: 1 }] }, jpeg())).ok).toBe(true);
+    expect((await visitOf('Toko Maju')).reports.at(-1)).toMatchObject({ label: 'Salah nota', carriedBack: false });
+    expect(await sql`select kind, note from logistics.visit_reports order by id desc limit 1`).toEqual([{ kind: 'WRONG_NOTE', note: 'toko pesan Whiskas 2 sak' }]);
+    await expect(sql`update logistics.visit_reports set note = null where kind = 'WRONG_NOTE'`).rejects.toThrow(/visit_reports_kind/);
     expect((await lg.headHome(driver, tripId, jpeg(), null)).ok).toBe(true);
     expect(await lg.addVisitReport(driver, tripId, lunas.id, { kind: 'SHORT' }, jpeg())).toMatchObject({ ok: false, status: 409 });
     // Sesudah Menuju Garasi awak tidak bisa mengoreksi; Kepala Gudang bisa (§14.2 butir 4).

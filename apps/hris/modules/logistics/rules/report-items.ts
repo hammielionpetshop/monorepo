@@ -12,7 +12,7 @@ export type ReportItemInput = { ref?: string | null; name?: string | null; quant
 export type ReportItem = ReturnItem & { noteKind: NoteItemKind | null; noteItemId: number | null; productId: number | null };
 
 /** Jenis yang wajib menyebut barangnya. Harga beda dan Lainnya boleh tanpa barang. */
-export const ITEMS_REQUIRED: ReportKind[] = ['WRONG_ITEM', 'SHORT', 'DAMAGED', 'RETURN'];
+export const ITEMS_REQUIRED: ReportKind[] = ['WRONG_ITEM', 'WRONG_NOTE', 'SHORT', 'DAMAGED', 'RETURN'];
 export const REPORT_ITEMS_MAX = 50;
 
 export const noteItemRef = (kind: NoteItemKind, itemId: number) => `${kind === 'SALE' ? 'S' : 'T'}${itemId}`;

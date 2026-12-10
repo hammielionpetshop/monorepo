@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { checkMutation, currentHrisSession } from '@/lib/auth';
 import { actorForSession } from '@/lib/authz';
 import {
-  addVisitReport, arriveTrip, processReturnPickup, closeByOffice, correctPayment, departTrip, finishPickup, finishShopping, headHome, processVisit, proposeFromVisit, receiveGoods, sendEndReport,
+  addVisitReport, arriveTrip, processReturnPickup, unreadBlock, closeByOffice, correctPayment, departTrip, finishPickup, finishShopping, headHome, processVisit, proposeFromVisit, receiveGoods, sendEndReport,
 } from '@/modules/logistics';
 import { valueTripWagesAfter } from '@/lib/trip-wage-sync';
 
@@ -24,6 +24,7 @@ const itemsOf = (value: FormDataEntryValue | null) => {
     return null;
   }
 };
+const OFFICE_ACTIONS = new Set(['office_close', 'receive_goods', 'correct_payment', 'end_report']);
 const OUTCOMES = { deliver_visit: 'DELIVERED', tomorrow_visit: 'TOMORROW', fail_visit: 'FAILED' } as const;
 
 // Aksi trip berfoto (spec L6 §3.3, 3.4, 3.6; LT1 §3.5, §13.3): Berangkat (foto awak), Belanja selesai (foto nota), Ambil barang di cabang
@@ -45,6 +46,12 @@ export async function POST(req: Request) {
   const photos = (form?.getAll('photo') ?? []).filter((v): v is File => v instanceof File).slice(0, 11);
   if (!form || !tripId) return NextResponse.json({ error: 'Data tidak valid.' }, { status: 400 });
   const actor = await actorForSession(session.accountId, session.localUserId);
+
+  // Langkah awak terkunci selama ada pesan kantor yang belum dibaca (Perbaikan Logistik Tahap 5). Tindakan kantor tidak dikunci.
+  if (typeof action === 'string' && !OFFICE_ACTIONS.has(action)) {
+    const blocked = await unreadBlock(actor, tripId);
+    if (blocked) return NextResponse.json({ error: blocked.error, code: 'UNREAD_MESSAGE' }, { status: blocked.status });
+  }
 
   const point = { latitude: coord(form?.get('latitude') ?? null), longitude: coord(form?.get('longitude') ?? null), accuracy: coord(form?.get('accuracy') ?? null) };
   const result = await (async () => {
@@ -98,7 +105,7 @@ export async function POST(req: Request) {
       }, photo);
     }
     if (action === 'head_home') return headHome(actor, tripId, photo, text(form.get('earlyReason'), 500));
-    if (action === 'arrive') return arriveTrip(actor, tripId, point, photo);
+    if (action === 'arrive') return arriveTrip(actor, tripId, point, photo, text(form.get('overrideReason'), 500));
     if (action === 'end_report') {
       return sendEndReport(actor, tripId, {
         condition: text(form.get('condition'), 20) ?? '', conditionNote: text(form.get('conditionNote'), 600),

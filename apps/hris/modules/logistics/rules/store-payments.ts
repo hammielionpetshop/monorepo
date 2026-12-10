@@ -44,14 +44,23 @@ export function leftToCollect(method: PaymentMethod, bill: number, received: num
   return method === 'PARTIAL' || method === 'TEMPO' ? Number(new Big(bill).minus(received)) : 0;
 }
 
-export type ReportKind = 'WRONG_ITEM' | 'SHORT' | 'DAMAGED' | 'PRICE' | 'RETURN' | 'OTHER';
-export const REPORT_KINDS: { code: ReportKind; label: string }[] = [
-  { code: 'WRONG_ITEM', label: 'Salah muat' }, { code: 'SHORT', label: 'Kurang / lupa muat' }, { code: 'DAMAGED', label: 'Rusak' },
-  { code: 'RETURN', label: 'Retur (dibawa pulang)' }, { code: 'PRICE', label: 'Harga beda' }, { code: 'OTHER', label: 'Lainnya' },
+export type ReportKind = 'WRONG_ITEM' | 'WRONG_NOTE' | 'SHORT' | 'DAMAGED' | 'PRICE' | 'RETURN' | 'OTHER';
+/**
+ * Jenis masalah kunjungan. Salah nota (Perbaikan Logistik Tahap 4, owner 9 Des 2026): toko memesan barang A, nota tertulis
+ * barang B, dan barang dimuat sesuai nota (B). Beda dengan Salah muat: nota benar, barang yang dimuat salah varian/jumlah.
+ */
+export const REPORT_KINDS: { code: ReportKind; label: string; hint: string }[] = [
+  { code: 'WRONG_ITEM', label: 'Salah muat', hint: 'Nota benar, barang yang dimuat salah' },
+  { code: 'WRONG_NOTE', label: 'Salah nota', hint: 'Toko pesan barang lain, nota tertulis salah' },
+  { code: 'SHORT', label: 'Kurang / lupa muat', hint: 'Barang kurang dari nota' },
+  { code: 'DAMAGED', label: 'Rusak', hint: 'Barang rusak / sobek / penyok' },
+  { code: 'RETURN', label: 'Retur (dibawa pulang)', hint: 'Barang dibawa pulang lagi' },
+  { code: 'PRICE', label: 'Harga beda', hint: 'Toko minta harga lain' },
+  { code: 'OTHER', label: 'Lainnya', hint: 'Masalah lain, ceritakan' },
 ];
 export const REPORT_LABELS = Object.fromEntries(REPORT_KINDS.map((k) => [k.code, k.label])) as Record<ReportKind, string>;
 
-/** Laporan kunjungan (§13.5 butir 4, §14.2 butir 2): jenis baku, catatan ≤ 300 (wajib ≥ 5 huruf untuk Lainnya, Harga beda, dan Salah muat). */
+/** Laporan kunjungan (§13.5 butir 4, §14.2 butir 2): jenis baku, catatan ≤ 300 (wajib ≥ 5 huruf untuk Lainnya, Harga beda, Salah muat, dan Salah nota). */
 export function cleanReport(kind: string | null | undefined, note: string | null | undefined):
   { ok: true; kind: ReportKind; note: string | null } | { ok: false; error: string } {
   if (!REPORT_KINDS.some((k) => k.code === kind)) return { ok: false, error: 'Pilih jenis laporan.' };
@@ -59,6 +68,7 @@ export function cleanReport(kind: string | null | undefined, note: string | null
   if (text.length > 300) return { ok: false, error: 'Catatan paling panjang 300 huruf.' };
   if (kind === 'OTHER' && text.length < REASON_MIN) return { ok: false, error: `Ceritakan kendalanya, paling sedikit ${REASON_MIN} huruf.` };
   if (kind === 'WRONG_ITEM' && text.length < REASON_MIN) return { ok: false, error: `Tulis barang yang seharusnya dikirim, paling sedikit ${REASON_MIN} huruf.` };
+  if (kind === 'WRONG_NOTE' && text.length < REASON_MIN) return { ok: false, error: `Tulis barang yang sebenarnya dipesan toko, paling sedikit ${REASON_MIN} huruf.` };
   if (kind === 'PRICE' && text.length < REASON_MIN) return { ok: false, error: `Tulis harga yang diminta toko, paling sedikit ${REASON_MIN} huruf.` };
   return { ok: true, kind: kind as ReportKind, note: text || null };
 }
@@ -89,8 +99,8 @@ export const CUT_REASONS: { code: CutReason; label: string }[] = [
   { code: 'PRICE', label: 'Harga beda' }, { code: 'REJECTED', label: 'Ditolak toko' }, { code: 'OTHER', label: 'Lainnya' },
 ];
 export const CUT_REASON_LABELS = Object.fromEntries(CUT_REASONS.map((r) => [r.code, r.label])) as Record<CutReason, string>;
-/** Alasan bawaan dari jenis laporan driver. */
-export const cutReasonOf = (kind: ReportKind): CutReason => (kind === 'RETURN' ? 'OTHER' : kind);
+/** Alasan bawaan dari jenis laporan driver. Salah nota → Barang salah (alasan potongan tidak ditambah). */
+export const cutReasonOf = (kind: ReportKind): CutReason => (kind === 'RETURN' ? 'OTHER' : kind === 'WRONG_NOTE' ? 'WRONG_ITEM' : kind);
 
 export type DecisionInput = { decision?: string | null; noteId?: number | null; amount?: number | null; reason?: string | null; note?: string | null };
 export type CleanDecision = { decision: Decision; noteId: number | null; amount: number | null; reason: CutReason | null; note: string | null };
