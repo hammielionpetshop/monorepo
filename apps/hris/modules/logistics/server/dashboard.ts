@@ -80,7 +80,7 @@ export async function logisticsDashboard(actor: Actor | null): Promise<{ section
     add({ key: 'unrecorded', label: 'Potong nota / retur belum dicatat di kasir', value: n(unrecorded.waiting), detail: unrecorded.red ? `${unrecorded.red} lebih dari 3 hari` : undefined, href: '/logistics/cashier-entries', tone: unrecorded.red ? 'danger' : 'warn' }, unrecorded.waiting);
     add({ key: 'points', label: 'Titik toko menunggu persetujuan', value: n(points), href: '/logistics/stores?tab=titik' }, points);
     add({ key: 'outside', label: 'Kiriman di luar titik belum ditinjau', value: n(outside.waiting), detail: outside.red ? `${outside.red} lebih dari 3 hari` : undefined, href: '/logistics/off-site', tone: outside.red ? 'danger' : 'warn' }, outside.waiting);
-    add({ key: 'way-outs', label: 'Jalan keluar driver belum dicek', value: n(wayOuts), detail: 'Foto galeri, Sampai Garasi tanpa GPS, Lanjut tanpa sistem', href: '/logistics/way-outs', tone: 'warn' }, wayOuts);
+    add({ key: 'way-outs', label: 'Jalan keluar driver belum dicek', value: n(wayOuts), detail: 'Foto galeri, Lanjut tanpa sistem', href: '/logistics/way-outs', tone: 'warn' }, wayOuts);
     sections.push({ key: 'DELIVERY', title: 'Pengiriman', rows });
   }
 

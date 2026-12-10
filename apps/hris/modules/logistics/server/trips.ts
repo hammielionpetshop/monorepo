@@ -7,7 +7,7 @@ import { saveUpload } from '@/modules/files';
 import { notify } from '@/modules/notifications';
 import { settingOn } from '@/modules/settings';
 import {
-  ROLE_LABELS, contentProblem, isHanging, crewProblem, garageCheck, manualDateProblem, reasonProblem, tripNumber, validPoint, wagesFor, wibClock, wibDate,
+  ROLE_LABELS, contentProblem, isHanging, crewProblem, distanceMeters, manualDateProblem, reasonProblem, tripNumber, validPoint, wagesFor, wibClock, wibDate,
   type CrewRole,
 } from '../rules/trip';
 import {
@@ -15,7 +15,6 @@ import {
   type LoadedTrip,
 } from './data';
 import { rateProblem } from './rates';
-import { insertWayOut, trialState } from './way-outs';
 import { saveUploads } from './trip-photos';
 import { SHOPPING_GOODS_PHOTOS, photoCountProblem } from '../rules/trip-photos';
 import { PickupConflict, syncDraftPickups } from './return-pickups';
@@ -399,12 +398,12 @@ async function finishTrip(tx: Tx, loaded: LoadedTrip, now: Date, patch: Partial<
 }
 
 /**
- * Sampai Garasi (LOG-29, 103; KEH-98; spec LT1 §13.3 butir 4, 5): driver atau kenek (spec L6 §9 butir 2), sesudah Menuju
- * Garasi, di titik garasi, dengan foto amper bensin; trip langsung Selesai (ritase + jam pulang, tidak berubah dari L6/L7).
+ * Sampai Garasi (LOG-103; KEH-98; spec LT1 §13.3 butir 4, 5): driver atau kenek (spec L6 §9 butir 2), sesudah Menuju
+ * Garasi, dengan foto amper bensin; trip langsung Selesai (ritase + jam pulang). Owner 10 Des 2026: mobil bisa diparkir
+ * di toko, garasi, atau gudang, jadi lokasi HP TIDAK diperiksa lagi (LOG-29 dicabut). Lokasi tetap dicatat bila HP
+ * memberikannya, beserta jaraknya dari titik cabang garasi sebagai catatan saja.
  */
-export async function arriveTrip(
-  actor: Actor | null, id: number, point: Point | null, photo: File | null, overrideReason: string | null = null,
-): Promise<ServiceResult<{ at: string; distanceM: number | null }>> {
+export async function arriveTrip(actor: Actor | null, id: number, point: Point | null, photo: File | null): Promise<ServiceResult<{ at: string; distanceM: number | null }>> {
   if (!actor) return fail(403, FORBIDDEN);
   const before = await loadTrip(id);
   if (!before) return fail(404, NOT_FOUND);
@@ -414,14 +413,7 @@ export async function arriveTrip(
   const now = new Date();
   const where = cleanPoint(point);
   const [garage, fence] = await Promise.all([garagePoint(wibDate(now)), activeFence(now)]);
-  const strict = garageCheck({ point: where, garage, fenceOff: !!fence });
-  // Mode uji coba (Perbaikan Logistik Tahap 7): GPS mati / di luar titik / titik belum diatur boleh lanjut dengan alasan; dicatat.
-  const reason = overrideReason?.trim() ?? '';
-  const bypass = !strict.ok && reason ? await trialState(wibDate(now)) : null;
-  if (!strict.ok && !bypass?.active) return fail(400, strict.error);
-  if (!strict.ok && reasonProblem(reason)) return fail(400, reasonProblem(reason)!);
-  const check = strict.ok ? strict : garageCheck({ point: where, garage, fenceOff: true });
-  if (!check.ok) return fail(400, check.error);
+  const distanceM = where && garage ? distanceMeters(where, garage) : null;
   const upload = await saveUpload(actor, photo);
   if (!upload.ok) return upload;
   return db.transaction(async (tx) => {
@@ -430,13 +422,10 @@ export async function arriveTrip(
     if (loaded.trip.status !== 'RUNNING') return fail(409, 'Trip ini sudah ditutup.');
     const done = await finishTrip(tx, loaded, now, {
       arrivedByEmployeeId: actor.personId, arriveLatitude: where?.latitude ?? null, arriveLongitude: where?.longitude ?? null,
-      arriveAccuracyM: where?.accuracy ?? null, arriveDistanceM: check.distanceM, fenceOff: check.fenceOff, fuelGaugePhotoFileId: upload.data.id,
+      arriveAccuracyM: where?.accuracy ?? null, arriveDistanceM: distanceM, fenceOff: !!fence, fuelGaugePhotoFileId: upload.data.id,
     });
     if (!done) return fail(409, 'Trip ini sudah ditutup.');
-    if (!strict.ok) {
-      await insertWayOut(tx, { kind: 'NO_GPS', tripId: id, employeeId: actor.personId, accountId: actor.accountId, step: 'Sampai Garasi', problem: strict.error, note: reason });
-    }
-    return { ok: true as const, data: { at: wibClock(now), distanceM: check.distanceM } };
+    return { ok: true as const, data: { at: wibClock(now), distanceM } };
   });
 }
 

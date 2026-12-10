@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
-import { Field, Input, Select, Textarea } from '@/components/ui/field';
+import { Field, Input, Select } from '@/components/ui/field';
 import { NewBadge } from '@/components/ui/new-badge';
 import { Alert, Badge, Card } from '@/components/ui/surface';
 import { useToast } from '@/components/ui/toast';
@@ -21,14 +21,12 @@ type Props = {
 
 type Edit = { kind: 'vehicle'; id: number | null; name: string; plate: string } | { kind: 'route'; id: number | null; name: string; routeKind: 'DELIVERY' | 'SHOPPING' } | null;
 
-/** Mobil & Rute (spec L6 §3.1, §4) + titik garasi + pagar uji (LOG-104). */
-export function FleetScreen({ vehicles, routes, canEdit, canOwner, garage, branches, fence }: Props) {
+/** Mobil & Rute (spec L6 §3.1, §4) + titik garasi (catatan jarak Sampai Garasi). */
+export function FleetScreen({ vehicles, routes, canEdit, canOwner, garage, branches }: Props) {
   const router = useRouter();
   const toast = useToast();
   const [edit, setEdit] = useState<Edit>(null);
   const [garageId, setGarageId] = useState(String(garage.branchId ?? ''));
-  const [fenceHours, setFenceHours] = useState('4');
-  const [fenceReason, setFenceReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -109,10 +107,10 @@ export function FleetScreen({ vehicles, routes, canEdit, canOwner, garage, branc
         <Card className="space-y-3">
           <h2 className="flex items-center gap-2 font-semibold">Titik garasi <NewBadge feature="fitur/titik-garasi" /></h2>
           <p className="text-sm">
-            Sampai Garasi hanya bisa di titik cabang <b>{garage.name ?? 'belum diatur'}</b>
-            {garage.radiusM != null ? `, radius ${garage.radiusM} m (radius absen cabang itu).` : '.'}
+            Sampai Garasi boleh di mana saja (mobil bisa diparkir di toko, garasi, atau gudang). Lokasi HP saat itu dicatat
+            sebagai jarak dari titik cabang <b>{garage.name ?? 'belum diatur'}</b>, hanya untuk catatan.
           </p>
-          {garage.name && !garage.hasPoint && <Alert tone="warn">Titik cabang {garage.name} belum diisi di Lokasi & QR Cabang, jadi Sampai Garasi ditolak.</Alert>}
+          {garage.name && !garage.hasPoint && <Alert tone="warn">Titik cabang {garage.name} belum diisi di Lokasi & QR Cabang, jadi jaraknya tidak tercatat.</Alert>}
           {canOwner && (
             <div className="flex flex-wrap items-end gap-2">
               <Field id="garage-branch" label="Cabang titik garasi">
@@ -125,24 +123,6 @@ export function FleetScreen({ vehicles, routes, canEdit, canOwner, garage, branc
             </div>
           )}
         </Card>
-        {canOwner && (
-          <Card className="space-y-3">
-            <h2 className="font-semibold">Pagar uji</h2>
-            {fence ? (
-              <>
-                <Alert tone="warn">Pemeriksaan titik garasi MATI sampai {fence.untilDate} {fence.until}. Alasan: {fence.reason}</Alert>
-                <Button size="sm" disabled={busy} onClick={() => send({ action: 'fence_on' }, 'Pemeriksaan titik garasi menyala lagi.')}>Nyalakan lagi sekarang</Button>
-              </>
-            ) : (
-              <>
-                <p className="text-sm text-ink-muted">Untuk uji coba dari luar gudang. Paling lama 24 jam, menyala lagi sendiri; Sampai Garasi selama mati bertanda.</p>
-                <Field id="fence-hours" label="Lama mati (jam)"><Input id="fence-hours" type="number" min={1} max={24} value={fenceHours} onChange={(e) => setFenceHours(e.target.value)} /></Field>
-                <Field id="fence-reason" label="Alasan"><Textarea id="fence-reason" value={fenceReason} onChange={(e) => setFenceReason(e.target.value)} /></Field>
-                <Button size="sm" variant="danger" disabled={busy} onClick={() => send({ action: 'fence_off', hours: Number(fenceHours), reason: fenceReason }, 'Pemeriksaan titik garasi dimatikan.')}>Matikan sementara</Button>
-              </>
-            )}
-          </Card>
-        )}
       </div>
 
       <Dialog
