@@ -19,6 +19,7 @@ import { ReasonDialog, TripReturnPickups } from './return-pickups-ui';
 import type { ReturnPickupView } from '../server/return-pickups';
 import { PhotoLink, PhotoPopup } from './photo-popup';
 import { TripThread } from './trip-messages';
+import { AddRunningNotes, type RunningNoteOption } from './add-running-notes';
 import type { ThreadMessage } from '../server/trip-messages';
 
 type Option = { id: number; name: string };
@@ -35,7 +36,7 @@ type Props = {
   wages: { id: number; name: string; roleLabel: string; kindLabel: string; route: string; withAssistant: boolean; cancelled: boolean; cancelReason: string | null }[];
   canManage: boolean; canCancelWage: boolean; canClose: boolean; isCrew: boolean;
   messages: ThreadMessage[]; canMessage: boolean;
-  addOptions: { drivers: Option[]; assistants: Option[]; suppliers: Option[] } | null;
+  addOptions: { drivers: Option[]; assistants: Option[]; suppliers: Option[]; notes: RunningNoteOption[] | null } | null;
   emptyBedPhotoUrl: string | null; fuelGaugePhotoUrl: string | null;
   endReport: { by: string; at: string; conditionLabel: string; conditionNote: string | null; fuel: number | null; problemNote: string | null; photoUrl: string | null } | null;
 };
@@ -63,6 +64,7 @@ export function TripDetailScreen(props: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [releasing, setReleasing] = useState<ReturnPickupView | null>(null);
+  const [addingNotes, setAddingNotes] = useState(false);
 
   async function releasePickup(reason: string) {
     if (!releasing) return;
@@ -135,6 +137,9 @@ export function TripDetailScreen(props: Props) {
           <>
             <Button size="sm" variant="secondary" onClick={() => open({ kind: 'add_crew' })}>Tambah awak</Button>
             <Button size="sm" variant="secondary" onClick={() => open({ kind: 'add_shopping' })}>Tambah supplier</Button>
+            {props.addOptions.notes && (
+              <Button size="sm" variant="secondary" onClick={() => setAddingNotes(true)}>Tambah surat jalan <NewBadge feature="fitur/tambah-nota-berjalan" /></Button>
+            )}
           </>
         )}
         {props.canClose && card.status === 'RUNNING' && <Button size="sm" variant="danger" onClick={() => open({ kind: 'close' })}>Tutup atas nama driver</Button>}
@@ -258,6 +263,10 @@ export function TripDetailScreen(props: Props) {
           <p className="text-xs text-ink-muted">Nominal upah dihitung di Gaji Driver (menyusul).</p>
         </Card>
       </div>
+
+      {props.addOptions?.notes && (
+        <AddRunningNotes tripId={card.id} notes={props.addOptions.notes} open={addingNotes} onClose={() => setAddingNotes(false)} />
+      )}
 
       <Dialog
         open={!!ask} onClose={() => setAsk(null)} title={ask ? titles[ask.kind] : ''}
