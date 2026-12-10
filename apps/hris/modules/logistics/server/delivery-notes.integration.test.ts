@@ -220,6 +220,26 @@ describe.skipIf(!ADMIN_URL)('LT1a: Surat Jalan dan Data Toko dari kasir', () => 
     await sql`delete from petshop.customer_debts`;
   });
 
+  it('lebih dari 300 nota: cari / cabang asal tetap menemukan nota yang lebih baru (bug 9 Des 2026)', async () => {
+    const kg = await actorOf(ids.kg);
+    // 300 nota truk lebih lama dari TRX-2 (4 Nov 12.00 WIB) → TRX-2 tidak masuk 300 terlama tab Menunggu.
+    await sql`insert into petshop.transactions (trx_number, payable_amount, created_at, branch_id, customer_id, status, revision, delivery_method)
+      select 'BULK-' || lpad(g::text, 3, '0'), 1000, '2026-11-04 05:00:00'::timestamp, 1, ${pos.sinar}, 'COMPLETED', 1, 'TRUCK' from generate_series(1, 300) g`;
+    try {
+      const all = (await lg.deliveryNotesScreen(kg, filter('WAITING')))!;
+      expect(all.truncated).toBe(true);
+      expect(all.rows.map((r) => r.number)).not.toContain('TRX-2');
+      expect((await lg.deliveryNotesScreen(kg, filter('WAITING', { q: 'trx-2' })))!.rows.map((r) => r.number)).toEqual(['TRX-2']);
+      expect((await lg.deliveryNotesScreen(kg, filter('WAITING', { q: 'MAJU' })))!.rows.map((r) => r.number)).toEqual(['TRX-2']);
+      const [{ id: tp }] = await sql`select id from petshop.branches where name = 'Toko Pusat'`;
+      expect((await lg.deliveryNotesScreen(kg, filter('WAITING', { originId: Number(tp) })))!.rows.map((r) => r.number)).toEqual(['TRX-2']);
+      // Tanda % dan _ di kotak cari dibaca apa adanya, bukan wildcard.
+      expect((await lg.deliveryNotesScreen(kg, filter('WAITING', { q: '%' })))!.rows).toEqual([]);
+    } finally {
+      await sql`delete from petshop.transactions where trx_number like 'BULK-%'`;
+    }
+  });
+
   it('view kasir hanya bisa dibaca; data toko tidak bisa dihapus', async () => {
     await expect(sql`update logistics.pos_customers set name = 'X' where id = ${pos.sinar}`).rejects.toThrow(/hanya bisa dibaca/);
     await expect(sql`delete from logistics.pos_truck_sales`).rejects.toThrow(/hanya bisa dibaca/);

@@ -6,9 +6,10 @@ import { Button } from '@/components/ui/button';
 import { useHoldSeconds } from '@/components/ui/hold-button';
 import { Dialog } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/field';
+import { NewBadge } from '@/components/ui/new-badge';
 import { Alert, EmptyState } from '@/components/ui/surface';
 import { useToast } from '@/components/ui/toast';
-import { ACTION_NAMES, SCOPE_LABELS, type Scope } from '../rules/actions';
+import { ACTION_NAMES, BASIC_GRANTS, SCOPE_LABELS, type Scope } from '../rules/actions';
 import { postJson } from './api';
 import { GrantsTable, definitionOf, type GrantGroup } from './grants-table';
 import { PositionList, type PositionOption } from './position-list';
@@ -90,6 +91,9 @@ export function GrantsScreen({
     .filter((group) => group.actions.length > 0 || (!filtering && group.ownerOnly.length > 0));
 
   const locked = !selected || selected.fullAccess || selected.id === actorPositionId;
+  /** Hak dasar yang belum diberi sama sekali (sudah diberi dengan lingkup apa pun = dianggap ada). */
+  const missingBasic = (Object.entries(BASIC_GRANTS) as [string, Scope][]).filter(([action]) => valueOf(action) === null);
+  const fillBasic = () => setDraft({ ...draft, ...Object.fromEntries(missingBasic) });
 
   async function submit() {
     if (!selected) return;
@@ -148,6 +152,19 @@ export function GrantsScreen({
 
             {selected.id === actorPositionId && (
               <Alert tone="warn">Ini jabatan yang sedang Anda pegang; haknya tidak bisa Anda ubah sendiri.</Alert>
+            )}
+            {!locked && missingBasic.length > 0 && (
+              <Alert tone="warn" title={`${missingBasic.length} hak dasar belum diberi`}>
+                <p>
+                  Hak dasar = absen sendiri, jadwal & kehadiran sendiri, profil, ganti password, Tugas Saya, dan sejenisnya.
+                  Tanpa hak dasar, pemegang jabatan ini tidak bisa absen atau menunya kosong.
+                </p>
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <Button size="sm" variant="secondary" onClick={fillBasic}>Isi hak dasar</Button>
+                  <NewBadge feature="fitur/hak-dasar-jabatan" />
+                  <span className="text-xs text-ink-muted">Hanya mencentang di layar; tetap tekan Periksa lalu tahan Simpan.</span>
+                </div>
+              </Alert>
             )}
             {error && <Alert tone="danger" title="Tidak tersimpan">{error}</Alert>}
 

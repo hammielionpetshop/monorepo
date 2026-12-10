@@ -1,8 +1,7 @@
 import { and, eq, inArray, sql } from 'drizzle-orm';
-import { deliveryNoteEvents, deliveryNotes, tripPickups, trips, tripVisitNotes, tripVisits } from '@petshop/logistics';
+import { deliveryNoteEvents, deliveryNotes, tripPhotos, tripPickups, trips, tripVisitNotes, tripVisits } from '@petshop/logistics';
 import { db } from '@/lib/db';
 import { can, type Actor, type ServiceResult, type Tx } from '@/modules/access';
-import { saveUpload } from '@/modules/files';
 import { settingOn } from '@/modules/settings';
 import { ageDays, backofficeLink, compareQueue, type NoteKind } from '../rules/delivery-notes';
 import { reasonProblem, wibDate, type IsoDate } from '../rules/trip';
@@ -18,6 +17,8 @@ import { loadPhotoStates, type LoadPhotoState } from './load-reports';
 import { moneyPhotoIds, openVisitBills, visitMoneyView, type VisitPaymentView, type VisitReportView } from './store-payments';
 import { noteItemsOf } from './note-items';
 import type { NoteItemOption } from '../rules/report-items';
+import { saveUploads, tripPhotoIds, tripPhotoRows, tripPhotoUrl } from './trip-photos';
+import { pickupPhotoProblem } from '../rules/trip-photos';
 import { returnPickupPhotoIds, returnPickupsOnClose, tripReturnPickupsView, type ReturnPickupView } from './return-pickups';
 
 // Surat jalan di trip (spec LT1 §3.3–3.5, LT1b-1). Data kasir dibaca lewat view logistics.pos_* (migrasi logistics 0003);
@@ -284,8 +285,26 @@ export async function releaseVisit(actor: Actor | null, tripId: number, visitId:
   });
 }
 
-/** Ambil barang di cabang asal selesai (spec LT1 §3.5, keputusan owner J): awak trip, satu foto barang diterima driver. */
-export async function finishPickup(actor: Actor | null, tripId: number, pickupId: number, photo: File | null): Promise<ServiceResult> {
+/** Foto ambil barang untuk satu surat jalan (Perbaikan Logistik Tahap 3). */
+export type PickupNotePhoto = { noteId: number; photo: File };
+
+/** Surat jalan yang sedang dibawa trip dari cabang asal sebuah langkah ambil barang. */
+async function pickupNotes(executor: Executor, tripId: number, originBranchId: number) {
+  const loaded = await activeKeys(executor, tripId);
+  if (!loaded.length) return [];
+  return executor.select({ id: deliveryNotes.id, number: deliveryNotes.number }).from(deliveryNotes)
+    .where(and(inArray(deliveryNotes.id, [...new Set(loaded.map((l) => l.noteId))]), eq(deliveryNotes.originBranchId, originBranchId)))
+    .orderBy(deliveryNotes.number);
+}
+
+/**
+ * Ambil barang di cabang asal selesai (spec LT1 §3.5, keputusan owner J): awak trip. Sejak Perbaikan Logistik Tahap 3 (owner
+ * 9 Des 2026) satu foto per surat jalan dari cabang itu; satu `File` saja hanya diterima bila cabang itu tinggal satu nota.
+ * Foto nota pertama juga ditulis ke trip_pickups.photo_file_id (syarat Selesai lama + layar lama).
+ */
+export async function finishPickup(
+  actor: Actor | null, tripId: number, pickupId: number, photos: File | PickupNotePhoto[] | null,
+): Promise<ServiceResult> {
   if (!actor) return fail(403, FORBIDDEN);
   const [trip] = await db.select().from(trips).where(eq(trips.id, tripId)).limit(1);
   if (!trip) return fail(404, 'Trip tidak ditemukan.');
@@ -296,22 +315,36 @@ export async function finishPickup(actor: Actor | null, tripId: number, pickupId
   if (trip.headingHomeAt) return fail(409, 'Trip sudah Menuju Garasi.');
   const [pickup] = await db.select().from(tripPickups).where(and(eq(tripPickups.id, pickupId), eq(tripPickups.tripId, tripId))).limit(1);
   if (!pickup || pickup.status !== 'OPEN') return fail(409, 'Langkah ambil barang ini sudah selesai atau tidak jadi.');
-  const upload = await saveUpload(actor, photo);
+  const expected = await pickupNotes(db, tripId, pickup.originBranchId);
+  const given: PickupNotePhoto[] = Array.isArray(photos) ? photos
+    : photos && expected.length === 1 ? [{ noteId: expected[0].id, photo: photos }] : [];
+  const problem = pickupPhotoProblem(expected, given.map((g) => g.noteId));
+  if (problem) return fail(problem.changed ? 409 : 400, problem.error);
+  const ordered = expected.map((e) => given.find((g) => g.noteId === e.id)!);
+  const upload = await saveUploads(actor, ordered.map((g) => g.photo));
   if (!upload.ok) return upload;
   return db.transaction(async (tx) => {
     const now = new Date();
-    const [row] = await tx.update(tripPickups).set({ status: 'DONE', photoFileId: upload.data.id, doneAt: now, doneByEmployeeId: actor.personId })
+    const [row] = await tx.update(tripPickups).set({ status: 'DONE', photoFileId: upload.data[0], doneAt: now, doneByEmployeeId: actor.personId })
       .where(and(eq(tripPickups.id, pickupId), eq(tripPickups.status, 'OPEN'))).returning({ id: tripPickups.id });
     if (!row) return fail(409, 'Langkah ambil barang ini sudah selesai atau tidak jadi.');
-    const loaded = (await activeKeys(tx, tripId));
-    const fromOrigin = loaded.length ? await tx.select({ id: deliveryNotes.id }).from(deliveryNotes)
-      .where(and(inArray(deliveryNotes.id, loaded.map((l) => l.noteId)), eq(deliveryNotes.originBranchId, pickup.originBranchId))) : [];
-    if (fromOrigin.length) {
-      await tx.insert(deliveryNoteEvents).values(fromOrigin.map((n) => ({ noteId: n.id, kind: 'LOADED', tripId, byEmployeeId: actor.personId, at: now })));
+    // Daftar nota diperiksa ulang di dalam transaksi: kantor bisa mengubah trip di sela unggah foto.
+    const fromOrigin = await pickupNotes(tx, tripId, pickup.originBranchId);
+    if (pickupPhotoProblem(fromOrigin, expected.map((e) => e.id))) {
+      throw new PickupChanged();
     }
+    await tx.insert(tripPhotos).values(expected.map((e, i) => ({
+      tripId, kind: 'PICKUP_NOTE', pickupId, noteId: e.id, position: Math.min(i + 1, 10), fileId: upload.data[i], takenByEmployeeId: actor.personId, takenAt: now,
+    })));
+    await tx.insert(deliveryNoteEvents).values(fromOrigin.map((n) => ({ noteId: n.id, kind: 'LOADED', tripId, byEmployeeId: actor.personId, at: now })));
     return { ok: true as const, data: undefined };
+  }).catch((error: unknown) => {
+    if (error instanceof PickupChanged) return fail(409, 'Daftar nota di cabang ini sudah berubah. Muat ulang halaman, lalu foto lagi.');
+    throw error;
   });
 }
+
+class PickupChanged extends Error {}
 
 export type TripNoteView = {
   key: NoteKey; noteId: number; kind: NoteKind; number: string; on: IsoDate; age: number; origin: string; amount: number | null;
@@ -326,6 +359,8 @@ export type TripVisitView = {
   reason: string | null; at: string | null; notes: TripNoteView[]; waitsForPickup: string[];
   /** Kartu kunjungan HP (spec LT1 §3.6): data kasir + catatan pengiriman HRIS; foto dan pemroses hasil kunjungan. */
   phone: string | null; address: string | null; deliveryNote: string | null; photoUrl: string | null; by: string | null;
+  /** Semua foto kunjungan (foto pertama + tambahan, Perbaikan Logistik Tahap 3). */
+  photoUrls: string[];
   /** Titik toko (spec LT1 §13.4): titik Disetujui, ada usulan Menunggu, jarak Terkirim dari titik + tanda di luar titik. */
   point: ApprovedPoint | null; pointPending: boolean; distanceM: number | null; outside: boolean;
   /** Uang dan laporan di toko (spec LT1 §13.5): tagihan kunjungan terbuka, cara bayar saat Terkirim, laporan kunjungan. */
@@ -335,18 +370,24 @@ export type TripVisitView = {
   /** Isi nota kunjungan toko yang sudah Terkirim: pilihan barang laporan kejadian (Logistik Tahap 4). */
   items: NoteItemOption[];
 };
-export type TripPickupView = { id: number; origin: string; status: PickupStatus; statusLabel: string; reason: string | null; photoUrl: string | null; noteCount: number };
+export type TripPickupView = {
+  id: number; origin: string; status: PickupStatus; statusLabel: string; reason: string | null; photoUrl: string | null; noteCount: number;
+  /** Surat jalan yang dibawa dari cabang ini (langkah foto per nota) dan foto per nota sesudah Selesai (Perbaikan Logistik Tahap 3). */
+  notes: { id: number; number: string; destination: string }[]; photos: { url: string; label: string }[];
+};
 
 /** Isi surat jalan trip untuk rincian trip dan Trip Saya. */
 export async function tripNotesView(tripId: number, executor: Executor = db): Promise<{ visits: TripVisitView[]; pickups: TripPickupView[]; returns: ReturnPickupView[] }> {
-  const [visits, pickups, links] = await Promise.all([
+  const [visits, pickups, links, extraPhotos] = await Promise.all([
     executor.select().from(tripVisits).where(eq(tripVisits.tripId, tripId)).orderBy(tripVisits.id),
     executor.select().from(tripPickups).where(eq(tripPickups.tripId, tripId)).orderBy(tripPickups.id),
     executor.select({ visitId: tripVisitNotes.visitId, active: tripVisitNotes.active, note: deliveryNotes }).from(tripVisitNotes)
       .innerJoin(tripVisits, eq(tripVisits.id, tripVisitNotes.visitId)).innerJoin(deliveryNotes, eq(deliveryNotes.id, tripVisitNotes.noteId))
       .where(eq(tripVisits.tripId, tripId)).orderBy(tripVisitNotes.id),
+    tripPhotoRows(tripId, executor),
   ]);
   const returns = await tripReturnPickupsView(tripId, executor);
+  const destinationOf = new Map(visits.map((v) => [v.id, v.destinationName]));
   const [live, keptRows] = await Promise.all([
     liveNotesFor(links.map((l) => noteKey(l.note.kind as NoteKind, l.note.docId)), executor),
     executor.execute<{ note_id: number; signature: string }>(sql`
@@ -403,7 +444,11 @@ export async function tripNotesView(tripId: number, executor: Executor = db): Pr
         phone: v.customerId ? contactOf.get(v.customerId)?.phone ?? null : null,
         address: v.customerId ? contactOf.get(v.customerId)?.address ?? null : null,
         deliveryNote: v.customerId ? contactOf.get(v.customerId)?.delivery_note ?? null : null,
-        photoUrl: v.photoFileId ? `/api/logistics/photo?trip=${tripId}&file=${v.photoFileId}` : null,
+        photoUrl: v.photoFileId ? tripPhotoUrl(tripId, v.photoFileId) : null,
+        photoUrls: [
+          ...(v.photoFileId ? [tripPhotoUrl(tripId, v.photoFileId)] : []),
+          ...extraPhotos.filter((x) => x.kind === 'VISIT' && x.visitId === v.id).map((x) => tripPhotoUrl(tripId, x.fileId)),
+        ],
         by: v.processedByEmployeeId ? names.get(v.processedByEmployeeId) ?? null : null,
         point: v.customerId ? points.approved.get(v.customerId) ?? null : null,
         pointPending: v.customerId ? points.pending.has(v.customerId) : false,
@@ -419,6 +464,17 @@ export async function tripNotesView(tripId: number, executor: Executor = db): Pr
       id: p.id, origin: p.originName, status: p.status as PickupStatus, statusLabel: PICKUP_LABELS[p.status as PickupStatus], reason: p.reason,
       photoUrl: p.photoFileId ? `/api/logistics/photo?trip=${tripId}&file=${p.photoFileId}` : null,
       noteCount: links.filter((l) => l.active && l.note.originBranchId === p.originBranchId).length,
+      // Nama toko/konsumen ikut ditulis di samping nomor TRX (permintaan owner 10 Des 2026: nomor saja membingungkan driver).
+      notes: [...new Map(links.filter((l) => l.active && l.note.originBranchId === p.originBranchId)
+        .map((l) => [l.note.id, { number: l.note.number, destination: destinationOf.get(l.visitId) ?? '-' }])).entries()]
+        .map(([id, n]) => ({ id, ...n })).sort((a, b) => a.destination.localeCompare(b.destination) || a.number.localeCompare(b.number)),
+      photos: extraPhotos.filter((x) => x.kind === 'PICKUP_NOTE' && x.pickupId === p.id).map((x) => {
+        const link = links.find((l) => l.note.id === x.noteId);
+        return {
+          url: tripPhotoUrl(tripId, x.fileId),
+          label: link ? `Foto ${link.note.number} · ${destinationOf.get(link.visitId) ?? '-'}` : 'Foto nota',
+        };
+      }),
     })),
     returns,
   };
@@ -435,5 +491,8 @@ export async function pickupPhotoIds(tripId: number): Promise<string[]> {
     db.select({ id: tripPickups.photoFileId }).from(tripPickups).where(eq(tripPickups.tripId, tripId)),
     db.select({ id: tripVisits.photoFileId }).from(tripVisits).where(eq(tripVisits.tripId, tripId)),
   ]);
-  return [...[...pickups, ...visits].map((r) => r.id).filter((id): id is string => !!id), ...await moneyPhotoIds(tripId), ...await returnPickupPhotoIds(tripId)];
+  return [
+    ...[...pickups, ...visits].map((r) => r.id).filter((id): id is string => !!id), ...await moneyPhotoIds(tripId), ...await returnPickupPhotoIds(tripId),
+    ...await tripPhotoIds(tripId),
+  ];
 }

@@ -122,6 +122,7 @@ export {
   markTripWageLooked, rateFixImpact, runTripWageDaily, syncTripWages, tripWageAttention, tripWagesScreen, wageKindsScreen, type TripWageTab,
 } from './server/trip-wages';
 export { TripWagesScreen } from './ui/trip-wages-screen';
+export { myTripWages, type MyTripWageLine, type MyTripWages } from './server/my-trip-wages';
 export {
   CUT_STATE_LABELS, cancelFineKindVersion, driverFineHandler, endFine, fineFormScreen, fineKindsScreen, finesScreen, recordFineDirect, saveFineKind,
 } from './server/driver-fines';

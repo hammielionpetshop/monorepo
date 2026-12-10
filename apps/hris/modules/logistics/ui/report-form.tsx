@@ -10,37 +10,60 @@ import { RETURN_ITEMS_MAX } from '../rules/returned-goods';
 import { ITEMS_REQUIRED, cleanReportItems, type NoteItemOption, type ReportItemInput } from '../rules/report-items';
 import { REPORT_KINDS, type ReportKind } from '../rules/store-payments';
 import { LiveCamera, photoForm } from './capture';
+import { StepHeader } from './step-header';
+import { StepError } from './way-outs';
 
 const NOTE_LABELS: Record<ReportKind, string> = {
-  WRONG_ITEM: 'Barang yang seharusnya dikirim (wajib)', SHORT: 'Catatan (boleh kosong)', DAMAGED: 'Catatan: rusaknya seperti apa (boleh kosong)',
+  WRONG_ITEM: 'Barang yang seharusnya dikirim (wajib)', WRONG_NOTE: 'Barang yang sebenarnya dipesan toko (wajib)',
+  SHORT: 'Catatan (boleh kosong)', DAMAGED: 'Catatan: rusaknya seperti apa (boleh kosong)',
   RETURN: 'Catatan: alasan retur (boleh kosong)', PRICE: 'Harga yang diminta toko (wajib)', OTHER: 'Ceritakan kendalanya (wajib)',
 };
 const NOTE_HINTS: Record<ReportKind, string> = {
-  WRONG_ITEM: 'Contoh: harusnya Royal Canin 2 kg, yang termuat 1 kg', SHORT: 'Contoh: 1 dus tertinggal di gudang', DAMAGED: 'Contoh: sak sobek di bagian bawah',
+  WRONG_ITEM: 'Contoh: harusnya Royal Canin 2 kg, yang termuat 1 kg', WRONG_NOTE: 'Contoh: toko pesan Whiskas Tuna 1,2 kg 2 sak',
+  SHORT: 'Contoh: 1 dus tertinggal di gudang', DAMAGED: 'Contoh: sak sobek di bagian bawah',
   RETURN: 'Contoh: toko tidak jadi pesan', PRICE: 'Contoh: toko minta Rp95.000 per sak', OTHER: 'Contoh: toko tutup, barang dititip ke tetangga',
 };
-const noteRequired = (kind: ReportKind | null) => kind === 'OTHER' || kind === 'PRICE' || kind === 'WRONG_ITEM';
+/** Judul langkah pilih barang per jenis: Salah nota = barang di nota yang tidak dipesan toko. */
+const ITEMS_TITLES: Partial<Record<ReportKind, string>> = { WRONG_NOTE: 'Barang di nota yang TIDAK dipesan toko' };
+const noteRequired = (kind: ReportKind | null) => kind === 'OTHER' || kind === 'PRICE' || kind === 'WRONG_ITEM' || kind === 'WRONG_NOTE';
 const emptyRow = () => ({ name: '', quantity: '', unit: '' });
 
-/**
- * Lapor masalah sesudah Terkirim (spec LT1 §13.5 butir 4, §14.1 butir 2, §15.4 butir 3; Logistik Tahap 4): pilih jenis,
- * pilih barang dari isi nota dengan tombol + / − (barang yang tidak ada di nota boleh diketik), catatan, foto kamera langsung.
- * Dipakai Trip Saya (truk) dan Antar Sendiri. `fields` = isian tetap untuk API (aksi, trip, kunjungan/tujuan).
- */
-export function ReportForm({ destination, origins, items: noteItems, endpoint, fields, hint, onDone }: {
-  destination: string; origins: { id: number; name: string }[]; items: NoteItemOption[]; endpoint: string;
-  fields: Record<string, string | number>; hint: string; onDone: (saved: boolean) => void;
-}) {
-  const toast = useToast();
+export type ReportDraft = ReturnType<typeof useReportDraft>;
+/** Isian laporan masalah sebelum dikirim (jenis, barang, catatan, cabang pemilik retur). Dipakai ReportForm dan alur Terkirim. */
+export function useReportDraft(noteItems: NoteItemOption[], origins: { id: number; name: string }[]) {
   const [kind, setKind] = useState<ReportKind | null>(null);
   const [note, setNote] = useState('');
-  const [photo, setPhoto] = useState<Blob | null>(null);
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [typedOpen, setTypedOpen] = useState(noteItems.length === 0);
   const [rows, setRows] = useState([emptyRow()]);
   const [owner, setOwner] = useState<number | null>(origins.length === 1 ? origins[0].id : null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const input = (): ReportItemInput[] => [
+    ...Object.entries(counts).filter(([, n]) => n > 0).map(([ref, n]) => ({ ref, quantity: n })),
+    ...(typedOpen ? rows : []),
+  ];
+  /** Pemeriksaan sebelum kirim; `null` = siap. Server memeriksa ulang. */
+  const problem = (): string | null => {
+    if (!kind) return 'Pilih jenis masalahnya.';
+    const check = cleanReportItems(kind, input(), noteItems);
+    if (!check.ok) return check.error;
+    if (noteRequired(kind) && note.trim().length < 5) return `${NOTE_LABELS[kind].replace(' (wajib)', '')}: tulis paling sedikit 5 huruf.`;
+    if (kind === 'RETURN' && origins.length > 1 && owner == null) return 'Pilih barang retur milik cabang mana.';
+    return null;
+  };
+  /** Isian API laporan (tanpa foto). */
+  const fields = () => ({ kind, note, items: JSON.stringify(input()), ownerBranchId: kind === 'RETURN' ? owner : null });
+  return {
+    noteItems, origins, kind, setKind, note, setNote, counts, setCounts, typedOpen, setTypedOpen, rows, setRows, owner, setOwner,
+    input, problem, fields,
+  };
+}
+
+/**
+ * Isian laporan masalah: 1. jenis → 2. barang dari nota (tombol + / −; barang tidak ada di nota boleh diketik) → 3. catatan.
+ * `start` = nomor butir pertama (alur Terkirim memulai dari butir lain).
+ */
+export function ReportFields({ draft, start = 1 }: { draft: ReportDraft; start?: number }) {
+  const { noteItems, origins, kind, setKind, note, setNote, counts, setCounts, typedOpen, setTypedOpen, rows, setRows, owner, setOwner } = draft;
   const needsItems = !!kind && ITEMS_REQUIRED.includes(kind);
   const pickedCount = Object.values(counts).filter((n) => n > 0).length;
   const typedFilled = typedOpen && rows.some((r) => r.name.trim() || r.quantity.trim() || r.unit.trim());
@@ -50,42 +73,22 @@ export function ReportForm({ destination, origins, items: noteItems, endpoint, f
   const bump = (item: NoteItemOption, step: number) =>
     setCounts((c) => ({ ...c, [item.ref]: Math.min(item.quantity, Math.max(0, (c[item.ref] ?? 0) + step)) }));
 
-  const input = (): ReportItemInput[] => [
-    ...Object.entries(counts).filter(([, n]) => n > 0).map(([ref, n]) => ({ ref, quantity: n })),
-    ...(typedOpen ? rows : []),
-  ];
-
-  async function send() {
-    if (!kind || !photo) return;
-    const check = cleanReportItems(kind, input(), noteItems);
-    if (!check.ok) return setError(check.error);
-    if (kind === 'RETURN' && origins.length > 1 && owner == null) return setError('Pilih barang retur milik cabang mana.');
-    setBusy(true);
-    setError(null);
-    const result = await postJson(endpoint, photoForm({
-      ...fields, kind, note, items: JSON.stringify(input()), ownerBranchId: kind === 'RETURN' ? owner : null,
-    }, photo));
-    setBusy(false);
-    if (!result.ok) return setError(result.error ?? 'Gagal menyimpan.');
-    toast(`Laporan ${destination} terkirim ke kantor.`, 'ok');
-    onDone(true);
-  }
-
   return (
-    <div className="mx-auto max-w-md" data-required-scope>
-    <Card className="space-y-3">
-      <h2 className="font-semibold">Lapor masalah: {destination}</h2>
-      <p className="text-sm text-ink-muted">{hint}</p>
-      {error && <Alert tone="danger">{error}</Alert>}
-      <p className="text-sm font-medium">1. Masalahnya apa?</p>
+    <>
+      <p className="text-sm font-medium">{start}. Masalahnya apa?</p>
       <div className="grid grid-cols-2 gap-2" data-required data-filled={kind ? 'true' : 'false'} data-required-message="Pilih jenis masalahnya.">
         {REPORT_KINDS.map((k) => (
-          <Button key={k.code} className="min-h-11" variant={kind === k.code ? 'primary' : 'secondary'} onClick={() => setKind(k.code)}>{k.label}</Button>
+          <Button key={k.code} className="h-auto min-h-14 flex-col py-1" variant={kind === k.code ? 'primary' : 'secondary'} onClick={() => setKind(k.code)}>
+            <span>{k.label}</span>
+            <span className="text-xs font-normal opacity-80">{k.hint}</span>
+          </Button>
         ))}
       </div>
       {kind && (
         <div className="space-y-2">
-          <p className="text-sm font-medium">2. Barang yang mana? {needsItems ? '' : <span className="font-normal text-ink-muted">(boleh dilewati)</span>}</p>
+          <p className="text-sm font-medium">
+            {start + 1}. {ITEMS_TITLES[kind] ?? 'Barang yang mana?'} {needsItems ? '' : <span className="font-normal text-ink-muted">(boleh dilewati)</span>}
+          </p>
           {noteItems.length > 0 && (
             <div
               className="space-y-1" data-required={needsItems && !typedFilled ? '' : undefined} data-filled={pickedCount > 0 ? 'true' : 'false'}
@@ -143,7 +146,7 @@ export function ReportForm({ destination, origins, items: noteItems, endpoint, f
               </div>
             </div>
           )}
-          <Field id="report-note" label={`3. ${NOTE_LABELS[kind]}`} required={noteRequired(kind)}>
+          <Field id="report-note" label={`${start + 2}. ${NOTE_LABELS[kind]}`} required={noteRequired(kind)}>
             <Textarea
               id="report-note" value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} placeholder={NOTE_HINTS[kind]}
               required={noteRequired(kind)} minLength={noteRequired(kind) ? 5 : undefined}
@@ -151,7 +154,50 @@ export function ReportForm({ destination, origins, items: noteItems, endpoint, f
           </Field>
         </div>
       )}
-      <p className="text-sm font-medium">{kind ? '4.' : '2.'} Foto barangnya (wajib)</p>
+    </>
+  );
+}
+
+/**
+ * Lapor masalah sesudah Terkirim (spec LT1 §13.5 butir 4, §14.1 butir 2, §15.4 butir 3; Logistik Tahap 4): pilih jenis,
+ * pilih barang dari isi nota dengan tombol + / − (barang yang tidak ada di nota boleh diketik), catatan, foto kamera langsung.
+ * Dipakai Trip Saya (truk, masalah tambahan sesudah Terkirim) dan Antar Sendiri. `fields` = isian tetap untuk API.
+ */
+export function ReportForm({ destination, origins, items: noteItems, endpoint, fields, hint, onDone, wayOutTripId }: {
+  destination: string; origins: { id: number; name: string }[]; items: NoteItemOption[]; endpoint: string;
+  fields: Record<string, string | number>; hint: string; onDone: (saved: boolean) => void;
+  /** Trip truk (bukan Antar Sendiri): kotak salah diberi "Lanjut tanpa sistem" (Perbaikan Logistik Tahap 7). */
+  wayOutTripId?: number;
+}) {
+  const toast = useToast();
+  const draft = useReportDraft(noteItems, origins);
+  const [photo, setPhoto] = useState<Blob | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function send() {
+    if (!photo) return;
+    const problem = draft.problem();
+    if (problem) return setError(problem);
+    setBusy(true);
+    setError(null);
+    const result = await postJson(endpoint, photoForm({ ...fields, ...draft.fields() }, photo));
+    setBusy(false);
+    if (!result.ok) return setError(result.error ?? 'Gagal menyimpan.');
+    toast(`Laporan ${destination} terkirim ke kantor.`, 'ok');
+    onDone(true);
+  }
+
+  return (
+    <div className="mx-auto max-w-md" data-required-scope>
+    <Card className="space-y-3">
+      <StepHeader place={`Lapor masalah · ${destination}`} title="Isi masalahnya, lalu foto barangnya" shoot="barang yang bermasalah (salah, kurang, rusak, retur), label atau isinya terlihat jelas." />
+      <p className="text-sm text-ink-muted">{hint}</p>
+      {wayOutTripId != null
+        ? <StepError error={error} step={`Lapor masalah · ${destination}`} tripId={wayOutTripId} onLeave={() => onDone(false)} />
+        : error && <Alert tone="danger">{error}</Alert>}
+      <ReportFields draft={draft} />
+      <p className="text-sm font-medium">{draft.kind ? '4.' : '2.'} Foto barangnya (wajib)</p>
       {photo ? (
         <>
           {/* eslint-disable-next-line @next/next/no-img-element */}

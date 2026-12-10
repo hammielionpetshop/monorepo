@@ -1,5 +1,5 @@
 import { and, eq, inArray, isNull, like, sql } from 'drizzle-orm';
-import { routes, tripCrew, tripShopping, trips, tripWages, vehicles } from '@petshop/logistics';
+import { routes, tripCrew, tripPhotos, tripShopping, trips, tripWages, vehicles } from '@petshop/logistics';
 import { db } from '@/lib/db';
 import { can, type Actor, type ServiceResult, type Tx } from '@/modules/access';
 import { activeHrisAccounts } from '@/modules/accounts';
@@ -15,6 +15,9 @@ import {
   type LoadedTrip,
 } from './data';
 import { rateProblem } from './rates';
+import { insertWayOut, trialState } from './way-outs';
+import { saveUploads } from './trip-photos';
+import { SHOPPING_GOODS_PHOTOS, photoCountProblem } from '../rules/trip-photos';
 import { PickupConflict, syncDraftPickups } from './return-pickups';
 import { TripNotesConflict, checkNoteKeys, releaseAllOnCancel, settleOnClose, syncDraftNotes, type LiveNote } from './trip-notes';
 import { tripNotesProblem } from '../rules/trip-notes';
@@ -334,8 +337,13 @@ export async function departTrip(actor: Actor | null, id: number, photo: File | 
   });
 }
 
-/** Belanja selesai + foto nota supplier (LOG-100; spec L6 §9 butir 7). */
-export async function finishShopping(actor: Actor | null, id: number, shoppingId: number, photo: File | null): Promise<ServiceResult> {
+/**
+ * Belanja selesai + foto nota supplier (LOG-100; spec L6 §9 butir 7) + 1–5 foto barang belanjaan (Perbaikan Logistik Tahap 3,
+ * owner 9 Des 2026).
+ */
+export async function finishShopping(
+  actor: Actor | null, id: number, shoppingId: number, photo: File | null, goods: File[] = [],
+): Promise<ServiceResult> {
   if (!actor) return fail(403, FORBIDDEN);
   const loaded = await loadTrip(id);
   if (!loaded) return fail(404, NOT_FOUND);
@@ -344,12 +352,23 @@ export async function finishShopping(actor: Actor | null, id: number, shoppingId
   if (loaded.trip.headingHomeAt) return fail(409, 'Trip sudah Menuju Garasi.');
   const task = loaded.shopping.find((s) => s.id === shoppingId);
   if (!task || task.status !== 'OPEN') return fail(409, 'Belanja ini sudah selesai atau sudah dilepas.');
+  const goodsProblem = photoCountProblem(goods.length, SHOPPING_GOODS_PHOTOS);
+  if (goodsProblem) return fail(400, goodsProblem);
   const upload = await saveUpload(actor, photo);
-  if (!upload.ok) return upload;
-  const [row] = await db.update(tripShopping)
-    .set({ status: 'DONE', receiptPhotoFileId: upload.data.id, doneAt: new Date(), doneByEmployeeId: actor.personId })
-    .where(and(eq(tripShopping.id, shoppingId), eq(tripShopping.status, 'OPEN'))).returning({ id: tripShopping.id });
-  return row ? { ok: true, data: undefined } : fail(409, 'Belanja ini sudah selesai atau sudah dilepas.');
+  if (!upload.ok) return upload.status === 400 ? fail(400, `Foto nota supplier: ${upload.error}`) : upload;
+  const goodsUpload = await saveUploads(actor, goods);
+  if (!goodsUpload.ok) return goodsUpload.status === 400 ? fail(400, `Foto barang: ${goodsUpload.error}`) : goodsUpload;
+  return db.transaction(async (tx) => {
+    const now = new Date();
+    const [row] = await tx.update(tripShopping)
+      .set({ status: 'DONE', receiptPhotoFileId: upload.data.id, doneAt: now, doneByEmployeeId: actor.personId })
+      .where(and(eq(tripShopping.id, shoppingId), eq(tripShopping.status, 'OPEN'))).returning({ id: tripShopping.id });
+    if (!row) return fail(409, 'Belanja ini sudah selesai atau sudah dilepas.');
+    await tx.insert(tripPhotos).values(goodsUpload.data.map((fileId, i) => ({
+      tripId: id, kind: 'SHOPPING_GOODS', shoppingId, position: i + 1, fileId, takenByEmployeeId: actor.personId, takenAt: now,
+    })));
+    return { ok: true as const, data: undefined };
+  });
 }
 
 /**
@@ -380,7 +399,9 @@ async function finishTrip(tx: Tx, loaded: LoadedTrip, now: Date, patch: Partial<
  * Sampai Garasi (LOG-29, 103; KEH-98; spec LT1 §13.3 butir 4, 5): driver atau kenek (spec L6 §9 butir 2), sesudah Menuju
  * Garasi, di titik garasi, dengan foto amper bensin; trip langsung Selesai (ritase + jam pulang, tidak berubah dari L6/L7).
  */
-export async function arriveTrip(actor: Actor | null, id: number, point: Point | null, photo: File | null): Promise<ServiceResult<{ at: string; distanceM: number | null }>> {
+export async function arriveTrip(
+  actor: Actor | null, id: number, point: Point | null, photo: File | null, overrideReason: string | null = null,
+): Promise<ServiceResult<{ at: string; distanceM: number | null }>> {
   if (!actor) return fail(403, FORBIDDEN);
   const before = await loadTrip(id);
   if (!before) return fail(404, NOT_FOUND);
@@ -390,7 +411,13 @@ export async function arriveTrip(actor: Actor | null, id: number, point: Point |
   const now = new Date();
   const where = cleanPoint(point);
   const [garage, fence] = await Promise.all([garagePoint(wibDate(now)), activeFence(now)]);
-  const check = garageCheck({ point: where, garage, fenceOff: !!fence });
+  const strict = garageCheck({ point: where, garage, fenceOff: !!fence });
+  // Mode uji coba (Perbaikan Logistik Tahap 7): GPS mati / di luar titik / titik belum diatur boleh lanjut dengan alasan; dicatat.
+  const reason = overrideReason?.trim() ?? '';
+  const bypass = !strict.ok && reason ? await trialState(wibDate(now)) : null;
+  if (!strict.ok && !bypass?.active) return fail(400, strict.error);
+  if (!strict.ok && reasonProblem(reason)) return fail(400, reasonProblem(reason)!);
+  const check = strict.ok ? strict : garageCheck({ point: where, garage, fenceOff: true });
   if (!check.ok) return fail(400, check.error);
   const upload = await saveUpload(actor, photo);
   if (!upload.ok) return upload;
@@ -403,6 +430,9 @@ export async function arriveTrip(actor: Actor | null, id: number, point: Point |
       arriveAccuracyM: where?.accuracy ?? null, arriveDistanceM: check.distanceM, fenceOff: check.fenceOff, fuelGaugePhotoFileId: upload.data.id,
     });
     if (!done) return fail(409, 'Trip ini sudah ditutup.');
+    if (!strict.ok) {
+      await insertWayOut(tx, { kind: 'NO_GPS', tripId: id, employeeId: actor.personId, accountId: actor.accountId, step: 'Sampai Garasi', problem: strict.error, note: reason });
+    }
     return { ok: true as const, data: { at: wibClock(now), distanceM: check.distanceM } };
   });
 }

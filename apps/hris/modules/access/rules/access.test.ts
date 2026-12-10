@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ACTIONS, ACTION_NAMES, type ActionCatalog, type Scope } from './actions';
+import { ACTIONS, ACTION_NAMES, BASIC_GRANTS, type ActionCatalog, type Scope } from './actions';
 import { can, hasAction, type Actor } from './can';
 import { validateGrantChanges, type PositionForGrants } from './grant-changes';
 
@@ -147,5 +147,14 @@ describe('hak Akun & Tautan', () => {
     // Mengeluarkan orang dari perangkat tetap hak HR (00-peta-modul), kecuali atas dirinya sendiri.
     expect(can(hr, 'sessions.revoke', other)).toBe(true);
     expect(can(hr, 'sessions.revoke', self)).toBe(false);
+  });
+});
+
+describe('BASIC_GRANTS (hak dasar jabatan baru)', () => {
+  it('14 hak dasar, semua lolos batas keras untuk jabatan biasa (bukan berhak tinggi)', () => {
+    const changes = Object.entries(BASIC_GRANTS).map(([action, scope]) => ({ action, scope: scope! }));
+    expect(changes).toHaveLength(14);
+    expect(validateGrantChanges(owner, cashierPosition, changes)).toEqual([]);
+    expect(BASIC_GRANTS['attendance.self.check']).toBe('SELF');
   });
 });
