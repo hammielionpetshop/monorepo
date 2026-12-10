@@ -3,6 +3,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { withHeading } from '../../logistics/server/heading-test-helpers';
 import type { Actor } from '@/modules/access';
 
 // L7a Tarif Ritase + Buku Upah ritase (spec L7 §8) pada DB sintetis, tanggal lampau. Jalan bila ROLES_TEST_ADMIN_URL diisi.
@@ -81,7 +82,7 @@ describe.skipIf(!ADMIN_URL)('L7a: tarif ritase dan upah ritase', () => {
     }
     route = Object.fromEntries((await sql`select id, name from logistics.routes`).map((r) => [r.name, Number(r.id)]));
     vehicle = Object.fromEntries((await sql`select id, name from logistics.vehicles`).map((r) => [r.name, Number(r.id)]));
-    lg = await import('@/modules/logistics');
+    lg = withHeading(await import('@/modules/logistics'));
     pr = await import('@/modules/payroll');
     const { loadActor } = await import('@/modules/access');
     actorOf = (employeeId) => loadActor(employeeId + 1000, employeeId);

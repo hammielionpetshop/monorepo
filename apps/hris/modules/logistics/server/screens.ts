@@ -13,6 +13,7 @@ import { activeFence, activePeople, garageBranchId, garagePoint, loadFleet, load
 import { nextWeek, prevWeek, weekOf } from '../rules/week';
 import { loadWeekRegimes } from './week';
 import { draftNoteKeys, liveNotesFor, pickupPhotoIds, tripNotesView, waitingNotes, type LiveNote } from './trip-notes';
+import { headingsFor, tripHeadingView, type HeadingNow } from './trip-heading';
 import { ageDays } from '../rules/delivery-notes';
 import type { NoteKey } from '../rules/trip-notes';
 import { PHASE_LABELS, PHASE_TONES, tripPhase, type TripPhase } from '../rules/driver-trip';
@@ -39,19 +40,22 @@ export type TripCard = {
   tripDate: string | null; departedAt: string | null; finishedAt: string | null; officeClosed: boolean; hanging: boolean; createdOn: string;
   /** Pesan trip (Perbaikan Logistik Tahap 5): pesan kantor belum dibaca awak (late = lewat batas menit), balasan awak belum dilihat. */
   messages: { unread: number; late: number; replies: number } | null;
+  /** Tujuan yang sedang dituju awak (Tujuan berikutnya, owner 10 Des 2026); null = belum memilih / bukan Berjalan. */
+  heading: HeadingNow | null;
 };
 
 /** Kartu trip untuk daftar, Trip Saya, dan Absen Trip. */
 async function cards(rows: (typeof trips.$inferSelect)[], now: Date): Promise<TripCard[]> {
   if (!rows.length) return [];
   const ids = rows.map((r) => r.id);
-  const [fleet, names, crew, shopping, hour, badges] = await Promise.all([
+  const [fleet, names, crew, shopping, hour, badges, headings] = await Promise.all([
     loadFleet(), peopleNames(),
     db.select().from(tripCrew).where(inArray(tripCrew.tripId, ids)),
     db.execute<{ id: number; trip_id: number; route_id: number; status: string }>(sql`
       select id, trip_id, route_id, status from logistics.trip_shopping where trip_id in (${sql.join(ids.map((id) => sql`${id}`), sql`, `)}) order by id`),
     settingOn<number>('logistics.hanging_hour', wibDate(now)),
     messageBadges(ids),
+    headingsFor(rows.filter((r) => r.status === 'RUNNING' && !r.headingHomeAt).map((r) => r.id)),
   ]);
   const vehicleName = new Map(fleet.vehicles.map((v) => [v.id, `${v.name} (${v.plate})`]));
   const routeName = new Map(fleet.routes.map((r) => [r.id, r.name]));
@@ -73,6 +77,7 @@ async function cards(rows: (typeof trips.$inferSelect)[], now: Date): Promise<Tr
     tripDate: t.tripDate, departedAt: clock(t.departedAt), finishedAt: clock(t.finishedAt), officeClosed: !!t.officeClosedByAccountId,
     hanging: t.status === 'RUNNING' && isHanging(t.tripDate, now, hour), createdOn: wibDate(t.createdAt),
     messages: badges.get(t.id) ?? null,
+    heading: headings.get(t.id) ?? null,
     };
   });
 }
@@ -152,10 +157,12 @@ export async function tripDetailScreen(actor: Actor | null, id: number) {
   const routeName = new Map(fleet.routes.map((r) => [r.id, r.name]));
   const t = loaded.trip;
   const canManage = can(actor, 'logistics.trip.manage');
-  const [delivery, endReport, extraPhotos, messages] = await Promise.all([tripNotesView(id), endReportOf(id), tripPhotoRows(id), tripThread(actor, id, !isCrew)]);
+  const [delivery, endReport, extraPhotos, messages, headings] = await Promise.all([
+    tripNotesView(id), endReportOf(id), tripPhotoRows(id), tripThread(actor, id, !isCrew), tripHeadingView(id),
+  ]);
   const photo = (file: string | null) => (file ? `/api/logistics/photo?trip=${t.id}&file=${file}` : null);
   return {
-    card, delivery, endReport,
+    card, delivery, endReport, headingHistory: headings.history,
     emptyBedPhotoUrl: photo(t.emptyBedPhotoFileId), fuelGaugePhotoUrl: photo(t.fuelGaugePhotoFileId),
     allCrew: loaded.crew.map((c) => ({
       id: c.id, name: names.get(c.employeeId) ?? `#${c.employeeId}`, roleLabel: ROLE_LABELS[c.role as CrewRole], removed: !!c.removedAt,

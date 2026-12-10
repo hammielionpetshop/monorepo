@@ -3,6 +3,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { withHeading } from './heading-test-helpers';
 import type { Actor } from '@/modules/access';
 
 // LT1b-2b titik toko (spec LT1 §13.4) pada DB sintetis dengan stub kasir. Jalan bila ROLES_TEST_ADMIN_URL diisi.
@@ -95,7 +96,7 @@ describe.skipIf(!ADMIN_URL)('LT1b-2b: titik toko', () => {
     pos.a = await sale('TRX-A', pos.sinar);
     pos.c = await sale('TRX-C', pos.maju);
 
-    lg = await import('@/modules/logistics');
+    lg = withHeading(await import('@/modules/logistics'));
     const { loadActor } = await import('@/modules/access');
     actorOf = (employeeId) => loadActor(employeeId + 1000, employeeId);
 

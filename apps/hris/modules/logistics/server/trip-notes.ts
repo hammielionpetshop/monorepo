@@ -21,6 +21,7 @@ import { saveUploads, tripPhotoIds, tripPhotoRows, tripPhotoUrl } from './trip-p
 import { pickupPhotoProblem } from '../rules/trip-photos';
 import { returnPickupPhotoIds, returnPickupsOnClose, tripReturnPickupsView, type ReturnPickupView } from './return-pickups';
 import { sendTripMessage } from './trip-messages';
+import { headingNeeded } from './trip-heading';
 
 // Surat jalan di trip (spec LT1 §3.3–3.5, LT1b-1). Data kasir dibaca lewat view logistics.pos_* (migrasi logistics 0003);
 // status HRIS di logistics.delivery_notes (migrasi 0004).
@@ -360,6 +361,8 @@ export async function finishPickup(
   if (trip.headingHomeAt) return fail(409, 'Trip sudah Menuju Garasi.');
   const [pickup] = await db.select().from(tripPickups).where(and(eq(tripPickups.id, pickupId), eq(tripPickups.tripId, tripId))).limit(1);
   if (!pickup || pickup.status !== 'OPEN') return fail(409, 'Langkah ambil barang ini sudah selesai atau tidak jadi.');
+  const needHeading = await headingNeeded(db, tripId, { kind: 'PICKUP', targetId: pickupId });
+  if (needHeading) return fail(409, needHeading);
   const expected = await pickupNotes(db, tripId, pickup.originBranchId);
   const given: PickupNotePhoto[] = Array.isArray(photos) ? photos
     : photos && expected.length === 1 ? [{ noteId: expected[0].id, photo: photos }] : [];
