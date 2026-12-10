@@ -196,36 +196,84 @@ export async function tripDetailScreen(actor: Actor | null, id: number) {
   };
 }
 
-/** Trip Saya (KEH-L18 + layar HP trip): trip yang menugaskan dirinya, hari ini. */
-export async function myTripsScreen(actor: Actor | null) {
+/** Riwayat Trip Saya: berapa hari ke belakang trip Selesai/Dibatalkan tetap tampil di tab Selesai. */
+export const MY_TRIP_HISTORY_DAYS = 30;
+
+/** Kartu tab Selesai: kartu trip + ringkasan kunjungan (tanpa rincian; rincian dimuat bila kartu dibuka). */
+export type MyTripHistoryCard = TripCard & {
+  cancelReason: string | null; cancelledOn: string | null;
+  visits: { delivered: number; tomorrow: number; failed: number };
+};
+
+type MyTripDetail = { delivery: Awaited<ReturnType<typeof tripNotesView>>; thread: Awaited<ReturnType<typeof tripThread>> };
+
+/**
+ * Trip Saya (KEH-L18 + layar HP trip; tab Berjalan/Selesai permintaan owner 10 Des 2026).
+ * Berjalan = Siap Kirim + Berjalan + Menuju Garasi (yang sedang jalan paling atas).
+ * Selesai = Selesai/Dibatalkan {@link MY_TRIP_HISTORY_DAYS} hari terakhir, terbaru di atas; rincian hanya untuk `openTripId`.
+ */
+export async function myTripsScreen(actor: Actor | null, openTripId: number | null = null) {
   if (!actor) return null;
   const now = new Date();
   const today = wibDate(now);
   const mine = await db.select({ tripId: tripCrew.tripId }).from(tripCrew)
     .where(and(eq(tripCrew.employeeId, actor.personId), isNull(tripCrew.removedAt)));
   const ids = [...new Set(mine.map((m) => m.tripId))];
-  // Driver dan kenek hanya melihat trip Siap Kirim, Berjalan, dan yang selesai hari ini (spec LT1 §13.3 butir 1).
-  const rows = ids.length ? await db.select().from(trips).where(and(inArray(trips.id, ids), or(
-    and(eq(trips.status, 'DRAFT'), sql`${trips.readyAt} is not null`), eq(trips.status, 'RUNNING'), eq(trips.tripDate, today),
-  ))).orderBy(trips.id) : [];
-  const list = await cards(rows, now);
-  const delivery = new Map(await Promise.all(list.filter((c) => c.status !== 'CANCELLED').map(async (c) => [c.id, await tripNotesView(c.id)] as const)));
-  const threads = new Map(await Promise.all(list.filter((c) => c.status !== 'CANCELLED').map(async (c) => [c.id, await tripThread(actor, c.id, false)] as const)));
-  const doneToday = list.filter((c) => c.status === 'DONE' && c.tripDate === today);
+  const since = addDays(today, -(MY_TRIP_HISTORY_DAYS - 1));
+  // Driver dan kenek hanya melihat trip Siap Kirim dan Berjalan (spec LT1 §13.3 butir 1); Selesai/Dibatalkan di tab Selesai.
+  const [activeRows, doneRows] = ids.length ? await Promise.all([
+    db.select().from(trips).where(and(inArray(trips.id, ids), or(
+      and(eq(trips.status, 'DRAFT'), sql`${trips.readyAt} is not null`), eq(trips.status, 'RUNNING'),
+    ))).orderBy(desc(trips.id)),
+    db.select().from(trips).where(and(inArray(trips.id, ids), inArray(trips.status, ['DONE', 'CANCELLED']),
+      sql`coalesce(${trips.tripDate}, (${trips.cancelledAt} at time zone 'Asia/Jakarta')::date) >= ${since}::date`))
+      .orderBy(sql`coalesce(${trips.finishedAt}, ${trips.cancelledAt}) desc`, desc(trips.id)),
+  ]) : [[], []];
+  // Trip yang sedang jalan paling atas, lalu yang menunggu Berangkat; terbaru di atas.
+  const list = (await cards(activeRows, now)).sort((a, b) => Number(b.status === 'RUNNING') - Number(a.status === 'RUNNING'));
+  const history = await historyCards(doneRows, now);
+  const delivery = new Map(await Promise.all(list.map(async (c) => [c.id, await tripNotesView(c.id)] as const)));
+  const threads = new Map(await Promise.all(list.map(async (c) => [c.id, await tripThread(actor, c.id, false)] as const)));
+  const opened = openTripId != null ? history.find((c) => c.id === openTripId && c.status === 'DONE') : undefined;
+  const openTrip: (MyTripDetail & { id: number }) | null = opened
+    ? { id: opened.id, delivery: await tripNotesView(opened.id), thread: await tripThread(actor, opened.id, false) }
+    : null;
+  const doneToday = history.filter((c) => c.status === 'DONE' && c.tripDate === today);
   const running = list.find((c) => c.status === 'RUNNING');
-  const firstIn = list.filter((c) => c.tripDate === today).map((c) => c.crew.find((m) => m.employeeId === actor.personId)?.inAt).filter(Boolean).sort()[0] ?? null;
+  const firstIn = [...list, ...doneToday].filter((c) => c.tripDate === today).map((c) => c.crew.find((m) => m.employeeId === actor.personId)?.inAt).filter(Boolean).sort()[0] ?? null;
   const mates = (c: TripCard) => c.crew.filter((m) => m.employeeId !== actor.personId && !m.removed).map((m) => m.name).join(' dan ');
   const headline = running
     ? `Berangkat ${firstIn ?? running.departedAt}${mates(running) ? ` bersama ${mates(running)}` : ''} (${running.number})`
     : doneToday.length
-      ? `Pulang tercatat ${doneToday[doneToday.length - 1].finishedAt} (${doneToday[doneToday.length - 1].number})`
+      ? `Pulang tercatat ${doneToday[0].finishedAt} (${doneToday[0].number})`
       : 'Belum berangkat';
   return {
-    today, headline, trips: list.filter((c) => c.status !== 'CANCELLED'), delivery: Object.fromEntries(delivery), pendingReports: await pendingEndReports(actor), myId: actor.personId,
+    today, headline, trips: list, history, historyDays: MY_TRIP_HISTORY_DAYS, openTrip,
+    delivery: Object.fromEntries(delivery), pendingReports: await pendingEndReports(actor), myId: actor.personId,
     threads: Object.fromEntries(threads), unread: await myUnreadMessages(actor.personId),
     pointAccuracyM: Number(await settingOn<number>('logistics.point_accuracy_m', today)),
     trial: await trialState(today).then((t) => ({ active: t.active, until: t.until })),
   };
+}
+
+/** Kartu tab Selesai: satu query hitung kunjungan per trip (kunjungan Dilepas tidak dihitung). */
+async function historyCards(rows: (typeof trips.$inferSelect)[], now: Date): Promise<MyTripHistoryCard[]> {
+  if (!rows.length) return [];
+  const [list, counts] = await Promise.all([
+    cards(rows, now),
+    db.execute<{ trip_id: number; status: string; n: number }>(sql`
+      select trip_id, status, count(*)::int as n from logistics.trip_visits
+      where trip_id in (${sql.join(rows.map((r) => sql`${r.id}`), sql`, `)}) and status <> 'RELEASED' group by trip_id, status`),
+  ]);
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  const countOf = (tripId: number, status: string) => Number(counts.find((c) => Number(c.trip_id) === tripId && c.status === status)?.n ?? 0);
+  return list.map((c) => {
+    const row = byId.get(c.id)!;
+    return {
+      ...c, cancelReason: row.cancelReason, cancelledOn: row.cancelledAt ? wibDate(row.cancelledAt) : null,
+      visits: { delivered: countOf(c.id, 'DELIVERED'), tomorrow: countOf(c.id, 'TOMORROW'), failed: countOf(c.id, 'FAILED') },
+    };
+  });
 }
 
 /** Menu Trip Saya: orang ber-cara absen Lewat trip, atau yang sedang ditugaskan di trip Draft/Berjalan. */
