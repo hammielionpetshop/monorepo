@@ -4,6 +4,8 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
+import type { HeadingNow } from '../server/trip-heading';
+import { HeadToButton, HeadingMark, isHeading, type HeadTo } from './heading-ui';
 import { Field, Input, Select, Textarea } from '@/components/ui/field';
 import { NewBadge } from '@/components/ui/new-badge';
 import { Alert, Badge, Card, EmptyState } from '@/components/ui/surface';
@@ -51,9 +53,11 @@ function PickupBody({ p }: { p: ReturnPickupView }) {
 /**
  * Bagian Jemput retur di rincian trip dan Trip Saya (A2). `onAction` = awak saat trip berjalan; `onRelease` = kantor.
  */
-export function TripReturnPickups({ tripId, returns, onAction, onRelease }: {
+export function TripReturnPickups({ tripId, returns, onAction, onRelease, heading, onHeadTo }: {
   tripId: number; returns: ReturnPickupView[]; onAction?: (p: ReturnPickupView, outcome: PickupOutcome) => void;
   onRelease?: (p: ReturnPickupView) => void;
+  /** Tujuan berikutnya (owner 10 Des 2026): tombol hasil hanya di tugas yang sedang dituju; lainnya "Menuju ke sini". */
+  heading?: HeadingNow | null; onHeadTo?: HeadTo;
 }) {
   if (!returns.length) return null;
   return (
@@ -69,10 +73,16 @@ export function TripReturnPickups({ tripId, returns, onAction, onRelease }: {
                   <p className="font-medium">{p.store}</p>
                   {p.address && <p className="text-xs text-ink-muted">{p.address}{p.phone ? ` · ${p.phone}` : ''}</p>}
                 </div>
-                <Badge tone={open ? 'warn' : p.tone}>{open ? 'Belum dikerjakan' : p.statusLabel}</Badge>
+                <span className="flex flex-wrap justify-end gap-1">
+                  <Badge tone={open ? 'warn' : p.tone}>{open ? 'Belum dikerjakan' : p.statusLabel}</Badge>
+                  {open && heading && isHeading(heading, 'RETURN', p.id) && <HeadingMark heading={heading} />}
+                </span>
               </div>
               <PickupBody p={p} />
-              {open && onAction && (
+              {open && onAction && onHeadTo && !isHeading(heading, 'RETURN', p.id) && (
+                <HeadToButton onClick={() => onHeadTo('RETURN', p.id, `jemput retur di ${p.store}`)} />
+              )}
+              {open && onAction && (!onHeadTo || isHeading(heading, 'RETURN', p.id)) && (
                 <div className="grid grid-cols-3 gap-1">
                   <Button size="sm" className="min-h-11" onClick={() => onAction(p, 'PICKED')}>Diambil</Button>
                   <Button size="sm" className="min-h-11" variant="secondary" onClick={() => onAction(p, 'NO_GOODS')}>Tidak ada barang</Button>

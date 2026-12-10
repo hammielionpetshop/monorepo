@@ -204,6 +204,13 @@
       "when": 1796860892837,
       "tag": "0028_lt12_jalan_keluar",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1796883202116,
+      "tag": "0029_lt13_tujuan_berikutnya",
+      "breakpoints": true
     }
   ]
 }

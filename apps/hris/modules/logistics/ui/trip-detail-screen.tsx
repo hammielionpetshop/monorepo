@@ -13,6 +13,7 @@ import { postJson } from '@/lib/post-json';
 import type { TripCard } from '../server/screens';
 import type { TripPickupView, TripVisitView } from '../server/trip-notes';
 import { TripNotesPanel } from './trip-notes-panel';
+import type { HeadingHistoryItem } from '../server/trip-heading';
 import { LiveCamera, photoForm } from './capture';
 import { TripCardView } from './trip-card';
 import { ReasonDialog, TripReturnPickups } from './return-pickups-ui';
@@ -26,6 +27,8 @@ type Option = { id: number; name: string };
 type Props = {
   card: TripCard;
   delivery: { visits: TripVisitView[]; pickups: TripPickupView[]; returns: ReturnPickupView[] };
+  /** Riwayat tujuan awak (Tujuan berikutnya, owner 10 Des 2026). */
+  headingHistory: HeadingHistoryItem[];
   allCrew: { id: number; name: string; roleLabel: string; removed: boolean; removeReason: string | null; addedAfter: boolean; addedAt: string; removedAt: string | null }[];
   shopping: { id: number; name: string; status: string; doneAt: string | null; dropReason: string | null; receiptUrl: string | null; goodsUrls: string[] }[];
   crewPhotoUrl: string | null;
@@ -160,6 +163,7 @@ export function TripDetailScreen(props: Props) {
       {(props.delivery.visits.length > 0 || props.delivery.pickups.length > 0 || (props.canManage && card.status === 'DRAFT')) && (
         <TripNotesPanel
           visits={props.delivery.visits} pickups={props.delivery.pickups} storeLinks
+          heading={card.heading} headingHistory={props.headingHistory}
           onRelease={props.canManage && (card.status === 'RUNNING' || card.status === 'DRAFT') ? (v) => open({ kind: 'release_visit', visitId: v.id, name: v.destination }) : undefined}
           onKeep={props.canManage && (card.status === 'RUNNING' || card.status === 'DRAFT') ? (v, n) => open({ kind: 'keep_note', noteId: n.noteId, name: `${n.number} · ${v.destination}` }) : undefined}
         />
@@ -167,7 +171,7 @@ export function TripDetailScreen(props: Props) {
 
       {props.delivery.returns.length > 0 && (
         <Card>
-          <TripReturnPickups tripId={card.id} returns={props.delivery.returns}
+          <TripReturnPickups tripId={card.id} returns={props.delivery.returns} heading={card.heading}
             onRelease={props.canManage && (card.status === 'RUNNING' || card.status === 'DRAFT') ? setReleasing : undefined} />
           <ReasonDialog open={!!releasing} title={`Lepas ${releasing?.store ?? ''} dari trip`} busy={busy} onClose={() => setReleasing(null)} onSubmit={releasePickup} />
         </Card>

@@ -13,6 +13,7 @@ import {
 } from '../rules/return-pickups';
 import { reasonProblem, validPoint, wibClock, wibDate, type IsoDate } from '../rules/trip';
 import { FORBIDDEN, accountsOf, fail, isUniqueViolation, managerAccounts, peopleNames, type Executor } from './data';
+import { headingNeeded } from './trip-heading';
 
 // Tugas jemput retur (A2, spec docs/work/specs/2026-11-08-jemput-retur-design.md). Keadaan di logistics.return_pickups,
 // riwayat + foto di logistics.return_pickup_events (migrasi logistics 0017). Diambil = laporan Retur (visit_reports
@@ -208,6 +209,8 @@ export async function processReturnPickup(
   if (trip.status !== 'RUNNING' || trip.headingHomeAt) return fail(409, OPEN_TRIP);
   const [task] = await db.select().from(returnPickups).where(and(eq(returnPickups.id, pickupId), eq(returnPickups.tripId, tripId))).limit(1);
   if (!task || task.status !== 'ON_TRIP') return fail(409, 'Tugas jemput ini sudah dikerjakan atau dilepas kantor. Muat ulang halaman.');
+  const needHeading = await headingNeeded(db, tripId, { kind: 'RETURN', targetId: pickupId });
+  if (needHeading) return fail(409, needHeading);
   let owner = task.ownerBranchId;
   if (clean.outcome === 'PICKED' && input.ownerBranchId != null && input.ownerBranchId !== owner) {
     const [branch] = await db.execute<{ id: number }>(sql`select id from hris.kasir_branches where id = ${input.ownerBranchId}`);

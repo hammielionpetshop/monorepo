@@ -343,6 +343,7 @@ export const NEW_FEATURES: Record<string, string> = {
   'fitur/trip-saya-upah': '2026-12-10', // Perbaikan Logistik Tahap 6: Rupiah upah per trip + total minggu di Trip Saya
   'fitur/tambah-nota-berjalan': '2026-12-10', // Tambah surat jalan yang lupa ke trip yang sudah berangkat
   'fitur/logistik-jalan-keluar': '2026-12-10', // Perbaikan Logistik Tahap 7: mode uji coba + Jalan keluar driver
+  'fitur/tujuan-berikutnya': '2026-12-10', // Logistik Tahap B: Menuju ke sini (tujuan berikutnya) di Trip Saya, terlihat kantor
 };
 
 function addDays(date: string, days: number): string {

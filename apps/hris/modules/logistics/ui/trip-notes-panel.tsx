@@ -6,6 +6,8 @@ import { rupiah } from '../rules/rates';
 import type { TripNoteView, TripPickupView, TripVisitView } from '../server/trip-notes';
 import { LoadPhotoBadge } from './load-photo-badge';
 import { PhotoLink } from './photo-popup';
+import type { HeadingHistoryItem, HeadingNow } from '../server/trip-heading';
+import { HeadToButton, HeadingHistory, HeadingMark, isHeading, type HeadTo } from './heading-ui';
 
 function ChangeBadge({ note }: { note: TripNoteView }) {
   if (!note.change) return null;
@@ -24,7 +26,7 @@ export type PointAction = 'NEW' | 'CORRECTION';
  * Surat jalan di trip (spec LT1 §3.4–3.6): langkah ambil barang di cabang asal dan kunjungan per tujuan. Dipakai rincian
  * trip (kantor, ada tombol Lepas) dan Trip Saya (awak: ambil barang, Terkirim / Kirim Besok / Gagal / Coba lagi, LT1b-2a).
  */
-export function TripNotesPanel({ visits, pickups, onRelease, onKeep, onPickup, onVisit, onPoint, storeLinks, compact }: {
+export function TripNotesPanel({ visits, pickups, onRelease, onKeep, onPickup, onVisit, onPoint, storeLinks, compact, heading, onHeadTo, headingHistory }: {
   visits: TripVisitView[]; pickups: TripPickupView[];
   onRelease?: (visit: TripVisitView) => void;
   /** Tetap antar nota yang berubah di kasir (spec LT1 §14.3 butir 4): kantor. */
@@ -32,6 +34,11 @@ export function TripNotesPanel({ visits, pickups, onRelease, onKeep, onPickup, o
   /** Titik toko dari kunjungan (spec LT1 §13.4): awak trip selama Berjalan. */
   onPoint?: (visit: TripVisitView, action: PointAction) => void;
   storeLinks?: boolean; compact?: boolean;
+  /**
+   * Tujuan berikutnya (owner 10 Des 2026): tujuan yang sedang dituju diberi tanda. `onHeadTo` = awak selama Berjalan: tombol
+   * hasil hanya di tujuan aktif, tujuan lain berisi "Menuju ke sini". `headingHistory` = riwayat tujuan (rincian trip).
+   */
+  heading?: HeadingNow | null; onHeadTo?: HeadTo; headingHistory?: HeadingHistoryItem[];
 }) {
   const shown = visits.filter((v) => v.status !== 'RELEASED' || !compact);
   const pickupsShown = pickups.filter((p) => p.status !== 'DROPPED');
@@ -59,11 +66,14 @@ export function TripNotesPanel({ visits, pickups, onRelease, onKeep, onPickup, o
                 <span className="font-medium">Ambil barang di {p.origin}</span>
                 <span className="text-ink-muted">({p.noteCount} surat jalan)</span>
                 <Badge tone={p.status === 'DONE' ? 'ok' : p.status === 'OPEN' ? 'info' : 'warn'}>{p.statusLabel}</Badge>
+                {p.status === 'OPEN' && heading && isHeading(heading, 'PICKUP', p.id) && <HeadingMark heading={heading} />}
                 {p.reason && p.status !== 'DONE' && <span className="text-ink-muted">· {p.reason}</span>}
                 {p.photos.length ? p.photos.map((f) => <PhotoLink key={f.url} href={f.url} label={f.label} />)
                   : p.photoUrl && <PhotoLink href={p.photoUrl} label="Foto barang" />}
               </span>
-              {onPickup && p.status === 'OPEN' && <Button size="sm" onClick={() => onPickup(p)}>Barang sudah diambil</Button>}
+              {onPickup && p.status === 'OPEN' && (!onHeadTo || isHeading(heading, 'PICKUP', p.id)
+                ? <Button size="sm" onClick={() => onPickup(p)}>Barang sudah diambil</Button>
+                : <div className="w-full sm:w-auto"><HeadToButton onClick={() => onHeadTo('PICKUP', p.id, `ambil barang di ${p.origin}`)} /></div>)}
             </li>
           ))}
         </ul>
@@ -80,6 +90,7 @@ export function TripNotesPanel({ visits, pickups, onRelease, onKeep, onPickup, o
                     : <span className="font-medium">{v.destination}</span>}
                   {v.customerId == null && <span className="text-ink-muted">(cabang)</span>}
                   <Badge tone={v.tone}>{v.statusLabel}</Badge>
+                  {v.status === 'OPEN' && heading && isHeading(heading, 'VISIT', v.id) && <HeadingMark heading={heading} />}
                   {v.at && <span className="text-ink-muted">{v.at}{v.by ? ` · ${v.by}` : ''}</span>}
                   {v.reason && v.status !== 'OPEN' && <span className="text-ink-muted">· {v.reason}</span>}
                   {v.photoUrls.map((url, i) => <PhotoLink key={url} href={url} label={v.photoUrls.length > 1 ? `Foto ${i + 1}` : 'Foto'} />)}
@@ -164,7 +175,10 @@ export function TripNotesPanel({ visits, pickups, onRelease, onKeep, onPickup, o
                   </li>
                 ))}
               </ul>
-              {onVisit && v.status === 'OPEN' && (
+              {onVisit && v.status === 'OPEN' && onHeadTo && !isHeading(heading, 'VISIT', v.id) && (
+                <div className="pt-1"><HeadToButton onClick={() => onHeadTo('VISIT', v.id, v.destination)} /></div>
+              )}
+              {onVisit && v.status === 'OPEN' && (!onHeadTo || isHeading(heading, 'VISIT', v.id)) && (
                 <div className="grid grid-cols-3 gap-2 pt-1">
                   <Button className="min-h-11" onClick={() => onVisit(v, 'DELIVERED')}>Terkirim</Button>
                   <Button className="min-h-11" variant="secondary" onClick={() => onVisit(v, 'TOMORROW')}>Kirim Besok</Button>
@@ -178,6 +192,7 @@ export function TripNotesPanel({ visits, pickups, onRelease, onKeep, onPickup, o
           ))}
         </ul>
       )}
+      {headingHistory && <HeadingHistory items={headingHistory} />}
     </Card>
   );
 }
