@@ -1,5 +1,6 @@
 import { NewBadge } from '@/components/ui/new-badge';
 import { PageHeader } from '@/components/ui/surface';
+import { SettingsGuideButton } from '@/modules/guides';
 import { getRequestActor } from '@/lib/authz';
 import { NoAccess } from '@/modules/access';
 import { MessageGate, MyTripsScreen, myTripsScreen } from '@/modules/logistics';
@@ -15,7 +16,7 @@ export default async function MyTripsPage() {
   if (!data) return <NoAccess />;
   return (
     <>
-      <PageHeader title="Trip Saya" description="Berangkat = absen masuk, Sampai Garasi = absen pulang." actions={<NewBadge feature="/my-trips" />} />
+      <PageHeader title="Trip Saya" description="Berangkat = absen masuk, Sampai Garasi = absen pulang." actions={<><NewBadge feature="/my-trips" /><SettingsGuideButton guideKey="/my-trips" /></>} />
       <MyTripsScreen {...data} wages={wages} />
       <MessageGate initial={data.unread} />
     </>

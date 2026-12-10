@@ -1,5 +1,6 @@
 import { NewBadge } from '@/components/ui/new-badge';
 import { PageHeader } from '@/components/ui/surface';
+import { SettingsGuideButton } from '@/modules/guides';
 import { requirePageAnyAction } from '@/lib/authz';
 import { NoAccess } from '@/modules/access';
 import { TrialPanel, WayOutsScreen, wayOutsScreen, wibDate } from '@/modules/logistics';
@@ -15,7 +16,7 @@ export default async function WayOutsPage({ searchParams }: { searchParams: Prom
   if (!data) return <NoAccess />;
   return (
     <>
-      <PageHeader title="Jalan keluar driver" description="Langkah awak yang diselesaikan di luar aturan biasa: foto galeri, Sampai Garasi tanpa GPS, Lanjut tanpa sistem." actions={<NewBadge feature="fitur/logistik-jalan-keluar" />} />
+      <PageHeader title="Jalan keluar driver" description="Langkah awak yang diselesaikan di luar aturan biasa: foto galeri, Sampai Garasi tanpa GPS, Lanjut tanpa sistem." actions={<><NewBadge feature="fitur/logistik-jalan-keluar" /><SettingsGuideButton guideKey="/logistics/way-outs" /></>} />
       <div className="space-y-4">
         <TrialPanel trial={data.trial} canSet={actor.fullAccess} today={wibDate(new Date())} open={data.open} />
         <WayOutsScreen tab={tab} rows={data.rows} canCheck={data.canCheck} />

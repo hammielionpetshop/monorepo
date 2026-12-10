@@ -37,7 +37,7 @@ Permintaan owner 9 Des 2026 sesudah uji alur driver: sistem Logistik masih uji c
   (pemegang `logistics.trip.manage`). Dashboard Logistik › Pengiriman: baris "Jalan keluar driver belum dicek".
 - Halaman baru belum dimasukkan ke menu hub (`lib/menu-hubs.ts` di luar klaim); dibuka dari Dashboard, Mobil & Rute, notifikasi.
 
-Panduan: Trip Saya, Mobil & Rute, dan Jalan keluar driver belum punya tombol Panduan (ditawarkan ke owner).
+Panduan (owner 10 Des: "ya buatkan panduan"): tombol 📖 Buku Panduan di Trip Saya, Mobil & Rute, dan Jalan keluar driver (registry `modules/guides/rules/settings-guides.ts`, pola HRIS: 5 halaman Untuk apa / Perumpamaan / Contoh / Langkah / Hati-hati; pola HRIS tanpa gambar layar tiruan). Uji owner: baca Panduan di ketiga halaman.
 
 ## Uji owner (staging, sesudah tahap 4–7 digabung)
 
