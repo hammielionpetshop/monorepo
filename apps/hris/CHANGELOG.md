@@ -5,6 +5,39 @@ Semua perubahan HRIS yang sudah dirilis ke produksi. Ditulis otomatis oleh
 Perubahan yang sudah tayang di staging tetapi belum dirilis tampil di halaman **Apa yang baru**
 sebagai "Sedang diuji".
 
+## [1.29.0] - 2026-12-10
+
+### Added
+- Logistik › Mobil › Pengaturan (Mobil & Rute) dan halaman baru **Jalan keluar driver**: **Mode uji coba Logistik** yang dinyalakan Pemilik/GM sampai tanggal tertentu (paling lama 60 hari, mati sendiri). Selama menyala, HP awak yang kameranya tidak bisa dibuka boleh **memilih foto dari galeri**, dan **Sampai Garasi** tanpa GPS atau di luar titik garasi boleh lanjut dengan **alasan**.
+- Logistik › Trip Saya: setiap layar langkah driver/kenek yang gagal disimpan kini punya tombol **Lanjut tanpa sistem** — awak menulis apa yang terjadi, tercatat untuk kantor, lalu kembali bekerja tanpa menunggu. Bila sistem benar-benar mati, layar memberi petunjuk lapor lewat WA ke Kepala Gudang.
+- Logistik › **Jalan keluar driver** (dibuka dari Dashboard Logistik atau Mobil & Rute): daftar foto galeri, Sampai Garasi tanpa GPS, dan Lanjut tanpa sistem; Kepala Gudang menandai **Sudah dicek** sesudah membetulkan datanya. Dashboard Logistik menampilkan jumlah yang belum dicek, dan Kepala Gudang mendapat notifikasi tiap Lanjut tanpa sistem.
+- Tombol **📖 Buku Panduan** baru di Logistik › Trip Saya (HP driver/kenek), Mobil & Rute, dan Jalan keluar driver: cara pakai langkah demi langkah dalam bahasa sederhana, termasuk apa yang harus dilakukan bila kamera, GPS, atau sistem gagal.
+- Logistik › Trip Saya (HP driver/kenek): kotak **Upah minggu ini** — jumlah ritase dan belanja minggu upah berjalan beserta **total Rupiah**, dan tombol **Lihat rincian per trip** (tanggal, nomor trip, rute, Rupiah). Upah yang belum bertarif atau masih dihitung diberi tanda. Ada tautan ke slip minggu ini di Gaji Saya.
+- Logistik › Trip Saya: kartu tiap trip menampilkan **Upah Anda di trip ini** (Rupiah ritase/upah belanja) sesudah trip selesai; sebelum Sampai Garasi tertulis "dihitung sesudah Sampai Garasi".
+- Gaji Saya › tab Upah (slip mingguan): ringkasan "N ritase, N belanja = Rp…", dan tiap baris upah ritase kini menyebut nomor tripnya serta keterangannya (mis. Rp0 karena hari kerja, belum bertarif).
+- Logistik › Pengiriman › Trip › Rincian trip: kotak **Pesan ke awak** (Kepala Gudang, Pemilik, GM) selama trip Siap Kirim atau Berjalan. Tiap pesan menampilkan jam dibaca tiap awak ("Dedi dibaca 08.05 · Eko belum dibaca"); pesan yang belum dibaca lebih dari 10 menit ditandai merah. Balasan awak yang baru diberi tanda **baru**, dan pemberitahuan dikirim ke kantor.
+- Logistik › Trip Saya (HP driver/kenek): pesan dari kantor muncul **memenuhi layar** dan harus ditahan **Sudah saya baca** dulu; selama belum dibaca, langkah trip (Berangkat, Terkirim, Belanja, Ambil barang, Menuju Garasi, Sampai Garasi, dst.) tidak bisa disimpan. Langkah yang sedang diisi tidak hilang. Pesan baru dicek tiap 30 detik. Awak bisa membalas langsung di jendela pesan, atau kapan saja lewat tombol **Pesan** di kartu trip.
+- Logistik › Pengiriman › Trip dan Dashboard Logistik: kartu trip menunjukkan jumlah pesan yang belum dibaca awak dan balasan awak yang belum dilihat.
+- Logistik › Lapor masalah (Trip Saya dan Antar Sendiri): jenis baru **Salah nota** — toko memesan barang lain, tetapi nota tertulis salah dan barang dimuat sesuai nota. Pilih barang di nota yang tidak dipesan toko, lalu tulis barang yang sebenarnya dipesan (wajib). Tiap jenis masalah kini punya keterangan singkat di tombolnya.
+- Pengaturan › Hak Akses Jabatan: bila jabatan belum punya semua hak dasar (absen sendiri, jadwal & kehadiran sendiri, profil, ganti password, Tugas Saya, dll.), muncul kotak kuning dengan tombol **Isi hak dasar**. Tombol hanya mencentang; simpan tetap lewat Periksa lalu tahan Simpan.
+
+### Changed
+- Logistik › Trip Saya › Ambil barang di toko: tiap nota yang harus difoto kini menampilkan **nama toko/konsumen tujuan** (tulisan besar) dengan nomor TRX di bawahnya, diurutkan per nama toko; judul langkah menjadi "Foto barang untuk <nama toko> (nota TRX-…)". Keterangan foto per nota di Rincian trip juga menyebut nama tokonya.
+- Logistik › Trip Saya › Terkirim (HP driver/kenek): langkah di toko sekarang berurutan — **Foto barang yang diturunkan → Cara bayar → "Ada masalah?" → (bila ada) jenis masalah + barang dari nota → Periksa lalu simpan**. Laporan masalah ikut terkirim ke kantor bersama Terkirim. Bila laporannya gagal terkirim, Terkirim tetap tersimpan dan ada tombol Kirim ulang atau Lewati (lapor nanti lewat Lapor masalah di kartu toko).
+- Logistik › layar HP driver/kenek (Berangkat, Terkirim, Kirim Besok, Gagal, Belanja, Ambil barang, Pasang titik toko, Jemput retur, Lapor masalah, Menuju Garasi, Sampai Garasi, Laporan Pulang): tiap layar menulis **"Langkah x dari y"**, tugas layar itu, dan kotak **"Yang difoto: …"**.
+- Logistik › Trip Saya (HP driver/kenek): foto bongkar saat Terkirim, Kirim Besok, atau Gagal sekarang boleh **1 sampai 10 foto**. Foto tampil berurutan bernomor; foto yang salah bisa dihapus sebelum disimpan.
+- Logistik › Trip Saya › Belanja selesai: sesudah foto nota supplier, driver mengambil **1 sampai 5 foto barang belanjaan** (langkah 1 dari 2, lalu 2 dari 2).
+- Logistik › Trip Saya › Barang sudah diambil: sekarang **satu foto untuk setiap nota** dari cabang itu (mis. "1 dari 3 nota"), bukan satu foto untuk semua.
+- Logistik › rincian trip (kantor): semua foto di atas tampil — Foto 1, Foto 2, …; foto ambil barang diberi nomor notanya; foto barang belanja tampil di sebelah foto nota.
+- Pengaturan › Cabang & Jabatan: jabatan baru otomatis diberi 14 hak dasar diri sendiri, supaya pemegangnya langsung bisa absen (tidak lagi lahir tanpa hak seperti kasus jabatan Helper). Hak kerja tambahan tetap diatur di Hak Akses Jabatan. Buku Panduan kedua halaman ikut diperbarui.
+- Foto di layar Logistik (foto bongkar, bukti transfer, struk bensin, foto awak, foto bak, foto laporan, dll.) sekarang langsung tampil kecil di halaman; klik foto untuk melihatnya besar di jendela pada halaman yang sama (tidak lagi membuka tab baru). Tutup dengan ×, klik di luar foto, atau Esc. Bila foto gagal dimuat, ada tautan "Coba buka di tab baru".
+
+### Fixed
+- Logistik › Trip Saya: keterangan minggu tidak lagi selalu tertulis "mulai Jumat"; hari awal dan akhir minggu upah mengikuti pengaturan Hari awal minggu upah.
+- Gaji Saya › tab Upah: tulisan lama "Ritase dan bongkaran akan tampil di sini setelah fitur gaji driver tersedia" diganti petunjuk yang benar.
+- Logistik › Trip Saya › Terkirim: kotak uang tunai "Lunas + titip" dan "Titip saja" kini hanya menerima angka.
+- Logistik › Pengiriman › Surat Jalan: kotak cari (nomor nota / nama toko) dan saringan cabang asal / rute sekarang mencari di **semua** nota, bukan hanya 300 nota terlama. Nota baru yang sebelumnya tidak pernah ketemu kini muncul.
+
 ## [1.28.0] - 2026-12-09
 
 ### Added
