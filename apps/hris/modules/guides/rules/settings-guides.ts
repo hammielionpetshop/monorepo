@@ -498,6 +498,7 @@ export const SETTINGS_GUIDES: Record<string, SettingsGuide> = {
       'Toko tutup atau barang ditolak: tekan Kirim Besok atau Gagal, pilih alasan, lalu foto keadaan di tempat.',
       'Ambil barang di cabang: foto barang tiap nota satu per satu. Belanja di supplier: foto nota supplier, lalu 1–5 foto barang belanjaan.',
       'Ada pesan dari kantor: layar penuh pesan muncul. Baca sampai habis, lalu tahan tombol Sudah saya baca. Selama belum dibaca, langkah trip terkunci. Balasan ke kantor ditulis di kotak Pesan kartu trip.',
+      'Baru (10 Des 2026): Kepala Gudang bisa menambah toko yang lupa dimasukkan selagi trip berjalan. Pesan kantor "Kantor menambah tujuan antar: …" muncul dan wajib dibaca, lalu toko itu ada di daftar tujuan; antar seperti toko lain. Bila notanya dari cabang lain, langkah Ambil barang di cabang itu ikut muncul.',
       'Semua sudah beres: tekan Foto bak kosong. Masih ada yang belum beres tetapi harus pulang: tekan Selesai lebih awal dan tulis alasannya.',
       'Sampai di garasi gudang: tekan Sampai Garasi (lokasi HP harus menyala), lalu foto amper bensin. Trip selesai dan absen pulang tercatat.',
       'Driver lalu mengisi Laporan Pulang: keadaan mobil, perlu isi bensin besok atau tidak, masalah lain. Bisa diisi hari itu atau besoknya.',

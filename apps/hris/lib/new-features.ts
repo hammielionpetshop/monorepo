@@ -340,6 +340,7 @@ export const NEW_FEATURES: Record<string, string> = {
   'fitur/hak-dasar-jabatan': '2026-12-10', // Perbaikan Logistik Tahap 2: tombol Isi hak dasar di Hak Akses Jabatan (jabatan baru otomatis diberi)
   'fitur/pesan-trip': '2026-12-10', // Perbaikan Logistik Tahap 5: pesan kantor ↔ awak trip (wajib dibaca)
   'fitur/trip-saya-upah': '2026-12-10', // Perbaikan Logistik Tahap 6: Rupiah upah per trip + total minggu di Trip Saya
+  'fitur/tambah-nota-berjalan': '2026-12-10', // Tambah surat jalan yang lupa ke trip yang sudah berangkat
   'fitur/logistik-jalan-keluar': '2026-12-10', // Perbaikan Logistik Tahap 7: mode uji coba + Jalan keluar driver
 };
 
