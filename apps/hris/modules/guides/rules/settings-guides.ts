@@ -493,6 +493,7 @@ export const SETTINGS_GUIDES: Record<string, SettingsGuide> = {
     example: 'Trip TR-261210-1, L300 rute Garut, driver Dedi dan kenek Eko. 08.10 Berangkat (foto awak di mobil). 10.30 Toko A: Foto bongkar 3 foto → Cara bayar Lunas tunai Rp1.250.000 → Ada masalah? Tidak → Simpan. 15.30 Foto bak kosong, 16.20 Sampai Garasi + foto amper bensin. Di kotak Upah minggu ini bertambah 1 ritase.',
     steps: [
       'Tunggu trip muncul di Trip Saya. Trip baru muncul sesudah Kepala Gudang menekan Siap Kirim.',
+      'Baru (10 Des 2026): Trip Saya punya dua tab. Tab Berjalan berisi trip Siap Kirim, Berjalan, dan Menuju Garasi; trip yang sedang jalan paling atas. Tab Selesai berisi trip yang sudah Sampai Garasi atau dibatalkan kantor selama 30 hari terakhir, terbaru di atas, dikelompokkan per tanggal. Tekan Lihat rincian untuk melihat toko, foto, dan upah trip itu (hanya dilihat, tidak bisa diubah). Tab yang dipilih tetap diingat, dan sesudah menyimpan satu langkah layar kembali ke tempat semula.',
       'Tekan Berangkat, lalu foto semua awak di dalam mobil. Foto ini jadi absen masuk seluruh awak.',
       'Di tiap toko tekan Terkirim, lalu ikuti tulisan "Langkah x dari y": foto barang yang diturunkan (1–10 foto) → pilih cara bayar (Lunas transfer wajib foto bukti) → jawab "Ada masalah?" → bila ada, pilih jenisnya dan barang di nota → Periksa → Simpan.',
       'Toko tutup atau barang ditolak: tekan Kirim Besok atau Gagal, pilih alasan, lalu foto keadaan di tempat.',

@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useQueueHold } from '@/components/queue';
 import { Button } from '@/components/ui/button';
 import { Field, Input, Textarea } from '@/components/ui/field';
@@ -16,7 +16,7 @@ import {
 } from '../rules/store-payments';
 import { wibDate } from '../rules/trip';
 import type { EndReportPending } from '../server/driver-trip';
-import type { TripCard } from '../server/screens';
+import type { MyTripHistoryCard, TripCard } from '../server/screens';
 import type { TripPickupView, TripVisitView } from '../server/trip-notes';
 import { TripNotesPanel, type PointAction, type VisitAction } from './trip-notes-panel';
 import { LiveCamera, photoForm, readLocation } from './capture';
@@ -83,8 +83,16 @@ function returnsOf(delivery: Delivery | undefined): string[] {
  * Trip Saya (spec L6 §4, LT1 §13.3): Berangkat (trip Siap Kirim) → kunjungan → Foto bak kosong (Menuju Garasi) → Sampai Garasi
  * dengan foto amper → Laporan Pulang driver.
  */
+export type MyTripsTab = 'running' | 'done';
+
 type ScreenProps = {
   headline: string; trips: TripCard[]; wages: TripWagesView | null; threads: Record<number, ThreadMessage[]>;
+  /** Tab Selesai (owner 10 Des 2026): trip Selesai/Dibatalkan beberapa hari terakhir, terbaru di atas. */
+  history: MyTripHistoryCard[]; historyDays: number;
+  /** Rincian trip selesai yang sedang dibuka (alamat ?tab=done&trip=). */
+  openTrip: { id: number; delivery: Delivery; thread: ThreadMessage[] } | null;
+  /** Tab dari alamat; kosong = tab terakhir yang dipilih di HP ini (bila tidak ada trip berjalan). */
+  tab: MyTripsTab | null;
   delivery: Record<number, Delivery>; pendingReports: EndReportPending[]; myId: number; today?: string; pointAccuracyM: number;
   /** Mode uji coba Logistik (Perbaikan Logistik Tahap 7). */
   trial: TrialView;
@@ -94,8 +102,36 @@ export function MyTripsScreen(props: ScreenProps) {
   return <WayOutProvider trial={props.trial}><TripsView {...props} /></WayOutProvider>;
 }
 
-function TripsView({ headline, trips, wages, delivery, pendingReports, myId, pointAccuracyM, threads, trial }: ScreenProps) {
+const TAB_KEY = 'myTrips:tab';
+
+/** Wadah yang digulir: di layar lebar <main>, di HP jendela. */
+function scrollBox(): HTMLElement | null {
+  const main = document.querySelector('main');
+  return main && main.scrollHeight > main.clientHeight && getComputedStyle(main).overflowY !== 'visible' ? main : null;
+}
+const readScroll = () => scrollBox()?.scrollTop ?? window.scrollY;
+function writeScroll(top: number) {
+  const box = scrollBox();
+  if (box) box.scrollTop = top;
+  else window.scrollTo(0, top);
+}
+
+function TripsView({ headline, trips, wages, delivery, pendingReports, myId, pointAccuracyM, threads, trial, history, historyDays, openTrip, tab: urlTab }: ScreenProps) {
   const router = useRouter();
+  // Tab tetap: dari alamat; tanpa alamat, tab terakhir di HP ini kecuali ada trip yang menunggu dikerjakan.
+  const [storedTab, setStoredTab] = useState<MyTripsTab | null>(null);
+  useEffect(() => {
+    const saved = sessionStorage.getItem(TAB_KEY);
+    if (saved === 'done' || saved === 'running') setStoredTab(saved);
+  }, []);
+  const tab: MyTripsTab = urlTab ?? (trips.length ? 'running' : storedTab ?? 'running');
+  function goTab(next: MyTripsTab, tripId: number | null = null) {
+    sessionStorage.setItem(TAB_KEY, next);
+    setStoredTab(next);
+    router.replace(`/my-trips?tab=${next}${tripId != null ? `&trip=${tripId}` : ''}`, { scroll: false });
+  }
+  // Posisi layar tetap (owner 10 Des 2026): langkah trip memenuhi layar dari atas; sesudahnya kembali ke posisi semula.
+  const savedScroll = useRef<number | null>(null);
   const toast = useToast();
   const [step, setStep] = useState<Step>(null);
   const [report, setReport] = useState<EndReportPending | null>(null);
@@ -114,8 +150,16 @@ function TripsView({ headline, trips, wages, delivery, pendingReports, myId, poi
   const { setTripId } = useWayOut();
   const activeTrip = report?.tripId ?? step?.tripId ?? null;
   useEffect(() => setTripId(activeTrip), [activeTrip, setTripId]);
+  const inFlow = step !== null || report !== null;
+  useLayoutEffect(() => {
+    if (inFlow || savedScroll.current == null) return;
+    writeScroll(savedScroll.current);
+    savedScroll.current = null;
+  }, [inFlow]);
 
   function begin(next: Step) {
+    if (savedScroll.current == null) savedScroll.current = readScroll();
+    writeScroll(0);
     setError(null);
     setPhoto(null);
     setPhotos([]);
@@ -316,13 +360,25 @@ function TripsView({ headline, trips, wages, delivery, pendingReports, myId, poi
       {pendingReports.map((r) => (
         <Alert key={r.tripId} tone="warn" title={`Laporan Pulang menunggu: ${r.number}`}>
           <span className="block">{r.vehicle}, tanggal {r.tripDate}. Isi keadaan mobil dan bensin.</span>
-          <Button size="sm" className="mt-2" onClick={() => setReport(r)}>Isi Laporan Pulang</Button>
+          <Button size="sm" className="mt-2" onClick={() => { savedScroll.current = readScroll(); writeScroll(0); setReport(r); }}>Isi Laporan Pulang</Button>
         </Alert>
       ))}
       <TrialBanner trial={trial} />
       {error && <Alert tone="danger">{error}</Alert>}
-      {!trips.length ? (
-        <EmptyState title="Belum ada trip hari ini">Trip muncul di sini setelah Kepala Gudang menandainya Siap Kirim. Hari ini tercatat Tidak jalan bila tidak ada trip sampai malam.</EmptyState>
+      <div className="flex gap-2" role="tablist" aria-label="Trip Saya">
+        <Button role="tab" aria-selected={tab === 'running'} variant={tab === 'running' ? 'primary' : 'secondary'} className="min-h-11 flex-1" onClick={() => goTab('running')}>
+          Berjalan{trips.length ? ` (${trips.length})` : ''}
+        </Button>
+        <Button role="tab" aria-selected={tab === 'done'} variant={tab === 'done' ? 'primary' : 'secondary'} className="min-h-11 flex-1" onClick={() => goTab('done')}>
+          Selesai{history.length ? ` (${history.length})` : ''}
+        </Button>
+        <NewBadge feature="fitur/trip-saya-tab-selesai" />
+      </div>
+      {tab === 'done' ? (
+        <DoneTrips history={history} days={historyDays} openTrip={openTrip} wages={wages}
+          onOpen={(id) => goTab('done', id)} onClose={() => goTab('done')} />
+      ) : !trips.length ? (
+        <EmptyState title="Tidak ada trip berjalan">Trip muncul di sini setelah Kepala Gudang menandainya Siap Kirim. Trip yang sudah Sampai Garasi ada di tab Selesai. Hari ini tercatat Tidak jalan bila tidak ada trip sampai malam.</EmptyState>
       ) : trips.map((t) => {
         const d = delivery[t.id];
         const left = leftovers(t, d);
@@ -396,6 +452,81 @@ function TripsView({ headline, trips, wages, delivery, pendingReports, myId, poi
       })}
     </div>
   );
+}
+
+/** Tab Selesai (owner 10 Des 2026): dikelompokkan per tanggal, terbaru di atas; rincian dibuka satu per satu, hanya dibaca. */
+function DoneTrips({ history, days, openTrip, wages, onOpen, onClose }: {
+  history: MyTripHistoryCard[]; days: number; openTrip: ScreenProps['openTrip']; wages: TripWagesView | null;
+  onOpen: (id: number) => void; onClose: () => void;
+}) {
+  if (!history.length) {
+    return <EmptyState title="Belum ada trip selesai">Trip yang sudah Sampai Garasi atau dibatalkan kantor dalam {days} hari terakhir tampil di sini.</EmptyState>;
+  }
+  const dayOf = (t: MyTripHistoryCard) => t.tripDate ?? t.cancelledOn ?? t.createdOn;
+  const groups: { day: string; trips: MyTripHistoryCard[] }[] = [];
+  for (const t of history) {
+    const last = groups[groups.length - 1];
+    if (last && last.day === dayOf(t)) last.trips.push(t);
+    else groups.push({ day: dayOf(t), trips: [t] });
+  }
+  return (
+    <div className="space-y-4">
+      <p className="text-xs text-ink-muted">Trip {days} hari terakhir, terbaru di atas. Hanya untuk dilihat.</p>
+      {groups.map((g) => (
+        <section key={g.day} className="space-y-2">
+          <h3 className="text-sm font-semibold text-ink-muted">{longDay(g.day)}</h3>
+          {g.trips.map((t) => {
+            const open = openTrip?.id === t.id ? openTrip : null;
+            const v = t.visits;
+            return (
+              <Card key={t.id} className="space-y-2">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <p className="font-semibold">{t.number} · {t.vehicle}</p>
+                    <p className="text-sm">{t.route ? `Kirim: ${t.route}` : 'Belanja saja'}</p>
+                  </div>
+                  <Badge tone={t.tone}>{t.statusLabel}</Badge>
+                </div>
+                {t.status === 'CANCELLED' ? (
+                  <p className="text-sm">Dibatalkan kantor{t.cancelReason ? `: ${t.cancelReason}` : ''}</p>
+                ) : (
+                  <>
+                    <p className="text-sm">
+                      Berangkat {t.departedAt ?? '-'} · Pulang {t.finishedAt ?? '-'}{t.officeClosed ? ' · ditutup kantor' : ''}
+                    </p>
+                    <p className="text-sm">
+                      Terkirim {v.delivered} tujuan{v.tomorrow ? ` · Kirim besok ${v.tomorrow}` : ''}{v.failed ? ` · Gagal ${v.failed}` : ''}
+                      {t.shopping.length > 0 && ` · Belanja ${t.shopping.map((s) => `${s.name}${s.status === 'DONE' ? ' ✓' : ''}`).join(', ')}`}
+                    </p>
+                    {t.earlyFinish && <p className="text-sm text-ink-muted">Selesai lebih awal: {t.earlyFinish}</p>}
+                  </>
+                )}
+                <p className="text-sm text-ink-muted">Awak: {crewLine(t)}</p>
+                {t.status === 'DONE' && (open ? (
+                  <div className="space-y-3 border-t border-line pt-3">
+                    {wages?.byTrip[t.id] && <TripWageLines lines={wages.byTrip[t.id]} done />}
+                    {(open.delivery.visits.length > 0 || open.delivery.pickups.length > 0) && (
+                      <TripNotesPanel compact visits={open.delivery.visits} pickups={open.delivery.pickups} />
+                    )}
+                    <TripReturnPickups tripId={t.id} returns={open.delivery.returns} />
+                    {open.thread.length > 0 && <TripThread tripId={t.id} messages={open.thread} canSend={false} office={false} />}
+                    <Button block variant="secondary" className="min-h-11" onClick={onClose}>Tutup rincian</Button>
+                  </div>
+                ) : (
+                  <Button block variant="secondary" className="min-h-11" onClick={() => onOpen(t.id)}>Lihat rincian</Button>
+                ))}
+              </Card>
+            );
+          })}
+        </section>
+      ))}
+    </div>
+  );
+}
+
+/** "2026-12-10" → "Kamis, 10 Des 2026". */
+function longDay(iso: string) {
+  return new Date(`${iso}T12:00:00+07:00`).toLocaleDateString('id-ID', { timeZone: 'Asia/Jakarta', weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' });
 }
 
 /**
