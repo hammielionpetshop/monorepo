@@ -20,6 +20,7 @@ import type { NoteItemOption } from '../rules/report-items';
 import { saveUploads, tripPhotoIds, tripPhotoRows, tripPhotoUrl } from './trip-photos';
 import { pickupPhotoProblem } from '../rules/trip-photos';
 import { returnPickupPhotoIds, returnPickupsOnClose, tripReturnPickupsView, type ReturnPickupView } from './return-pickups';
+import { sendTripMessage } from './trip-messages';
 
 // Surat jalan di trip (spec LT1 §3.3–3.5, LT1b-1). Data kasir dibaca lewat view logistics.pos_* (migrasi logistics 0003);
 // status HRIS di logistics.delivery_notes (migrasi 0004).
@@ -186,6 +187,41 @@ export async function checkNoteKeys(keys: string[], tripId: number | null): Prom
   return { ok: true, notes };
 }
 
+/** Masukkan surat jalan baru ke kunjungan trip (kunjungan terbuka dipakai ulang, bila belum ada dibuat). Bentrok = TripNotesConflict. */
+async function attachNotes(tx: Tx, tripId: number, added: LiveNote[], accountId: number, reason: string | null, now: Date) {
+  if (!added.length) return;
+  const openVisits = await tx.select().from(tripVisits).where(and(eq(tripVisits.tripId, tripId), eq(tripVisits.status, 'OPEN')));
+  for (const visit of planVisits(added)) {
+    let target = openVisits.find((v) => (visit.customerId != null ? v.customerId === visit.customerId : v.destinationBranchId === visit.destinationBranchId));
+    if (!target) {
+      [target] = await tx.insert(tripVisits).values({
+        tripId, customerId: visit.customerId, destinationBranchId: visit.destinationBranchId, destinationName: visit.destination,
+      }).returning();
+      openVisits.push(target);
+    }
+    for (const key of visit.keys) {
+      const note = added.find((n) => n.key === key)!;
+      const [row] = await tx.insert(deliveryNotes).values({
+        kind: note.kind, docId: note.docId, number: note.number, originBranchId: note.originBranchId, customerId: note.customerId,
+        destinationBranchId: note.destinationBranchId, status: 'ON_TRIP', amountAtTrip: note.amount, revisionAtTrip: note.revision,
+      }).onConflictDoUpdate({
+        target: [deliveryNotes.kind, deliveryNotes.docId],
+        set: { status: 'ON_TRIP', amountAtTrip: note.amount, revisionAtTrip: note.revision, updatedAt: now },
+        setWhere: sql`${deliveryNotes.status} = 'WAITING'`,
+      }).returning({ id: deliveryNotes.id });
+      if (!row) {
+        const [busy] = await tx.execute<{ number: string }>(sql`
+          select t.number from logistics.delivery_notes dn join logistics.trip_visit_notes l on l.note_id = dn.id and l.active
+          join logistics.trip_visits v on v.id = l.visit_id join logistics.trips t on t.id = v.trip_id
+          where dn.kind = ${note.kind} and dn.doc_id = ${note.docId}`);
+        throw new TripNotesConflict(busy ? `${note.number} sudah ada di trip ${busy.number}.` : `${note.number} sudah tidak menunggu dikirim.`);
+      }
+      await tx.insert(tripVisitNotes).values({ visitId: target.id, noteId: row.id, addedByAccountId: accountId });
+      await tx.insert(deliveryNoteEvents).values({ noteId: row.id, kind: 'ON_TRIP', tripId, reason, byAccountId: accountId, at: now });
+    }
+  }
+}
+
 /**
  * Samakan isi surat jalan trip Draft dengan pilihan di form (spec LT1 §3.4): yang dicentang masuk trip (Dalam perjalanan),
  * yang dilepas kembali Menunggu. Dipanggil di dalam transaksi pembuat/pengubah trip. Bentrok = TripNotesConflict.
@@ -196,39 +232,7 @@ export async function syncDraftNotes(tx: Tx, tripId: number, notes: LiveNote[], 
   const wanted = new Set(notes.map((n) => n.key));
   await endLinks(tx, current.filter((c) => !wanted.has(c.key)), { tripId, kind: 'RELEASED', reason: 'Dilepas saat trip diubah sebelum berangkat', accountId, now });
   const have = new Set(current.map((c) => c.key));
-  const added = notes.filter((n) => !have.has(n.key));
-  if (added.length) {
-    const openVisits = await tx.select().from(tripVisits).where(and(eq(tripVisits.tripId, tripId), eq(tripVisits.status, 'OPEN')));
-    for (const visit of planVisits(added)) {
-      let target = openVisits.find((v) => (visit.customerId != null ? v.customerId === visit.customerId : v.destinationBranchId === visit.destinationBranchId));
-      if (!target) {
-        [target] = await tx.insert(tripVisits).values({
-          tripId, customerId: visit.customerId, destinationBranchId: visit.destinationBranchId, destinationName: visit.destination,
-        }).returning();
-        openVisits.push(target);
-      }
-      for (const key of visit.keys) {
-        const note = added.find((n) => n.key === key)!;
-        const [row] = await tx.insert(deliveryNotes).values({
-          kind: note.kind, docId: note.docId, number: note.number, originBranchId: note.originBranchId, customerId: note.customerId,
-          destinationBranchId: note.destinationBranchId, status: 'ON_TRIP', amountAtTrip: note.amount, revisionAtTrip: note.revision,
-        }).onConflictDoUpdate({
-          target: [deliveryNotes.kind, deliveryNotes.docId],
-          set: { status: 'ON_TRIP', amountAtTrip: note.amount, revisionAtTrip: note.revision, updatedAt: now },
-          setWhere: sql`${deliveryNotes.status} = 'WAITING'`,
-        }).returning({ id: deliveryNotes.id });
-        if (!row) {
-          const [busy] = await tx.execute<{ number: string }>(sql`
-            select t.number from logistics.delivery_notes dn join logistics.trip_visit_notes l on l.note_id = dn.id and l.active
-            join logistics.trip_visits v on v.id = l.visit_id join logistics.trips t on t.id = v.trip_id
-            where dn.kind = ${note.kind} and dn.doc_id = ${note.docId}`);
-          throw new TripNotesConflict(busy ? `${note.number} sudah ada di trip ${busy.number}.` : `${note.number} sudah tidak menunggu dikirim.`);
-        }
-        await tx.insert(tripVisitNotes).values({ visitId: target.id, noteId: row.id, addedByAccountId: accountId });
-        await tx.insert(deliveryNoteEvents).values({ noteId: row.id, kind: 'ON_TRIP', tripId, byAccountId: accountId, at: now });
-      }
-    }
-  }
+  await attachNotes(tx, tripId, notes.filter((n) => !have.has(n.key)), accountId, null, now);
   await reshapeTrip(tx, tripId, accountId, 'Dilepas saat trip diubah sebelum berangkat', now);
 }
 
@@ -283,6 +287,47 @@ export async function releaseVisit(actor: Actor | null, tripId: number, visitId:
     await reshapeTrip(tx, tripId, actor.accountId, reason.trim(), now);
     return { ok: true as const, data: undefined };
   });
+}
+
+/**
+ * Tambah surat jalan yang lupa ke trip yang sudah Berangkat (permintaan owner 10 Des 2026). Kantor, alasan wajib;
+ * ditolak bila awak sudah Menuju Garasi. Tujuan baru masuk Trip Saya; awak diberi pesan wajib baca.
+ */
+export async function addNotesToRunningTrip(
+  actor: Actor | null, tripId: number, keys: string[], reason: string,
+): Promise<ServiceResult<{ added: { number: string; destination: string }[] }>> {
+  if (!actor || !can(actor, 'logistics.trip.manage')) return fail(403, FORBIDDEN);
+  const reasonError = reasonProblem(reason);
+  if (reasonError) return fail(400, reasonError);
+  const wanted = [...new Set(keys)];
+  if (!wanted.length) return fail(400, 'Pilih minimal satu surat jalan.');
+  const current = (await activeKeys(db, tripId)).map((k) => k.key as string);
+  if (wanted.some((k) => current.includes(k))) return fail(409, 'Surat jalan itu sudah ada di trip ini.');
+  const checked = await checkNoteKeys([...current, ...wanted], tripId);
+  if (!checked.ok) return fail(400, checked.error);
+  const added = checked.notes.filter((n) => wanted.includes(n.key));
+  try {
+    const result = await db.transaction(async (tx) => {
+      const [trip] = await tx.select().from(trips).where(eq(trips.id, tripId)).for('update').limit(1);
+      if (!trip) return fail(404, 'Trip tidak ditemukan.');
+      if (trip.status === 'DRAFT') return fail(409, 'Trip belum berangkat: tambahkan lewat Ubah trip (bila Siap Kirim, tekan Kembali ke Draft dulu).');
+      if (trip.status !== 'RUNNING') return fail(409, 'Trip ini sudah ditutup. Masukkan surat jalan ke trip berikutnya.');
+      if (trip.headingHomeAt) return fail(409, 'Awak sudah Menuju Garasi. Masukkan surat jalan ke trip berikutnya.');
+      const now = new Date();
+      const why = `Ditambahkan sesudah berangkat: ${reason.trim()}`;
+      await attachNotes(tx, tripId, added, actor.accountId, why, now);
+      await reshapeTrip(tx, tripId, actor.accountId, why, now);
+      return { ok: true as const, data: { added: added.map((n) => ({ number: n.number, destination: n.destination })) } };
+    });
+    if (!result.ok) return result;
+    const list = result.data.added.map((n) => `${n.destination} (${n.number})`).join(', ');
+    // Pesan wajib baca (Tahap 5): awak tidak bisa lanjut langkah sebelum menekan Sudah saya baca.
+    await sendTripMessage(actor, tripId, `Kantor menambah tujuan antar: ${list}. Alasan: ${reason.trim()}`.slice(0, 500));
+    return result;
+  } catch (error) {
+    if (error instanceof TripNotesConflict) return fail(409, error.message);
+    throw error;
+  }
 }
 
 /** Foto ambil barang untuk satu surat jalan (Perbaikan Logistik Tahap 3). */

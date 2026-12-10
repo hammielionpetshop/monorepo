@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { checkMutation, currentHrisSession } from '@/lib/auth';
 import { actorForSession } from '@/lib/authz';
 import {
-  addCrew, addManualWage, closePending, decideVisitReport, markDecisionRecorded, addShopping, cancelTrip, cancelWage, closeCondition, createTrip, decideNote, dropShopping, keepKasirChange, markReady, releaseVisit,
+  addCrew, addManualWage, closePending, decideVisitReport, markDecisionRecorded, addShopping, cancelTrip, cancelWage, closeCondition, createTrip, decideNote, dropShopping, keepKasirChange, markReady, releaseVisit, addNotesToRunningTrip,
   removeCrew, reopenNote, retryVisit, reviewOutside, saveRoute, saveVehicle, setFleetActive, setGarageBranch, turnFenceOff, turnFenceOn, unmarkReady, updateDraft,
   assignReturnPickup, cancelReturnPickup, createReturnPickup, releaseReturnPickup,
   checkDeposit, recordDeposit, voidDeposit, keepDroppedNote,
@@ -30,6 +30,7 @@ const bodySchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('add_shopping'), tripId: id, routeId: id }),
   z.object({ action: z.literal('drop_shopping'), tripId: id, shoppingId: id, reason }),
   z.object({ action: z.literal('release_visit'), tripId: id, visitId: id, reason }),
+  z.object({ action: z.literal('add_running_notes'), tripId: id, keys: z.array(z.string().max(12)).min(1).max(50), reason }),
   // LT1b-2a (spec LT1 §13.3): Siap Kirim, Coba lagi, Perlu keputusan, tindak lanjut Laporan Pulang. Sampai Garasi pindah ke /upload (foto amper).
   z.object({ action: z.literal('ready'), tripId: id }),
   z.object({ action: z.literal('unready'), tripId: id }),
@@ -112,6 +113,7 @@ export async function POST(req: Request) {
       case 'add_shopping': return addShopping(actor, body.tripId, body.routeId);
       case 'drop_shopping': return dropShopping(actor, body.tripId, body.shoppingId, body.reason);
       case 'release_visit': return releaseVisit(actor, body.tripId, body.visitId, body.reason);
+      case 'add_running_notes': return addNotesToRunningTrip(actor, body.tripId, body.keys, body.reason);
       case 'ready': return markReady(actor, body.tripId);
       case 'unready': return unmarkReady(actor, body.tripId);
       case 'keep_kasir_change': return keepKasirChange(actor, body.tripId, body.noteId);

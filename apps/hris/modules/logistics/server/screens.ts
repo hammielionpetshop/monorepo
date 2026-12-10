@@ -187,6 +187,11 @@ export async function tripDetailScreen(actor: Actor | null, id: number) {
       assistants: people.filter((p) => p.duty.assist && !loaded.activeCrew.some((c) => c.employeeId === p.id)).map((p) => ({ id: p.id, name: p.name })),
       suppliers: fleet.routes.filter((r) => r.kind === 'SHOPPING' && r.active && !loaded.shopping.some((s) => s.routeId === r.id && s.status !== 'DROPPED'))
         .map((r) => ({ id: r.id, name: r.name })),
+      // Surat jalan yang lupa dimasukkan (permintaan owner 10 Des 2026); tertutup sesudah awak Menuju Garasi.
+      notes: t.headingHomeAt ? null : (await waitingNotes()).map((n) => ({
+        key: n.key, number: n.number, on: n.on, origin: n.origin, destination: n.destination,
+        route: n.routeId ? routeName.get(n.routeId) ?? null : null,
+      })),
     } : null,
   };
 }

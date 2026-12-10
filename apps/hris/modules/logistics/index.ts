@@ -71,7 +71,7 @@ export {
   MAX_NOTES_PER_TRIP, PICKUP_LABELS, VISIT_LABELS, kasirChange, noteKey, parseNoteKey, pickupOrigins, planVisits, tripNotesProblem,
   type KasirChange, type NoteKey, type PickupStatus, type VisitStatus,
 } from './rules/trip-notes';
-export { finishPickup, releaseVisit, type TripNoteView, type TripPickupView, type TripVisitView } from './server/trip-notes';
+export { addNotesToRunningTrip, finishPickup, releaseVisit, type TripNoteView, type TripPickupView, type TripVisitView } from './server/trip-notes';
 // Perbaikan Logistik Tahap 5: pesan kantor ↔ awak trip.
 export { MESSAGE_MAX, MESSAGE_MIN } from './rules/trip-messages';
 export {

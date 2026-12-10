@@ -197,12 +197,38 @@ describe.skipIf(!ADMIN_URL)('LT1b-1: surat jalan masuk trip', () => {
     expect(mine.delivery[id].pickups.filter((p) => p.status !== 'DROPPED').map((p) => p.status)).toEqual(['DONE']);
   });
 
+  it('trip berjalan: kantor menambah surat jalan yang lupa dengan alasan; awak mendapat pesan (permintaan owner 10 Des)', async () => {
+    const id = await tripId('TR-261106-1');
+    const kg = await actorOf(ids.kg);
+    expect(await lg.addNotesToRunningTrip(await actorOf(ids.driver), id, [S(pos.c)], REASON)).toMatchObject({ ok: false, status: 403 });
+    expect(await lg.addNotesToRunningTrip(kg, id, [S(pos.c)], 'x')).toMatchObject({ ok: false, status: 400 });
+    expect(await lg.addNotesToRunningTrip(kg, id, [S(pos.a)], REASON)).toMatchObject({ ok: false, status: 409 });
+    expect((await lg.tripDetailScreen(kg, id))!.addOptions!.notes!.map((n) => n.number)).toEqual(['TRX-C']);
+
+    const added = await lg.addNotesToRunningTrip(kg, id, [S(pos.c)], 'Lupa dicentang');
+    expect(added).toMatchObject({ ok: true, data: { added: [{ number: 'TRX-C', destination: 'Toko Maju' }] } });
+    const detail = (await lg.tripDetailScreen(kg, id))!;
+    expect(detail.delivery.visits.filter((v) => v.status === 'OPEN' && v.destination === 'Toko Maju').map((v) => v.notes.map((n) => n.number))).toEqual([['TRX-C']]);
+    expect(detail.addOptions!.notes).toEqual([]);
+    expect(await tabs()).toMatchObject({ WAITING: 0, ON_TRIP: 3 });
+    const [event] = await sql`select e.reason from logistics.delivery_note_events e join logistics.delivery_notes n on n.id = e.note_id
+      where n.number = 'TRX-C' and e.kind = 'ON_TRIP' order by e.id desc limit 1`;
+    expect(event.reason).toBe('Ditambahkan sesudah berangkat: Lupa dicentang');
+    const [message] = await sql`select direction, body from logistics.trip_messages where trip_id = ${id} order by id desc limit 1`;
+    expect(message).toMatchObject({ direction: 'OFFICE', body: 'Kantor menambah tujuan antar: Toko Maju (TRX-C). Alasan: Lupa dicentang' });
+
+    // Kembalikan seperti semula untuk tes berikutnya.
+    const maju = detail.delivery.visits.find((v) => v.status === 'OPEN' && v.destination === 'Toko Maju')!;
+    expect((await lg.releaseVisit(kg, id, maju.id, REASON)).ok).toBe(true);
+  });
+
   it('Selesai lebih awal sebelum kunjungan diproses: surat jalan kembali Menunggu bertanda tertunda (LT1b-2a)', async () => {
     const id = await tripId('TR-261106-1');
     at('17:00');
     expect(await lg.arriveTrip(await actorOf(ids.driver), id, GUDANG, jpeg())).toMatchObject({ ok: false, status: 409 });
     expect(await lg.headHome(await actorOf(ids.driver), id, jpeg(), null)).toMatchObject({ ok: false, error: expect.stringContaining('kunjungan') });
     expect((await lg.headHome(await actorOf(ids.driver), id, jpeg(), 'Hujan deras, jalan banjir')).ok).toBe(true);
+    expect(await lg.addNotesToRunningTrip(await actorOf(ids.kg), id, [S(pos.c)], REASON)).toMatchObject({ ok: false, status: 409, error: expect.stringContaining('Menuju Garasi') });
     expect((await lg.arriveTrip(await actorOf(ids.driver), id, GUDANG, jpeg())).ok).toBe(true);
     const visits = (await lg.tripDetailScreen(await actorOf(ids.kg), id))!.delivery.visits;
     expect(visits.filter((v) => v.status === 'OPEN')).toHaveLength(0);
