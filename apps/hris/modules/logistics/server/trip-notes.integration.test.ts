@@ -177,7 +177,7 @@ describe.skipIf(!ADMIN_URL)('LT1b-1: surat jalan masuk trip', () => {
     expect(await lg.finishPickup(await actorOf(ids.kenek), id, pickup.id, jpeg())).toMatchObject({ ok: false, status: 409 });
     const [photoRow] = await sql`select kind, note_id, position from logistics.trip_photos where pickup_id = ${pickup.id}`;
     expect(photoRow).toMatchObject({ kind: 'PICKUP_NOTE', note_id: pickup.notes[0].id, position: 1 });
-    expect((await lg.tripDetailScreen(await actorOf(ids.kg), id))!.delivery.pickups.find((p) => p.id === pickup.id)!.photos.map((f) => f.label)).toEqual(['Foto TRX-B']);
+    expect((await lg.tripDetailScreen(await actorOf(ids.kg), id))!.delivery.pickups.find((p) => p.id === pickup.id)!.photos.map((f) => f.label)).toEqual(['Foto TRX-B · Toko Sinar']);
 
     const maju = detail.delivery.visits.find((v) => v.destination === 'Toko Maju' && v.status === 'OPEN')!;
     expect(await lg.releaseVisit(await actorOf(ids.driver), id, maju.id, REASON)).toMatchObject({ ok: false, status: 403 });

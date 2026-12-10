@@ -373,7 +373,7 @@ export type TripVisitView = {
 export type TripPickupView = {
   id: number; origin: string; status: PickupStatus; statusLabel: string; reason: string | null; photoUrl: string | null; noteCount: number;
   /** Surat jalan yang dibawa dari cabang ini (langkah foto per nota) dan foto per nota sesudah Selesai (Perbaikan Logistik Tahap 3). */
-  notes: { id: number; number: string }[]; photos: { url: string; label: string }[];
+  notes: { id: number; number: string; destination: string }[]; photos: { url: string; label: string }[];
 };
 
 /** Isi surat jalan trip untuk rincian trip dan Trip Saya. */
@@ -387,6 +387,7 @@ export async function tripNotesView(tripId: number, executor: Executor = db): Pr
     tripPhotoRows(tripId, executor),
   ]);
   const returns = await tripReturnPickupsView(tripId, executor);
+  const destinationOf = new Map(visits.map((v) => [v.id, v.destinationName]));
   const [live, keptRows] = await Promise.all([
     liveNotesFor(links.map((l) => noteKey(l.note.kind as NoteKind, l.note.docId)), executor),
     executor.execute<{ note_id: number; signature: string }>(sql`
@@ -463,11 +464,17 @@ export async function tripNotesView(tripId: number, executor: Executor = db): Pr
       id: p.id, origin: p.originName, status: p.status as PickupStatus, statusLabel: PICKUP_LABELS[p.status as PickupStatus], reason: p.reason,
       photoUrl: p.photoFileId ? `/api/logistics/photo?trip=${tripId}&file=${p.photoFileId}` : null,
       noteCount: links.filter((l) => l.active && l.note.originBranchId === p.originBranchId).length,
-      notes: [...new Map(links.filter((l) => l.active && l.note.originBranchId === p.originBranchId).map((l) => [l.note.id, l.note.number])).entries()]
-        .map(([id, number]) => ({ id, number })).sort((a, b) => a.number.localeCompare(b.number)),
-      photos: extraPhotos.filter((x) => x.kind === 'PICKUP_NOTE' && x.pickupId === p.id).map((x) => ({
-        url: tripPhotoUrl(tripId, x.fileId), label: `Foto ${links.find((l) => l.note.id === x.noteId)?.note.number ?? 'nota'}`,
-      })),
+      // Nama toko/konsumen ikut ditulis di samping nomor TRX (permintaan owner 10 Des 2026: nomor saja membingungkan driver).
+      notes: [...new Map(links.filter((l) => l.active && l.note.originBranchId === p.originBranchId)
+        .map((l) => [l.note.id, { number: l.note.number, destination: destinationOf.get(l.visitId) ?? '-' }])).entries()]
+        .map(([id, n]) => ({ id, ...n })).sort((a, b) => a.destination.localeCompare(b.destination) || a.number.localeCompare(b.number)),
+      photos: extraPhotos.filter((x) => x.kind === 'PICKUP_NOTE' && x.pickupId === p.id).map((x) => {
+        const link = links.find((l) => l.note.id === x.noteId);
+        return {
+          url: tripPhotoUrl(tripId, x.fileId),
+          label: link ? `Foto ${link.note.number} · ${destinationOf.get(link.visitId) ?? '-'}` : 'Foto nota',
+        };
+      }),
     })),
     returns,
   };

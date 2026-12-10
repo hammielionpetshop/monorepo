@@ -37,7 +37,7 @@ type Delivery = { visits: TripVisitView[]; pickups: TripPickupView[]; returns: R
 type Step =
   | { kind: 'depart'; tripId: number }
   | { kind: 'shop'; tripId: number; shoppingId: number; name: string }
-  | { kind: 'pickup'; tripId: number; pickupId: number; name: string; notes: { id: number; number: string }[] }
+  | { kind: 'pickup'; tripId: number; pickupId: number; name: string; notes: { id: number; number: string; destination: string }[] }
   | { kind: 'visit'; tripId: number; visit: TripVisitView; outcome: 'DELIVERED' | VisitOutcome }
   | { kind: 'home'; tripId: number; early: boolean; left: string[]; back: TripVisitView[]; returns: string[] }
   | { kind: 'arrive'; tripId: number }
@@ -935,14 +935,17 @@ function LoadNotesFlow({ step, onDone }: { step: Extract<Step, { kind: 'pickup' 
     <Card className="mx-auto max-w-md space-y-3">
       <StepHeader
         place={`Ambil barang di ${step.name}`} step={Math.min(index + 1, step.notes.length + 1)} total={step.notes.length + 1}
-        title={next ? `Foto barang nota ${next.number}` : 'Semua nota sudah difoto: simpan'}
+        title={next ? `Foto barang untuk ${next.destination} (nota ${next.number})` : 'Semua nota sudah difoto: simpan'}
         shoot={next ? 'barang nota ini yang sudah dimuat ke mobil, bersama notanya bila bisa.' : null}
       />
       <StepError error={error} step={`Ambil barang di ${step.name}`} tripId={step.tripId} onLeave={() => onDone(false)} />
       <ul className="space-y-1 text-sm">
         {step.notes.map((n) => (
           <li key={n.id} className="flex items-center justify-between gap-2">
-            <span className="tabular-nums">{n.number}</span>
+            <span>
+              <span className="block font-medium">{n.destination}</span>
+              <span className="block text-xs tabular-nums text-ink-muted">{n.number}</span>
+            </span>
             {photos[n.id] ? (
               <span className="inline-flex items-center gap-2">
                 <Badge tone="ok">Sudah difoto</Badge>
@@ -954,7 +957,7 @@ function LoadNotesFlow({ step, onDone }: { step: Extract<Step, { kind: 'pickup' 
       </ul>
       {next ? (
         <>
-          <LiveCamera key={next.id} onPhoto={(p) => setPhotos((all) => ({ ...all, [next.id]: p }))} onError={setError} label={`Foto nota ${next.number}`} />
+          <LiveCamera key={next.id} onPhoto={(p) => setPhotos((all) => ({ ...all, [next.id]: p }))} onError={setError} label={`Foto barang ${next.destination}`} />
         </>
       ) : (
         <Button block className="min-h-12" loading={busy} onClick={send}>Simpan barang sudah diambil</Button>
