@@ -138,9 +138,10 @@ describe.skipIf(!ADMIN_URL)('L6: trip, absen lewat trip, dan ritase', () => {
     // LT1b-2a: Sampai Garasi sesudah Menuju Garasi (foto bak kosong), dengan foto amper.
     expect(await lg.arriveTrip(await actorOf(ids.driver), tripId, GUDANG, jpeg())).toMatchObject({ ok: false, error: expect.stringContaining('bak kosong') });
     expect((await lg.headHome(await actorOf(ids.kenek), tripId, jpeg(), null)).ok).toBe(true);
-    expect(await lg.arriveTrip(await actorOf(ids.driver), tripId, FAR, jpeg())).toMatchObject({ ok: false, error: expect.stringContaining('Gudang') });
     expect(await lg.arriveTrip(await actorOf(ids.driver), tripId, GUDANG, null)).toMatchObject({ ok: false, status: 400 });
-    expect((await lg.arriveTrip(await actorOf(ids.driver), tripId, GUDANG, jpeg())).ok).toBe(true);
+    // Owner 10 Des 2026: mobil bisa diparkir di toko, garasi, atau gudang; lokasi jauh tidak ditolak, jaraknya dicatat.
+    expect((await lg.arriveTrip(await actorOf(ids.driver), tripId, FAR, jpeg())).ok).toBe(true);
+    expect((await sql`select arrive_distance_m from logistics.trips where id = ${tripId}`)[0].arrive_distance_m).toBeGreaterThan(100);
     expect(await wagesOf(tripId)).toEqual([
       { employee_id: ids.driver, role: 'DRIVER', kind: 'RITASE', route_id: route['Garut'], with_assistant: true },
       { employee_id: ids.driver, role: 'DRIVER', kind: 'SHOPPING', route_id: route['Aina PS'], with_assistant: true },
@@ -239,29 +240,24 @@ describe.skipIf(!ADMIN_URL)('L6: trip, absen lewat trip, dan ritase', () => {
     // Foto galeri hanya saat mode uji coba.
     expect(await lg.recordWayOut(await actorOf(ids.driver), { kind: 'GALLERY', tripId, step: 'Foto bak', note: 'Foto dari galeri' })).toMatchObject({ ok: false, status: 409 });
     expect((await lg.headHome(await actorOf(ids.driver), tripId, jpeg(), null)).ok).toBe(true);
-    // Mode uji coba mati: alasan tidak membuka Sampai Garasi di luar titik.
-    expect(await lg.arriveTrip(await actorOf(ids.driver), tripId, FAR, jpeg(), REASON)).toMatchObject({ ok: false, error: expect.stringContaining('Gudang') });
     expect(await lg.setTrialMode(kg, '2026-11-30', REASON)).toMatchObject({ ok: false, status: 403 });
     const owner = await actorOf(ids.owner);
     expect(await lg.setTrialMode(owner, '2027-02-01', REASON)).toMatchObject({ ok: false, error: expect.stringContaining('60 hari') });
     expect((await lg.setTrialMode(owner, '2026-11-30', REASON)).ok).toBe(true);
     expect((await lg.trialState()).active).toBe(true);
-    // Menyala: tanpa alasan tetap ditolak; alasan pendek ditolak; dengan alasan lanjut, bertanda, dan tercatat.
-    expect(await lg.arriveTrip(await actorOf(ids.driver), tripId, null, jpeg())).toMatchObject({ ok: false, status: 400 });
-    expect(await lg.arriveTrip(await actorOf(ids.driver), tripId, null, jpeg(), 'gps')).toMatchObject({ ok: false, status: 400 });
+    // Menyala: foto galeri tercatat. Sampai Garasi tanpa GPS lanjut tanpa alasan dan tanpa jalan keluar (owner 10 Des 2026).
     expect((await lg.recordWayOut(await actorOf(ids.driver), { kind: 'GALLERY', tripId, step: 'Foto amper', note: 'Foto dari galeri: Foto amper' })).ok).toBe(true);
-    expect((await lg.arriveTrip(await actorOf(ids.driver), tripId, null, jpeg(), 'GPS HP tidak mau menyala')).ok).toBe(true);
-    expect((await sql`select status, fence_off from logistics.trips where id = ${tripId}`)[0]).toMatchObject({ status: 'DONE', fence_off: true });
+    expect((await lg.arriveTrip(await actorOf(ids.driver), tripId, null, jpeg())).ok).toBe(true);
+    expect((await sql`select status, arrive_distance_m from logistics.trips where id = ${tripId}`)[0]).toMatchObject({ status: 'DONE', arrive_distance_m: null });
     const rows = await sql`select kind, step, note from logistics.way_outs where trip_id = ${tripId} order by id`;
-    expect(rows.map((r) => r.kind)).toEqual(['OFFLINE', 'GALLERY', 'NO_GPS']);
-    expect(rows[2]).toMatchObject({ step: 'Sampai Garasi', note: 'GPS HP tidak mau menyala' });
+    expect(rows.map((r) => r.kind)).toEqual(['OFFLINE', 'GALLERY']);
     // Kantor menandai sudah dicek; dua kali ditolak; tidak bisa dihapus.
-    expect(await lg.countOpenWayOuts()).toBe(3);
+    expect(await lg.countOpenWayOuts()).toBe(2);
     const [first] = await sql`select id from logistics.way_outs where trip_id = ${tripId} order by id limit 1`;
     expect(await lg.checkWayOut(await actorOf(ids.driver), Number(first.id), null)).toMatchObject({ ok: false, status: 403 });
     expect((await lg.checkWayOut(kg, Number(first.id), 'Kunjungan dibetulkan')).ok).toBe(true);
     expect(await lg.checkWayOut(kg, Number(first.id), null)).toMatchObject({ ok: false, status: 409 });
-    expect(await lg.countOpenWayOuts()).toBe(2);
+    expect(await lg.countOpenWayOuts()).toBe(1);
     await expect(sql`delete from logistics.way_outs where id = ${first.id}`).rejects.toThrow(/tidak boleh dihapus/);
     expect((await lg.setTrialMode(owner, null, '')).ok).toBe(true);
     expect((await lg.trialState()).active).toBe(false);

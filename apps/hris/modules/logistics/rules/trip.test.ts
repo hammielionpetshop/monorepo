@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  contentProblem, crewProblem, fridayOf, garageCheck, isHanging, manualDateProblem, normalizePlate, tripNumber, wagesFor, wibDate,
+  contentProblem, crewProblem, fridayOf, isHanging, manualDateProblem, normalizePlate, tripNumber, wagesFor, wibDate,
 } from './trip';
 
 const duties: Record<number, { drive: boolean; assist: boolean }> = {
@@ -44,16 +44,6 @@ describe('aturan trip L6', () => {
     expect(shopOnly.map((r) => r.kind)).toEqual(['SHOPPING', 'SHOPPING']);
     expect(shopOnly.every((r) => !r.withAssistant)).toBe(true);
     expect(wagesFor({ routeId: 10, crew: solo, shoppingDone: [] })).toHaveLength(1);
-  });
-
-  it('Sampai Garasi: di dalam radius lolos, di luar ditolak, tanpa lokasi ditolak, pagar mati lolos bertanda', () => {
-    const garage = { latitude: -7.3505, longitude: 108.1086, radiusM: 100, name: 'Gudang' };
-    expect(garageCheck({ point: { latitude: -7.3505, longitude: 108.1087 }, garage, fenceOff: false })).toMatchObject({ ok: true, fenceOff: false });
-    const far = garageCheck({ point: { latitude: -7.36, longitude: 108.1086 }, garage, fenceOff: false });
-    expect(far.ok).toBe(false);
-    expect(garageCheck({ point: null, garage, fenceOff: false }).ok).toBe(false);
-    expect(garageCheck({ point: null, garage: null, fenceOff: false }).ok).toBe(false);
-    expect(garageCheck({ point: { latitude: -7.36, longitude: 108.1086 }, garage, fenceOff: true })).toMatchObject({ ok: true, fenceOff: true });
   });
 
   it('menggantung mulai jam batas hari sesudah tanggal trip (LOG-31)', () => {

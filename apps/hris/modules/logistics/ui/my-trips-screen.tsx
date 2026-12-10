@@ -145,8 +145,6 @@ function TripsView({ headline, trips, wages, delivery, pendingReports, myId, poi
   const [error, setError] = useState<string | null>(null);
   // Antrean menunggu selama Laporan Pulang atau langkah trip sedang diisi (spec F3-4 §2 butir 5).
   useQueueHold(report !== null || step !== null);
-  // Alasan Sampai Garasi tanpa GPS / di luar titik saat mode uji coba (Perbaikan Logistik Tahap 7).
-  const [override, setOverride] = useState('');
   // Trip yang sedang dikerjakan: kamera boleh galeri (mode uji coba), dicatat ke trip ini.
   const { setTripId } = useWayOut();
   const activeTrip = report?.tripId ?? step?.tripId ?? null;
@@ -168,7 +166,6 @@ function TripsView({ headline, trips, wages, delivery, pendingReports, myId, poi
     setPhotos([]);
     setReasonCode('');
     setNote('');
-    setOverride('');
     setStep(next);
   }
 
@@ -191,7 +188,7 @@ function TripsView({ headline, trips, wages, delivery, pendingReports, myId, poi
     router.refresh();
   }
 
-  async function sendPhoto(withReason = false) {
+  async function sendPhoto() {
     if (!step || step.kind === 'point' || step.kind === 'deliver' || step.kind === 'report' || step.kind === 'payment' || step.kind === 'returnPickup'
       || step.kind === 'shop' || step.kind === 'pickup') return;
     if (step.kind === 'visit' ? !photos.length : !photo) return;
@@ -210,7 +207,7 @@ function TripsView({ headline, trips, wages, delivery, pendingReports, myId, poi
           return form;
         }
         case 'home': return photoForm({ action: 'head_home', tripId: step.tripId, earlyReason: step.early ? note : null }, photo);
-        case 'arrive': return photoForm({ action: 'arrive', tripId: step.tripId, ...where, overrideReason: withReason ? override : null }, photo);
+        case 'arrive': return photoForm({ action: 'arrive', tripId: step.tripId, ...where }, photo);
       }
     })();
     const result = await postJson('/api/logistics/upload', form);
@@ -280,7 +277,7 @@ function TripsView({ headline, trips, wages, delivery, pendingReports, myId, poi
         ? 'barang yang sudah diturunkan dan diterima. Boleh beberapa foto (1–10) supaya semua barang terlihat.'
         : 'keadaan di tempat (toko tutup, barang ditolak, dst.). Boleh beberapa foto (1–10).',
       home: 'bak mobil: kosong, atau isinya barang yang ikut pulang / belanjaan.',
-      arrive: 'jarum atau angka bensin di dasbor. Lokasi HP harus menyala; Sampai Garasi hanya di titik garasi.',
+      arrive: 'jarum atau angka bensin di dasbor. Sampai Garasi bisa di toko, garasi, atau gudang tempat mobil diparkir.',
     }[step.kind];
     const label = {
       depart: 'Berangkat',
@@ -290,15 +287,6 @@ function TripsView({ headline, trips, wages, delivery, pendingReports, myId, poi
       <Card className="mx-auto max-w-md space-y-3">
         <StepHeader place={place} title={title} shoot={hint} />
         <StepError error={error} step={place} tripId={step.tripId} onLeave={() => setStep(null)} />
-        {step.kind === 'arrive' && error && photo && trial.active && (
-          <div className="space-y-2 rounded-lg border border-line p-3">
-            <p className="text-sm">Mode uji coba menyala: GPS mati atau belum di titik garasi? Tulis alasannya, lalu tekan Sampai Garasi dengan alasan. Tercatat untuk dicek Kepala Gudang.</p>
-            <Field id="arrive-override" label="Alasan" required>
-              <Textarea id="arrive-override" required minLength={5} maxLength={500} value={override} onChange={(e) => setOverride(e.target.value)} placeholder="Contoh: GPS HP tidak mau menyala, mobil sudah di garasi gudang" />
-            </Field>
-            <Button block loading={busy} data-check-required onClick={() => { if (override.trim().length >= 5) void sendPhoto(true); }} className="min-h-12">Sampai Garasi dengan alasan</Button>
-          </div>
-        )}
         {step.kind === 'visit' && (
           <ul className="text-sm">{step.visit.notes.map((n) => <li key={n.key} className="tabular-nums">{n.number} <span className="text-ink-muted">dari {n.origin}</span></li>)}</ul>
         )}
@@ -465,7 +453,7 @@ function TripsView({ headline, trips, wages, delivery, pendingReports, myId, poi
             {t.phase === 'HEADING_HOME' && (
               <>
                 <Button block className="min-h-12" onClick={() => begin({ kind: 'arrive', tripId: t.id })}>Sampai Garasi</Button>
-                <p className="text-xs text-ink-muted">Tekan saat mobil sudah di garasi gudang (lokasi HP harus menyala), lalu foto amper bensin.</p>
+                <p className="text-xs text-ink-muted">Tekan saat mobil sudah diparkir (toko, garasi, atau gudang), lalu foto amper bensin.</p>
               </>
             )}
           </Card>

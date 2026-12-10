@@ -324,7 +324,7 @@ export const SEED_PAGES: SeedPage[] = [
       ] },
       { type: 'heading', text: 'Absen pulang = Sampai Garasi' },
       { type: 'bullets', items: [
-        'Setiap trip ditutup dengan Menuju Garasi lalu Sampai Garasi (foto bensin di dasbor, harus di titik garasi), lalu Laporan Pulang trip itu.',
+        'Setiap trip ditutup dengan Menuju Garasi lalu Sampai Garasi (foto bensin di dasbor; boleh di toko, garasi, atau gudang tempat mobil diparkir), lalu Laporan Pulang trip itu.',
         'Kalau hari itu berangkat lagi di trip lain, trip kedua juga ditutup dengan laporannya sendiri; absen pulang pindah ke trip terakhir.',
         'Laporan Pulang trip diisi driver: serah terima, keadaan mobil (Baik atau Perlu perhatian), dan bensin. Kenek boleh mengirim serah terima sendiri.',
       ] },

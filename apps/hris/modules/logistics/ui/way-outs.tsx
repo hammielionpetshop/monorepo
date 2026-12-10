@@ -30,7 +30,7 @@ export function TrialBanner({ trial }: { trial: TrialView }) {
   if (!trial.active) return null;
   return (
     <Alert tone="warn" title={`Mode uji coba Logistik menyala sampai ${trial.until}`}>
-      <span className="block">Kamera tidak bisa dibuka? Boleh pilih foto dari galeri. GPS mati saat Sampai Garasi? Tulis alasannya lalu lanjut.</span>
+      <span className="block">Kamera tidak bisa dibuka? Boleh pilih foto dari galeri.</span>
       <span className="block">Semua dicatat untuk dicek Kepala Gudang. <NewBadge feature="fitur/logistik-jalan-keluar" /></span>
     </Alert>
   );
