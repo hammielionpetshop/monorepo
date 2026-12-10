@@ -213,6 +213,7 @@ export const NEW_FEATURES: Record<string, string> = {
   'fitur/kasbon-khusus': '2026-12-02', // tombol Kasbon Khusus di Gaji › Kasbon
   // L6 Logistik Minimal (tanggal tayang staging; diganti tanggal rilis produksi di branch rilis).
   '/my-trips': '2026-12-02',
+  'fitur/trip-saya-tab-selesai': '2026-12-10', // Trip Saya: tab Berjalan/Selesai + posisi layar tetap (tanggal tayang staging)
   '/logistics/trips': '2026-12-02',
   '/logistics/trip-counts': '2026-12-02',
   '/logistics/vehicles-routes': '2026-12-02',

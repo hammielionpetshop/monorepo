@@ -238,6 +238,13 @@ describe.skipIf(!ADMIN_URL)('LT1b-2a: alur trip HP driver', () => {
     const [trip] = await sql`select status, fuel_gauge_photo_file_id, empty_bed_photo_file_id from logistics.trips where id = ${tripId}`;
     expect(trip.status).toBe('DONE');
     expect(trip.fuel_gauge_photo_file_id).toBeTruthy();
+    // Tab Berjalan/Selesai (owner 10 Des 2026): trip selesai pindah ke tab Selesai, rincian hanya bila dibuka.
+    const done = (await lg.myTripsScreen(await actorOf(ids.driver)))!;
+    expect(done.trips).toEqual([]);
+    expect(done.history.map((t) => [t.id, t.status])).toEqual([[tripId, 'DONE']]);
+    expect(done.openTrip).toBeNull();
+    expect((await lg.myTripsScreen(await actorOf(ids.driver), tripId))!.openTrip?.id).toBe(tripId);
+    expect(done.headline).toMatch(/^Pulang tercatat/);
   });
 
   it('Laporan Pulang: hanya driver, sekali; bensin dan mobil masuk Bensin & Mobil sampai ditindaklanjuti', async () => {
