@@ -15,8 +15,8 @@ import ReceiveShortageNotice from '@/app/pos/(authenticated)/internal-order/_com
 import { NewBadge } from '@/components/ui/new-badge'
 import type { TransferItem } from './types'
 import InternalTransferEditForm from './internal-transfer-edit-form'
-import { ChangeDeliveryDialog, TransferDeliveryPicker } from '@/components/delivery/delivery-method-picker'
-import { deliveryPrintLine, transferDeliveryLabel, type TransferDeliveryMethod } from '@/lib/delivery-method'
+import { ChangeDeliveryDialog, ChosenTransferDelivery, TransferDeliveryPicker } from '@/components/delivery/delivery-method-picker'
+import { TRANSFER_CHOICE_MESSAGE, deliveryPrintLine, transferDeliveryLabel, type TransferDeliveryChoice } from '@/lib/delivery-method'
 
 const PRINT_STYLES = `
 @media print {
@@ -154,8 +154,10 @@ export function InternalTransferDetailClient({
   deliveryRequired,
 }: Props) {
   const router = useRouter()
-  // Cara kirim saat Kirim (Truk Gudang / Kirim sendiri) + Ubah cara kirim sesudahnya.
-  const [shipMethod, setShipMethod] = useState<TransferDeliveryMethod | null>(null)
+  // Cara kirim saat Kirim (sama dengan konsumen luar: Ambil sendiri / Dikirim truk Gudang) + Ubah cara kirim.
+  // Sudah dipilih di Bulk Sale/kasir = hanya ditampilkan, tidak ditanya lagi.
+  const [shipMethod, setShipMethod] = useState<TransferDeliveryChoice | null>(null)
+  const shipAsksMethod = deliveryRequired && transfer.deliveryMethod == null
   const [changingDelivery, setChangingDelivery] = useState(false)
   const [loading, setLoading] = useState<string | null>(null)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
@@ -330,8 +332,8 @@ export function InternalTransferDetailClient({
   const shortageNeedsAuth = hasShortage && !isConvertedToBulkSale
 
   function handleShipClick() {
-    if (deliveryRequired && !shipMethod) {
-      setErrorMsg('Pilih cara kirim dulu: Truk Gudang atau Kirim sendiri.')
+    if (shipAsksMethod && !shipMethod) {
+      setErrorMsg(TRANSFER_CHOICE_MESSAGE)
       setTimeout(() => setErrorMsg(null), 5000)
       return
     }
@@ -358,7 +360,7 @@ export function InternalTransferDetailClient({
           action: 'ship',
           items: transfer.items.map((i) => ({ itemId: i.id, qty: shipQty[i.id] ?? 0 })),
           ...(pin ? { ownerPin: pin } : {}),
-          deliveryMethod: deliveryRequired ? shipMethod : null,
+          deliveryMethod: shipAsksMethod ? shipMethod : null,
         }),
       })
       const data = await res.json()
@@ -1205,7 +1207,12 @@ export function InternalTransferDetailClient({
               otorisasi <strong>PIN Owner</strong> dan stok cabang pengirim akan menjadi minus.
             </div>
           )}
-          {deliveryRequired && (
+          {transfer.deliveryMethod != null && (
+            <div className="mb-3 max-w-md">
+              <ChosenTransferDelivery method={transfer.deliveryMethod} />
+            </div>
+          )}
+          {shipAsksMethod && (
             <div className="mb-3 max-w-md" id="ship-delivery-box">
               <div data-required data-filled={shipMethod ? 'true' : 'false'} data-required-message="Pilih cara kirim dulu.">
                 <TransferDeliveryPicker value={shipMethod} onChange={setShipMethod} />
@@ -1215,7 +1222,7 @@ export function InternalTransferDetailClient({
           <div className="flex gap-3">
             <button
               onClick={handleShipClick}
-              data-check-required={deliveryRequired ? '#ship-delivery-box' : undefined}
+              data-check-required={shipAsksMethod ? '#ship-delivery-box' : undefined}
               disabled={loading !== null}
               className={`px-4 py-2 text-white text-sm font-medium rounded-md disabled:opacity-50 transition-colors ${
                 shortageNeedsAuth ? 'bg-red-600 hover:bg-red-700' : 'bg-orange-600 hover:bg-orange-700'

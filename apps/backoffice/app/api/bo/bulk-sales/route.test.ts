@@ -484,6 +484,7 @@ describe("POST /api/bo/bulk-sales", () => {
       sourceIbtId: null,
       sourceOrderId: null,
       deliveryMethod: "TRUCK",
+      sourceIbtDeliveryMethod: null,
     });
   });
 
@@ -508,7 +509,19 @@ describe("POST /api/bo/bulk-sales", () => {
     expect(createTransaction).toHaveBeenCalledWith(expect.objectContaining({
       saleType: "BULK",
       sourceIbtId: 55,
+      // Cara kirim nota PO Internal dipilih sama seperti konsumen luar, disimpan di PO Internal.
+      deliveryMethod: null,
+      sourceIbtDeliveryMethod: "TRUCK",
     }));
+  });
+
+  it("nota PO Internal: Kirim sendiri tidak bisa dipilih lagi (400)", async () => {
+    const { POST } = await import("./route");
+
+    const res = await POST(jsonRequest(validPayload({ sourceIbtId: 55, deliveryMethod: "SELF" })));
+
+    expect(res.status).toBe(400);
+    expect(createTransaction).not.toHaveBeenCalled();
   });
 
   it("menolak sourceIbt yang sudah terkonversi (409)", async () => {

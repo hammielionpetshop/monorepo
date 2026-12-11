@@ -6,8 +6,8 @@ import { formatRupiah } from './cart-store'
 import { buildInternalPoCartItems, internalPoQtyStrategies, type InternalPoItem } from './internal-po-cart-items'
 import { formatWIB } from '@petshop/shared'
 import { useShortcutLock } from './shortcut-lock'
-import { TransferDeliveryPicker, usePosDeliveryRequired } from '@/components/delivery/delivery-method-picker'
-import type { TransferDeliveryMethod } from '@/lib/delivery-method'
+import { ChosenTransferDelivery, TransferDeliveryPicker, usePosDeliveryRequired } from '@/components/delivery/delivery-method-picker'
+import { TRANSFER_CHOICE_MESSAGE, type TransferDeliveryChoice } from '@/lib/delivery-method'
 
 interface PoListRow {
   id: number
@@ -33,6 +33,7 @@ interface PoDetail {
   destinationCustomerName: string | null
   requestedByName: string | null
   convertedTransactionId: number | null
+  deliveryMethod: string | null
   notes: string | null
   items: PoDetailItem[]
 }
@@ -70,10 +71,12 @@ export default function InternalPoDrawer({ hasActiveCart, onClose, onImported, o
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [shortConfirm, setShortConfirm] = useState(false)
-  // Cara kirim saat Konfirmasi Pengiriman: Truk Gudang / Kirim sendiri.
+  // Cara kirim saat Konfirmasi Pengiriman: sama dengan konsumen luar (Ambil sendiri / Dikirim truk Gudang).
+  // Sudah dipilih di Bulk Sale/kasir = hanya ditampilkan, tidak ditanya lagi.
   const shipDeliveryRequired = usePosDeliveryRequired(true)
-  const shipNeedsMethod = shipDeliveryRequired !== false
-  const [shipMethod, setShipMethod] = useState<TransferDeliveryMethod | null>(null)
+  const shipChosen = detail?.deliveryMethod ?? null
+  const shipNeedsMethod = shipDeliveryRequired !== false && shipChosen == null
+  const [shipMethod, setShipMethod] = useState<TransferDeliveryChoice | null>(null)
 
   const fetchList = useCallback(async () => {
     setLoading(true)
@@ -192,7 +195,7 @@ export default function InternalPoDrawer({ hasActiveCart, onClose, onImported, o
   async function handleConfirmShip() {
     if (!detail) return
     if (shipNeedsMethod && !shipMethod) {
-      setError('Pilih cara kirim dulu: Truk Gudang atau Kirim sendiri.')
+      setError(TRANSFER_CHOICE_MESSAGE)
       return
     }
     if (
@@ -430,6 +433,11 @@ export default function InternalPoDrawer({ hasActiveCart, onClose, onImported, o
 
             {detail && !loading && (
               <>
+              {detail.convertedTransactionId && shipChosen != null && (
+                <div className="border-t border-border px-4 pt-3">
+                  <ChosenTransferDelivery method={shipChosen} />
+                </div>
+              )}
               {detail.convertedTransactionId && shipNeedsMethod && (
                 <div
                   className="border-t border-border px-4 pt-3"

@@ -18,7 +18,7 @@ import { useConnection } from '@/components/connection/connection-provider'
 import { useShortcutLock } from './shortcut-lock'
 import { NewBadge } from '@/components/ui/new-badge'
 import { TransferDeliveryPicker, usePosDeliveryRequired } from '@/components/delivery/delivery-method-picker'
-import { deliveryPrintLine, type TransferDeliveryMethod } from '@/lib/delivery-method'
+import { TRANSFER_CHOICE_MESSAGE, deliveryPrintLine, type TransferDeliveryChoice } from '@/lib/delivery-method'
 import type { DeliveryChoice } from './delivery-step-model'
 import { applyFreeShipping, isOngkirItem } from '@/lib/ongkir'
 
@@ -147,9 +147,9 @@ export default function CheckoutModal({
   // tab Menunggu Pengiriman (kanban #50). Tetap manual supaya masih ada jeda untuk batal.
   const [shipState, setShipState] = useState<'idle' | 'busy' | 'done'>('idle')
   const [shipError, setShipError] = useState('')
-  // Cara kirim PO Internal saat "Kirim Sekarang": Truk Gudang / Kirim sendiri.
+  // Cara kirim PO Internal saat "Kirim Sekarang": sama dengan konsumen luar (Ambil sendiri / Dikirim truk Gudang).
   const shipDeliveryRequired = usePosDeliveryRequired(sourceIbtId != null)
-  const [shipMethod, setShipMethod] = useState<TransferDeliveryMethod | null>(null)
+  const [shipMethod, setShipMethod] = useState<TransferDeliveryChoice | null>(null)
   const shipNeedsMethod = shipDeliveryRequired !== false
 
   const { isOnline, status: connectionStatus, reportFailure } = useConnection()
@@ -630,7 +630,7 @@ export default function CheckoutModal({
   async function handleKirimSekarang() {
     if (sourceIbtId == null) return
     if (shipNeedsMethod && !shipMethod) {
-      setShipError('Pilih cara kirim dulu: Truk Gudang atau Kirim sendiri.')
+      setShipError(TRANSFER_CHOICE_MESSAGE)
       return
     }
     if (!confirm('Kirim PO Internal ini sekarang? Statusnya berubah menjadi "Dalam Pengiriman" dan tidak bisa dibatalkan dari kasir.')) return

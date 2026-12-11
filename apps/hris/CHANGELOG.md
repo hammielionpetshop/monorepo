@@ -5,6 +5,26 @@ Semua perubahan HRIS yang sudah dirilis ke produksi. Ditulis otomatis oleh
 Perubahan yang sudah tayang di staging tetapi belum dirilis tampil di halaman **Apa yang baru**
 sebagai "Sedang diuji".
 
+## [1.31.0] - 2026-12-11
+
+### Added
+- Logistik › Pengiriman Toko › **Siapkan Kiriman**: nota kasir **Diantar kurir cabang** ikut masuk daftar Belum disiapkan, tetapi hanya tampil dan bisa disiapkan oleh **pengantar yang dipilih kasir** (dari cabang mana pun ia ditempatkan). Kepala Toko, Kepala Gudang, dan Pemilik tetap melihatnya untuk Tutup tanpa foto. Nota Truk dan nota kurir tidak digabung di satu kiriman.
+- **Beranda**: kartu "… nota belum disiapkan" untuk karyawan cabang yang memakai Siapkan Kiriman (penempatan atau Perbantuan) dan untuk pengantar nota kurir; kartu "… kiriman sedang Anda siapkan" bila masih ada yang belum Sudah siap. Tanpa tanda merah; hilang sendiri.
+- **Trip Saya** driver: di "Ambil barang di Toko Pusat" tampil keterangan barang siap ("2 dari 3 nota sudah siap") dan status tiap nota di langkah foto. Hanya keterangan, langkah tidak ditahan.
+- Buku Panduan Siapkan Kiriman dan Trip Saya ikut diperbarui.
+- Logistik › Pengiriman Toko › **Siapkan Kiriman**: kamera tetap terbuka, foto nota dan foto barang bisa dijepret berkali-kali tanpa membuka kamera lagi. Foto dikirim satu per satu; yang belum terkirim tersimpan di HP dan dikirim lagi saat kiriman dibuka (tombol **Coba kirim lagi** / **Buang foto belum terkirim** bila gagal).
+- Trip Saya, Antar Sendiri, Lapor masalah, Jemput retur: foto langsung **tersimpan di HP** begitu dijepret. Keluar aplikasi tidak sengaja atau sinyal hilang tidak menghilangkan foto; buka langkah yang sama lagi, foto muncul kembali.
+- Tombol **Kembali** HP selama langkah berfoto terbuka tidak langsung menutup langkah: muncul pertanyaan **Keluar dari langkah ini?**.
+- Buku Panduan Trip Saya dan Siapkan Kiriman ikut diperbarui.
+- Logistik › Pengiriman Toko › **Siapkan Kiriman** (dulu Laporan Muat Toko): nota kasir cara kirim Truk otomatis masuk daftar **Belum disiapkan**. Karyawan toko menekan **Mulai siapkan**, memfoto nota dan barang, lalu **Sudah siap**. Teman boleh membantu memfoto, **Ambil alih** bila penanggung jawab tidak melanjutkan, **Batal siapkan** dengan alasan.
+- Semua karyawan yang ditempatkan di cabang yang memakai Siapkan Kiriman boleh menyiapkan, apa pun jabatannya. Karyawan cabang lain memakai tombol **Perbantuan** (wajib sudah absen Masuk; berlaku sampai absen Pulang atau 23.59).
+- **Tutup tanpa foto** (alasan wajib) untuk Kepala Toko, Kepala Gudang, dan Pemilik bila barang sudah dikirim tanpa disiapkan di sistem.
+- Surat Jalan dan rincian trip menampilkan status tiap nota: Belum disiapkan / Sedang disiapkan · nama / Sudah siap. Hanya keterangan, trip tidak ditahan.
+- Pengaturan baru **Siapkan Kiriman mulai tanggal**; Buku Panduan halaman Siapkan Kiriman.
+
+### Changed
+- Menu samping Logistik "Antar Cabang" berganti nama menjadi **Pengiriman Toko**.
+
 ## [1.30.1] - 2026-12-10
 
 ### Changed

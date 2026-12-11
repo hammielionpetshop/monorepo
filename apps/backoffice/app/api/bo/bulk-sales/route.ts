@@ -18,7 +18,7 @@ import {
 import { TransactionService } from "@/lib/services/transaction-service";
 import { resolveShiftId } from "@/lib/services/shift-resolver";
 import { BranchDrawerError } from "@/lib/services/branch-drawer-service";
-import { DeliveryMethodError, resolveSaleDeliveryMethod } from "@/lib/delivery-method";
+import { DeliveryMethodError, resolveSaleDeliveryMethod, resolveTransferDeliveryMethod } from "@/lib/delivery-method";
 import { getDeliverySettings } from "@/lib/delivery-method-server";
 import { BelowCostSaleError } from "@/lib/below-cost";
 
@@ -196,16 +196,20 @@ export async function POST(request: Request) {
       );
     }
 
-    // Cara kirim wajib dipilih (nota Bulk Sale selalu berpelanggan); nota PO Internal dikosongkan.
+    // Cara kirim wajib dipilih (nota Bulk Sale selalu berpelanggan). Nota PO Internal ditanya sama
+    // persis (Ambil sendiri / Dikirim truk Gudang), tetapi jawabannya disimpan di PO Internal; notanya kosong.
     let deliveryMethod: string | null;
+    let sourceIbtDeliveryMethod: string | null = null;
     try {
+      const required = (await getDeliverySettings()).required;
       deliveryMethod = resolveSaleDeliveryMethod({
         customerId: body.customerId,
         sourceIbtId: body.sourceIbtId,
         hasCourierLine: false,
-        requested: body.deliveryMethod,
-        required: (await getDeliverySettings()).required,
+        requested: body.sourceIbtId ? null : body.deliveryMethod,
+        required,
       });
+      if (body.sourceIbtId) sourceIbtDeliveryMethod = resolveTransferDeliveryMethod(body.deliveryMethod, required);
     } catch (error) {
       if (error instanceof DeliveryMethodError) return NextResponse.json({ error: error.message }, { status: error.status });
       throw error;
@@ -443,6 +447,7 @@ export async function POST(request: Request) {
       sourceIbtId: body.sourceIbtId ?? null,
       sourceOrderId: body.sourceOrderId ?? null,
       deliveryMethod,
+      sourceIbtDeliveryMethod,
     });
 
     // Kontak customer ikut dikembalikan untuk dicetak di surat jalan.

@@ -4,7 +4,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import * as argon2 from 'argon2'
 import { getAuth, hasPermission } from '@/lib/authz'
-import { DeliveryMethodError, resolveTransferDeliveryMethod } from '@/lib/delivery-method'
+import { DeliveryMethodError, resolveShipDeliveryMethod } from '@/lib/delivery-method'
 import { getDeliverySettings } from '@/lib/delivery-method-server'
 import type { JWTPayload } from '@petshop/shared'
 import {
@@ -133,16 +133,6 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       )
     }
 
-    let shipDeliveryMethod: string | null = null
-    if (action === 'ship') {
-      try {
-        shipDeliveryMethod = resolveTransferDeliveryMethod(parsed.data.deliveryMethod, (await getDeliverySettings()).required)
-      } catch (error) {
-        if (error instanceof DeliveryMethodError) return NextResponse.json({ error: error.message }, { status: error.status })
-        throw error
-      }
-    }
-
     const reason = parsed.data.reason ?? ''
     if ((action === 'cancel' || action === 'reprocess') && reason.length < 3) {
       return NextResponse.json({ error: 'Alasan pembatalan wajib diisi' }, { status: 400 })
@@ -155,6 +145,17 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       .from(interBranchTransfers)
       .where(eq(interBranchTransfers.id, transferId))
       .limit(1)
+
+    // Cara kirim yang sudah dipilih di Bulk Sale/kasir dipakai; belum ada = wajib dipilih saat Kirim.
+    let shipDeliveryMethod: string | null = null
+    if (action === 'ship' && transfer) {
+      try {
+        shipDeliveryMethod = resolveShipDeliveryMethod(transfer.deliveryMethod, parsed.data.deliveryMethod, (await getDeliverySettings()).required)
+      } catch (error) {
+        if (error instanceof DeliveryMethodError) return NextResponse.json({ error: error.message }, { status: error.status })
+        throw error
+      }
+    }
 
     if (!transfer) {
       return NextResponse.json({ error: 'Transfer tidak ditemukan' }, { status: 404 })

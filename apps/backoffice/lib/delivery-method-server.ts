@@ -19,7 +19,7 @@ import {
   TRUCK_FIRST_SETTING_KEY,
   deliveryChangeProblem,
   isSaleDeliveryMethod,
-  isTransferDeliveryMethod,
+  isTransferDeliveryChoice,
   parseDeliverySettings,
   COURIER_NEEDS_ONGKIR_MESSAGE,
 } from '@/lib/delivery-method'
@@ -124,7 +124,9 @@ export async function changeTransferDeliveryMethod(
   payload: JWTPayload,
   input: { transferId: number; newMethod: string; reason: string },
 ) {
-  if (!isTransferDeliveryMethod(input.newMethod)) throw new DeliveryMethodError('Cara kirim PO Internal tidak dikenal')
+  if (!isTransferDeliveryChoice(input.newMethod)) {
+    throw new DeliveryMethodError('Cara kirim PO Internal hanya Ambil sendiri atau Dikirim truk Gudang.')
+  }
   return db.transaction(async (tx) => {
     const [ibt] = await tx
       .select({
@@ -141,7 +143,7 @@ export async function changeTransferDeliveryMethod(
     if (!ibt) throw new DeliveryMethodError('PO Internal tidak ditemukan', 404)
     if (ibt.status === 'CANCELLED') throw new DeliveryMethodError('PO Internal yang dibatalkan tidak bisa diubah cara kirimnya.')
     if (ibt.deliveryMethod == null) {
-      throw new DeliveryMethodError('Cara kirim PO Internal dipilih saat menekan Kirim.')
+      throw new DeliveryMethodError('Cara kirim PO Internal dipilih di Bulk Sale atau saat menekan Kirim.')
     }
     const problem = deliveryChangeProblem({
       isPrivileged: isPrivileged(payload),
