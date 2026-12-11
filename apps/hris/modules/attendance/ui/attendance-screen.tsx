@@ -266,6 +266,12 @@ export function AttendanceScreen(props: Props) {
   // Tukar shift: shift yang dipilih (null = belum memilih) dan alasannya bila bukan jadwal sendiri.
   const [swapPick, setSwapPick] = useState<number | null>(null);
   const [swapReason, setSwapReason] = useState('');
+  // Masuk di hari libur sendiri (owner 12 Des 2026): jendela konfirmasi + alasan, dikirim bersama foto Masuk.
+  const [dayOffAsk, setDayOffAsk] = useState(false);
+  const [dayOffDraft, setDayOffDraft] = useState('');
+  const [dayOffReason, setDayOffReason] = useState('');
+  // Dibaca langsung oleh langkah absen yang dimulai di klik yang sama (state belum diperbarui saat itu).
+  const dayOffRef = useRef('');
   // Istirahat lewat batas: cukup peringatan, absen tetap jalan (owner 2 Des 2026). Diperiksa tiap 30 detik.
   const [breakLate, setBreakLate] = useState(false);
   useEffect(() => {
@@ -287,7 +293,7 @@ export function AttendanceScreen(props: Props) {
   const reset = useCallback(() => {
     setStep('idle'); setScan(null); setShiftId(''); setLocated(null); setPhoto(null);
     setCoords(null); setFound(null); setChoiceId(null); setTarget(null); setQrNote(null);
-    setSwapPick(null); setSwapReason(''); setEarlyReason('');
+    setSwapPick(null); setSwapReason(''); setEarlyReason(''); setDayOffReason(''); dayOffRef.current = '';
   }, []);
 
   const finish = useCallback((text: string, wasOut = false, warn: string | null = null) => {
@@ -321,7 +327,7 @@ export function AttendanceScreen(props: Props) {
     setCode(useCode);
     setError(null);
     setBusy(true);
-    const result = await postJson('/api/attendance/check', { action: 'scan', code: useCode, kind: useKind });
+    const result = await postJson('/api/attendance/check', { action: 'scan', code: useCode, kind: useKind, dayOffWork: Boolean(dayOffRef.current) });
     setBusy(false);
     if (!result.ok) {
       setError(result.error ?? 'Belum terkirim. Coba lagi.');
@@ -342,7 +348,7 @@ export function AttendanceScreen(props: Props) {
     setError(null);
     setLocated(null);
     setBusy(true);
-    const result = await postJson('/api/attendance/check', { action: 'locate_branch', kind: useKind, ...next, ...here });
+    const result = await postJson('/api/attendance/check', { action: 'locate_branch', kind: useKind, ...next, ...here, dayOffWork: Boolean(dayOffRef.current) });
     setBusy(false);
     if (!result.ok) return setError(result.error ?? 'Belum terkirim. Coba lagi.');
     setLocated(result.data as unknown as Located);
@@ -360,7 +366,7 @@ export function AttendanceScreen(props: Props) {
     setBusy(true);
     const here = coordsOf(await readLocation());
     setCoords(here);
-    const result = await postJson('/api/attendance/check', { action: 'find', kind: useKind, ...here });
+    const result = await postJson('/api/attendance/check', { action: 'find', kind: useKind, ...here, dayOffWork: Boolean(dayOffRef.current) });
     setBusy(false);
     if (!result.ok) return setError(result.error ?? 'Belum terkirim. Coba lagi.');
     const data = result.data as unknown as Found;
@@ -470,6 +476,7 @@ export function AttendanceScreen(props: Props) {
     form.set('kind', kind);
     form.set('photo', new File([photo], 'absen.jpg', { type: 'image/jpeg' }));
     if (kind === 'OUT' && earlyReason) form.set('earlyReason', earlyReason);
+    if (kind === 'IN' && dayOffReason) form.set('dayOffReason', dayOffReason);
     if (kind === 'IN' && swapped && swapPick != null) {
       form.set('swapShiftId', String(swapPick));
       form.set('swapReason', swapReason);
@@ -693,7 +700,57 @@ export function AttendanceScreen(props: Props) {
             )}
           </div>
         ))}
+        {state.status === 'DAY_OFF' && (
+          <div className="space-y-2 border-t border-line pt-3">
+            <div className="flex items-center gap-2">
+              <p className="text-sm">Ternyata hari ini Anda masuk kerja?</p>
+              <NewBadge feature="fitur/masuk-di-hari-libur" />
+            </div>
+            <Button block className="min-h-12" variant="secondary" disabled={busy} onClick={() => { setDayOffDraft(''); setError(null); setDayOffAsk(true); }}>
+              Saya tetap masuk hari ini
+            </Button>
+          </div>
+        )}
       </Card>
+      <Dialog
+        open={dayOffAsk}
+        onClose={() => setDayOffAsk(false)}
+        dismissible={false}
+        title="Hari ini jadwal libur Anda"
+        footer={(
+          <>
+            <Button variant="secondary" onClick={() => setDayOffAsk(false)}>Batal, tetap libur</Button>
+            <Button
+              data-check-required
+              onClick={() => {
+                if (cleanLength(dayOffDraft) < SWAP_REASON_MIN) return setError(`Alasan paling sedikit ${SWAP_REASON_MIN} huruf.`);
+                dayOffRef.current = dayOffDraft.trim(); setDayOffReason(dayOffRef.current); setDayOffAsk(false); begin('IN');
+              }}
+            >
+              Tetap masuk
+            </Button>
+          </>
+        )}
+      >
+        <div className="space-y-3">
+          <p className="text-sm">
+            Bila Anda absen Masuk hari ini, <b>libur hari ini hangus</b> (tidak bisa dipindah ke tanggal lain).
+            Sebagai gantinya, masuk hari ini dihitung <b>Kompensasi libur</b> di slip gaji Anda.
+          </p>
+          {error && <Alert tone="danger">{error}</Alert>}
+          <Field
+            id="day-off-reason" label="Kenapa Anda masuk di hari libur? (wajib)"
+            hint={`Paling sedikit ${SWAP_REASON_MIN} huruf. Alasan dikirim ke kepala cabang & HR.`}
+            required
+          >
+            <Textarea
+              id="day-off-reason" rows={3} maxLength={500} value={dayOffDraft} onChange={(event) => setDayOffDraft(event.target.value)}
+              required minLength={SWAP_REASON_MIN}
+              placeholder="Contoh: acara keluarga batal, toko sedang ramai"
+            />
+          </Field>
+        </div>
+      </Dialog>
       <Dialog
         open={confirmOut}
         onClose={() => setConfirmOut(false)}
