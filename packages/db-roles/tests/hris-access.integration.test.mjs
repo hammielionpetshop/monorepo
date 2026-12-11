@@ -99,6 +99,8 @@ const ANSWER_KEY = {
     'logistics.store_payment.correct': 'ALL',
     // LT3a (spec LT1 §15.1)
     'logistics.load_report.view': 'ALL',
+    // Siapkan Kiriman (owner 11 Des 2026): Tutup tanpa foto
+    'logistics.load_report.close': 'ALL',
     // LT3b, LT3c (spec LT1 §15.2, §15.3)
     'logistics.self_delivery.view': 'ALL', 'logistics.self_delivery.manage': 'ALL',
     // LT5a (spec LT1 §17.1)
@@ -112,7 +114,7 @@ const ANSWER_KEY = {
     ...EVERY_EMPLOYEE, 'attendance.schedule.view': 'BRANCH', 'attendance.schedule.update': 'BRANCH', 'attendance.closure.view': 'BRANCH',
     'attendance.assist.view': 'BRANCH', 'attendance.photo.view': 'BRANCH',
     // LT3a (spec LT1 §15.1)
-    'logistics.load_report.create': 'BRANCH', 'logistics.load_report.view': 'BRANCH',
+    'logistics.load_report.create': 'BRANCH', 'logistics.load_report.view': 'BRANCH', 'logistics.load_report.close': 'BRANCH',
     // LT3b, LT3c (spec LT1 §15.2, §15.3)
     'logistics.self_delivery.run': 'BRANCH', 'logistics.self_delivery.cash_receive': 'BRANCH', 'logistics.self_delivery.view': 'BRANCH',
     'logistics.self_delivery.manage': 'BRANCH',

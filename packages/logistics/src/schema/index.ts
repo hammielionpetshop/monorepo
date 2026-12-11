@@ -815,6 +815,17 @@ export const loadReports = logisticsSchema.table(
     cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
     cancelledByAccountId: integer('cancelled_by_account_id'),
     cancelReason: text('cancel_reason'),
+    /**
+     * Siapkan Kiriman (owner 11 Des 2026): penanggung jawab menyiapkan sekarang (Mulai siapkan / Ambil alih). Teman boleh
+     * membantu foto; riwayat pergantian di `load_report_events`.
+     */
+    holderEmployeeId: integer('holder_employee_id'),
+    holderAccountId: integer('holder_account_id'),
+    holderSince: timestamp('holder_since', { withTimezone: true }),
+    /** Cabang HRIS asal penanggung jawab bila ia datang lewat Perbantuan; null = penempatannya sendiri. */
+    holderHelpFromBranchId: integer('holder_help_from_branch_id'),
+    /** Tutup tanpa foto (Kepala Toko / Kepala Gudang / Pemilik): laporan Selesai tanpa foto, alasan wajib. */
+    noPhotoReason: text('no_photo_reason'),
   },
   (t) => [
     index('load_reports_branch_idx').on(t.branchId, t.createdAt),
@@ -823,6 +834,53 @@ export const loadReports = logisticsSchema.table(
     check('load_reports_done', sql`(${t.status} = 'DONE') = (${t.doneAt} is not null) and (${t.doneAt} is null) = (${t.doneByAccountId} is null)`),
     check('load_reports_cancelled', sql`(${t.status} = 'CANCELLED') = (${t.cancelledAt} is not null)
       and (${t.cancelledAt} is null) = (${t.cancelledByAccountId} is null) and (${t.cancelledAt} is null) = (${t.cancelReason} is null)`),
+  ],
+);
+
+/**
+ * Riwayat Siapkan Kiriman (owner 11 Des 2026): START = Mulai siapkan, TAKEOVER = Ambil alih, CLOSE_NO_PHOTO = Tutup tanpa foto.
+ * `help_from_branch_id` = cabang asal orangnya bila lewat Perbantuan. Tidak dihapus.
+ */
+export const loadReportEvents = logisticsSchema.table(
+  'load_report_events',
+  {
+    id: serial('id').primaryKey(),
+    reportId: integer('report_id').notNull().references(() => loadReports.id),
+    kind: text('kind').notNull(),
+    employeeId: integer('employee_id'),
+    accountId: integer('account_id').notNull(),
+    helpFromBranchId: integer('help_from_branch_id'),
+    reason: text('reason'),
+    at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('load_report_events_report_idx').on(t.reportId),
+    check('load_report_events_kind', sql`${t.kind} in ('START', 'TAKEOVER', 'CLOSE_NO_PHOTO')`),
+  ],
+);
+
+/**
+ * Perbantuan Siapkan Kiriman (owner 11 Des 2026): karyawan cabang lain membantu menyiapkan kiriman cabang `branch_id`.
+ * Berlaku hari `started_on` (WIB) selama orangnya masih absen Masuk (belum Pulang), paling lambat 23.59; boleh diakhiri
+ * sendiri (`ended_at`). Satu Perbantuan berjalan per orang per hari. Tanpa persetujuan dan tanpa uang. Tidak dihapus.
+ */
+export const loadHelps = logisticsSchema.table(
+  'load_helps',
+  {
+    id: serial('id').primaryKey(),
+    employeeId: integer('employee_id').notNull(),
+    accountId: integer('account_id').notNull(),
+    /** Cabang HRIS yang dibantu. */
+    branchId: integer('branch_id').notNull(),
+    /** Penempatan orangnya saat mulai membantu. */
+    fromBranchId: integer('from_branch_id'),
+    startedOn: date('started_on', { mode: 'string' }).notNull(),
+    startedAt: timestamp('started_at', { withTimezone: true }).notNull().defaultNow(),
+    endedAt: timestamp('ended_at', { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex('load_helps_one_open').on(t.employeeId, t.startedOn).where(sql`${t.endedAt} is null`),
+    index('load_helps_branch_idx').on(t.branchId, t.startedOn),
   ],
 );
 

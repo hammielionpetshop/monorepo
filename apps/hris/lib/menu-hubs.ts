@@ -457,12 +457,13 @@ export const LOGISTICS_HUBS: MenuHub[] = [
   {
     id: 'logistik-antar-cabang',
     href: '/logistics/antar-cabang',
-    label: 'Antar Cabang',
+    label: 'Pengiriman Toko',
     crumb: 'Logistik',
     icon: 'truck',
-    description: 'Laporan muat barang di toko dan pengantaran oleh karyawan cabang sendiri (Antar Sendiri) beserta pemeriksaannya di kantor.',
+    description: 'Menyiapkan barang nota Truk di toko (Siapkan Kiriman, termasuk Perbantuan dari cabang lain) dan pengantaran oleh karyawan cabang sendiri (Antar Sendiri) beserta pemeriksaannya di kantor.',
     tabs: [
-      { label: 'Laporan Muat Toko', links: [{ href: '/logistics/load-reports', label: 'Laporan Muat Toko', action: ['logistics.load_report.create', 'logistics.load_report.view'] }] },
+      // Semua karyawan yang bisa absen melihat tab ini (owner 11 Des 2026: penempatan cabang + tombol Perbantuan dari cabang lain).
+      { label: 'Siapkan Kiriman', links: [{ href: '/logistics/load-reports', label: 'Siapkan Kiriman', action: ['logistics.load_report.create', 'logistics.load_report.view', 'logistics.load_report.close', 'attendance.self.check'] }] },
       { label: 'Antar Sendiri', links: [{ href: '/logistics/self-delivery', label: 'Antar Sendiri', action: ['logistics.self_delivery.run', 'logistics.self_delivery.cash_receive', 'logistics.self_delivery.view'] }] },
       { label: 'Antar Sendiri · Kantor', links: [{ href: '/logistics/self-delivery/office', label: 'Antar Sendiri · Kantor', action: ['logistics.self_delivery.view', 'logistics.self_delivery.manage'] }] },
     ],

@@ -3,19 +3,24 @@ import { z } from 'zod';
 import { checkMutation, currentHrisSession } from '@/lib/auth';
 import { actorForSession } from '@/lib/authz';
 import {
-  addLoadNotes, addLoadPhoto, cancelLoadReport, candidateNotes, createLoadReport, finishLoadReport, releaseLoadNote, removeLoadPhoto,
+  addLoadNotes, addLoadPhoto, cancelLoadReport, candidateNotes, closeWithoutPhoto, endHelp, finishLoadReport, releaseLoadNote, removeLoadPhoto,
+  startHelp, startPrep, takeOverPrep,
 } from '@/modules/logistics';
 
 export const dynamic = 'force-dynamic';
 
 const id = z.number().int().positive();
 const bodySchema = z.discriminatedUnion('action', [
-  z.object({ action: z.literal('create'), branchId: id, transactionIds: z.array(id).min(1).max(10) }),
+  z.object({ action: z.literal('start'), transactionId: id }),
+  z.object({ action: z.literal('take_over'), reportId: id }),
   z.object({ action: z.literal('add_notes'), reportId: id, transactionIds: z.array(id).min(1).max(10) }),
   z.object({ action: z.literal('release_note'), reportId: id, noteId: id }),
   z.object({ action: z.literal('remove_photo'), reportId: id, photoId: id }),
   z.object({ action: z.literal('finish'), reportId: id }),
   z.object({ action: z.literal('cancel'), reportId: id, reason: z.string().max(500) }),
+  z.object({ action: z.literal('close_no_photo'), reportId: id.optional(), transactionId: id.optional(), reason: z.string().max(500) }),
+  z.object({ action: z.literal('help_start'), branchId: id }),
+  z.object({ action: z.literal('help_end') }),
 ]);
 
 const positive = (value: string | null) => {
@@ -23,7 +28,7 @@ const positive = (value: string | null) => {
   return Number.isInteger(n) && n > 0 ? n : null;
 };
 
-// Laporan Muat (spec LT1 §15.1). GET = nota kasir yang boleh dipilih; POST JSON = aksi; POST form = tambah foto (kamera).
+// Siapkan Kiriman (owner 11 Des 2026). GET = nota toko yang sama yang boleh ditambahkan; POST JSON = aksi; POST form = tambah foto.
 export async function GET(req: Request) {
   const session = await currentHrisSession();
   if (!session.ok) return NextResponse.json({ error: session.error, code: session.code }, { status: 401 });
@@ -31,7 +36,9 @@ export async function GET(req: Request) {
   const branchId = positive(params.get('branch'));
   if (!branchId) return NextResponse.json({ error: 'Data tidak valid.' }, { status: 400 });
   const actor = await actorForSession(session.accountId, session.localUserId);
-  const rows = await candidateNotes(actor, branchId, { q: params.get('q')?.slice(0, 60) ?? null, customerId: positive(params.get('customer')) });
+  const rows = await candidateNotes(actor, branchId, {
+    q: params.get('q')?.slice(0, 60) ?? null, customerId: positive(params.get('customer')), reportId: positive(params.get('report')),
+  });
   if (!rows) return NextResponse.json({ error: 'Anda tidak berhak melihat nota cabang ini.' }, { status: 403 });
   return NextResponse.json({ ok: true, rows });
 }
@@ -58,12 +65,16 @@ export async function POST(req: Request) {
   const body = parsed.data;
   const result = await (async () => {
     switch (body.action) {
-      case 'create': return createLoadReport(actor, body);
+      case 'start': return startPrep(actor, body.transactionId);
+      case 'take_over': return takeOverPrep(actor, body.reportId);
       case 'add_notes': return addLoadNotes(actor, body.reportId, body.transactionIds);
       case 'release_note': return releaseLoadNote(actor, body.reportId, body.noteId);
       case 'remove_photo': return removeLoadPhoto(actor, body.reportId, body.photoId);
       case 'finish': return finishLoadReport(actor, body.reportId);
       case 'cancel': return cancelLoadReport(actor, body.reportId, body.reason);
+      case 'close_no_photo': return closeWithoutPhoto(actor, body);
+      case 'help_start': return startHelp(actor, body.branchId);
+      case 'help_end': return endHelp(actor);
     }
   })();
   return result.ok ? NextResponse.json({ ok: true, ...(result.data ?? {}) }) : NextResponse.json({ error: result.error }, { status: result.status });
