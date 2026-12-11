@@ -35,3 +35,7 @@ Halaman Bulk Sale dan PO Internal belum punya tombol Panduan; ditawarkan ke owne
 2. Pilih salah satu → simpan → POS › PO Internal (atau Back Office › PO Internal › detail) → Kirim: cara kirim tampil, tidak ditanya lagi.
 3. Back Office › PO Internal › detail › Ubah cara kirim: pilihannya Ambil sendiri / Dikirim truk Gudang.
 4. Bila memilih Dikirim truk Gudang: sesudah Kirim, PO Internal muncul di HRIS › Logistik seperti biasa.
+
+## Rilis
+
+Lolos uji owner di staging 2026-12-11 ("ok sudah aman", 4 langkah di atas; staging 104d404a). Dirilis sebagai Backoffice 1.107.162 (`release/bo-cara-kirim-internal`). Pemeriksaan sebelum rilis: fitur ini belum ada di main (Tinjau Bulk Sale dulu `askDelivery={!sourceIbt}`), tidak ada klaim/branch lain yang mengerjakan hal sama, migrasi 0090 tidak bentrok; cetak cara kirim di struk (1.107.116) sudah cocok (Ambil sendiri tidak dicetak).
