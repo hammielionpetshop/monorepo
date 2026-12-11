@@ -47,12 +47,16 @@ describe('rentang Laporan Logistik', () => {
 });
 
 describe('uang per kunjungan', () => {
-  it('belum diperiksa = semua yang dilaporkan', () => {
+  it('belum diterima Finance = semua yang dilaporkan', () => {
     expect(visitMoney(visit())).toMatchObject({ cash: 1_000_000, uncheckedCash: 1_000_000, checkedReported: 0, shortage: 0 });
   });
-  it('sudah diperiksa terpisah, kurang serah atas nama pembawa', () => {
+  it('sudah diterima Finance terpisah, kurang serah atas nama pembawa', () => {
     const m = visitMoney(visit({ checks: [{ kind: 'CASH', reported: 1_000_000, actual: 950_000, responsibleEmployeeId: 7 }] }));
     expect(m).toMatchObject({ checkedReported: 1_000_000, checkedActual: 950_000, uncheckedCash: 0, shortage: 50_000 });
+  });
+  it('tunai antar sendiri lewat laci kasir tidak dihitung belum diterima', () => {
+    expect(visitMoney(visit({ source: 'SELF', cashAtStore: true }))).toMatchObject({ cash: 1_000_000, uncheckedCash: 0, checkedReported: 0 });
+    expect(visitMoney(visit({ source: 'SELF', cashAtStore: true, method: 'TRANSFER', received: 300_000 }))).toMatchObject({ uncheckedTransfer: 300_000 });
   });
   it('Tempo tanpa uang; transfer dipisah dari tunai', () => {
     expect(visitMoney(visit({ method: 'TEMPO', received: 0 }))).toMatchObject({ cash: 0, transfer: 0 });

@@ -203,7 +203,7 @@ export async function recordShortSettlement(
   actor: Actor | null, input: ShortKey & { kind: SettlementKind; amount: number | null; note: string; proofFileId: string | null },
 ): Promise<ServiceResult> {
   if (!actor) return fail(403, FORBIDDEN);
-  if (input.kind === 'CASH_REPLACED' && !can(actor, DO)) return fail(403, 'Hanya Finance (pemeriksa Terima Uang) yang mencatat ganti tunai.');
+  if (input.kind === 'CASH_REPLACED' && !can(actor, DO)) return fail(403, 'Hanya Finance yang mencatat ganti tunai.');
   if (input.kind === 'WAIVED' && !actor.fullAccess) return fail(403, 'Hanya Pemilik atau GM yang menyatakan tidak dipotong.');
   const note = (input.note ?? '').replace(/\s+/g, ' ').trim().slice(0, 500);
   const noteError = reasonProblem(note);

@@ -227,3 +227,29 @@ Keputusan owner 2026-12-11 (sesi tahap 4, semua pilihan yang disarankan):
 - HRIS `money-checks.integration.test.ts` (7 tes, termasuk tahap 4) + `store-payments` + `self-delivery-money` lulus di DB lokal.
 - BO `driver-money.integration.test.ts` 6/6 (termasuk Batalkan ditolak bila ganti tunai HRIS masih berlaku).
 - Tes role (CI): bo_app hanya kolom penanda, hris_app membaca view tanpa petshop.
+
+## Tahap 5 — Laporan Logistik, Panduan, staging
+
+### Keputusan owner (2026-12-11)
+
+1. Laporan Logistik membaca penerimaan BO (bukan menghapus kolom uang).
+2. Halaman HRIS Kurang Serah Uang Driver diberi Buku Panduan.
+3. Data prod boleh dicek baca-saja sebelum rilis (nota trip yang sudah dilunasi manual di kasir → tampil "ditahan").
+
+### Perubahan
+
+- View `logistics.pos_driver_money_lines` (0031, diubah sebelum terbit) menambah `receipt_expected` / `receipt_received` dari
+  penerimaan, supaya transfer dibaca sekali per penerimaan (dicatat driver vs masuk rekening).
+- `server/logistics-report.ts`: fakta pemeriksaan per cara bayar = pemeriksaan Terima Uang lama bila masih ada, selain itu
+  penerimaan BO (tunai per nota: dilaporkan = bagian nota, masuk = tunai diterima, kurang serah atas nama pembawa; transfer per
+  penerimaan, tanpa kurang serah). Tidak pernah keduanya untuk satu cara bayar (sama dengan Kurang Serah).
+- `rules/logistics-report.ts`: `cashAtStore` — tunai antar sendiri tanpa pemeriksaan lama masuk lewat laci kasir cabang, jadi tidak
+  dihitung "Belum diterima Finance". Kolom: Sudah diterima Finance: dilaporkan / masuk, Belum diterima Finance.
+- Panduan HRIS `/logistics/money-checks` (settings-guides) + tombol Buku Panduan. Label hak `logistics.money_check.do` dan pesan
+  ganti tunai tidak lagi menyebut Terima Uang. Panduan BO: rujukan langkah Ditahan dibetulkan, kaitan ke Laporan Logistik.
+- Perbaikan akhir baris: berkas tahap 4 sempat tersimpan CRLF di indeks → dikembalikan LF (isi sama).
+
+### Uji
+
+- HRIS `money-checks.integration.test.ts` 8 tes (baru: Laporan membaca BO, pemeriksaan lama tidak dihitung dua kali, Batalkan
+  BO mengembalikan "Belum diterima"), `logistics-report.test.ts` 12 tes (baru: `cashAtStore`), panduan.

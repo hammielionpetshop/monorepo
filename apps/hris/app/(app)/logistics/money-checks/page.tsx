@@ -2,6 +2,7 @@ import { NewBadge } from '@/components/ui/new-badge';
 import { PageHeader } from '@/components/ui/surface';
 import { getRequestActor } from '@/lib/authz';
 import { NoAccess } from '@/modules/access';
+import { SettingsGuideButton } from '@/modules/guides';
 import { MoneyCheckScreen, moneyCheckScreen, type CheckSource } from '@/modules/logistics';
 
 export const dynamic = 'force-dynamic';
@@ -21,7 +22,7 @@ export default async function MoneyCheckPage({ searchParams }: { searchParams: P
       <PageHeader
         title="Kurang Serah Uang Driver"
         description="Uang trip diterima Finance di Back Office › Shift › Setoran › Uang Driver. Tunai yang kurang dari bagian toko tercatat atas nama pembawa dan ditindaklanjuti di sini."
-        actions={<NewBadge feature="/logistics/money-checks" />}
+        actions={<><NewBadge feature="/logistics/money-checks" /><SettingsGuideButton guideKey="/logistics/money-checks" /></>}
       />
       <MoneyCheckScreen {...data} onlyDiff />
     </>

@@ -209,7 +209,7 @@ const STEPS: GuideStep[] = [
       <>
         <p>Tiap toko yang membayar transfer punya tombol <strong>Terima transfer</strong> sendiri, karena uangnya masuk bank di jam yang berbeda. Tombol muncul bila trip sudah Selesai dan nota toko itu cocok.</p>
         <p>Buka mutasi rekening dulu. Bila transfernya <strong>belum ada</strong> di mutasi, jangan ditekan; biarkan menunggu dan tanyakan ke toko.</p>
-        <p>Bila tertulis <strong>Ditahan — cocokkan dulu</strong>, alasannya sama dengan tunai ditahan (lihat langkah berikutnya).</p>
+        <p>Bila tertulis <strong>Ditahan — cocokkan dulu</strong>, alasannya sama dengan tunai ditahan (lihat langkah <strong>Tunai ditahan — cocokkan dulu</strong> di atas).</p>
       </>
     ),
   },
@@ -269,6 +269,7 @@ const STEPS: GuideStep[] = [
         <li>Data dicatat driver di <Menu>Logistik › Trip Saya</Menu> dan pengantar di <Menu>Logistik › Antar Sendiri</Menu>. Bila cara bayar salah, dikoreksi di sana (bukan di Back Office); bila uangnya sudah diterima, batalkan penerimaannya dulu.</li>
         <li>Sesudah Terima: piutang nota lunas (Laporan › Piutang dan Riwayat Pelunasan, pelunasan bertanda &quot;Uang Driver UD-…&quot;), uang masuk saldo Tempat Uang di Finance, dan seperti setoran cabang pemilik nota uangnya otomatis membayar utang antar cabang. Setoran vs Untung ikut mencatat kurang serah.</li>
         <li>Transfer yang diterima di sini masuk antrean <Menu>Setoran › Non-tunai</Menu> dan Dana Belum Cair sampai dicek rekeningnya.</li>
+        <li>Di HRIS, <Menu>Logistik › Laporan</Menu> membaca penerimaan di tab ini untuk kolom Sudah diterima Finance / Belum diterima Finance.</li>
         <li>Pelunasan dari Uang Driver tidak bisa dibatalkan satu per satu di halaman pelanggan; batalkan lewat tab ini.</li>
       </ul>
     ),

@@ -120,7 +120,10 @@ export type VisitFact = {
   notes: { branch: string; kind: 'SALE' | 'TRANSFER' }[];
   method: PayMethod | null;
   received: number;
+  /** Penerimaan Finance: BO › Setoran › Uang Driver (atau pemeriksaan Terima Uang lama bila ada). */
   checks: MoneyCheckFact[];
+  /** Tunai antar sendiri masuk lewat laci kasir cabang, bukan Uang Driver: tidak dihitung "Belum diterima". */
+  cashAtStore?: boolean;
   /** Ditinjau Tidak wajar di luar titik toko. */
   notOk: boolean;
 };
@@ -157,10 +160,10 @@ export type VisitMoney = {
 const sum = (values: number[]) => values.reduce((acc, v) => acc.plus(v), new Big(0)).toNumber();
 
 /**
- * Uang dilaporkan awak dipisah: yang sudah diperiksa Finance (dilaporkan vs diterima sebenarnya) dan yang belum diperiksa.
+ * Uang dilaporkan awak dipisah: yang sudah diterima Finance (dilaporkan vs masuk sebenarnya) dan yang belum diterima.
  * Kurang serah = tunai yang diterima Finance lebih kecil dari laporan, atas nama pembawa.
  */
-export function visitMoney(v: Pick<VisitFact, 'method' | 'received' | 'checks'>): VisitMoney {
+export function visitMoney(v: Pick<VisitFact, 'method' | 'received' | 'checks' | 'cashAtStore'>): VisitMoney {
   const cash = v.method === 'CASH' || v.method === 'PARTIAL' ? v.received : 0;
   const transfer = v.method === 'TRANSFER' ? v.received : 0;
   const cashChecks = v.checks.filter((c) => c.kind === 'CASH');
@@ -171,7 +174,7 @@ export function visitMoney(v: Pick<VisitFact, 'method' | 'received' | 'checks'>)
     cash, transfer,
     checkedReported: sum(v.checks.map((c) => c.reported)),
     checkedActual: sum(v.checks.map((c) => c.actual)),
-    uncheckedCash: Math.max(0, new Big(cash).minus(checkedCash).toNumber()),
+    uncheckedCash: v.cashAtStore ? 0 : Math.max(0, new Big(cash).minus(checkedCash).toNumber()),
     uncheckedTransfer: Math.max(0, new Big(transfer).minus(checkedTransfer).toNumber()),
     shortage: sum(cashChecks.filter((c) => c.responsibleEmployeeId != null && c.actual < c.reported).map((c) => c.reported - c.actual)),
   };
@@ -206,9 +209,9 @@ function outcomeNotes(target: Counter, v: VisitFact) {
 const MONEY_COLUMNS: ReportColumn[] = [
   { key: 'cash', label: 'Tunai dilaporkan', kind: 'money' },
   { key: 'transfer', label: 'Transfer dilaporkan', kind: 'money' },
-  { key: 'checkedReported', label: 'Terperiksa: dilaporkan', kind: 'money' },
-  { key: 'checkedActual', label: 'Terperiksa: diterima', kind: 'money' },
-  { key: 'unchecked', label: 'Belum diperiksa', kind: 'money' },
+  { key: 'checkedReported', label: 'Sudah diterima Finance: dilaporkan', kind: 'money' },
+  { key: 'checkedActual', label: 'Sudah diterima Finance: masuk', kind: 'money' },
+  { key: 'unchecked', label: 'Belum diterima Finance', kind: 'money' },
 ];
 
 const NOTE_COLUMNS: ReportColumn[] = [
@@ -442,7 +445,7 @@ export function crewTable(f: ReportFacts, parts: ReportParts): ReportTable {
   })), (r) => String(r.name));
   return {
     columns: visibleColumns(columns, parts), rows,
-    note: 'Kunjungan dihitung untuk setiap awak trip itu. Kurang serah atas nama pembawa tunai (driver) dari Terima Uang; tanpa potongan otomatis.',
+    note: 'Kunjungan dihitung untuk setiap awak trip itu. Kurang serah atas nama pembawa tunai (driver) dari penerimaan Finance di BO › Setoran › Uang Driver; tanpa potongan otomatis.',
   };
 }
 

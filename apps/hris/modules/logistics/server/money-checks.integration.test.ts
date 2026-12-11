@@ -285,7 +285,7 @@ describe.skipIf(!ADMIN_URL)('LT4a: Terima Uang', () => {
     expect(await lg.moneyCheckAttention(kg)).toEqual({ waiting: 0, red: 0, posRed: 0 });
   });
 
-  it('LT5b Laporan Logistik: angka trip ini, uang terperiksa terpisah, unduhan tercatat', async () => {
+  it('LT5b Laporan Logistik: angka trip ini, uang sudah diterima Finance terpisah, unduhan tercatat', async () => {
     const finance = await actorOf(ids.finance);
     expect(await lg.logisticsReportScreen(await actorOf(ids.driver), {})).toBeNull();
     const data = (await lg.logisticsReportScreen(finance, {}))!;
@@ -297,9 +297,9 @@ describe.skipIf(!ADMIN_URL)('LT4a: Terima Uang', () => {
     // Sinar sebagian tunai 120 rb; Maju dikoreksi jadi transfer 200 rb; Depan transfer 100 rb yang tidak masuk.
     expect(value('Tunai dilaporkan')).toBe('Rp120.000');
     expect(value('Transfer dilaporkan')).toBe('Rp300.000');
-    expect(value('Terperiksa: dilaporkan')).toBe('Rp420.000');
-    expect(value('Terperiksa: diterima')).toBe('Rp320.000');
-    expect(value('Belum diperiksa')).toBe('Rp0');
+    expect(value('Sudah diterima Finance: dilaporkan')).toBe('Rp420.000');
+    expect(value('Sudah diterima Finance: masuk')).toBe('Rp320.000');
+    expect(value('Belum diterima Finance')).toBe('Rp0');
     expect(value('Cara bayar Bayar sebagian (banyaknya)')).toBe('1');
     const crew = (await lg.logisticsReportScreen(finance, { tab: 'awak' }))!.table.rows;
     expect(crew.map((r) => [r.name, r.roles, r.truckTrips, r.delivered])).toEqual([['Dedi', 'Driver', 1, 4], ['Eko', 'Kenek', 1, 4]]);
@@ -341,5 +341,41 @@ describe.skipIf(!ADMIN_URL)('LT4a: Terima Uang', () => {
     expect((await lg.moneyCheckScreen(finance, 'DIFF'))!.shorts.some((v) => v.key === 'TRUCK-990001')).toBe(false);
     expect(await paymentLock('TRUCK', 990001)).toBeNull();
     expect(await shortHandoverSummary()).toEqual(before);
+  });
+
+  it('Uang Driver tahap 5: Laporan Logistik membaca penerimaan BO, pemeriksaan lama tidak dihitung dua kali', async () => {
+    const finance = await actorOf(ids.finance);
+    const pay = async (store: string) => Number((await payment(store, 'DONE')).paymentId);
+    const sinar = await pay('Toko Sinar');
+    const maju = await pay('Toko Maju');
+    const depan = await pay('Toko Depan');
+    const [receipt] = await sql`insert into petshop.driver_money_receipts (receipt_number, kind, trip_number, carrier_employee_id, expected_amount, received_amount)
+      values ('UD-261106-11', 'CASH', 'TR-261106-1', ${ids.driver}, 120000, 100000) returning id`;
+    await sql`insert into petshop.driver_money_receipt_lines (receipt_id, source, payment_id, store, transaction_id, trx_number, paid_amount, cash_amount)
+      values (${receipt.id}, 'TRUCK', ${sinar}, 'Toko Sinar', ${pos.a}, 'TRX-A', 120000, 100000)`;
+    // Transfer masuk 150 rb dari 200 rb yang dicatat driver: dua nota, dibaca sekali per penerimaan.
+    const [transfer] = await sql`insert into petshop.driver_money_receipts (receipt_number, kind, trip_number, carrier_employee_id, expected_amount, received_amount)
+      values ('UD-261106-12', 'TRANSFER', 'TR-261106-1', ${ids.driver}, 200000, 150000) returning id`;
+    await sql`insert into petshop.driver_money_receipt_lines (receipt_id, source, payment_id, store, transaction_id, trx_number, paid_amount, cash_amount)
+      values (${transfer.id}, 'TRUCK', ${maju}, 'Toko Maju', ${pos.c}, 'TRX-C', 100000, 100000),
+             (${transfer.id}, 'TRUCK', ${maju}, 'Toko Maju', ${pos.b}, 'TRX-B', 50000, 50000)`;
+    const value = async (label: string) => {
+      const rows = (await lg.logisticsReportScreen(finance, {}))!.table.rows;
+      return String(rows.find((r) => r.label === label)?.value ?? '').replace(/\s/g, '');
+    };
+    // Pemeriksaan Terima Uang lama masih berlaku → angka sama dengan LT5b (BO tidak ikut dihitung).
+    expect(await value('Sudah diterima Finance: dilaporkan')).toBe('Rp420.000');
+    for (const paymentId of [sinar, maju, depan]) {
+      await lg.voidMoneyCheck(finance, { source: 'TRUCK', paymentId, reason: 'uji pindah ke Uang Driver BO' });
+    }
+    expect(await sql`select 1 from logistics.money_checks where voided_at is null`).toHaveLength(0);
+    expect(await value('Sudah diterima Finance: dilaporkan')).toBe('Rp320.000');
+    expect(await value('Sudah diterima Finance: masuk')).toBe('Rp250.000');
+    expect(await value('Belum diterima Finance')).toBe('Rp100.000');
+    expect(await value('Kurang serah (selisih tunai)')).toBe('Rp20.000');
+    // Penerimaan dibatalkan di BO → kembali belum diterima.
+    await sql`update petshop.driver_money_receipts set status = 'CANCELLED' where id in (${receipt.id}, ${transfer.id})`;
+    expect(await value('Belum diterima Finance')).toBe('Rp420.000');
+    expect(await value('Sudah diterima Finance: dilaporkan')).toBe('Rp0');
   });
 });
