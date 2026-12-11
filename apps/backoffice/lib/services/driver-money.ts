@@ -430,6 +430,10 @@ export async function cancelDriverMoneyReceipt(id: number, reason: string, actor
     const now = new Date()
     const lines = await tx.select().from(driverMoneyReceiptLines)
       .where(and(eq(driverMoneyReceiptLines.receiptId, id), isNull(driverMoneyReceiptLines.releasedAt)))
+    if (receipt.kind === 'CASH') {
+      const block = await shortFollowUpBlock(tx, lines.filter((l) => l.cashAmount < l.paidAmount))
+      if (block) throw new DepositError(block, 409)
+    }
     const debtIds = [...new Set(lines.map((l) => l.debtId))]
     if (debtIds.length) await tx.select({ id: customerDebts.id }).from(customerDebts).where(inArray(customerDebts.id, debtIds)).for('update')
     for (const l of lines) {
@@ -476,4 +480,30 @@ export async function driverMoneyReceiptOfPayment(executor: Executor, debtPaymen
     JOIN petshop.driver_money_receipts r ON r.id = l.receipt_id
     WHERE l.debt_payment_id = ${debtPaymentId} AND l.released_at IS NULL AND r.status = 'ACTIVE' LIMIT 1`)) as Record<string, unknown>[]
   return row ? String(row.receipt_number) : null
+}
+
+/**
+ * Tahap 4: kurang serah tunai dibaca HRIS (Logistik › Kurang Serah Uang Driver) per cara bayar toko. Selama di sana sudah
+ * ada Potongan Lain menunggu/berjalan atau catatan ganti tunai / tidak dipotong, penerimaan tidak boleh dibatalkan
+ * (keputusan owner 2026-12-11). bo_app hanya membaca kolom penanda tabel HRIS itu (roles.sql).
+ */
+async function shortFollowUpBlock(executor: Executor, lines: { source: string; paymentId: number }[]): Promise<string | null> {
+  if (!lines.length) return null
+  const [ready] = (await executor.execute(sql`
+    SELECT to_regclass('hris.other_deductions') IS NOT NULL AND to_regclass('hris.short_handover_settlements') IS NOT NULL AS ok`)) as Record<string, unknown>[]
+  if (!ready?.ok) return null
+  const keys = sql.join([...new Set(lines.map((l) => `${l.source}:${l.paymentId}`))].map((k) => sql`${k}`), sql`, `)
+  const [row] = (await executor.execute(sql`
+    SELECT
+      EXISTS (SELECT 1 FROM hris.other_deductions d WHERE d.status::text IN ('PENDING', 'ACTIVE')
+        AND d.money_check_source || ':' || d.money_check_payment_id IN (${keys})) AS deduction,
+      EXISTS (SELECT 1 FROM hris.short_handover_settlements s WHERE s.voided_at IS NULL
+        AND s.source || ':' || s.payment_id IN (${keys})) AS settlement`)) as Record<string, unknown>[]
+  if (row?.deduction) {
+    return 'Kurang serah penerimaan ini sudah jadi Potongan Lain di HRIS (menunggu / berjalan). Batalkan atau tolak Potongan Lainnya dulu di HRIS.'
+  }
+  if (row?.settlement) {
+    return 'Kurang serah penerimaan ini sudah dicatat diganti tunai / tidak dipotong di HRIS. Batalkan catatan itu dulu di HRIS › Logistik › Kurang Serah Uang Driver.'
+  }
+  return null
 }

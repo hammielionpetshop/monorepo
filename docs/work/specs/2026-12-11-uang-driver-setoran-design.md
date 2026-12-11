@@ -124,7 +124,7 @@ pembuka & Kaitan diperbarui.
 
 ### Belum (tahap berikut)
 
-- ~~Transfer (tahap 3)~~ → lihat Tahap 3. Kurang serah dibaca HRIS + notifikasi, Terima Uang HRIS disembunyikan (tahap 4). Bila cara bayar dikoreksi
+- ~~Transfer (tahap 3)~~ → lihat Tahap 3. Kurang serah dibaca HRIS, Terima Uang HRIS jadi Kurang Serah Uang Driver (tahap 4, lihat di bawah). Bila cara bayar dikoreksi
   di Logistik sesudah diterima, penerimaan harus dibatalkan dulu (pemeriksaan otomatisnya tahap 4).
 
 ## Tahap 3 — Terima transfer per toko
@@ -184,3 +184,46 @@ Panduan: langkah pembuka, Terima transfer, isi jendela, Sudah diterima, Batalkan
   transfer satu toko dengan angka kurang → cek piutang (sisa), tab Non-tunai (baris cabang hari ini), Dana Belum Cair →
   Batalkan (Owner) → Terima lagi.
 
+
+## Tahap 4 — HRIS ikut
+
+Keputusan owner 2026-12-11 (sesi tahap 4, semua pilihan yang disarankan):
+1. Menu HRIS **Terima Uang** disisakan tab Selisih saja dan diganti nama **Kurang Serah Uang Driver** (`/logistics/money-checks`).
+2. Pemberitahuan kurang serah dari BO: cukup **kartu Beranda** HR/Finance (tanpa notifikasi baru BO→HRIS). Driver diberi tahu
+   lewat notifikasi tindak lanjut yang sudah ada (ganti tunai / Potongan Lain).
+3. Koreksi cara bayar di Logistik **ditolak** bila uangnya sudah diterima di BO (tunai atau transfer).
+4. Batalkan penerimaan BO **ditolak** selama kurang serahnya sudah ditindaklanjuti di HRIS (Potongan Lain PENDING/ACTIVE atau
+   catatan ganti tunai / tidak dipotong yang belum dibatalkan) — sama dengan aturan batal pemeriksaan Terima Uang lama.
+
+### Data & hak
+
+- View `logistics.pos_driver_money_lines` (ditambahkan di migrasi logistics 0031 yang belum terbit): baris penerimaan ACTIVE
+  yang belum dilepas — kind, sumber + payment_id cara bayar logistics, nota, `paid_amount`, `cash_amount`, pembawa. hris_app
+  membacanya lewat hak schema logistics (tanpa hak ke petshop). Stub tes HRIS `petshop-pos.sql` ditambah dua tabel penerimaan.
+- bo_app: SELECT kolom penanda saja — `hris.other_deductions (money_check_source, money_check_payment_id, status)` dan
+  `hris.short_handover_settlements (source, payment_id, voided_at)`.
+- Tanpa migrasi hris: kurang serah BO memakai kunci yang sama dengan Terima Uang lama (`TRUCK`/`SELF` + id cara bayar), jadi
+  Potongan Lain dan catatan tindak lanjut tersambung tanpa kolom baru.
+
+### Perubahan HRIS
+
+- `short-handovers.ts` `shortRows`: gabungan pemeriksaan Terima Uang lama + baris BO `kind = 'CASH'`, `cash < paid`; cara bayar
+  yang masih punya pemeriksaan lama tidak dibaca dua kali. Catatan baris "Diterima Finance di BO UD-…".
+- `money-checks.ts`: `paymentLock` (dipakai koreksi cara bayar truk & antar sendiri), `shortHandoverSummary` ikut baris BO.
+- Halaman `/logistics/money-checks`: judul baru, selalu tab Selisih. Pemeriksaan Titipan Toko pindah ke `/logistics/store-deposits`.
+- Beranda: kartu "uang toko belum diperiksa" & "nota belum masuk POS" dihapus; kartu titipan menuju Titipan Toko. Dashboard
+  Logistik: baris "Uang toko belum diperiksa" & "Nota belum masuk POS" dihapus.
+- Menu hub label + NewBadge `/logistics/money-checks` (tanggal staging, diganti tanggal rilis produksi). Fragment HRIS.
+
+### Belum / tahap 5
+
+- Laporan Logistik (angka "Terperiksa" dan "Belum diperiksa") masih membaca Terima Uang lama → sesudah rilis "Belum diperiksa"
+  terus bertambah. Putuskan di tahap 5: baca penerimaan BO, atau hapus baris itu.
+- "Perlu dicatat di kasir" daftar uang toko hanya dari pemeriksaan lama (akan kosong sendiri). Halaman Kurang Serah belum punya
+  Panduan HRIS (tawarkan ke owner). API simpan pemeriksaan Terima Uang lama masih ada (tanpa tombol di layar).
+
+### Uji
+
+- HRIS `money-checks.integration.test.ts` (7 tes, termasuk tahap 4) + `store-payments` + `self-delivery-money` lulus di DB lokal.
+- BO `driver-money.integration.test.ts` 6/6 (termasuk Batalkan ditolak bila ganti tunai HRIS masih berlaku).
+- Tes role (CI): bo_app hanya kolom penanda, hris_app membaca view tanpa petshop.

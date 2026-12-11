@@ -283,7 +283,7 @@ export const NEW_FEATURES: Record<string, string> = {
   '/logistics/self-delivery/office': '2026-12-02',
   'fitur/beranda-antar-sendiri': '2026-12-02', // kartu Beranda: antar belum kembali, Gagal perlu keputusan, tunai belum diterima
   'fitur/antar-sendiri-uang': '2026-12-02', // Lapor masalah + Koreksi cara bayar di tujuan antar sendiri
-  '/logistics/money-checks': '2026-12-02', // Terima Uang: periksa uang trip per nota, selisih, tanda pelunasan POS
+  '/logistics/money-checks': '2026-12-11', // Kurang Serah Uang Driver (dulu Terima Uang): kurang serah dari penerimaan BO › Uang Driver
   'fitur/uang-toko-antar-sendiri': '2026-12-02', // Uang dari Toko memuat antar sendiri (saringan sumber + cabang)
   'fitur/rincian-retur': '2026-12-02', // nama + jumlah + satuan barang retur di Lapor masalah // Pasang titik / Laporkan titik salah di kunjungan, tab Titik menunggu, kartu Titik toko, Buka peta, jarak Terkirim
   // LT5a Bensin + Dashboard + Di luar titik (tayang staging 2026-11-06)

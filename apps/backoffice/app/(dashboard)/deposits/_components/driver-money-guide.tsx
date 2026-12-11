@@ -178,7 +178,7 @@ const STEPS: GuideStep[] = [
     body: (
       <>
         <p>Bila uang yang dihitung lebih kecil, selisihnya tercatat sebagai <strong>kurang serah atas nama pembawa uang</strong> (driver). Piutang nota toko tetap <strong>lunas penuh</strong>, karena toko sudah membayar ke driver.</p>
-        <p>Kurang serah ditindaklanjuti di HRIS (ganti tunai atau potongan lewat pengesahan). Gaji <strong>tidak</strong> dipotong otomatis.</p>
+        <p>Kurang serah otomatis muncul di <strong>HRIS › Logistik › Kurang Serah Uang Driver</strong> dan di Beranda HRIS bagian HR & Finance. Di sana HR mengajukan Potongan Lain (disahkan Owner/GM), Finance mencatat ganti tunai, atau Owner/GM menyatakan tidak dipotong. Gaji <strong>tidak</strong> dipotong otomatis.</p>
       </>
     ),
   },
@@ -254,6 +254,8 @@ const STEPS: GuideStep[] = [
     body: (
       <>
         <p>Bila salah hitung atau salah Tempat Uang, <strong>Owner/GM</strong> menekan <strong>Batalkan</strong> dan mengisi alasan. Pelunasan nota dibatalkan (piutang terbuka lagi), uang dibalik dari Tempat Uang, pelunasan otomatis utang antar cabang ikut dibalik, dan trip kembali ke Belum diterima untuk diterima ulang dengan angka benar.</p>
+        <p>Penerimaan tunai yang kurang serahnya <strong>sudah ditindaklanjuti di HRIS</strong> (Potongan Lain menunggu/berjalan, ganti tunai, atau tidak dipotong) tidak bisa dibatalkan. Batalkan atau tolak tindak lanjut itu dulu di HRIS, baru tekan Batalkan di sini.</p>
+        <p>Selama penerimaan masih berlaku, cara bayar toko itu juga tidak bisa dikoreksi di Logistik HRIS.</p>
         <p>Untuk <strong>transfer</strong>: pelunasan nota dibatalkan dan transfernya keluar dari antrean Non-tunai. Bila baris Non-tunai itu sudah dicek, baris itu bertanda angka berubah — periksa lagi di tab Non-tunai.</p>
         <p>Tidak ada data yang dihapus; semua tercatat di Log Aktivitas.</p>
       </>

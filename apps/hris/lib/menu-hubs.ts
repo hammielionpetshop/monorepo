@@ -478,7 +478,7 @@ export const LOGISTICS_HUBS: MenuHub[] = [
     description: 'Uang yang dibawa driver dari toko, penerimaannya di kantor, titipan toko, dan daftar yang perlu dicatat di kasir.',
     tabs: [
       { label: 'Uang dari Toko', links: [{ href: '/logistics/store-money', label: 'Uang dari Toko', action: 'logistics.store_payment.view' }] },
-      { label: 'Terima Uang', links: [{ href: '/logistics/money-checks', label: 'Terima Uang', action: ['logistics.money_check.do', 'logistics.store_payment.view', 'other_deduction.propose'] }] },
+      { label: 'Kurang Serah Uang Driver', links: [{ href: '/logistics/money-checks', label: 'Kurang Serah Uang Driver', action: ['logistics.money_check.do', 'logistics.store_payment.view', 'other_deduction.propose'] }] },
       { label: 'Titipan Toko', links: [{ href: '/logistics/store-deposits', label: 'Titipan Toko', action: ['logistics.money_check.do', 'logistics.store_payment.view'] }] },
       { label: 'Perlu dicatat di kasir', links: [{ href: '/logistics/cashier-entries', label: 'Perlu dicatat di kasir', action: 'logistics.note_cut.decide' }] },
     ],

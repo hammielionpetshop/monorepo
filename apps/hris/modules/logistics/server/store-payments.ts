@@ -17,7 +17,7 @@ import { FORBIDDEN, accountsOf, fail, isUniqueViolation, peopleNames, type Execu
 import { kasirRecordHints } from './kasir-records';
 import { visitNoteItems } from './note-items';
 import { runningForCrew } from './driver-trip';
-import { CHECKED_LOCK, paymentChecked } from './money-checks';
+import { paymentLock } from './money-checks';
 import { canCorrectSelf } from './self-delivery-money';
 
 // Uang dan laporan di toko (spec LT1 §13.2, §13.5, LT1b-3). Piutang kasir dibaca lewat view logistics.pos_customer_debts.
@@ -430,7 +430,8 @@ export async function correctPayment(
     return fail(403, 'Awak hanya bisa mengoreksi cara bayar selama trip berjalan dan belum Menuju Garasi; sesudahnya oleh Kepala Gudang, Pemilik, atau GM.');
   }
   if (current.billAmount === 0) return fail(409, 'Kunjungan ini tidak punya tagihan.');
-  if (await paymentChecked('TRUCK', current.id)) return fail(409, CHECKED_LOCK);
+  const locked = await paymentLock('TRUCK', current.id);
+  if (locked) return fail(409, locked);
   const reason = (input.reason ?? '').replace(/\s+/g, ' ').trim().slice(0, 500);
   const problem = reasonProblem(reason);
   if (problem) return fail(400, problem);

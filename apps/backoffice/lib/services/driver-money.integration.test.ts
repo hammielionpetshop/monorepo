@@ -150,6 +150,22 @@ describe('Uang Driver — Terima tunai', () => {
     expect(again.shortfallAmount).toBe(0)
   })
 
+  it('tahap 4: Batalkan ditolak selama kurang serahnya sudah ditindaklanjuti di HRIS', async () => {
+    const a = await makeNota(branchA, 120_000)
+    const tripId = await makeTrip([{ ...a, branchId: branchA, bill: 120_000 }])
+    const receipt = await receiveDriverCash({ tripId, moneyPlaceId: brankas, receivedAmount: 100_000 }, finance)
+    const [line] = await db.select().from(driverMoneyReceiptLines).where(eq(driverMoneyReceiptLines.receiptId, receipt.id))
+    const [note] = (await db.execute(sql`
+      INSERT INTO hris.short_handover_settlements (source, payment_id, kind, amount, note, recorded_by_account_id)
+      VALUES (${line.source}, ${line.paymentId}, 'CASH_REPLACED', 20000, 'uji tahap 4', 1) RETURNING id`)) as { id: number }[]
+    await expect(cancelDriverMoneyReceipt(receipt.id, 'salah hitung', owner)).rejects.toThrow(/diganti tunai/)
+    await db.execute(sql`UPDATE hris.short_handover_settlements SET voided_at = now(), voided_by_account_id = 1, void_reason = 'uji'
+      WHERE id = ${note.id}`)
+    await cancelDriverMoneyReceipt(receipt.id, 'salah hitung', owner)
+    const [r] = await db.select().from(driverMoneyReceipts).where(eq(driverMoneyReceipts.id, receipt.id))
+    expect(r.status).toBe('CANCELLED')
+  })
+
   it('menahan trip bila nota sudah dilunasi di kasir (tidak dobel)', async () => {
     const a = await makeNota(branchA, 100_000)
     await db.update(customerDebts).set({ paidAmount: 100_000, remainingAmount: 0, status: 'PAID' }).where(eq(customerDebts.id, a.debtId))

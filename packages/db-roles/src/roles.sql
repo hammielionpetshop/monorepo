@@ -117,6 +117,14 @@ BEGIN
     EXECUTE format('GRANT USAGE ON SCHEMA hris TO %I', prefix || 'bo_app');
     EXECUTE format('GRANT SELECT (id, name) ON hris.employees TO %I', prefix || 'bo_app');
   END IF;
+  -- Uang Driver tahap 4: Batalkan penerimaan ditolak bila kurang serahnya sudah ditindaklanjuti di HRIS. bo_app hanya
+  -- membaca kolom penanda (sumber, cara bayar, status), tanpa nominal / nama / alasan.
+  IF to_regclass('hris.other_deductions') IS NOT NULL THEN
+    EXECUTE format('GRANT SELECT (money_check_source, money_check_payment_id, status) ON hris.other_deductions TO %I', prefix || 'bo_app');
+  END IF;
+  IF to_regclass('hris.short_handover_settlements') IS NOT NULL THEN
+    EXECUTE format('GRANT SELECT (source, payment_id, voided_at) ON hris.short_handover_settlements TO %I', prefix || 'bo_app');
+  END IF;
 
   FOREACH role_name IN ARRAY ARRAY['bo_app', 'order_app', 'hris_app', 'finance_app'] LOOP
     EXECUTE format('GRANT CONNECT ON DATABASE %I TO %I', current_database(), prefix || role_name);

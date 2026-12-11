@@ -36,16 +36,31 @@ async function shortRows(executor: Executor, only: ShortKey | null): Promise<Sho
   const filter = only
     ? sql`and source = ${only.source} and coalesce(visit_payment_id, self_payment_id) = ${only.paymentId}`
     : sql`and (checked_at at time zone 'Asia/Jakarta')::date >= ${from}::date`;
+  const boFilter = only ? sql`and b.source = ${only.source} and b.payment_id = ${only.paymentId}` : sql``;
+  // Uang Driver tahap 4: kurang serah tunai yang dicatat Finance di BO › Setoran › Uang Driver (penerimaan berlaku) dibaca per
+  // cara bayar toko yang sama dengan Terima Uang lama, jadi Potongan Lain / ganti tunai / tidak dipotong tetap tersambung.
+  // Cara bayar yang masih punya pemeriksaan Terima Uang lama tidak dibaca dua kali.
   const rows = await executor.execute<{
     source: CheckSource; payment_id: number; total: number; checked_at: string; responsible: number;
     lines: { number: string; reported: number; actual: number; note: string | null }[];
   }>(sql`
-    select source, coalesce(visit_payment_id, self_payment_id) as payment_id, sum(reported_amount - actual_amount)::int as total,
-      min(checked_at) as checked_at, max(responsible_employee_id) as responsible,
-      json_agg(json_build_object('number', note_number, 'reported', reported_amount, 'actual', actual_amount, 'note', note) order by id) as lines
-    from logistics.money_checks
-    where voided_at is null and responsible_employee_id is not null and actual_amount < reported_amount ${filter}
-    group by 1, 2 order by min(checked_at)`);
+    select * from (
+      select source, coalesce(visit_payment_id, self_payment_id) as payment_id, sum(reported_amount - actual_amount)::int as total,
+        min(checked_at) as checked_at, max(responsible_employee_id) as responsible,
+        json_agg(json_build_object('number', note_number, 'reported', reported_amount, 'actual', actual_amount, 'note', note) order by id) as lines
+      from logistics.money_checks
+      where voided_at is null and responsible_employee_id is not null and actual_amount < reported_amount ${filter}
+      group by 1, 2
+      union all
+      select b.source, b.payment_id, sum(b.paid_amount - b.cash_amount)::int, min(b.created_at), max(b.carrier_employee_id),
+        json_agg(json_build_object('number', b.trx_number, 'reported', b.paid_amount, 'actual', b.cash_amount,
+          'note', 'Diterima Finance di BO ' || b.receipt_number) order by b.id)
+      from logistics.pos_driver_money_lines b
+      where b.kind = 'CASH' and b.cash_amount < b.paid_amount and b.carrier_employee_id is not null ${boFilter}
+        and not exists (select 1 from logistics.money_checks m where m.voided_at is null and m.source = b.source
+          and coalesce(m.visit_payment_id, m.self_payment_id) = b.payment_id)
+      group by 1, 2
+    ) x order by checked_at`);
   return rows.map((r) => ({
     source: r.source, paymentId: Number(r.payment_id), total: Number(r.total), checkedAt: new Date(r.checked_at), responsibleId: Number(r.responsible),
     lines: r.lines.map((l) => ({ number: l.number, reported: Number(l.reported), actual: Number(l.actual), note: l.note })),

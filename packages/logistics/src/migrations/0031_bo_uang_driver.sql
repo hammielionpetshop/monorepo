@@ -44,3 +44,15 @@ CREATE VIEW logistics.bo_driver_money AS
 --> statement-breakpoint
 CREATE TRIGGER bo_driver_money_read_only INSTEAD OF INSERT OR UPDATE OR DELETE ON logistics.bo_driver_money
   FOR EACH ROW EXECUTE FUNCTION logistics.reject_pos_view_write();
+--> statement-breakpoint
+-- Uang Driver tahap 4: HRIS membaca penerimaan BO yang berlaku per nota (kurang serah tunai atas nama pembawa, kunci koreksi
+-- cara bayar). Hanya baris yang belum dilepas dari penerimaan ACTIVE; kurang serah = paid_amount - cash_amount (kind CASH).
+CREATE VIEW logistics.pos_driver_money_lines AS
+  SELECT l.id, l.receipt_id, r.receipt_number, r.kind, l.source, l.payment_id, l.transaction_id, l.trx_number, l.store,
+    l.paid_amount, l.cash_amount, r.carrier_employee_id, r.trip_number, (r.created_at AT TIME ZONE 'UTC') AS created_at
+  FROM petshop.driver_money_receipt_lines l
+  JOIN petshop.driver_money_receipts r ON r.id = l.receipt_id
+  WHERE r.status = 'ACTIVE' AND l.released_at IS NULL;
+--> statement-breakpoint
+CREATE TRIGGER pos_driver_money_lines_read_only INSTEAD OF INSERT OR UPDATE OR DELETE ON logistics.pos_driver_money_lines
+  FOR EACH ROW EXECUTE FUNCTION logistics.reject_pos_view_write();

@@ -11,3 +11,4 @@
 
 - Finance: Saldo Tempat Uang & Arus Uang membaca baris baru **Uang driver**; Utang Antar Cabang dan Setoran vs Untung membaca pelunasan otomatis dari Uang Driver, dan kurang serah driver masuk baris selisih.
 - Pelunasan piutang yang berasal dari Uang Driver tidak bisa dibatalkan satu per satu dari halaman pelanggan; batalkan lewat Setoran › Uang Driver.
+- Uang Driver: kurang serah tunai otomatis muncul di HRIS › Logistik › Kurang Serah Uang Driver untuk ditindaklanjuti. Penerimaan yang kurang serahnya sudah ditindaklanjuti di HRIS tidak bisa dibatalkan sebelum tindak lanjut itu dibatalkan. Panduan Uang Driver ikut diperbarui.

@@ -312,4 +312,34 @@ describe.skipIf(!ADMIN_URL)('LT4a: Terima Uang', () => {
     const [logged] = await sql`select action, after from hris.audit_events where entity = 'logistics_report'`;
     expect(logged).toMatchObject({ action: 'DOWNLOAD', after: { tab: 'trip', from: '2026-10-26', to: '2026-11-25' } });
   });
+
+  it('Uang Driver tahap 4: kurang serah dari penerimaan BO tampil di Selisih & ringkasan, cara bayarnya terkunci', async () => {
+    const { paymentLock, shortHandoverSummary } = await import('./money-checks');
+    const finance = await actorOf(ids.finance);
+    const before = await shortHandoverSummary();
+    const [receipt] = await sql`insert into petshop.driver_money_receipts (receipt_number, kind, trip_number, carrier_employee_id)
+      values ('UD-261106-01', 'CASH', 'TR-261106-1', ${ids.driver}) returning id`;
+    await sql`insert into petshop.driver_money_receipt_lines (receipt_id, source, payment_id, store, transaction_id, trx_number, paid_amount, cash_amount)
+      values (${receipt.id}, 'TRUCK', 990001, 'Toko Uji BO', ${pos.a}, 'TRX-BO-1', 100000, 70000),
+             (${receipt.id}, 'TRUCK', 990001, 'Toko Uji BO', ${pos.b}, 'TRX-BO-2', 50000, 50000)`;
+    // Transfer tidak pernah jadi kurang serah driver, tetapi tetap mengunci koreksi cara bayarnya.
+    const [transfer] = await sql`insert into petshop.driver_money_receipts (receipt_number, kind, trip_number, carrier_employee_id)
+      values ('UD-261106-02', 'TRANSFER', 'TR-261106-1', ${ids.driver}) returning id`;
+    await sql`insert into petshop.driver_money_receipt_lines (receipt_id, source, payment_id, store, transaction_id, trx_number, paid_amount, cash_amount)
+      values (${transfer.id}, 'SELF', 990002, 'Toko Transfer', ${pos.a}, 'TRX-BO-3', 80000, 60000)`;
+    const short = (await lg.moneyCheckScreen(finance, 'DIFF'))!.shorts.find((v) => v.key === 'TRUCK-990001');
+    expect(short).toMatchObject({ person: 'Dedi', state: 'OPEN', summary: { total: 30000, left: 30000 } });
+    expect(short!.lines).toEqual([
+      { number: 'TRX-BO-1', reported: 100000, actual: 70000, note: 'Diterima Finance di BO UD-261106-01' },
+    ]);
+    expect((await lg.moneyCheckScreen(finance, 'DIFF'))!.shorts.some((v) => v.key === 'SELF-990002')).toBe(false);
+    expect(await shortHandoverSummary()).toEqual({ count: before.count + 1, total: before.total + 30000 });
+    expect(await paymentLock('TRUCK', 990001)).toContain('UD-261106-01');
+    expect(await paymentLock('SELF', 990002)).toContain('UD-261106-02');
+    // Penerimaan dibatalkan di BO: baris dilepas → kurang serah & kunci hilang.
+    await sql`update petshop.driver_money_receipts set status = 'CANCELLED' where id in (${receipt.id}, ${transfer.id})`;
+    expect((await lg.moneyCheckScreen(finance, 'DIFF'))!.shorts.some((v) => v.key === 'TRUCK-990001')).toBe(false);
+    expect(await paymentLock('TRUCK', 990001)).toBeNull();
+    expect(await shortHandoverSummary()).toEqual(before);
+  });
 });
