@@ -138,7 +138,12 @@ export function PrepScreen({ data, filter }: { data: Data; filter: Filter }) {
             </nav>
           )}
           {!data.start && <Alert tone="warn">Tanggal mulai Siapkan Kiriman belum diatur di Pengaturan; daftar Belum disiapkan kosong.</Alert>}
-          {!data.canWork && <p className="text-sm text-ink-muted">Anda hanya melihat {branch.name}. Untuk ikut menyiapkan, tekan Perbantuan.</p>}
+          {!data.canWork && (
+            <p className="text-sm text-ink-muted">
+              {data.waiting.some((n) => n.canStart) ? <>Di {branch.name} Anda hanya menyiapkan nota yang Anda antar (Diantar kurir cabang).</> : <>Anda hanya melihat {branch.name}.</>}
+              {' '}Untuk ikut menyiapkan nota Truk, tekan Perbantuan.
+            </p>
+          )}
           <nav className="flex flex-wrap gap-1" aria-label="Tab Siapkan Kiriman">
             {TABS.map((t) => {
               const count = t === 'WAITING' ? data.counts?.WAITING : t === 'DRAFT' ? data.counts?.DRAFT : null;
@@ -163,7 +168,7 @@ export function PrepScreen({ data, filter }: { data: Data; filter: Filter }) {
           </form>
 
           {filter.tab === 'WAITING' ? (
-            !data.waiting.length ? <EmptyState title="Semua nota Truk sudah disiapkan." /> : (
+            !data.waiting.length ? <EmptyState title="Semua nota sudah disiapkan." /> : (
               <ul className="space-y-2">
                 {data.waiting.map((n) => (
                   <li key={n.transactionId}>
@@ -171,10 +176,16 @@ export function PrepScreen({ data, filter }: { data: Data; filter: Filter }) {
                       <p className="inline-flex flex-wrap items-center gap-1">
                         <Badge tone="warn">Belum disiapkan</Badge>
                         <span className="font-medium">{n.store}</span>
+                        {n.courier && (
+                          <span className="inline-flex items-center gap-1">
+                            <Badge tone="info">Diantar kurir cabang · {n.courier}</Badge>
+                            <NewBadge feature="fitur/siapkan-kiriman-kurir" />
+                          </span>
+                        )}
                       </p>
                       <p className="text-sm text-ink-muted">{n.trxNumber} · {n.trxOn} {n.at} · <span className="tabular-nums">{rupiah(n.amount)}</span></p>
                       <div className="flex flex-wrap gap-2">
-                        {data.canWork && <Button className="min-h-12" disabled={busy} onClick={() => start(n)}>Mulai siapkan</Button>}
+                        {n.canStart && <Button className="min-h-12" disabled={busy} onClick={() => start(n)}>Mulai siapkan</Button>}
                         {data.canClose && <Button variant="secondary" disabled={busy} onClick={() => setClosing(n)}>Tutup tanpa foto</Button>}
                       </div>
                     </Card>
@@ -221,9 +232,9 @@ export function PrepScreen({ data, filter }: { data: Data; filter: Filter }) {
   );
 }
 
-/** Cari dan pilih nota Truk toko yang sama yang belum disiapkan (Tambah nota toko ini). */
-function NotePicker({ branchId, customerId, chosen, onChange }: {
-  branchId: number; customerId: number; chosen: CandidateNote[]; onChange: (notes: CandidateNote[]) => void;
+/** Cari dan pilih nota toko yang sama yang belum disiapkan (Tambah nota toko ini): Truk, atau kurir cabang pengantar yang sama. */
+function NotePicker({ branchId, customerId, reportId, chosen, onChange }: {
+  branchId: number; customerId: number; reportId: number; chosen: CandidateNote[]; onChange: (notes: CandidateNote[]) => void;
 }) {
   const [q, setQ] = useState('');
   const [rows, setRows] = useState<CandidateNote[]>([]);
@@ -233,7 +244,7 @@ function NotePicker({ branchId, customerId, chosen, onChange }: {
     let stop = false;
     const timer = setTimeout(async () => {
       setLoading(true);
-      const params = new URLSearchParams({ branch: String(branchId), customer: String(customerId) });
+      const params = new URLSearchParams({ branch: String(branchId), customer: String(customerId), report: String(reportId) });
       if (q.trim()) params.set('q', q.trim());
       try {
         const res = await fetch(`/api/logistics/load-reports?${params}`, { cache: 'no-store' });
@@ -254,7 +265,7 @@ function NotePicker({ branchId, customerId, chosen, onChange }: {
       stop = true;
       clearTimeout(timer);
     };
-  }, [branchId, q, customerId]);
+  }, [branchId, q, customerId, reportId]);
   const picked = new Set(chosen.map((n) => n.transactionId));
   function toggle(note: CandidateNote) {
     onChange(picked.has(note.transactionId) ? chosen.filter((n) => n.transactionId !== note.transactionId) : [...chosen, note]);
@@ -384,6 +395,7 @@ export function LoadReportDetailScreen({ report }: { report: Detail }) {
           <span className="text-sm text-ink-muted">· {report.branch}</span>
         </p>
         {(report.address || report.phone) && <p className="text-sm text-ink-muted">{[report.address, report.phone].filter(Boolean).join(' · ')}</p>}
+        {report.courier && <p className="text-sm"><Badge tone="info">Diantar kurir cabang · {report.courier}</Badge></p>}
         <p className="text-sm">
           Penanggung jawab: <b>{report.holder}</b>{report.holderHelpFrom && <> (bantuan dari {report.holderHelpFrom})</>}
           {report.holderSince && <span className="text-ink-muted"> · sejak {report.holderSince}</span>}
@@ -409,7 +421,7 @@ export function LoadReportDetailScreen({ report }: { report: Detail }) {
                 <b>{n.trxNumber}</b> · <span className="tabular-nums">{rupiah(n.amount)}</span>
                 {n.kasirAmount != null && n.kasirAmount !== n.amount && <> · <Badge tone="warn">kasir sekarang {rupiah(n.kasirAmount)}</Badge></>}
                 {n.voided && <> · <Badge tone="danger">batal di kasir</Badge></>}
-                {n.notTruck && !n.voided && <> · <Badge tone="warn">cara kirim di kasir bukan Truk lagi</Badge></>}
+                {n.notTruck && !n.voided && <> · <Badge tone="warn">cara kirim di kasir sudah diubah</Badge></>}
               </span>
               {report.canEditDraft && report.notes.length > 1 && (
                 <Button size="sm" variant="secondary" disabled={busy} onClick={() => send({ action: 'release_note', reportId: report.id, noteId: n.id }, 'Nota dilepas.')}>Lepas</Button>
@@ -418,7 +430,7 @@ export function LoadReportDetailScreen({ report }: { report: Detail }) {
           ))}
         </ul>
         {report.notes.some((n) => n.voided || n.notTruck) && report.status === 'DRAFT' && (
-          <p className="text-sm text-ink-muted">Nota batal atau bukan Truk lagi di kasir: tekan Batal siapkan (alasan) atau Lepas nota itu.</p>
+          <p className="text-sm text-ink-muted">Nota batal atau cara kirimnya diubah di kasir: tekan Batal siapkan (alasan) atau Lepas nota itu.</p>
         )}
         {report.canEditDraft && <Button size="sm" variant="secondary" onClick={() => { setExtra([]); setAddNotes(true); }}>Tambah nota toko ini</Button>}
       </section>
@@ -484,7 +496,7 @@ export function LoadReportDetailScreen({ report }: { report: Detail }) {
         open={addNotes} onClose={() => setAddNotes(false)} title={`Tambah nota ${report.store}`}
         footer={<><Button variant="secondary" disabled={busy} onClick={() => setAddNotes(false)}>Batal</Button><Button loading={busy} data-check-required onClick={async () => { if (extra.length && await send({ action: 'add_notes', reportId: report.id, transactionIds: extra.map((n) => n.transactionId) }, 'Nota ditambahkan.')) setAddNotes(false); }}>Tambah</Button></>}
       >
-        <NotePicker branchId={report.branchId} customerId={report.customerId} chosen={extra} onChange={setExtra} />
+        <NotePicker branchId={report.branchId} customerId={report.customerId} reportId={report.id} chosen={extra} onChange={setExtra} />
       </Dialog>
       <ReasonDialog
         open={cancelOpen} title="Batal siapkan" confirm="Batal siapkan" danger busy={busy}

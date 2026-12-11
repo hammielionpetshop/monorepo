@@ -1,6 +1,6 @@
 import { hasAction, type Actor } from '@/modules/access';
 import { advanceAttention } from '@/modules/advances';
-import { followupAttention, kasirChangeAttention, logisticsAttention, logisticsQueueAges, moneyCheckAttention, openReportCount, pendingEndReports, pendingNoteCounts, pendingPointCount, returnedGoodsWaiting, selfCashWaitingCount, selfDeliveryAttention, shortHandoverAttention, unrecordedCounts, depositAttention, droppedAttention } from '@/modules/logistics';
+import { followupAttention, kasirChangeAttention, logisticsAttention, prepAttention, logisticsQueueAges, moneyCheckAttention, openReportCount, pendingEndReports, pendingNoteCounts, pendingPointCount, returnedGoodsWaiting, selfCashWaitingCount, selfDeliveryAttention, shortHandoverAttention, unrecordedCounts, depositAttention, droppedAttention } from '@/modules/logistics';
 import { absenceAttention, clarificationAttention, dayOffAttention, overtimeAttention, pendingReviewCount } from '@/modules/attendance';
 import { listPromotionQueue, todayWib } from '@/modules/employees';
 import { missingSalaryCount, myPayAttention, objectionAttention, overpayAttention, rupiah, slipCloseAttention, tripWageAttention, unloadingAttention, unpaidSlipAttention, weeklyPayCard } from '@/modules/payroll';
@@ -22,7 +22,7 @@ function days(n: number) {
  * Belum disaring per web (HRIS / Logistik); penyaringan milik pemanggil.
  */
 export async function attentionCards(actor: Actor | null): Promise<{ mine: AttentionCard[]; system: AttentionCard[] }> {
-  const [waiting, promotion, reviews, dayOff, absence, clarify, overtime, missingSalary, myPay, objection, advance, logistics, tripWages, weeklyPay, unloading, overpayLate, followup, pendingStorePoints, openStoreReports, goodsWaiting, pendingNotes, unrecorded, kasirChanged, selfAttention, selfCash, moneyCheck, shortHandover, deposits, unread, ages, slipClose, unpaidSlips, endReports, taskAfter, taskReview, taskDue, taskRoutine, rackNoPic, flagged, unfinalized, promoReview, promoNoRate, dropped] = await Promise.all([
+  const [waiting, promotion, reviews, dayOff, absence, clarify, overtime, missingSalary, myPay, objection, advance, logistics, tripWages, weeklyPay, unloading, overpayLate, followup, pendingStorePoints, openStoreReports, goodsWaiting, pendingNotes, unrecorded, kasirChanged, selfAttention, selfCash, moneyCheck, shortHandover, deposits, unread, ages, slipClose, unpaidSlips, endReports, taskAfter, taskReview, taskDue, taskRoutine, rackNoPic, flagged, unfinalized, promoReview, promoNoRate, dropped, prep] = await Promise.all([
     waitingSummary(actor),
     hasAction(actor, 'training_promotion.decide') ? listPromotionQueue(actor) : null,
     pendingReviewCount(actor),
@@ -66,6 +66,7 @@ export async function attentionCards(actor: Actor | null): Promise<{ mine: Atten
     promoReviewAttention(actor),
     noRateAttention(actor),
     droppedAttention(actor),
+    prepAttention(actor),
 ]);
 
   const mine: AttentionCard[] = [];
@@ -226,6 +227,19 @@ export async function attentionCards(actor: Actor | null): Promise<{ mine: Atten
   if (selfAttention?.late) mine.push({ key: 'self-late', title: `${selfAttention.late} antar sendiri belum kembali`, detail: 'Lewat 23.59 hari mulainya: Tutup atau Alihkan PJ', href: '/logistics/self-delivery/office?tab=LATE', tone: 'danger', badge: 'fitur/beranda-antar-sendiri' });
   if (selfAttention?.failed) mine.push({ key: 'self-failed', title: `${selfAttention.failed} antar sendiri Gagal perlu keputusan`, detail: 'Kirim ulang atau Batal kirim', href: '/logistics/self-delivery/office?tab=FAILED', tone: 'danger', badge: 'fitur/beranda-antar-sendiri', queue: ages.failedOld ? { kind: 'delivery-failed', oldestAt: ages.failedOldestAt } : undefined });
   if (selfAttention?.cashLate) mine.push({ key: 'self-cash-late', title: `${selfAttention.cashLate} tunai antar sendiri belum diterima lewat hari`, href: '/logistics/self-delivery/office?tab=CASH', tone: 'danger', badge: 'fitur/beranda-antar-sendiri' });
+  // Siapkan Kiriman (Tahap 3, owner 11 Des 2026): tanpa tanda merah; hilang sendiri sesudah Sudah siap.
+  if (prep?.waiting) {
+    mine.push({
+      key: 'prep-waiting', title: `${prep.waiting} nota belum disiapkan`,
+      detail: `Siapkan Kiriman ${prep.branches.join(', ')}: tekan Mulai siapkan, foto nota dan barang${prep.mine ? ` · ${prep.mine} sedang Anda siapkan` : ''}`,
+      href: '/logistics/load-reports', badge: 'fitur/beranda-siapkan-kiriman',
+    });
+  } else if (prep?.mine) {
+    mine.push({
+      key: 'prep-mine', title: `${prep.mine} kiriman sedang Anda siapkan`, detail: 'Lengkapi foto nota dan barang, lalu tekan Sudah siap',
+      href: '/logistics/load-reports?tab=DRAFT', badge: 'fitur/beranda-siapkan-kiriman',
+    });
+  }
   if (selfCash) mine.push({ key: 'self-cash', title: `${selfCash} tunai antar sendiri menunggu diterima`, detail: 'Hitung, masukkan laci, lalu Sudah diterima', href: '/logistics/self-delivery', badge: 'fitur/beranda-antar-sendiri', queue: { kind: 'self-cash' } });
   if (goodsWaiting) mine.push({ key: 'returned-goods', title: `${goodsWaiting} barang kembali belum diterima`, detail: 'Tidak terkirim dan retur yang ikut pulang di truk', href: '/logistics/returned-goods', tone: 'danger', badge: '/logistics/returned-goods', queue: { kind: 'returned-goods' } });
   if (pendingNotes?.red) mine.push({ key: 'pending-notes', title: `${pendingNotes.red} surat jalan tertunda terlalu lama`, detail: `Dari ${pendingNotes.total} yang tertunda`, href: '/logistics/delivery-notes/pending', tone: 'danger', badge: 'fitur/logistics-delivery-notes-pending' });

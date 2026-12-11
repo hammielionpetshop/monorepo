@@ -12,6 +12,10 @@ export const NEW_FEATURES: Record<string, string> = {
   // Siapkan Kiriman Tahap 1 (owner 11 Des 2026; tanggal = tayang staging, diganti tanggal rilis produksi)
   'fitur/status-siapkan-kiriman': '2026-12-11', // status Belum disiapkan / Sedang disiapkan / Sudah siap di Surat Jalan + rincian trip
   'fitur/perbantuan-siapkan-kiriman': '2026-12-11', // tombol Perbantuan di Siapkan Kiriman
+  // Siapkan Kiriman Tahap 3 (owner 11 Des 2026)
+  'fitur/beranda-siapkan-kiriman': '2026-12-11', // kartu Beranda nota belum disiapkan / kiriman yang sedang Anda siapkan
+  'fitur/siapkan-kiriman-kurir': '2026-12-11', // nota Diantar kurir cabang di Siapkan Kiriman, hanya untuk pengantarnya
+  'fitur/siap-barang-trip-saya': '2026-12-11', // status barang siap di Trip Saya saat Ambil barang
   // Logistik tahap 5: menu Logistik kantor 20 jadi 8, lima bertab (owner 9 Des 2026; tanggal = tayang staging)
   '/logistics/pengiriman': '2026-12-09',
   '/logistics/antar-cabang': '2026-12-11', // Siapkan Kiriman Tahap 1: menu samping jadi "Pengiriman Toko"

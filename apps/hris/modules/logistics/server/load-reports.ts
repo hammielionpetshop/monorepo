@@ -5,7 +5,7 @@ import { can, type Actor, type ServiceResult } from '@/modules/access';
 import { saveUpload } from '@/modules/files';
 import { settingOn } from '@/modules/settings';
 import {
-  LOAD_PHOTO_LABELS, LOAD_STATUS_LABELS, PREP_DELIVERY_METHOD, finishProblem, helpActive, noteProblem, notesProblem, photoProblem,
+  COURIER_DELIVERY_METHOD, LOAD_PHOTO_LABELS, LOAD_STATUS_LABELS, PREP_DELIVERY_METHOD, finishProblem, helpActive, noteProblem, notesProblem, photoProblem,
   type LoadPhotoKind, type LoadReportStatus, type PhotoCounts, type PrepState, type PrepTab,
 } from '../rules/load-reports';
 import { reasonProblem, wibClock, wibDate, type IsoDate } from '../rules/trip';
@@ -13,8 +13,9 @@ import { FORBIDDEN, fail, isUniqueViolation, peopleNames, type Executor } from '
 import { onDuty } from './self-delivery';
 
 // Siapkan Kiriman (dulu Laporan Muat Toko; spec LT1 §15.1, LT3a; owner 11 Des 2026): nota Truk cabang yang menyala masuk
-// daftar otomatis, karyawan cabang (penempatan atau Perbantuan) menyiapkan barang dan memfoto nota + barang. Hanya bukti dan
-// status: tidak menahan trip/driver dan tidak mengubah kasir.
+// daftar otomatis, karyawan cabang (penempatan atau Perbantuan) menyiapkan barang dan memfoto nota + barang. Nota "Diantar
+// kurir cabang" ikut daftar hanya untuk pengantar yang dipilih kasir (Tahap 3). Hanya bukti dan status: tidak menahan
+// trip/driver dan tidak mengubah kasir.
 
 const CREATE = 'logistics.load_report.create';
 const VIEW = 'logistics.load_report.view';
@@ -60,7 +61,7 @@ async function activeHelp(actor: Actor, now: Date, executor: Executor = db): Pro
   };
 }
 
-type WorkPlace = { branches: LoadBranch[]; ids: Set<number>; help: Awaited<ReturnType<typeof activeHelp>> };
+type WorkPlace = { branches: LoadBranch[]; ids: Set<number>; help: Awaited<ReturnType<typeof activeHelp>>; enabled: LoadBranch[] };
 
 /**
  * Cabang tempat pelaku boleh menyiapkan kiriman (owner 11 Des 2026): penempatannya sendiri, cabang Perbantuan yang berlaku,
@@ -71,86 +72,175 @@ async function workPlace(actor: Actor, now: Date = new Date(), executor: Executo
   const help = await activeHelp(actor, now, executor);
   const everywhere = actor.fullAccess || actor.grants.get(CREATE) === 'ALL';
   const branches = enabled.filter((b) => everywhere || b.id === actor.branchId || b.id === help?.branchId);
-  return { branches, ids: new Set(branches.map((b) => b.id)), help };
+  return { branches, ids: new Set(branches.map((b) => b.id)), help, enabled };
 }
+
+/** Nota kasir + pengantarnya (karyawan HRIS pasangan groomer kasir) untuk nota Diantar kurir cabang. */
+const COURIER_JOIN = sql`
+  left join logistics.pos_courier_sales k on k.id = s.id
+  left join hris.pos_groomer_links l on l.pos_groomer_id = k.courier_id and l.released_at is null and l.employee_id is not null
+  left join hris.employees ce on ce.id = l.employee_id`;
+
+type ReportCourier = { courier: boolean; people: number[] };
+
+/**
+ * Kiriman nota kurir cabang (Tahap 3)? Dihitung dari notanya (tanpa kolom baru): `people` = pengantar nota-nota itu menurut
+ * kasir saat ini. Kasir mengganti pengantar → pengantar baru ikut boleh mengerjakan.
+ */
+async function reportCourier(executor: Executor, reportId: number): Promise<ReportCourier> {
+  const rows = await executor.execute<{ delivery_method: string | null; employee_id: number | null }>(sql`
+    select s.delivery_method, l.employee_id from logistics.load_report_notes n
+    join logistics.pos_branch_sales s on s.id = n.transaction_id
+    ${COURIER_JOIN}
+    where n.report_id = ${reportId}`);
+  const couriers = rows.filter((r) => r.delivery_method === COURIER_DELIVERY_METHOD);
+  return { courier: couriers.length > 0, people: [...new Set(couriers.map((r) => r.employee_id).filter((v): v is number => v != null).map(Number))] };
+}
+
+/** Boleh mengerjakan kiriman: karyawan cabangnya (penempatan/Perbantuan/semua cabang), atau pengantar nota kurirnya. */
+const mayWork = (actor: Actor, report: Pick<ReportRow, 'branchId'>, work: WorkPlace, courier: ReportCourier) =>
+  work.ids.has(report.branchId) || (courier.people.includes(actor.personId) && work.enabled.some((b) => b.id === report.branchId));
 
 const canClose = (actor: Actor, branchId: number) => actor.fullAccess || can(actor, CLOSE, { branchId });
 
-function canSee(actor: Actor, report: Pick<ReportRow, 'branchId' | 'createdByAccountId' | 'holderAccountId'>, work: WorkPlace): boolean {
+function canSee(actor: Actor, report: Pick<ReportRow, 'branchId' | 'createdByAccountId' | 'holderAccountId'>, work: WorkPlace, courier?: ReportCourier): boolean {
   return can(actor, VIEW, { branchId: report.branchId }) || work.ids.has(report.branchId) || canClose(actor, report.branchId)
-    || report.createdByAccountId === actor.accountId || report.holderAccountId === actor.accountId;
+    || report.createdByAccountId === actor.accountId || report.holderAccountId === actor.accountId
+    || !!courier?.people.includes(actor.personId);
 }
 
 /** Cabang dari mana pelaku bekerja saat ini di cabang `branchId`: null = penempatan sendiri / hak semua cabang. */
 const helpFromOf = (actor: Actor, work: WorkPlace, branchId: number) =>
   work.help && work.help.branchId === branchId && actor.branchId !== branchId ? (work.help.fromBranchId ?? actor.branchId) : null;
 
-export type CandidateNote = { transactionId: number; trxNumber: string; customerId: number; store: string; amount: number; trxOn: string; at: string };
+export type CandidateNote = {
+  transactionId: number; trxNumber: string; customerId: number; store: string; amount: number; trxOn: string; at: string;
+  /** Nota Diantar kurir cabang: nama pengantar pilihan kasir; null = nota Truk. */
+  courier: string | null;
+  /** Pelaku boleh Mulai siapkan nota ini (Truk: karyawan cabang; kurir cabang: pengantarnya saja). */
+  canStart: boolean;
+};
 
-/** Nota Truk cabang ini sejak tanggal mulai yang belum disiapkan (tidak batal, belum dipakai kiriman lain yang berlaku). */
-async function waitingNotes(kasirBranchId: number, from: IsoDate, filter: { q?: string | null; customerId?: number | null; limit?: number } = {}) {
+/**
+ * Nota yang ikut daftar: Truk (`truck`), dan nota kurir cabang milik pengantar `couriers` ('ALL' = semua pengantar, untuk
+ * Kepala Toko/Kepala Gudang/Pemilik yang bisa Tutup tanpa foto; null = tidak ada).
+ */
+type WaitingScope = { truck: boolean; couriers: number | 'ALL' | null };
+
+const scopeSql = (scope: WaitingScope) => sql`(
+  ${scope.truck ? sql`s.delivery_method = ${PREP_DELIVERY_METHOD}` : sql`false`}
+  or (s.delivery_method = ${COURIER_DELIVERY_METHOD} and ${scope.couriers === 'ALL' ? sql`true` : scope.couriers == null ? sql`false` : sql`l.employee_id = ${scope.couriers}`}))`;
+
+/** Nota cabang ini sejak tanggal mulai yang belum disiapkan (tidak batal, belum dipakai kiriman lain yang berlaku). */
+async function waitingNotes(kasirBranchId: number, from: IsoDate, scope: WaitingScope, me: number | null, filter: { q?: string | null; customerId?: number | null; limit?: number } = {}) {
   const q = likeOf(filter.q);
-  const rows = await db.execute<{ id: number; trx_number: string; customer_id: number; name: string; payable_amount: number; trx_on: string; created_at: Date }>(sql`
-    select s.id, s.trx_number, s.customer_id, c.name, s.payable_amount, s.trx_on::text as trx_on, s.created_at
+  const rows = await db.execute<{
+    id: number; trx_number: string; customer_id: number; name: string; payable_amount: number; trx_on: string; created_at: Date;
+    delivery_method: string | null; courier_employee_id: number | null; courier_employee: string | null; courier_pos: string | null;
+  }>(sql`
+    select s.id, s.trx_number, s.customer_id, c.name, s.payable_amount, s.trx_on::text as trx_on, s.created_at, s.delivery_method,
+      l.employee_id as courier_employee_id, ce.name as courier_employee, k.courier_name as courier_pos
     from logistics.pos_branch_sales s
     join logistics.pos_customers c on c.id = s.customer_id
+    ${COURIER_JOIN}
     where s.branch_id = ${kasirBranchId} and s.trx_on >= ${from}::date and s.status not in ('VOIDED', 'PENDING_VOID')
-      and s.delivery_method = ${PREP_DELIVERY_METHOD}
+      and ${scopeSql(scope)}
       and not exists (select 1 from logistics.load_report_notes n where n.transaction_id = s.id and n.released_at is null)
       ${filter.customerId ? sql`and s.customer_id = ${filter.customerId}` : sql``}
       ${q ? sql`and (s.trx_number ilike ${q} or c.name ilike ${q})` : sql``}
-    order by s.created_at asc limit ${filter.limit ?? 300}`);
-  return rows.map((r): CandidateNote => ({
-    transactionId: Number(r.id), trxNumber: r.trx_number, customerId: Number(r.customer_id), store: r.name, amount: Number(r.payable_amount),
-    trxOn: r.trx_on, at: wibClock(new Date(r.created_at)),
-  }));
+    order by s.created_at asc, s.id asc limit ${filter.limit ?? 300}`);
+  return rows.map((r): CandidateNote => {
+    const courier = r.delivery_method === COURIER_DELIVERY_METHOD;
+    return {
+      transactionId: Number(r.id), trxNumber: r.trx_number, customerId: Number(r.customer_id), store: r.name, amount: Number(r.payable_amount),
+      trxOn: r.trx_on, at: wibClock(new Date(r.created_at)),
+      courier: courier ? r.courier_employee ?? (r.courier_pos ? `${r.courier_pos} (belum dipasangkan)` : 'Tanpa pengantar') : null,
+      canStart: courier ? me != null && r.courier_employee_id != null && Number(r.courier_employee_id) === me : scope.truck,
+    };
+  });
 }
 
-/** Nota yang boleh ditambahkan ke kiriman toko yang sama (tombol Tambah nota toko ini). */
-export async function candidateNotes(actor: Actor | null, branchId: number, filter: { q?: string | null; customerId?: number | null } = {}): Promise<CandidateNote[] | null> {
+/**
+ * Nota yang boleh ditambahkan ke kiriman toko yang sama (tombol Tambah nota toko ini): kiriman Truk menambah nota Truk
+ * (karyawan cabang), kiriman kurir cabang menambah nota kurir milik pengantar yang sama.
+ */
+export async function candidateNotes(
+  actor: Actor | null, branchId: number, filter: { q?: string | null; customerId?: number | null; reportId?: number | null } = {},
+): Promise<CandidateNote[] | null> {
   if (!actor) return null;
   const work = await workPlace(actor);
-  const branch = work.branches.find((b) => b.id === branchId);
+  const branch = work.enabled.find((b) => b.id === branchId);
   if (!branch) return null;
+  let scope: WaitingScope = { truck: true, couriers: null };
+  if (filter.reportId) {
+    const [report] = await db.select().from(loadReports).where(eq(loadReports.id, filter.reportId)).limit(1);
+    if (!report || report.branchId !== branchId) return null;
+    const courier = await reportCourier(db, report.id);
+    if (!mayWork(actor, report, work, courier)) return null;
+    if (courier.courier) scope = { truck: false, couriers: courier.people[0] ?? -1 };
+  } else if (!work.ids.has(branch.id)) return null;
   const from = await prepFrom(wibDate(new Date()));
   if (!from) return [];
-  return waitingNotes(branch.kasirBranchId, from, { ...filter, limit: 100 });
+  return waitingNotes(branch.kasirBranchId, from, scope, actor.personId, { q: filter.q, customerId: filter.customerId, limit: 100 });
 }
 
-/** Baca nota kasir yang dipilih dan periksa aturannya (dalam transaksi pemanggil). */
-async function checkedSales(tx: Executor, transactionIds: number[], kasirBranchId: number) {
+/**
+ * Baca nota kasir yang dipilih dan periksa aturannya (dalam transaksi pemanggil). `courier` = pengantar yang wajib untuk nota
+ * kurir cabang (lihat noteProblem); null = tidak diperiksa.
+ */
+async function checkedSales(tx: Executor, transactionIds: number[], kasirBranchId: number, courier: number | null) {
   const unique = [...new Set(transactionIds)];
-  const rows = await tx.execute<{ id: number; trx_number: string; branch_id: number; customer_id: number | null; payable_amount: number; status: string; trx_on: string; delivery_method: string | null }>(sql`
-    select id, trx_number, branch_id, customer_id, payable_amount, status, trx_on::text as trx_on, delivery_method
-    from logistics.pos_branch_sales where id in (${ids(unique)})`);
+  const rows = await tx.execute<{
+    id: number; trx_number: string; branch_id: number; customer_id: number | null; payable_amount: number; status: string; trx_on: string;
+    delivery_method: string | null; courier_employee_id: number | null;
+  }>(sql`
+    select s.id, s.trx_number, s.branch_id, s.customer_id, s.payable_amount, s.status, s.trx_on::text as trx_on, s.delivery_method,
+      l.employee_id as courier_employee_id
+    from logistics.pos_branch_sales s
+    ${COURIER_JOIN}
+    where s.id in (${ids(unique)})`);
   if (rows.length !== unique.length) return { ok: false as const, error: 'Ada nota yang tidak ditemukan di kasir (nota tanpa pelanggan tidak bisa dipakai).' };
   const from = await prepFrom(wibDate(new Date()), tx);
   for (const r of rows) {
     const problem = noteProblem({
       trxNumber: r.trx_number, customerId: r.customer_id, status: r.status, trxOn: r.trx_on, kasirBranchId: Number(r.branch_id), deliveryMethod: r.delivery_method,
-    }, kasirBranchId, from);
+      courierEmployeeId: r.courier_employee_id == null ? null : Number(r.courier_employee_id),
+    }, kasirBranchId, from, courier);
     if (problem) return { ok: false as const, error: problem };
   }
-  return { ok: true as const, rows: rows.map((r) => ({ id: Number(r.id), trxNumber: r.trx_number, customerId: Number(r.customer_id), amount: Number(r.payable_amount) })) };
+  return {
+    ok: true as const,
+    rows: rows.map((r) => ({
+      id: Number(r.id), trxNumber: r.trx_number, customerId: Number(r.customer_id), amount: Number(r.payable_amount),
+      courier: r.delivery_method === COURIER_DELIVERY_METHOD,
+    })),
+  };
 }
 
-/** Cabang Siapkan Kiriman (menyala) pemilik nota kasir ini. */
-async function branchOfSale(transactionId: number): Promise<LoadBranch | null> {
-  const [sale] = await db.execute<{ branch_id: number }>(sql`select branch_id from logistics.pos_branch_sales where id = ${transactionId}`);
+/** Cabang Siapkan Kiriman (menyala) pemilik nota kasir ini, dan apakah notanya nota kurir cabang. */
+async function branchOfSale(transactionId: number): Promise<(LoadBranch & { courier: boolean }) | null> {
+  const [sale] = await db.execute<{ branch_id: number; delivery_method: string | null }>(sql`
+    select branch_id, delivery_method from logistics.pos_branch_sales where id = ${transactionId}`);
   if (!sale) return null;
-  return (await loadReportBranches(wibDate(new Date()))).find((b) => b.kasirBranchId === Number(sale.branch_id)) ?? null;
+  const branch = (await loadReportBranches(wibDate(new Date()))).find((b) => b.kasirBranchId === Number(sale.branch_id));
+  return branch ? { ...branch, courier: sale.delivery_method === COURIER_DELIVERY_METHOD } : null;
 }
 
-/** Mulai siapkan satu nota dari daftar Belum disiapkan; pelaku menjadi penanggung jawab. */
+/**
+ * Mulai siapkan satu nota dari daftar Belum disiapkan; pelaku menjadi penanggung jawab. Nota kurir cabang hanya oleh
+ * pengantar yang dipilih kasir (Tahap 3), dari cabang mana pun ia ditempatkan.
+ */
 export async function startPrep(actor: Actor | null, transactionId: number): Promise<ServiceResult<{ id: number }>> {
   if (!actor) return fail(403, FORBIDDEN);
   const branch = await branchOfSale(transactionId);
   const work = await workPlace(actor);
-  if (!branch || !work.ids.has(branch.id)) return fail(403, 'Anda tidak bisa menyiapkan kiriman cabang ini. Karyawan cabang lain tekan Perbantuan dulu.');
+  if (!branch || (!branch.courier && !work.ids.has(branch.id))) {
+    return fail(403, 'Anda tidak bisa menyiapkan kiriman cabang ini. Karyawan cabang lain tekan Perbantuan dulu.');
+  }
   const helpFrom = helpFromOf(actor, work, branch.id);
   try {
     return await db.transaction(async (tx) => {
-      const sales = await checkedSales(tx, [transactionId], branch.kasirBranchId);
+      const sales = await checkedSales(tx, [transactionId], branch.kasirBranchId, branch.courier ? actor.personId : null);
       if (!sales.ok) return fail(400, sales.error);
       const now = new Date();
       const [report] = await tx.insert(loadReports).values({
@@ -173,9 +263,10 @@ export async function startPrep(actor: Actor | null, transactionId: number): Pro
 /** Kunci laporan untuk diubah oleh karyawan yang boleh menyiapkan kiriman cabangnya. */
 async function lockedReport(tx: Executor, actor: Actor, reportId: number, work: WorkPlace) {
   const [report] = await tx.select().from(loadReports).where(eq(loadReports.id, reportId)).for('update').limit(1);
-  if (!report || !canSee(actor, report, work)) return { ok: false as const, result: fail(404, 'Kiriman tidak ditemukan.') };
-  if (!work.ids.has(report.branchId)) return { ok: false as const, result: fail(403, FORBIDDEN) };
-  return { ok: true as const, report };
+  const courier = report ? await reportCourier(tx, report.id) : { courier: false, people: [] };
+  if (!report || !canSee(actor, report, work, courier)) return { ok: false as const, result: fail(404, 'Kiriman tidak ditemukan.') };
+  if (!mayWork(actor, report, work, courier)) return { ok: false as const, result: fail(403, FORBIDDEN) };
+  return { ok: true as const, report, courier };
 }
 
 const DRAFT_ONLY = 'Kiriman ini sudah tidak sedang disiapkan.';
@@ -206,10 +297,12 @@ export async function addLoadNotes(actor: Actor | null, reportId: number, transa
     return await db.transaction(async (tx) => {
       const locked = await lockedReport(tx, actor, reportId, work);
       if (!locked.ok) return locked.result;
-      const { report } = locked;
+      const { report, courier } = locked;
       if (report.status !== 'DRAFT') return fail(409, DRAFT_ONLY);
-      const sales = await checkedSales(tx, transactionIds, report.kasirBranchId);
+      // Kiriman kurir cabang hanya menerima nota kurir pengantar yang sama; kiriman Truk hanya nota Truk.
+      const sales = await checkedSales(tx, transactionIds, report.kasirBranchId, courier.courier ? courier.people[0] ?? -1 : null);
       if (!sales.ok) return fail(400, sales.error);
+      if (sales.rows.some((s) => s.courier !== courier.courier)) return fail(400, 'Nota Truk dan nota Diantar kurir cabang tidak bisa digabung di satu kiriman.');
       const active = await tx.select({ id: loadReportNotes.id }).from(loadReportNotes).where(and(eq(loadReportNotes.reportId, reportId), isNull(loadReportNotes.releasedAt)));
       const problem = notesProblem(sales.rows.map((s) => s.customerId), active.length)
         ?? (sales.rows.some((s) => s.customerId !== report.customerId) ? 'Semua nota di satu kiriman harus dari toko yang sama.' : null);
@@ -251,8 +344,9 @@ export async function addLoadPhoto(actor: Actor | null, reportId: number, kind: 
   if (!actor) return fail(403, FORBIDDEN);
   const work = await workPlace(actor);
   const [peek] = await db.select().from(loadReports).where(eq(loadReports.id, reportId)).limit(1);
-  if (!peek || !canSee(actor, peek, work)) return fail(404, 'Kiriman tidak ditemukan.');
-  if (!work.ids.has(peek.branchId)) return fail(403, FORBIDDEN);
+  const peekCourier = peek ? await reportCourier(db, peek.id) : { courier: false, people: [] };
+  if (!peek || !canSee(actor, peek, work, peekCourier)) return fail(404, 'Kiriman tidak ditemukan.');
+  if (!mayWork(actor, peek, work, peekCourier)) return fail(403, FORBIDDEN);
   const early = photoProblem(peek.status as LoadReportStatus, kind, await photoCounts(db, reportId));
   if (early) return fail(409, early);
   const upload = await saveUpload(actor, photo);
@@ -354,7 +448,7 @@ export async function closeWithoutPhoto(actor: Actor | null, input: { reportId?:
   if (!canClose(actor, branch.id)) return fail(403, 'Hanya Kepala Toko, Kepala Gudang, atau Pemilik yang bisa Tutup tanpa foto.');
   try {
     return await db.transaction(async (tx) => {
-      const sales = await checkedSales(tx, [transactionId], branch.kasirBranchId);
+      const sales = await checkedSales(tx, [transactionId], branch.kasirBranchId, null);
       if (!sales.ok) return fail(400, sales.error);
       const [report] = await tx.insert(loadReports).values({
         branchId: branch.id, kasirBranchId: branch.kasirBranchId, customerId: sales.rows[0].customerId, status: 'DONE',
@@ -436,15 +530,39 @@ async function accountNames(accountIds: number[]): Promise<Map<number, string>> 
 }
 
 /**
+ * Cabang kasir tempat pelaku menjadi pengantar nota kurir cabang yang belum Sudah siap (Tahap 3): nota belum disiapkan atau
+ * kirimannya masih sedang disiapkan.
+ */
+async function courierKasirBranches(actor: Actor, from: IsoDate | null): Promise<Set<number>> {
+  if (!from) return new Set();
+  const rows = await db.execute<{ branch_id: number }>(sql`
+    select distinct s.branch_id from logistics.pos_branch_sales s
+    ${COURIER_JOIN}
+    where s.delivery_method = ${COURIER_DELIVERY_METHOD} and l.employee_id = ${actor.personId} and s.trx_on >= ${from}::date
+      and s.status not in ('VOIDED', 'PENDING_VOID')
+      and not exists (select 1 from logistics.load_report_notes n join logistics.load_reports r on r.id = n.report_id
+        where n.transaction_id = s.id and n.released_at is null and r.status = 'DONE')`);
+  return new Set(rows.map((r) => Number(r.branch_id)));
+}
+
+/** Nota mana yang tampil di Belum disiapkan cabang ini untuk pelaku. */
+function scopeOf(actor: Actor, work: WorkPlace, branch: LoadBranch, courierHere: boolean): WaitingScope {
+  const staff = work.ids.has(branch.id) || can(actor, VIEW, { branchId: branch.id }) || canClose(actor, branch.id);
+  return { truck: staff, couriers: canClose(actor, branch.id) ? 'ALL' : staff || courierHere ? actor.personId : null };
+}
+
+/**
  * Halaman Siapkan Kiriman (owner 11 Des 2026): pilih cabang, tab Belum disiapkan / Sedang disiapkan / Sudah siap / Batal,
- * kotak Perbantuan. Yang tampil: cabang tempat pelaku boleh menyiapkan, ditambah cabang yang boleh ia lihat atau tutup.
+ * kotak Perbantuan. Yang tampil: cabang tempat pelaku boleh menyiapkan, cabang yang boleh ia lihat atau tutup, dan cabang
+ * tempat ia menjadi pengantar nota kurir cabang (Tahap 3).
  */
 export async function prepScreen(actor: Actor | null, filter: { branchId: number | null; tab: PrepTab; from: IsoDate; to: IsoDate; q?: string | null }) {
   if (!actor) return null;
   const now = new Date();
   const today = wibDate(now);
   const [work, enabled, start] = await Promise.all([workPlace(actor, now), loadReportBranches(today), prepFrom(today)]);
-  const branches = enabled.filter((b) => work.ids.has(b.id) || can(actor, VIEW, { branchId: b.id }) || canClose(actor, b.id));
+  const courierHere = await courierKasirBranches(actor, start);
+  const branches = enabled.filter((b) => work.ids.has(b.id) || can(actor, VIEW, { branchId: b.id }) || canClose(actor, b.id) || courierHere.has(b.kasirBranchId));
   const helpable = actor.fullAccess || actor.grants.get(CREATE) === 'ALL' ? [] : await helpableBranches(actor, today);
   const base = {
     today, start, help: work.help ? { id: work.help.id, branchId: work.help.branchId, branch: work.help.branch, since: work.help.since } : null,
@@ -456,7 +574,9 @@ export async function prepScreen(actor: Actor | null, filter: { branchId: number
 
   const q = likeOf(filter.q);
   const [waiting, counted] = await Promise.all([
-    start ? waitingNotes(branch.kasirBranchId, start, { q: filter.tab === 'WAITING' ? filter.q : null }) : Promise.resolve([] as CandidateNote[]),
+    start
+      ? waitingNotes(branch.kasirBranchId, start, scopeOf(actor, work, branch, courierHere.has(branch.kasirBranchId)), actor.personId, { q: filter.tab === 'WAITING' ? filter.q : null })
+      : Promise.resolve([] as CandidateNote[]),
     db.execute<{ status: string; n: number }>(sql`select status, count(*)::int as n from logistics.load_reports where branch_id = ${branch.id} and status = 'DRAFT' group by status`),
   ]);
   const counts = { WAITING: waiting.length, DRAFT: Number(counted.find((c) => c.status === 'DRAFT')?.n ?? 0) };
@@ -512,7 +632,8 @@ export async function loadReportDetail(actor: Actor | null, reportId: number) {
   if (!actor) return null;
   const work = await workPlace(actor);
   const [report] = await db.select().from(loadReports).where(eq(loadReports.id, reportId)).limit(1);
-  if (!report || !canSee(actor, report, work)) return null;
+  const courier = report ? await reportCourier(db, report.id) : { courier: false, people: [] };
+  if (!report || !canSee(actor, report, work, courier)) return null;
   const [notes, photos, events, customerRows, places, people] = await Promise.all([
     db.select().from(loadReportNotes).where(eq(loadReportNotes.reportId, reportId)).orderBy(asc(loadReportNotes.id)),
     db.select().from(loadReportPhotos).where(eq(loadReportPhotos.reportId, reportId)).orderBy(asc(loadReportPhotos.id)),
@@ -529,7 +650,7 @@ export async function loadReportDetail(actor: Actor | null, reportId: number) {
     : [];
   const sale = new Map(sales.map((s) => [Number(s.id), s]));
   const status = report.status as LoadReportStatus;
-  const work_ = work.ids.has(report.branchId);
+  const work_ = mayWork(actor, report, work, courier);
   const counts: PhotoCounts = {
     NOTE: photos.filter((p) => p.kind === 'NOTE' && !p.removedAt).length, GOODS: photos.filter((p) => p.kind === 'GOODS' && !p.removedAt).length,
   };
@@ -540,6 +661,8 @@ export async function loadReportDetail(actor: Actor | null, reportId: number) {
   const person = (id: number | null) => (id ? people.get(id) : null) ?? '-';
   return {
     id: report.id, status, statusLabel: LOAD_STATUS_LABELS[status], branchId: report.branchId, branch: places.get(report.branchId) ?? '-',
+    /** Kiriman nota Diantar kurir cabang (Tahap 3): nama pengantar menurut kasir; null = kiriman Truk. */
+    courier: courier.courier ? courier.people.map((id) => people.get(id) ?? '-').join(', ') || 'Pengantar belum dipasangkan' : null,
     customerId: report.customerId, store: customerRows[0]?.name ?? `Pelanggan #${report.customerId}`, phone: customerRows[0]?.phone ?? null,
     address: customerRows[0]?.address ?? null,
     by: person(report.createdByEmployeeId), createdAt: stamp(report.createdAt)!,
@@ -559,7 +682,8 @@ export async function loadReportDetail(actor: Actor | null, reportId: number) {
       return {
         id: n.id, trxNumber: n.trxNumber, amount: n.amount, kasirAmount: now ? Number(now.payable_amount) : null,
         voided: now ? now.status === 'VOIDED' || now.status === 'PENDING_VOID' : false,
-        notTruck: now ? now.delivery_method !== PREP_DELIVERY_METHOD : false,
+        // Cara kirim diubah di kasir sesudah disiapkan (Truk ↔ kurir cabang ↔ lainnya): diberi tanda.
+        notTruck: now ? now.delivery_method !== (courier.courier ? COURIER_DELIVERY_METHOD : PREP_DELIVERY_METHOD) : false,
       };
     }),
     photos: photos.filter((p) => !p.removedAt).map(photoView),
@@ -577,7 +701,7 @@ export async function openLoadPhoto(actor: Actor | null, photoId: number): Promi
   const [row] = await db.select({ fileId: loadReportPhotos.fileId, reportId: loadReportPhotos.reportId }).from(loadReportPhotos).where(eq(loadReportPhotos.id, photoId)).limit(1);
   if (!row) return null;
   const [report] = await db.select().from(loadReports).where(inArray(loadReports.id, [row.reportId])).limit(1);
-  return report && canSee(actor, report, await workPlace(actor)) ? row.fileId : null;
+  return report && canSee(actor, report, await workPlace(actor), await reportCourier(db, report.id)) ? row.fileId : null;
 }
 
 /**
@@ -620,4 +744,34 @@ export async function prepStates(notes: { transactionId: number; originBranchId:
     }
   }
   return out;
+}
+
+/**
+ * Kartu Beranda Siapkan Kiriman (Tahap 3, owner 11 Des 2026): nota yang menunggu disiapkan di cabang penempatan /
+ * Perbantuan pelaku (Truk) dan nota kurir cabang yang ia antar, ditambah kiriman yang sedang ia pegang. Tanpa tanda merah
+ * (owner); hilang sendiri sesudah semuanya Sudah siap. Pemilik/GM dan hak semua cabang tidak diberi kartu ini.
+ */
+export async function prepAttention(actor: Actor | null): Promise<{ waiting: number; mine: number; branches: string[] } | null> {
+  if (!actor) return null;
+  const now = new Date();
+  const today = wibDate(now);
+  const enabled = await loadReportBranches(today);
+  if (!enabled.length) return null;
+  const start = await prepFrom(today);
+  const [help, courierHere] = await Promise.all([activeHelp(actor, now), courierKasirBranches(actor, start)]);
+  const places = enabled.filter((b) => b.id === actor.branchId || b.id === help?.branchId || courierHere.has(b.kasirBranchId));
+  const [mineRow] = await db.execute<{ n: number }>(sql`
+    select count(*)::int as n from logistics.load_reports where status = 'DRAFT' and holder_account_id = ${actor.accountId}`);
+  const mine = Number(mineRow?.n ?? 0);
+  let waiting = 0;
+  const named: string[] = [];
+  if (start) {
+    for (const b of places) {
+      const staff = b.id === actor.branchId || b.id === help?.branchId;
+      const n = (await waitingNotes(b.kasirBranchId, start, { truck: staff, couriers: actor.personId }, actor.personId)).filter((r) => r.canStart).length;
+      if (n) named.push(b.name);
+      waiting += n;
+    }
+  }
+  return waiting || mine ? { waiting, mine, branches: named } : null;
 }

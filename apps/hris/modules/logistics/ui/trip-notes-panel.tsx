@@ -66,6 +66,12 @@ export function TripNotesPanel({ visits, pickups, onRelease, onKeep, onPickup, o
                 <span className="font-medium">Ambil barang di {p.origin}</span>
                 <span className="text-ink-muted">({p.noteCount} surat jalan)</span>
                 <Badge tone={p.status === 'DONE' ? 'ok' : p.status === 'OPEN' ? 'info' : 'warn'}>{p.statusLabel}</Badge>
+                {p.prep && (
+                  <span className="inline-flex items-center gap-1">
+                    <Badge tone={p.prep.tone}>📦 {p.prep.text}</Badge>
+                    <NewBadge feature="fitur/siap-barang-trip-saya" />
+                  </span>
+                )}
                 {p.status === 'OPEN' && heading && isHeading(heading, 'PICKUP', p.id) && <HeadingMark heading={heading} />}
                 {p.reason && p.status !== 'DONE' && <span className="text-ink-muted">· {p.reason}</span>}
                 {p.photos.length ? p.photos.map((f) => <PhotoLink key={f.url} href={f.url} label={f.label} />)

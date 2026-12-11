@@ -22,7 +22,7 @@ const jpeg = () => new File([new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]
 let admin: postgres.Sql;
 let sql: postgres.Sql;
 let actorOf: (employeeId: number) => Promise<Actor>;
-let ids: Record<'tp1' | 'tp2' | 'groomer' | 'gk' | 'gk2' | 'kt' | 'mk' | 'owner', number>;
+let ids: Record<'tp1' | 'tp2' | 'groomer' | 'gk' | 'gk2' | 'kt' | 'mk' | 'owner' | 'kurir', number>;
 let lg: typeof import('@/modules/logistics');
 const pos: Record<string, number> = {};
 let tpBranch = 0;
@@ -75,6 +75,8 @@ describe.skipIf(!ADMIN_URL)('Siapkan Kiriman', () => {
       gk: await person('Kasir Gudang', 'Kasir', gudang), gk2: await person('Kasir Gudang 2', 'Kasir', gudang),
       kt: await person('Kepala Toko Pusat', 'Kepala Toko', tpBranch),
       mk: await person('Marketing Uji', 'Marketing', gudang), owner: await person('Elan', 'Pemilik', gudang),
+      // Pengantar kurir cabang Toko Pusat yang ditempatkan di Gudang (cabang tambahan hanya ada di kasir).
+      kurir: await person('Kurir Gudang', 'Kasir', gudang),
     };
     const customer = async (name: string) => Number((await sql`insert into petshop.customers (code, name) values (${name.slice(-3)}, ${name}) returning id`)[0].id);
     pos.sinar = await customer('Toko Sinar');
@@ -93,6 +95,19 @@ describe.skipIf(!ADMIN_URL)('Siapkan Kiriman', () => {
     pos.old = await sale('TRX-OLD', 2, pos.sinar, { at: '2026-12-10 02:00:00' });
     pos.walkin = await sale('TRX-UMUM', 2, null);
     pos.gudang = await sale('TRX-GDG', 1, pos.sinar);
+    // Tahap 3: nota Diantar kurir cabang; pengantar kasir = petshop.groomers, dipasangkan ke karyawan HRIS.
+    const [budi] = await sql`insert into petshop.groomers (name, is_groomer, is_courier) values ('Budi', false, true) returning id`;
+    const [lepas] = await sql`insert into petshop.groomers (name, is_groomer, is_courier) values ('Lepas', false, true) returning id`;
+    await sql`insert into hris.pos_groomer_links (pos_groomer_id, employee_id, created_by_account_id) values (${budi.id}, ${ids.kurir}, 1)`;
+    const courierSale = async (number: string, customerId: number, courier: number) => {
+      const id = await sale(number, 2, customerId, { method: 'BRANCH_COURIER' });
+      const [item] = await sql`insert into petshop.transaction_items (transaction_id, product_name, total_price) values (${id}, 'Ongkos Kirim', 10000) returning id`;
+      await sql`insert into petshop.service_deliveries (branch_id, transaction_id, transaction_item_id, courier_id) values (2, ${id}, ${item.id}, ${courier})`;
+      return id;
+    };
+    pos.k1 = await courierSale('TRX-K1', pos.sinar, Number(budi.id));
+    pos.k2 = await courierSale('TRX-K2', pos.sinar, Number(budi.id));
+    pos.kx = await courierSale('TRX-KX', pos.sinar, Number(lepas.id));
 
     lg = await import('@/modules/logistics');
     const { loadActor } = await import('@/modules/access');
@@ -128,6 +143,7 @@ describe.skipIf(!ADMIN_URL)('Siapkan Kiriman', () => {
     expect(tp!.branch?.name).toBe('Toko Pusat');
     expect(tp!.canWork).toBe(true);
     expect(tp!.waiting.map((n) => n.trxNumber)).toEqual(['TRX-1', 'TRX-2', 'TRX-3', 'TRX-4']);
+    expect(tp!.waiting.every((n) => n.canStart && n.courier === null)).toBe(true);
     const gudang = await screen(ids.gk);
     expect(gudang!.branch).toBeNull();
     expect(gudang!.helpable.map((b) => b.name)).toEqual(['Toko Pusat']);
@@ -247,5 +263,44 @@ describe.skipIf(!ADMIN_URL)('Siapkan Kiriman', () => {
     await clockIn(ids.gk2, 'OUT');
     expect((await screen(ids.gk2))!.help).toBeNull();
     expect(await lg.startHelp(await actorOf(ids.tp1), tpBranch)).toMatchObject({ ok: false, status: 400 });
+  });
+
+  it('Tahap 3: nota Diantar kurir cabang hanya untuk pengantarnya, dari cabang mana pun; tidak digabung dengan Truk', async () => {
+    const kurir = await actorOf(ids.kurir);
+    const mine = await screen(ids.kurir);
+    expect(mine!.branch?.name).toBe('Toko Pusat');
+    expect(mine!.canWork).toBe(false);
+    expect(mine!.waiting.map((n) => [n.trxNumber, n.courier, n.canStart])).toEqual([['TRX-K1', 'Kurir Gudang', true], ['TRX-K2', 'Kurir Gudang', true]]);
+    // Karyawan Toko Pusat tidak melihat nota kurir; Kepala Toko melihat semua (untuk Tutup tanpa foto), tanpa Mulai siapkan.
+    expect((await screen(ids.tp1))!.waiting.some((n) => n.courier)).toBe(false);
+    const kt = (await screen(ids.kt))!.waiting.filter((n) => n.courier);
+    expect(kt.map((n) => [n.trxNumber, n.canStart])).toEqual([['TRX-K1', false], ['TRX-K2', false], ['TRX-KX', false]]);
+    expect(kt.find((n) => n.trxNumber === 'TRX-KX')!.courier).toBe('Lepas (belum dipasangkan)');
+    expect(await lg.startPrep(await actorOf(ids.tp1), pos.k1)).toMatchObject({ ok: false, status: 400 });
+    expect(await lg.startPrep(kurir, pos.kx)).toMatchObject({ ok: false, status: 400 });
+    const made = await lg.startPrep(kurir, pos.k1);
+    expect(made.ok).toBe(true);
+    const id = made.ok ? made.data.id : 0;
+    expect((await lg.loadReportDetail(kurir, id))).toMatchObject({ courier: 'Kurir Gudang', canWork: true, isHolder: true });
+    expect((await lg.candidateNotes(kurir, tpBranch, { customerId: pos.sinar, reportId: id }))!.map((n) => n.trxNumber)).toEqual(['TRX-K2']);
+    const truck = await sql`insert into petshop.transactions (trx_number, payable_amount, created_at, branch_id, customer_id, status, revision, delivery_method)
+      values ('TRX-6', 90000, '2026-12-13 01:00:00'::text::timestamp, 2, ${pos.sinar}, 'COMPLETED', 1, 'TRUCK') returning id`;
+    expect(await lg.addLoadNotes(kurir, id, [Number(truck[0].id)])).toMatchObject({ ok: false, status: 400 });
+    expect((await lg.addLoadNotes(kurir, id, [pos.k2])).ok).toBe(true);
+    expect((await lg.addLoadPhoto(kurir, id, 'NOTE', jpeg())).ok).toBe(true);
+    expect((await lg.addLoadPhoto(kurir, id, 'GOODS', jpeg())).ok).toBe(true);
+    const { prepAttention } = await import('./load-reports');
+    expect(await prepAttention(kurir)).toMatchObject({ waiting: 0, mine: 1 });
+    expect((await lg.finishLoadReport(kurir, id)).ok).toBe(true);
+    expect(await prepAttention(kurir)).toBeNull();
+    // Kasir lain di Gudang (bukan pengantar) tetap tidak bisa membuka kirimannya.
+    expect(await lg.loadReportDetail(await actorOf(ids.gk2), id)).toBeNull();
+  });
+
+  it('Tahap 3: kartu Beranda nota belum disiapkan untuk karyawan cabang; Pemilik tidak', async () => {
+    const { prepAttention } = await import('./load-reports');
+    expect(await prepAttention(await actorOf(ids.groomer))).toMatchObject({ waiting: 1, mine: 0, branches: ['Toko Pusat'] });
+    expect(await prepAttention(await actorOf(ids.owner))).toBeNull();
+    expect(await prepAttention(await actorOf(ids.gk2))).toBeNull();
   });
 });

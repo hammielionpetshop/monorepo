@@ -60,6 +60,34 @@ Tanpa migrasi.
 4. Di langkah mana pun tekan tombol Kembali HP → muncul Keluar dari langkah ini?; Tetap di sini tidak menutup langkah.
 5. Tekan Batal lalu buka langkah yang sama → foto tidak muncul lagi. 6. Baca Buku Panduan Trip Saya & Siapkan Kiriman.
 
-## Tahap 3 (belum)
+## Tahap 3 — `feat/hris-siapkan-kiriman-kurir` (bertumpuk di atas Tahap 2, izin owner 11 Des)
 
-Nota "Diantar kurir cabang" hanya ke pengantar yang dipilih kasir, kartu Beranda, status di HP driver (Ambil barang di Toko Pusat).
+Tanpa migrasi.
+
+- **Nota Diantar kurir cabang** (`delivery_method = BRANCH_COURIER`) ikut Belum disiapkan, hanya untuk **pengantar** pilihan
+  kasir (`pos_courier_sales.courier_id` → `hris.pos_groomer_links` aktif → karyawan). Pengantar boleh Mulai siapkan dari cabang
+  mana pun ia ditempatkan; cabang itu ikut tampil di pilihan cabangnya. Karyawan cabang lain tidak melihat nota kurir di
+  Belum disiapkan. Pemegang Tutup tanpa foto (Kepala Toko/Kepala Gudang/Pemilik) melihat semua nota kurir (tanpa Mulai
+  siapkan), termasuk yang pengantarnya "belum dipasangkan".
+- Jenis kiriman dihitung dari notanya (tanpa kolom baru): ada nota kurir = kiriman kurir; pengantarnya = pengantar nota itu
+  menurut kasir **saat ini** (kasir mengganti pengantar → pengantar baru yang boleh melanjutkan). Yang boleh mengerjakan
+  kiriman = karyawan cabang (penempatan/Perbantuan/semua cabang, seperti Tahap 1) atau pengantarnya. Nota Truk dan nota kurir
+  tidak digabung; Tambah nota toko ini pada kiriman kurir hanya menawarkan nota kurir pengantar yang sama.
+- Rincian kiriman menampilkan "Diantar kurir cabang · nama"; tanda "cara kirim di kasir sudah diubah" berlaku untuk kedua jenis.
+- **Kartu Beranda** (`prepAttention`): "… nota belum disiapkan" = nota yang bisa pelaku Mulai siapkan di cabang penempatan /
+  Perbantuan (Truk) dan nota kurirnya; "… kiriman sedang Anda siapkan" = kiriman DRAFT yang ia pegang. Tanpa tanda merah
+  (owner). Pemilik/GM dan hak semua cabang tidak diberi kartu (cabangnya bukan penempatan).
+- **Trip Saya driver**: baris "Ambil barang di …" (status Belum diambil) menampilkan ringkasan `prepSummary` ("2 dari 3 nota
+  sudah siap · 1 sedang disiapkan"); langkah foto Ambil barang menulis status tiap nota. Hanya keterangan, tidak menahan.
+- Daftar Belum disiapkan diurutkan jam nota lalu nomor id (nota berjam sama tidak berpindah-pindah).
+- Buku Panduan `/logistics/load-reports` dan `/my-trips` diperbarui.
+
+### Uji owner (Tahap 3)
+
+1. Kasir Toko Pusat buat nota **Diantar kurir cabang** berpelanggan, pilih pengantar A → hanya A yang melihatnya di Siapkan
+   Kiriman (bertanda Diantar kurir cabang · A); karyawan Toko Pusat lain tidak. Kepala Toko melihatnya tanpa Mulai siapkan.
+2. A Mulai siapkan → foto nota + barang → Sudah siap. Tambah nota toko ini hanya menawarkan nota kurir A untuk toko itu.
+3. Beranda karyawan Toko Pusat: kartu "… nota belum disiapkan" saat ada nota Truk; hilang sesudah semuanya Sudah siap.
+4. Trip Saya driver (akun uji ujidriver) yang mengambil barang di Toko Pusat: tulisan "… nota sudah siap" di baris Ambil
+   barang dan di langkah fotonya.
+5. Baca Buku Panduan Siapkan Kiriman dan Trip Saya.

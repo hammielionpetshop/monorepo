@@ -130,7 +130,7 @@ export { PendingNotesScreen } from './ui/pending-notes-screen';
 export { LOAD_STATUS_LABELS, type LoadPhotoKind, type LoadReportStatus, type PrepTab } from './rules/load-reports';
 export {
   addLoadNotes, addLoadPhoto, cancelLoadReport, candidateNotes, closeWithoutPhoto, endHelp, finishLoadReport, loadReportDetail, openLoadPhoto,
-  prepScreen, releaseLoadNote, removeLoadPhoto, startHelp, startPrep, takeOverPrep,
+  prepAttention, prepScreen, releaseLoadNote, removeLoadPhoto, startHelp, startPrep, takeOverPrep,
 } from './server/load-reports';
 export { LoadReportDetailScreen, PrepScreen } from './ui/load-reports-screen';
 export { GAP_REASONS, SELF_STOP_LABELS, SELF_TRIP_LABELS, type SelfStopStatus, type SelfTripStatus } from './rules/self-delivery';

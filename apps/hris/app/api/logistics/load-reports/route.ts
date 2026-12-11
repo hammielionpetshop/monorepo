@@ -36,7 +36,9 @@ export async function GET(req: Request) {
   const branchId = positive(params.get('branch'));
   if (!branchId) return NextResponse.json({ error: 'Data tidak valid.' }, { status: 400 });
   const actor = await actorForSession(session.accountId, session.localUserId);
-  const rows = await candidateNotes(actor, branchId, { q: params.get('q')?.slice(0, 60) ?? null, customerId: positive(params.get('customer')) });
+  const rows = await candidateNotes(actor, branchId, {
+    q: params.get('q')?.slice(0, 60) ?? null, customerId: positive(params.get('customer')), reportId: positive(params.get('report')),
+  });
   if (!rows) return NextResponse.json({ error: 'Anda tidak berhak melihat nota cabang ini.' }, { status: 403 });
   return NextResponse.json({ ok: true, rows });
 }

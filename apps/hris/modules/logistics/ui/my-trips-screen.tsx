@@ -11,6 +11,7 @@ import { useToast } from '@/components/ui/toast';
 import { postJson } from '@/lib/post-json';
 import { usePhotoDraft } from '@/lib/photo-drafts';
 import { CONDITION_LABELS, VISIT_REASONS, type Condition, type VisitOutcome } from '../rules/driver-trip';
+import { prepStateLabel } from '../rules/load-reports';
 import { rupiah } from '../rules/rates';
 import {
   CHOSEN_METHODS, PAYMENT_HINTS, PAYMENT_LABELS, REPORT_LABELS, cleanPayment, cleanPromise, leftToCollect, needsPromise, type ChosenMethod,
@@ -40,7 +41,7 @@ type Delivery = { visits: TripVisitView[]; pickups: TripPickupView[]; returns: R
 type Step =
   | { kind: 'depart'; tripId: number }
   | { kind: 'shop'; tripId: number; shoppingId: number; name: string }
-  | { kind: 'pickup'; tripId: number; pickupId: number; name: string; notes: { id: number; number: string; destination: string }[] }
+  | { kind: 'pickup'; tripId: number; pickupId: number; name: string; notes: TripPickupView['notes'] }
   | { kind: 'visit'; tripId: number; visit: TripVisitView; outcome: 'DELIVERED' | VisitOutcome }
   | { kind: 'home'; tripId: number; early: boolean; left: string[]; back: TripVisitView[]; returns: string[] }
   | { kind: 'arrive'; tripId: number }
@@ -1132,6 +1133,7 @@ function LoadNotesFlow({ step, onDone }: { step: Extract<Step, { kind: 'pickup' 
             <span>
               <span className="block font-medium">{n.destination}</span>
               <span className="block text-xs tabular-nums text-ink-muted">{n.number}</span>
+              {n.prep && <span className="block text-xs text-ink-muted">Toko: {prepStateLabel(n.prep)}</span>}
             </span>
             {photos[n.id] ? (
               <span className="inline-flex items-center gap-2">

@@ -14,7 +14,7 @@ import { FORBIDDEN, fail, peopleNames, type Executor } from './data';
 import { goLiveConfig, preLiveSql } from './go-live';
 import { pointsOf, type ApprovedPoint } from './store-points';
 import { prepStates } from './load-reports';
-import type { PrepState } from '../rules/load-reports';
+import { prepSummary, type PrepState } from '../rules/load-reports';
 import { moneyPhotoIds, openVisitBills, visitMoneyView, type VisitPaymentView, type VisitReportView } from './store-payments';
 import { noteItemsOf } from './note-items';
 import type { NoteItemOption } from '../rules/report-items';
@@ -422,7 +422,9 @@ export type TripVisitView = {
 export type TripPickupView = {
   id: number; origin: string; status: PickupStatus; statusLabel: string; reason: string | null; photoUrl: string | null; noteCount: number;
   /** Surat jalan yang dibawa dari cabang ini (langkah foto per nota) dan foto per nota sesudah Selesai (Perbaikan Logistik Tahap 3). */
-  notes: { id: number; number: string; destination: string }[]; photos: { url: string; label: string }[];
+  notes: { id: number; number: string; destination: string; prep: PrepState | null }[]; photos: { url: string; label: string }[];
+  /** Ringkasan Siapkan Kiriman cabang ini untuk driver (Tahap 3): "2 dari 3 nota sudah siap"; null = cabang tanpa Siapkan Kiriman. */
+  prep: { text: string; tone: 'ok' | 'info' | 'warn' } | null;
 };
 
 /** Isi surat jalan trip untuk rincian trip dan Trip Saya. */
@@ -509,14 +511,28 @@ export async function tripNotesView(tripId: number, executor: Executor = db): Pr
         items: reportable.has(v.id) ? noteItems.filter((i) => mine.some((l) => l.note.kind === i.kind && l.note.docId === i.docId)) : [],
       };
     }),
-    pickups: pickups.map((p) => ({
+    pickups: pickups.map((p) => pickupView(p, tripId, links, loads, destinationOf, extraPhotos)),
+    returns,
+  };
+}
+
+/** Satu tempat ambil barang (cabang asal) di trip, dengan status Siapkan Kiriman tiap notanya (Tahap 3). */
+function pickupView(
+  p: typeof tripPickups.$inferSelect, tripId: number,
+  links: { visitId: number; active: boolean; note: typeof deliveryNotes.$inferSelect }[], loads: Map<number, PrepState>,
+  destinationOf: Map<number, string>, extraPhotos: Awaited<ReturnType<typeof tripPhotoRows>>,
+): TripPickupView {
+  const mine = links.filter((l) => l.active && l.note.originBranchId === p.originBranchId);
+  const notes = [...new Map(mine.map((l) => [l.note.id, {
+    number: l.note.number, destination: destinationOf.get(l.visitId) ?? '-', prep: l.note.kind === 'SALE' ? loads.get(l.note.docId) ?? null : null,
+  }])).entries()].map(([id, n]) => ({ id, ...n })).sort((a, b) => a.destination.localeCompare(b.destination) || a.number.localeCompare(b.number));
+  return {
       id: p.id, origin: p.originName, status: p.status as PickupStatus, statusLabel: PICKUP_LABELS[p.status as PickupStatus], reason: p.reason,
       photoUrl: p.photoFileId ? `/api/logistics/photo?trip=${tripId}&file=${p.photoFileId}` : null,
-      noteCount: links.filter((l) => l.active && l.note.originBranchId === p.originBranchId).length,
+      noteCount: mine.length,
       // Nama toko/konsumen ikut ditulis di samping nomor TRX (permintaan owner 10 Des 2026: nomor saja membingungkan driver).
-      notes: [...new Map(links.filter((l) => l.active && l.note.originBranchId === p.originBranchId)
-        .map((l) => [l.note.id, { number: l.note.number, destination: destinationOf.get(l.visitId) ?? '-' }])).entries()]
-        .map(([id, n]) => ({ id, ...n })).sort((a, b) => a.destination.localeCompare(b.destination) || a.number.localeCompare(b.number)),
+      notes,
+      prep: p.status === 'OPEN' ? prepSummary(notes.map((n) => n.prep)) : null,
       photos: extraPhotos.filter((x) => x.kind === 'PICKUP_NOTE' && x.pickupId === p.id).map((x) => {
         const link = links.find((l) => l.note.id === x.noteId);
         return {
@@ -524,8 +540,6 @@ export async function tripNotesView(tripId: number, executor: Executor = db): Pr
           label: link ? `Foto ${link.note.number} · ${destinationOf.get(link.visitId) ?? '-'}` : 'Foto nota',
         };
       }),
-    })),
-    returns,
   };
 }
 

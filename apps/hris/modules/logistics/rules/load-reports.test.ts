@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { helpActive, noteProblem, prepStateLabel } from './load-reports';
+import { helpActive, noteProblem, prepStateLabel, prepSummary } from './load-reports';
 
 // Siapkan Kiriman (owner 11 Des 2026): aturan murni.
 describe('Siapkan Kiriman', () => {
@@ -13,6 +13,26 @@ describe('Siapkan Kiriman', () => {
     expect(noteProblem({ ...sale, status: 'PENDING_VOID' }, 2, '2026-12-12')).toContain('dibatalkan');
     expect(noteProblem({ ...sale, customerId: null }, 2, '2026-12-12')).toContain('tanpa pelanggan');
     expect(noteProblem(sale, 1, '2026-12-12')).toContain('bukan nota kasir cabang ini');
+  });
+
+  it('nota Diantar kurir cabang hanya untuk pengantar yang dipilih kasir (Tahap 3)', () => {
+    const courier = { ...sale, deliveryMethod: 'BRANCH_COURIER', courierEmployeeId: 7 };
+    expect(noteProblem(courier, 2, '2026-12-12', 7)).toBeNull();
+    expect(noteProblem(courier, 2, '2026-12-12', 8)).toContain('hanya pengantar');
+    expect(noteProblem({ ...courier, courierEmployeeId: null }, 2, '2026-12-12', 7)).toContain('hanya pengantar');
+    // Tutup tanpa foto (Kepala Toko/Gudang/Pemilik): pengantar tidak diperiksa.
+    expect(noteProblem(courier, 2, '2026-12-12', null)).toBeNull();
+    expect(noteProblem({ ...sale, deliveryMethod: 'PICKUP' }, 2, '2026-12-12', 7)).toContain('bukan nota kirim Truk');
+  });
+
+  it('ringkasan barang siap untuk driver saat Ambil barang', () => {
+    const ready = { state: 'READY', reportId: 1, photos: 3, noPhoto: false } as const;
+    const busy = { state: 'PREPARING', reportId: 2, holder: 'Rina', helpFrom: null, photos: 1 } as const;
+    expect(prepSummary([null, null])).toBeNull();
+    expect(prepSummary([ready, null])).toEqual({ text: 'Barang sudah siap', tone: 'ok' });
+    expect(prepSummary([ready, ready])).toEqual({ text: 'Semua 2 nota sudah siap', tone: 'ok' });
+    expect(prepSummary([ready, busy, { state: 'WAITING' }])).toEqual({ text: '1 dari 3 nota sudah siap · 1 sedang disiapkan', tone: 'info' });
+    expect(prepSummary([{ state: 'WAITING' }])).toEqual({ text: '0 dari 1 nota sudah siap', tone: 'warn' });
   });
 
   it('tulisan status 3 tingkat', () => {
