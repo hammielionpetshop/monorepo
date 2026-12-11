@@ -58,9 +58,11 @@ describe.skipIf(!ADMIN_URL)('L3e: Libur dan Tukar', () => {
       migrationsFolder: fileURLToPath(new URL('auth/src/migrations/', root)), migrationsSchema: 'drizzle', migrationsTable: '__migrations_auth',
     });
     await migrationClient.end();
-    const folder = new URL('hris-db/src/migrations/', root);
-    for (const file of readdirSync(folder).filter((name) => name.endsWith('.sql')).sort()) {
-      await sql.unsafe(readFileSync(new URL(file, folder), 'utf8')).simple();
+    // Aliran logistics ikut: absen Masuk/Pulang membaca antar sendiri (logistics.self_trips).
+    for (const folder of [new URL('logistics/src/migrations/', root), new URL('hris-db/src/migrations/', root)]) {
+      for (const file of readdirSync(folder).filter((name) => name.endsWith('.sql')).sort()) {
+        await sql.unsafe(readFileSync(new URL(file, folder), 'utf8')).simple();
+      }
     }
     [{ id: pusat }] = await sql`insert into hris.branches (name, latitude, longitude) values ('Toko Pusat', ${POINT.latitude}, ${POINT.longitude}) returning id`;
     [{ id: depan }] = await sql`insert into hris.branches (name, latitude, longitude) values ('Toko Depan', ${POINT.latitude}, ${POINT.longitude}) returning id`;
@@ -254,6 +256,24 @@ describe.skipIf(!ADMIN_URL)('L3e: Libur dan Tukar', () => {
     expect(await fullCheck(ids.eka, eight)).toMatchObject({ ok: false, status: 409, error: 'Hari ini jadwal libur Anda.' });
     expect((await check.attendanceScreen(await actorOf(ids.eka), eight))).toMatchObject({ state: { status: 'DAY_OFF' } });
     expect(await fullCheck(ids.dedi, eight)).toMatchObject({ ok: true });
+
+    // Masuk di hari libur sendiri tanpa diminta (owner 12 Des 2026): wajib menyatakan tetap masuk + alasan; tidak dihitung telat.
+    const eka = await actorOf(ids.eka);
+    expect(await check.scanQr(eka, { code: codePusat, kind: 'IN' }, eight)).toMatchObject({ ok: false, status: 409, error: 'Hari ini jadwal libur Anda.' });
+    expect(await check.scanQr(eka, { code: codePusat, kind: 'IN', dayOffWork: true }, eight)).toMatchObject({ ok: true });
+    const late = wibInstant(day, '10:30');
+    const ekaLocated = await check.checkLocation(eka, { code: codePusat, kind: 'IN', ...POINT }, late);
+    expect(ekaLocated.ok).toBe(true);
+    if (!ekaLocated.ok) return;
+    expect(await check.submitAttendance(eka, { attemptId: ekaLocated.data.attemptId, kind: 'IN', photo: photo(), dayOffReason: 'ok' }, late))
+      .toMatchObject({ ok: false, status: 400 });
+    const ekaIn = await check.submitAttendance(eka, { attemptId: ekaLocated.data.attemptId, kind: 'IN', photo: photo(), dayOffReason: REASON }, late);
+    expect(ekaIn).toMatchObject({ ok: true });
+    if (ekaIn.ok) expect(ekaIn.data.warning).toContain('libur hari ini hangus');
+    const [ekaDay] = await sql`select late_minutes from hris.attendance_days where employee_id = ${ids.eka} and work_date = ${day}`;
+    expect(ekaDay.late_minutes).toBeNull();
+    expect(await sql`select 1 from hris.audit_events where action = 'day_off.self_work' and reason = ${REASON}`).toHaveLength(1);
+    expect(await check.earlyLeavePreview(ids.eka, wibInstant(day, '12:00'))).toBeNull();
     const [replacement] = await sql`select id, status, choose_by::text as choose_by from hris.replacement_days_off where work_request_id = ${request.data.id}`;
     expect(replacement.status).toBe('WAITING');
     expect(replacement.choose_by).toBe(addDays(day, 14));

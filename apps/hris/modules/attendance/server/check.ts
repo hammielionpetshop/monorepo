@@ -101,6 +101,12 @@ async function dayOffGate(employeeId: number, on: IsoDate, executor: Executor = 
   return { dayOff: true, requestId: request?.id ?? null };
 }
 
+/**
+ * Masuk di hari libur sendiri tanpa diminta atasan (owner 12 Des 2026): boleh asal karyawan menyatakan tetap masuk
+ * (`dayOffWork`) dan memberi alasan saat foto. Libur hari itu hangus; Kompensasi libur dihitung slip (DAY_OFF_WORK_TAG).
+ */
+const selfDayOff = (gate: { dayOff: boolean; requestId: number | null }) => gate.dayOff && gate.requestId == null;
+
 const DAY_OFF_TEXT = 'Hari ini jadwal libur Anda.';
 /** Kata peringatan pilihan owner (2 Des 2026) untuk lupa absen dan istirahat lewat batas. */
 const TEGURAN = 'Anda berpotensi terkena teguran.';
@@ -289,7 +295,7 @@ export type ScanResult = {
 };
 
 /** Memeriksa QR dan aturan yang tidak butuh lokasi. Pertanyaan perbantuan muncul sebelum lokasi dan foto (KEH-109). */
-export async function scanQr(actor: Actor, input: { code: string; kind: AttendanceKind }, now: Date = new Date()): Promise<ServiceResult<ScanResult>> {
+export async function scanQr(actor: Actor, input: { code: string; kind: AttendanceKind; dayOffWork?: boolean }, now: Date = new Date()): Promise<ServiceResult<ScanResult>> {
   if (input.kind === 'BREAK') return fail(400, 'Istirahat tidak memakai QR.');
   const { workDate, day } = await activeWorkDay(actor.personId, now);
   const person = await qrPerson(actor, workDate);
@@ -325,7 +331,7 @@ export async function scanQr(actor: Actor, input: { code: string; kind: Attendan
     return { ok: true, data: { branchId: qr.branchId, branchName: name, needsAssist: false, matchedShift: null, shiftOptions: [] } };
   }
 
-  const blocked = await inBlocked(person, qr.branchId, workDate, now, attempt);
+  const blocked = await inBlocked(person, qr.branchId, workDate, now, attempt, input.dayOffWork);
   if (blocked) return blocked;
   if (qr.branchId === person.branchId) {
     return { ok: true, data: { branchId: qr.branchId, branchName: name, needsAssist: false, matchedShift: null, shiftOptions: [] } };
@@ -336,13 +342,13 @@ export async function scanQr(actor: Actor, input: { code: string; kind: Attendan
 type AttemptBase = Omit<typeof attendanceAttempts.$inferInsert, 'result'>;
 
 /** Aturan Masuk di satu cabang yang tidak butuh lokasi: tutup, libur, titik, dan (cabang asal) terlalu awal. */
-async function inBlocked(person: RosterPerson, branchId: number, workDate: IsoDate, now: Date, attempt: AttemptBase) {
+async function inBlocked(person: RosterPerson, branchId: number, workDate: IsoDate, now: Date, attempt: AttemptBase, dayOffWork = false) {
   if (await branchClosedOn(branchId, workDate)) {
     await logAttempt({ ...attempt, result: 'CLOSED' });
     return fail(409, 'Hari ini cabang tutup.');
   }
   const gate = await dayOffGate(person.employeeId, workDate);
-  if (gate.dayOff && gate.requestId == null) return fail(409, DAY_OFF_TEXT);
+  if (selfDayOff(gate) && !dayOffWork) return fail(409, DAY_OFF_TEXT);
   if (!(await branchPoint(branchId))) return fail(409, NO_POINT);
   if (branchId === person.branchId) {
     const own = await ownShift(person, workDate);
@@ -466,7 +472,7 @@ export type FindResult =
  * hanya dalam radius cabang lain = tanya perbantuan. Selesai Istirahat dan Pulang selalu di cabang tempat masuk.
  * Cabang yang wajib QR menjawab mode QR: layar beralih ke pindai.
  */
-export async function findBranch(actor: Actor, input: Point & { kind: AttendanceKind }, now: Date = new Date()): Promise<ServiceResult<FindResult>> {
+export async function findBranch(actor: Actor, input: Point & { kind: AttendanceKind; dayOffWork?: boolean }, now: Date = new Date()): Promise<ServiceResult<FindResult>> {
   if (input.kind === 'BREAK') return fail(400, 'Istirahat tidak lewat langkah ini.');
   const { workDate, day } = await activeWorkDay(actor.personId, now);
   const person = await qrPerson(actor, workDate);
@@ -479,7 +485,7 @@ export async function findBranch(actor: Actor, input: Point & { kind: Attendance
     return { ok: true, data: { mode: 'GO', branchId, branchName: name } };
   }
   const gate = await dayOffGate(person.employeeId, workDate);
-  if (gate.dayOff && gate.requestId == null) return fail(409, DAY_OFF_TEXT);
+  if (selfDayOff(gate) && !input.dayOffWork) return fail(409, DAY_OFF_TEXT);
   if (!validPoint(input.latitude, input.longitude)) {
     await logAttempt({ employeeId: person.employeeId, kind: 'IN', branchId: person.branchId, result: 'NO_LOCATION' });
     return fail(400, NO_LOCATION);
@@ -489,7 +495,7 @@ export async function findBranch(actor: Actor, input: Point & { kind: Attendance
   const homeName = await branchName(person.branchId);
   if (others.length === 0 || around.some((row) => row.branchId === person.branchId)) {
     if (await qrRequired(person.branchId, workDate)) return { ok: true, data: { mode: 'QR', branchName: homeName } };
-    const blocked = await inBlocked(person, person.branchId, workDate, now, { employeeId: person.employeeId, kind: 'IN', branchId: person.branchId });
+    const blocked = await inBlocked(person, person.branchId, workDate, now, { employeeId: person.employeeId, kind: 'IN', branchId: person.branchId }, input.dayOffWork);
     if (blocked) return blocked;
     return { ok: true, data: { mode: 'GO', branchId: person.branchId, branchName: homeName } };
   }
@@ -500,7 +506,7 @@ export async function findBranch(actor: Actor, input: Point & { kind: Attendance
   return { ok: true, data: { mode: 'ASK', homeBranchId: person.branchId, homeName, choices } };
 }
 
-export type LocateBranchInput = Point & { kind: AttendanceKind; branchId: number; assist: boolean; shiftId?: number | null };
+export type LocateBranchInput = Point & { kind: AttendanceKind; branchId: number; assist: boolean; shiftId?: number | null; dayOffWork?: boolean };
 
 /**
  * Langkah 2 tanpa QR. Perbantuan harus benar di radius cabang tujuan. Menjawab "bukan perbantuan" di cabang lain =
@@ -520,7 +526,7 @@ export async function checkLocationAtBranch(actor: Actor, input: LocateBranchInp
   }
   const isAssist = input.branchId !== person.branchId;
   if (isAssist && !input.assist) return fail(409, 'Pilih dulu: sedang perbantuan atau tidak.');
-  const blocked = await inBlocked(person, input.branchId, workDate, now, { employeeId: person.employeeId, kind: 'IN', branchId: input.branchId, isAssist });
+  const blocked = await inBlocked(person, input.branchId, workDate, now, { employeeId: person.employeeId, kind: 'IN', branchId: input.branchId, isAssist }, input.dayOffWork);
   if (blocked) return blocked;
   return recordLocation(person, workDate, { ...input, qrCodeId: null, isAssist, shiftId: isAssist ? input.shiftId : null }, isAssist);
 }
@@ -545,6 +551,8 @@ export type SubmitInput = {
   attemptId: number; kind: AttendanceKind; photo: File | null; swapShiftId?: number | null; swapReason?: string | null;
   /** Alasan pulang cepat (Tahap 2): wajib bila Pulang sebelum shift selesai melewati ambang Perlu Dijelaskan. */
   earlyReason?: string | null;
+  /** Alasan masuk di hari libur sendiri tanpa diminta atasan (owner 12 Des 2026); wajib bila hari ini jadwal libur. */
+  dayOffReason?: string | null;
 };
 
 export type EarlyLeavePreview = {
@@ -569,6 +577,8 @@ export async function earlyLeavePreview(employeeId: number, now: Date = new Date
   if (!day) return null;
   const records = await dayTimes(day.id, executor);
   if (!records.IN || records.OUT) return null;
+  // Masuk sukarela di hari libur sendiri: tidak ada jam wajib, jadi tidak ada pulang cepat (owner 12 Des 2026).
+  if (selfDayOff(await dayOffGate(employeeId, day.workDate, executor))) return null;
   const hours = await versionOfDay(day, executor);
   if (!hours) return null;
   const minutes = earlyLeaveMinutes(day.workDate, hours.startTime, hours.endTime, now);
@@ -628,6 +638,15 @@ export async function submitAttendance(actor: Actor, input: SubmitInput, now: Da
   }
   if (input.kind === 'OUT' && !earlyReason && await earlyLeavePreview(person.employeeId, now)) return fail(409, EARLY_REASON_REQUIRED);
 
+  // Masuk di hari libur sendiri wajib beralasan; diperiksa sebelum foto disimpan, diulang di dalam transaksi.
+  let dayOffReason: string | null = null;
+  if (input.kind === 'IN' && !day && selfDayOff(await dayOffGate(person.employeeId, workDate))) {
+    if (!(input.dayOffReason ?? '').trim()) return fail(409, DAY_OFF_TEXT);
+    const reason = await checkReason(input.dayOffReason ?? '', 'Alasan masuk di hari libur');
+    if (!reason.ok) return fail(400, reason.error);
+    dayOffReason = reason.reason;
+  }
+
   const upload = await saveUpload(actor, input.photo);
   if (!upload.ok) return upload;
 
@@ -640,6 +659,7 @@ export async function submitAttendance(actor: Actor, input: SubmitInput, now: Da
   const name = await branchName(branchId);
   let notifyChosen: { shift: string } | null = null;
   let notifySwap: { from: string; to: string; reason: string } | null = null;
+  let notifyDayOffWork: { reason: string } | null = null;
   let warning: string | null = null;
   let selfTripNote: string | null = null;
   let earlyLeave: { workDate: IsoDate; reason: string } | null = null;
@@ -654,7 +674,8 @@ export async function submitAttendance(actor: Actor, input: SubmitInput, now: Da
       if (fresh.day) return fail(409, 'Anda sudah absen masuk.');
       if (await branchClosedOn(branchId, fresh.workDate, tx)) return fail(409, 'Hari ini cabang tutup.');
       const gate = await dayOffGate(person.employeeId, fresh.workDate, tx);
-      if (gate.dayOff && gate.requestId == null) return fail(409, DAY_OFF_TEXT);
+      const voluntary = selfDayOff(gate);
+      if (voluntary && !dayOffReason) return fail(409, DAY_OFF_TEXT);
       const shift = await shiftForIn(person, attempt, fresh.workDate, tx, swapShiftId);
       if (!shift.ok) return shift;
       const problem = await tooEarly(shift.data.hours, fresh.workDate, now);
@@ -668,7 +689,8 @@ export async function submitAttendance(actor: Actor, input: SubmitInput, now: Da
       const [created] = await tx.insert(attendanceDays).values({
         employeeId: person.employeeId, workDate: fresh.workDate, branchId, positionId: person.positionId,
         shiftId: shift.data.shiftId, shiftVersionId: shift.data.hours?.id ?? null, shiftSource: shift.data.source,
-        lateMinutes: applies && shift.data.hours ? lateMinutes(fresh.workDate, shift.data.hours.startTime, now) : null,
+        // Masuk sukarela di hari libur tidak dihitung telat (owner 12 Des 2026).
+        lateMinutes: applies && shift.data.hours && !voluntary ? lateMinutes(fresh.workDate, shift.data.hours.startTime, now) : null,
       }).returning({ id: attendanceDays.id });
       // Diulang saat Masuk: lupa Foto 3 sejak Masuk sebelumnya / perjalanan yang masih berjalan (dibaca sebelum Masuk ini dicatat).
       selfTripNote = await selfTripReminderAtClockIn(person.employeeId, tx);
@@ -681,6 +703,13 @@ export async function submitAttendance(actor: Actor, input: SubmitInput, now: Da
           before: { shift: from }, after: { shiftId: shift.data.shiftId, shift: to }, reason: swapReason,
         });
         notifySwap = { from, to, reason: swapReason ?? '' };
+      }
+      if (voluntary) {
+        await recordAudit(tx, {
+          actorAccountId: actor.accountId, entity: 'attendance_day', entityId: created.id, action: 'day_off.self_work',
+          after: { workDate: fresh.workDate }, reason: dayOffReason,
+        });
+        notifyDayOffWork = { reason: dayOffReason ?? '' };
       }
       if (gate.requestId != null) {
         // Libur pengganti lahir hanya bila benar-benar absen Masuk di tanggal yang diminta (KEH-138).
@@ -748,7 +777,7 @@ export async function submitAttendance(actor: Actor, input: SubmitInput, now: Da
     const early = await earlyLeavePreview(person.employeeId, now, tx);
     if (early && !earlyReason) return fail(409, EARLY_REASON_REQUIRED);
     const [record] = await tx.insert(attendanceRecords).values({ dayId: current.id, kind: 'OUT', branchId, recordedAt: now, ...point }).returning({ id: attendanceRecords.id });
-    if (hours) {
+    if (hours && !selfDayOff(await dayOffGate(person.employeeId, current.workDate, tx))) {
       await tx.update(attendanceDays).set({ earlyLeaveMinutes: earlyLeaveMinutes(current.workDate, hours.startTime, hours.endTime, now) }).where(eq(attendanceDays.id, current.id));
     }
     if (early && earlyReason) earlyLeave = { workDate: current.workDate, reason: earlyReason };
@@ -760,7 +789,11 @@ export async function submitAttendance(actor: Actor, input: SubmitInput, now: Da
   if (!outcome.ok) return outcome;
   if (notifyChosen) await notifyTargetHeads(person, branchId, name, (notifyChosen as { shift: string }).shift);
   if (notifySwap) await notifySwapHeads(person, branchId, notifySwap);
+  if (notifyDayOffWork) await notifyDayOffWorkHeads(person, branchId, name, (notifyDayOffWork as { reason: string }).reason);
   const message = successText(input.kind, wibClock(outcome.data.at), name);
+  if (notifyDayOffWork && !warning) {
+    warning = 'Hari ini jadwal libur Anda, jadi libur hari ini hangus. Masuk hari ini dihitung Kompensasi libur di slip gaji. Alasan Anda dikirim ke kepala cabang & HR.';
+  }
   if (notifySwap && !warning) {
     const swap = notifySwap as { from: string; to: string };
     warning = `Anda masuk shift ${swap.to}, bukan jadwal ${swap.from}. Alasan Anda dikirim ke kepala cabang & HR.`;
@@ -833,6 +866,28 @@ async function notifySwapHeads(person: RosterPerson, branchId: number, swap: { f
     }, null));
   } catch (error) {
     console.error('notifySwapHeads', error);
+  }
+}
+
+/** Masuk di hari libur sendiri (owner 12 Des 2026): kepala cabang dan pemegang semua cabang diberi tahu. Gagal memberi tahu tidak membatalkan absen. */
+async function notifyDayOffWorkHeads(person: RosterPerson, branchId: number, name: string, reason: string) {
+  try {
+    const heads = await db.execute<{ employee_id: number }>(sql`
+      select distinct cp.employee_id from hris.current_placements cp
+      join hris.positions p on p.id = cp.position_id and p.active
+      join hris.position_grants g on g.position_id = p.id and g.action = 'attendance.assist.view'
+      where cp.active and cp.employee_id <> ${person.employeeId}
+        and (g.scope = 'ALL' or (cp.branch_id = ${branchId} and g.scope in ('BRANCH', 'DEPARTMENT')))`);
+    const accounts = await activeHrisAccounts(heads.map((row) => Number(row.employee_id)));
+    if (!accounts.size) return;
+    await db.transaction(async (tx) => notify(tx, [...accounts.values()], {
+      kind: 'attendance.day_off_work',
+      title: `${person.name} masuk di hari liburnya (${name})`,
+      body: `Alasan: ${reason}. Libur hari ini hangus; Kompensasi libur dihitung di slip.`,
+      link: '/attendance/recap',
+    }, null));
+  } catch (error) {
+    console.error('notifyDayOffWorkHeads', error);
   }
 }
 
