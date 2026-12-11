@@ -14,9 +14,11 @@ import { VerifyGuide } from './verify-guide'
 import { NoncashGuide } from './noncash-guide'
 import { UndepositedGuide } from './undeposited-guide'
 import { HistoryGuide } from './history-guide'
+import { DriverMoneyGuide } from './driver-money-guide'
+import { DriverMoneyPanel } from './driver-money-panel'
 import { NewBadge } from '@/components/ui/new-badge'
 
-type Tab = 'pending' | 'noncash' | 'undeposited' | 'history'
+type Tab = 'pending' | 'noncash' | 'undeposited' | 'driver' | 'history'
 
 interface Props {
   initialTab: Tab
@@ -32,6 +34,7 @@ const TABS: { key: Tab; label: string }[] = [
   { key: 'pending', label: 'Menunggu Verifikasi' },
   { key: 'noncash', label: 'Non-tunai' },
   { key: 'undeposited', label: 'Tunai belum disetor' },
+  { key: 'driver', label: 'Uang Driver' },
   { key: 'history', label: 'Riwayat' },
 ]
 
@@ -39,6 +42,7 @@ const GUIDE_HINT: Record<Tab, string> = {
   pending: 'Cara memeriksa laporan setor bank dari kasir dan kaitannya ke menu lain',
   noncash: 'Cara mencocokkan QRIS, transfer, EDC dengan mutasi dan kaitannya ke menu lain',
   undeposited: 'Cara membaca uang tunai toko yang belum disetor',
+  driver: 'Cara membaca uang yang dibawa driver truk dan antar sendiri',
   history: 'Cara membaca riwayat setoran, koreksi, dan pelunasan otomatis',
 }
 
@@ -136,6 +140,9 @@ export default function DepositsClient(props: Props) {
 
   useEffect(() => { load() }, [load])
 
+  const showError = useCallback((text: string) => setMessage({ kind: 'error', text }), [])
+  const showOk = useCallback((text: string) => setMessage({ kind: 'ok', text }), [])
+
   function done(text: string) {
     setVerifying(null)
     setReceiving(null)
@@ -181,6 +188,7 @@ export default function DepositsClient(props: Props) {
               className={`px-3 py-2 text-sm font-medium border-b-2 -mb-px ${tab === t.key ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
             >
               {t.label}
+              {t.key === 'driver' && <NewBadge feature="fitur/uang-driver" />}
               {t.key === 'pending' && pending.length > 0 && tab === 'pending' && <span className="ml-1 text-xs">({pending.length})</span>}
               {t.key === 'undeposited' && overdueCount > 0 && <span className="ml-1 inline-block h-2 w-2 rounded-full bg-red-500" aria-label="Ada cabang lewat batas" />}
             </button>
@@ -227,6 +235,7 @@ export default function DepositsClient(props: Props) {
         {tab === 'noncash' && <NoncashGuide />}
         {tab === 'undeposited' && <UndepositedGuide />}
         {tab === 'history' && <HistoryGuide />}
+        {tab === 'driver' && <DriverMoneyGuide />}
         <NewBadge feature="fitur/panduan-setoran" />
         <span className="text-xs text-muted-foreground">{GUIDE_HINT[tab]}</span>
       </div>
@@ -329,6 +338,8 @@ export default function DepositsClient(props: Props) {
           </div>
         )
       )}
+
+      {tab === 'driver' && <DriverMoneyPanel branchFilter={branchFilter} destinations={destinations} canCorrect={canCorrect} onError={showError} onSuccess={showOk} />}
 
       {tab === 'undeposited' && (
         summary.length === 0 ? (

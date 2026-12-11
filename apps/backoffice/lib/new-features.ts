@@ -134,6 +134,7 @@ export const NEW_FEATURES: Record<string, string> = {
   'fitur/panduan-uang-shift': '2026-12-05', // Buku Panduan bab Uang Shift Harian (rilis 1.107.152)
   '/reports/month-end-position': '2026-12-09', // Posisi Akhir Bulan (rilis 1.107.160)
   '/purchase-orders/supplier-payables/reconcile': '2026-12-09', // Cocokkan Hutang Supplier (rilis 1.107.161)
+  'fitur/uang-driver': '2026-12-11', // tab Uang Driver di Setoran, tahap 1 baca-saja (ganti tanggal rilis produksi saat merge)
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000

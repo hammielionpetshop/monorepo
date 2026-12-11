@@ -80,10 +80,31 @@ describe.skipIf(!ADMIN_URL)('roles.sql', () => {
     await expect(result).rejects.toThrow('rollback')
   })
 
-  it('bo_app membaca petshop tetapi tidak hris', async () => {
+  it('bo_app membaca petshop tetapi tidak tabel hris (selain nama karyawan)', async () => {
     const sql = connectAs('bo_app')
     await expect(sql`select count(*) from petshop.branches`).resolves.toBeDefined()
     await expect(sql`select 1 from hris.job_runs limit 1`).rejects.toThrow(/permission denied/)
+  })
+
+  it('bo_app hanya membaca view Uang Driver di logistics, tanpa tabel logistics dan tanpa menulis', async () => {
+    const sql = connectAs('bo_app')
+    await expect(sql`select count(*) from logistics.bo_driver_money`).resolves.toBeDefined()
+    await expect(sql`select 1 from logistics.visit_payments limit 1`).rejects.toThrow(/permission denied/)
+    await expect(sql`delete from logistics.bo_driver_money`).rejects.toThrow(/permission denied/)
+    // Nama pembawa uang: hanya kolom id & name karyawan HRIS.
+    await expect(sql`select id, name from hris.employees limit 1`).resolves.toBeDefined()
+    await expect(sql`select phone from hris.employees limit 1`).rejects.toThrow(/permission denied/)
+    // Tahap 4: penanda tindak lanjut kurang serah saja, tanpa nominal / alasan.
+    await expect(sql`select money_check_source, money_check_payment_id, status from hris.other_deductions limit 1`).resolves.toBeDefined()
+    await expect(sql`select amount from hris.other_deductions limit 1`).rejects.toThrow(/permission denied/)
+    await expect(sql`select source, payment_id, voided_at from hris.short_handover_settlements limit 1`).resolves.toBeDefined()
+    await expect(sql`select note from hris.short_handover_settlements limit 1`).rejects.toThrow(/permission denied/)
+  })
+
+  it('hris_app membaca penerimaan Uang Driver hanya lewat view logistics', async () => {
+    const sql = connectAs('hris_app')
+    await expect(sql`select count(*) from logistics.pos_driver_money_lines`).resolves.toBeDefined()
+    await expect(sql`select 1 from petshop.driver_money_receipts limit 1`).rejects.toThrow(/permission denied/)
   })
 
   it('order_app tidak bisa membaca hris', async () => {

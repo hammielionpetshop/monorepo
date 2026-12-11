@@ -48,15 +48,17 @@ export async function loadSettlementPieces(sql: Sql): Promise<SettlementPiece[]>
   }[]>`
     select s.payer_branch_id as payer_id, pb.name as payer_name, s.level, s.payable_id,
       p.creditor_branch_id as creditor_id, cb.name as creditor_name, s.amount,
-      coalesce(to_char(cd.deposit_date, 'YYYY-MM-DD'), to_char(nv.business_date, 'YYYY-MM-DD'), ${sql.unsafe(WIB('lr.created_at'))}) as date,
-      s.source_type, coalesce(cd.deposit_number, 'NT-' || nv.id, 'susulan #' || lr.id, s.source_type || ' #' || s.source_id) as source_ref
+      coalesce(to_char(cd.deposit_date, 'YYYY-MM-DD'), to_char(nv.business_date, 'YYYY-MM-DD'), ${sql.unsafe(WIB('lr.created_at'))},
+        to_char(dr.received_on, 'YYYY-MM-DD')) as date,
+      s.source_type, coalesce(cd.deposit_number, 'NT-' || nv.id, 'susulan #' || lr.id, dr.receipt_number, s.source_type || ' #' || s.source_id) as source_ref
     from petshop.deposit_settlements s
     join petshop.branches pb on pb.id = s.payer_branch_id
     left join petshop.inter_branch_payables p on p.id = s.payable_id
     left join petshop.branches cb on cb.id = p.creditor_branch_id
     left join petshop.cash_deposits cd on s.source_type = 'CASH_DEPOSIT' and cd.id = s.source_id
     left join petshop.noncash_verifications nv on s.source_type = 'NONCASH_VERIFICATION' and nv.id = s.source_id
-    left join petshop.legacy_settlement_runs lr on s.source_type = 'LEGACY_RUN' and lr.id = s.source_id`;
+    left join petshop.legacy_settlement_runs lr on s.source_type = 'LEGACY_RUN' and lr.id = s.source_id
+    left join petshop.driver_money_receipts dr on s.source_type = 'DRIVER_MONEY' and dr.id = s.source_id`;
   return rows
     .filter((r) => r.date != null)
     .map((r) => ({

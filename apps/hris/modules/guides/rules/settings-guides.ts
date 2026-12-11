@@ -571,6 +571,27 @@ export const SETTINGS_GUIDES: Record<string, SettingsGuide> = {
       'Mode uji coba melonggarkan aturan. Semua pemakaiannya tercatat di Jalan keluar driver; cek rutin dan matikan bila sudah tidak perlu.',
     ],
   },
+  '/logistics/money-checks': {
+    title: 'Kurang Serah Uang Driver',
+    purpose: 'Tempat menindaklanjuti tunai trip truk yang kurang saat diterima Finance. Uangnya sendiri diterima di Back Office › Shift › Setoran › tab Uang Driver; bila Finance mengetik jumlah diterima lebih kecil dari bagian toko, selisihnya tercatat di sini atas nama pembawa uang (driver). Letak: HRIS › Logistik › Uang Toko › Kurang Serah Uang Driver.',
+    analogy: 'Seperti buku kas bon di warung: kekurangan uang dicatat atas nama orangnya, lalu diputuskan bersama apakah dicicil dari gaji, diganti tunai, atau dimaafkan. Tidak ada yang dipotong diam-diam.',
+    example: 'Trip TR-1 membawa tunai Toko A Rp1.000.000. Di BO › Setoran › Uang Driver, Finance menghitung uangnya hanya Rp950.000 lalu menekan Terima dengan angka itu. Di halaman ini muncul kartu "Kurang serah Rp50.000 · Toko A · atas nama Dedi". Besoknya Dedi mengganti Rp50.000 tunai; Finance menekan Sudah diganti tunai, mengisi Rp50.000 dan catatan, lalu Simpan. Kartunya berubah menjadi Selesai.',
+    steps: [
+      'Buka halaman ini. Kartu yang belum diurus bertanda ⚠️; lebih dari 3 hari ditandai merah. Kartu yang sama juga muncul di Beranda bagi yang berhak.',
+      'Baca kartunya: toko, nota, jumlah yang dilaporkan driver, jumlah yang diterima Finance, nomor penerimaan BO, dan nama pembawa uang.',
+      'Pilih satu tindak lanjut. Jadikan Potongan Lain: HR mengajukan (boleh dibagi dengan kenek), lalu Pemilik/GM mengesahkan di Potongan Lain; potongan masuk slip gaji sesudah disahkan.',
+      'Sudah diganti tunai (Finance): isi nominal yang diterima, foto bukti bila ada, catatan, lalu Simpan. Bila nominalnya kurang dari selisih, sisanya tetap tampil.',
+      'Tidak dipotong (Pemilik/GM): tulis alasan, lalu Simpan. Sisa selisih dianggap selesai.',
+      'Salah pilih? Tekan Batalkan pada catatan itu dan tulis alasan. Catatan tetap tersimpan bertanda Dibatalkan, dan selisihnya kembali bersisa.',
+      'Bagian Selisih lain 60 hari terakhir hanya untuk dibaca: lebih serah diputuskan Finance, transfer yang kurang tetap menjadi piutang toko (bukan tanggungan driver).',
+    ],
+    mistakes: [
+      'Gaji tidak pernah dipotong otomatis. Selama belum ada tindak lanjut, kartunya tetap tampil.',
+      'Angka kurang serah berasal dari penerimaan di BO. Bila Finance salah mengetik jumlah diterima, betulkan dengan Batalkan penerimaan di BO › Setoran › Uang Driver lalu Terima ulang, bukan dengan Tidak dipotong.',
+      'Penerimaan BO tidak bisa dibatalkan bila kurang serahnya sudah ditindaklanjuti di sini (Potongan Lain yang menunggu / berjalan, atau catatan ganti tunai / tidak dipotong). Batalkan atau tolak tindak lanjutnya dulu.',
+      'Transfer yang masuk kurang tidak muncul di sini: sisanya tetap piutang toko dan ditagih ke toko.',
+    ],
+  },
   '/logistics/way-outs': {
     title: 'Jalan keluar driver',
     purpose: 'Daftar langkah awak trip yang diselesaikan di luar aturan biasa, supaya kantor membetulkan datanya: foto dari galeri dan Lanjut tanpa sistem (Sampai Garasi tanpa GPS hanya ada di catatan lama, sebelum 10 Des 2026). Letak: HRIS › Logistik › Dashboard › baris "Jalan keluar driver belum dicek" › Buka, atau Logistik › Mobil › Pengaturan › Mobil & Rute › Buka Jalan keluar driver.',

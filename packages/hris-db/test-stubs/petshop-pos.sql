@@ -144,3 +144,15 @@ ALTER TABLE petshop.inter_branch_transfer_items ADD COLUMN IF NOT EXISTS product
 ALTER TABLE petshop.inter_branch_transfer_items ADD COLUMN IF NOT EXISTS uom_id integer;
 ALTER TABLE petshop.inter_branch_transfer_items ADD COLUMN IF NOT EXISTS qty_requested integer NOT NULL DEFAULT 0;
 ALTER TABLE petshop.inter_branch_transfer_items ADD COLUMN IF NOT EXISTS qty_shipped integer NOT NULL DEFAULT 0;
+-- Uang Driver tahap 4 (migrasi logistics 0031): penerimaan BO untuk view logistics.pos_driver_money_lines.
+CREATE TABLE IF NOT EXISTS petshop.driver_money_receipts (
+  id serial PRIMARY KEY, receipt_number varchar(40) NOT NULL, kind varchar(10) NOT NULL, trip_number varchar(40) NOT NULL,
+  carrier_employee_id integer, status varchar(12) NOT NULL DEFAULT 'ACTIVE', created_at timestamp NOT NULL DEFAULT now(),
+  expected_amount integer NOT NULL DEFAULT 0, received_amount integer NOT NULL DEFAULT 0
+);
+ALTER TABLE petshop.driver_money_receipts ADD COLUMN IF NOT EXISTS expected_amount integer NOT NULL DEFAULT 0;
+ALTER TABLE petshop.driver_money_receipts ADD COLUMN IF NOT EXISTS received_amount integer NOT NULL DEFAULT 0;
+CREATE TABLE IF NOT EXISTS petshop.driver_money_receipt_lines (
+  id serial PRIMARY KEY, receipt_id integer NOT NULL, source varchar(10) NOT NULL, payment_id integer NOT NULL, store varchar(200) NOT NULL,
+  transaction_id integer NOT NULL, trx_number varchar(60) NOT NULL, paid_amount integer NOT NULL, cash_amount integer NOT NULL, released_at timestamp
+);

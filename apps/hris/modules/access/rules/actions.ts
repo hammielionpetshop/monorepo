@@ -201,7 +201,7 @@ export const ACTIONS = {
   'logistics.self_delivery.cash_receive': { label: 'Terima tunai antar sendiri ke laci cabang (bukan uang yang dibawa sendiri)', group: LOGISTICS },
   'logistics.self_delivery.view': { label: 'Lihat perjalanan antar sendiri cabang dan fotonya', group: LOGISTICS },
   'logistics.self_delivery.manage': { label: 'Antar sendiri kantor: tutup perjalanan, alihkan PJ, putuskan kiriman Gagal (alasan wajib)', group: LOGISTICS },
-  'logistics.money_check.do': { label: 'Terima Uang: periksa uang trip per nota (Cocok / Tidak cocok) dan batalkan pemeriksaan', group: LOGISTICS },
+  'logistics.money_check.do': { label: 'Kurang Serah Uang Driver (Finance): catat ganti tunai kurang serah; batalkan pemeriksaan Terima Uang lama', group: LOGISTICS },
   'logistics.fuel.record': { label: 'Bensin: isi nominal + foto struk permintaan driver, catat bensin tanpa permintaan, ubah dan batalkan', group: LOGISTICS },
   'logistics.dashboard.view': { label: 'Lihat Dashboard Logistik (berjalan sekarang, pengiriman, uang)', group: LOGISTICS },
   'logistics.outside_point.review': { label: 'Tinjau kiriman di luar titik toko: Wajar / Tidak wajar', group: LOGISTICS },

@@ -14,6 +14,7 @@ export function originLink(kind: LineKind): { href: string; label: string } | nu
   switch (kind) {
     case 'CASH_DEPOSIT':
     case 'NONCASH':
+    case 'DRIVER_MONEY':
       return bo('/deposits', 'Setoran (Back Office)');
     case 'TRANSFER_IN':
     case 'TRANSFER_OUT':

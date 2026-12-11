@@ -8,7 +8,7 @@ import DepositsClient from './_components/deposits-client'
 
 export const dynamic = 'force-dynamic'
 
-const TABS = ['pending', 'noncash', 'undeposited', 'history'] as const
+const TABS = ['pending', 'noncash', 'undeposited', 'driver', 'history'] as const
 
 export default async function DepositsPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   const payload = await getAuth()

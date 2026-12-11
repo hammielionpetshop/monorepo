@@ -30,11 +30,38 @@ const PROCESSED = sql`('DELIVERED', 'TOMORROW', 'FAILED')`;
 
 type Num = number | string;
 
+type BoLine = {
+  source: 'TRUCK' | 'SELF'; payment_id: Num; receipt_id: Num; kind: 'CASH' | 'TRANSFER'; paid: Num; cash: Num; carrier: Num | null;
+  expected: Num; received: Num;
+};
+
+/**
+ * Penerimaan BO jadi fakta pemeriksaan per cara bayar: tunai per nota (dilaporkan = bagian nota, masuk = tunai diterima,
+ * kurang serah atas nama pembawa); transfer per penerimaan (dicatat driver vs masuk rekening, sisanya piutang toko — bukan
+ * kurang serah).
+ */
+function boChecks(lines: BoLine[]): Map<string, MoneyCheckFact[]> {
+  const out = new Map<string, MoneyCheckFact[]>();
+  const seenTransfer = new Set<string>();
+  for (const l of lines) {
+    const key = `${l.source}-${l.payment_id}`;
+    let fact: MoneyCheckFact | null = null;
+    if (l.kind === 'CASH') {
+      fact = { kind: 'CASH', reported: Number(l.paid), actual: Number(l.cash), responsibleEmployeeId: l.carrier == null ? null : Number(l.carrier) };
+    } else if (!seenTransfer.has(String(l.receipt_id))) {
+      seenTransfer.add(String(l.receipt_id));
+      fact = { kind: 'TRANSFER', reported: Number(l.expected), actual: Number(l.received), responsibleEmployeeId: null };
+    }
+    if (fact) out.set(key, [...(out.get(key) ?? []), fact]);
+  }
+  return out;
+}
+
 /** Semua fakta rentang ini dalam beberapa kueri baca. */
 export async function loadReportFacts(range: ReportRange): Promise<ReportFacts> {
   const [
     truckTrips, truckCrew, selfTrips, truckVisits, truckNotes, truckChecks, selfStops, selfChecks, wages, fuel, reports, attention,
-    vehicles, customers, people,
+    vehicles, customers, people, boLines,
   ] = await Promise.all([
     db.execute<{ id: Num; number: string; trip_date: string; vehicle_id: Num; vehicle: string; route: string | null }>(sql`
       select t.id, t.number, t.trip_date::text as trip_date, t.vehicle_id, v.name || ' (' || v.plate || ')' as vehicle, r.name as route
@@ -100,6 +127,21 @@ export async function loadReportFacts(range: ReportRange): Promise<ReportFacts> 
       where c.id in (select customer_id from logistics.trip_visits where customer_id is not null
         union select customer_id from logistics.self_trip_stops where customer_id is not null)`),
     peopleNames(),
+    // Uang Driver tahap 5: penerimaan Finance di BO › Setoran › Uang Driver (penerimaan berlaku) per cara bayar toko.
+    db.execute<BoLine>(sql`
+      select b.source, b.payment_id, b.receipt_id, b.kind, b.paid_amount as paid, b.cash_amount as cash, b.carrier_employee_id as carrier,
+        b.receipt_expected as expected, b.receipt_received as received
+      from logistics.pos_driver_money_lines b
+      join logistics.visit_payments p on b.source = 'TRUCK' and p.id = b.payment_id
+      join logistics.trip_visits v on v.id = p.visit_id join logistics.trips t on t.id = v.trip_id
+      where ${TRUCK_TRIPS(range)}
+      union all
+      select b.source, b.payment_id, b.receipt_id, b.kind, b.paid_amount, b.cash_amount, b.carrier_employee_id,
+        b.receipt_expected, b.receipt_received
+      from logistics.pos_driver_money_lines b
+      join logistics.self_trip_payments p on b.source = 'SELF' and p.id = b.payment_id
+      join logistics.self_trips s on s.id = p.trip_id
+      where ${SELF_TRIPS(range)}`),
   ]);
 
   const crewOf = new Map<string, TripFact['crew']>();
@@ -126,8 +168,13 @@ export async function loadReportFacts(range: ReportRange): Promise<ReportFacts> 
     for (const r of rows) out.set(key(r), [...(out.get(key(r)) ?? []), r]);
     return out;
   };
-  const truckChecksBy = group(truckChecks, (c) => String(c.payment_id));
-  const selfChecksBy = group(selfChecks, (c) => String(c.payment_id));
+  const legacy = new Map<string, MoneyCheckFact[]>();
+  for (const c of truckChecks) legacy.set(`TRUCK-${c.payment_id}`, [...(legacy.get(`TRUCK-${c.payment_id}`) ?? []), check(c)]);
+  for (const c of selfChecks) legacy.set(`SELF-${c.payment_id}`, [...(legacy.get(`SELF-${c.payment_id}`) ?? []), check(c)]);
+  const fromBo = boChecks(boLines);
+  // Cara bayar yang masih punya pemeriksaan Terima Uang lama tidak dibaca dua kali (sama dengan Kurang Serah Uang Driver).
+  const checksOf = (source: 'TRUCK' | 'SELF', paymentId: Num | null) =>
+    paymentId == null ? [] : legacy.get(`${source}-${paymentId}`) ?? fromBo.get(`${source}-${paymentId}`) ?? [];
   const notesBy = group(truckNotes, (n) => String(n.visit_id));
 
   const visits: VisitFact[] = [
@@ -136,7 +183,7 @@ export async function loadReportFacts(range: ReportRange): Promise<ReportFacts> 
       destination: v.destination_name, outcome: v.status,
       notes: (notesBy.get(String(v.id)) ?? []).map((n) => ({ branch: n.branch, kind: n.kind })),
       method: v.method, received: Number(v.received ?? 0),
-      checks: v.payment_id == null ? [] : (truckChecksBy.get(String(v.payment_id)) ?? []).map(check),
+      checks: checksOf('TRUCK', v.payment_id),
       notOk: v.not_ok,
     })),
     ...selfStops.map((s) => ({
@@ -144,7 +191,8 @@ export async function loadReportFacts(range: ReportRange): Promise<ReportFacts> 
       destination: s.destination_name, outcome: s.status,
       notes: [{ branch: s.branch ?? '-', kind: 'SALE' as const }],
       method: s.method, received: Number(s.received ?? 0),
-      checks: s.payment_id == null ? [] : (selfChecksBy.get(String(s.payment_id)) ?? []).map(check),
+      checks: checksOf('SELF', s.payment_id),
+      cashAtStore: !legacy.has(`SELF-${s.payment_id}`),
       notOk: s.not_ok,
     })),
   ];

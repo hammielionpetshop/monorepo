@@ -90,6 +90,8 @@ BEGIN
     -- Posisi Akhir Bulan (migrasi 0086): catatan stok & ringkasan tutup bulan, dibaca Cek Akhir Bulan.
     'petshop.month_end_positions', 'petshop.month_end_position_stocks', 'petshop.month_end_position_cancellations',
     'petshop.month_end_position_stock_sources',
+    -- Uang Driver tahap 2 (migrasi 0091): tunai trip truk langsung ke Tempat Uang Finance + kurang serah driver.
+    'petshop.driver_money_receipts', 'petshop.driver_money_receipt_lines',
     'auth.sessions', 'auth.session_app_access', 'auth.account_links'
   ] LOOP
     IF to_regclass(rel_name) IS NOT NULL THEN
@@ -104,6 +106,25 @@ BEGIN
   END IF;
   -- Akun: hanya kolom yang perlu untuk memeriksa sesi (bukan hash kata sandi).
   EXECUTE format('GRANT SELECT (id, is_active) ON auth.accounts TO %I', role_name);
+
+  -- Uang Driver di Back Office › Setoran (logistics 0031): bo_app hanya membaca satu view logistics, ditambah
+  -- nama karyawan HRIS (kolom id, name saja) untuk pembawa uang. Tanpa tabel logistics lain, tanpa data karyawan lain.
+  IF to_regclass('logistics.bo_driver_money') IS NOT NULL THEN
+    EXECUTE format('GRANT USAGE ON SCHEMA logistics TO %I', prefix || 'bo_app');
+    EXECUTE format('GRANT SELECT ON logistics.bo_driver_money TO %I', prefix || 'bo_app');
+  END IF;
+  IF to_regclass('hris.employees') IS NOT NULL THEN
+    EXECUTE format('GRANT USAGE ON SCHEMA hris TO %I', prefix || 'bo_app');
+    EXECUTE format('GRANT SELECT (id, name) ON hris.employees TO %I', prefix || 'bo_app');
+  END IF;
+  -- Uang Driver tahap 4: Batalkan penerimaan ditolak bila kurang serahnya sudah ditindaklanjuti di HRIS. bo_app hanya
+  -- membaca kolom penanda (sumber, cara bayar, status), tanpa nominal / nama / alasan.
+  IF to_regclass('hris.other_deductions') IS NOT NULL THEN
+    EXECUTE format('GRANT SELECT (money_check_source, money_check_payment_id, status) ON hris.other_deductions TO %I', prefix || 'bo_app');
+  END IF;
+  IF to_regclass('hris.short_handover_settlements') IS NOT NULL THEN
+    EXECUTE format('GRANT SELECT (source, payment_id, voided_at) ON hris.short_handover_settlements TO %I', prefix || 'bo_app');
+  END IF;
 
   FOREACH role_name IN ARRAY ARRAY['bo_app', 'order_app', 'hris_app', 'finance_app'] LOOP
     EXECUTE format('GRANT CONNECT ON DATABASE %I TO %I', current_database(), prefix || role_name);

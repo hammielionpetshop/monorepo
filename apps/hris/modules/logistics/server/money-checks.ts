@@ -31,6 +31,19 @@ export async function paymentChecked(source: CheckSource, paymentId: number, exe
   return !!row;
 }
 
+/**
+ * Kunci koreksi cara bayar: pemeriksaan Terima Uang lama, atau (Uang Driver tahap 4) uangnya sudah diterima Finance di
+ * BO › Setoran › Uang Driver. `null` = boleh dikoreksi.
+ */
+export async function paymentLock(source: CheckSource, paymentId: number, executor: Executor = db): Promise<string | null> {
+  if (await paymentChecked(source, paymentId, executor)) return CHECKED_LOCK;
+  const [row] = await executor.execute<{ receipt_number: string }>(sql`
+    select receipt_number from logistics.pos_driver_money_lines where source = ${source} and payment_id = ${paymentId} limit 1`);
+  return row
+    ? `Uang cara bayar ini sudah diterima Finance di BO (${row.receipt_number}). Minta Owner/GM membatalkan penerimaannya dulu di Back Office › Shift › Setoran › Uang Driver.`
+    : null;
+}
+
 type RawPayment = {
   source: CheckSource; paymentId: number; tripId: number; tripNumber: string; tripHref: string; store: string; customerId: number | null;
   method: PaymentMethod; received: number; recordedAt: Date; recordedBy: number; proofUrl: string | null;
@@ -371,8 +384,12 @@ export async function countMoneyChecks(): Promise<{ waiting: number; red: number
 /** Kurang serah 30 hari terakhir dari pemeriksaan yang berlaku (Dashboard Logistik), tanpa pemeriksaan hak. */
 export async function shortHandoverSummary(): Promise<{ count: number; total: number }> {
   const [row] = await db.execute<{ n: number; total: number }>(sql`
-    select count(*)::int as n, coalesce(sum(reported_amount - actual_amount), 0)::bigint as total
-    from logistics.money_checks
-    where voided_at is null and responsible_employee_id is not null and checked_at > now() - interval '30 days'`);
+    select count(*)::int as n, coalesce(sum(amount), 0)::bigint as total from (
+      select reported_amount - actual_amount as amount from logistics.money_checks
+      where voided_at is null and responsible_employee_id is not null and checked_at > now() - interval '30 days'
+      union all
+      select paid_amount - cash_amount from logistics.pos_driver_money_lines
+      where kind = 'CASH' and cash_amount < paid_amount and carrier_employee_id is not null and created_at > now() - interval '30 days'
+    ) x`);
   return { count: Number(row?.n ?? 0), total: Number(row?.total ?? 0) };
 }
