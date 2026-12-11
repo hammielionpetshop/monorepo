@@ -10,11 +10,13 @@ import { NewBadge } from '@/components/ui/new-badge';
 import { Alert, Badge, Card, EmptyState } from '@/components/ui/surface';
 import { useToast } from '@/components/ui/toast';
 import { postJson } from '@/lib/post-json';
+import { usePhotoDraft } from '@/lib/photo-drafts';
 import { LOAD_MAX_PHOTOS, LOAD_STATUS_TONES, PREP_TAB_LABELS, type LoadPhotoKind, type PrepTab } from '../rules/load-reports';
 import { rupiah } from '../rules/rates';
 import type { CandidateNote, LoadPhotoView, loadReportDetail, prepScreen } from '../server/load-reports';
 import { LiveCamera } from './capture';
 import { PhotoLink, PhotoPopup } from './photo-popup';
+import { useHoldBack } from './hold-back';
 
 const selectClass = 'min-h-9 rounded-lg border border-line bg-surface px-3 text-sm';
 const TABS: PrepTab[] = ['WAITING', 'DRAFT', 'DONE', 'CANCELLED'];
@@ -330,24 +332,50 @@ export function LoadReportDetailScreen({ report }: { report: Detail }) {
     return true;
   }
 
-  async function upload(photo: Blob) {
+  // Siapkan Kiriman Tahap 2 (owner 11 Des 2026): kamera tetap terbuka, foto berkali-kali. Tiap foto masuk antrean yang
+  // tersimpan di HP lalu dikirim satu per satu; gagal kirim / keluar aplikasi → foto tetap di HP dan dikirim saat dibuka lagi.
+  const queue = usePhotoDraft(report.canWork ? `prep:${report.id}` : null);
+  const pending = { NOTE: queue.list('NOTE').length, GOODS: queue.list('GOODS').length };
+  const [sending, setSending] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
+  useEffect(() => {
+    if (sending || failed) return;
+    const kind: LoadPhotoKind | null = queue.list('NOTE').length ? 'NOTE' : queue.list('GOODS').length ? 'GOODS' : null;
+    if (!kind) return;
+    const photo = queue.list(kind)[0];
+    setSending(true);
+    void (async () => {
+      const form = new FormData();
+      form.append('reportId', String(report.id));
+      form.append('kind', kind);
+      form.append('photo', photo, 'foto.jpg');
+      const sent = await postJson('/api/logistics/load-reports', form);
+      setSending(false);
+      if (!sent.ok) return setFailed(sent.error ?? 'Foto gagal terkirim.');
+      queue.set(kind, (list) => list.filter((p) => p !== photo));
+      router.refresh();
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [queue.total, sending, failed]);
+  const waiting = pending.NOTE + pending.GOODS;
+  const holdBack = useHoldBack(camera !== null || waiting > 0, () => router.push('/logistics/load-reports'));
+
+  function shoot(photo: Blob) {
     if (!camera) return;
-    const form = new FormData();
-    form.append('reportId', String(report.id));
-    form.append('kind', camera);
-    form.append('photo', photo, 'foto.jpg');
-    if (await send(form, camera === 'NOTE' ? 'Foto nota tersimpan.' : 'Foto barang tersimpan.')) setCamera(null);
+    queue.set(camera, (list) => [...list, photo]);
   }
 
   const notePhotos = report.photos.filter((p) => p.kind === 'NOTE');
   const goodsPhotos = report.photos.filter((p) => p.kind === 'GOODS');
   const late = report.status === 'DONE';
   const remove = report.canEditDraft ? (p: LoadPhotoView) => send({ action: 'remove_photo', reportId: report.id, photoId: p.id }, 'Foto dibuang.') : undefined;
-  const canNote = report.canWork && report.counts.NOTE < LOAD_MAX_PHOTOS.NOTE;
-  const canGoods = report.canWork && report.counts.NOTE > 0 && report.counts.GOODS < LOAD_MAX_PHOTOS.GOODS;
+  const notes = report.counts.NOTE + pending.NOTE;
+  const canNote = report.canWork && notes < LOAD_MAX_PHOTOS.NOTE;
+  const canGoods = report.canWork && notes > 0 && report.counts.GOODS + pending.GOODS < LOAD_MAX_PHOTOS.GOODS;
 
   return (
     <div className="space-y-4">
+      {holdBack}
       {error && <Alert tone="danger">{error}</Alert>}
       <Card className="space-y-1">
         <p className="inline-flex flex-wrap items-center gap-1">
@@ -398,29 +426,42 @@ export function LoadReportDetailScreen({ report }: { report: Detail }) {
       <section className="space-y-2">
         <h2 className="font-semibold">1. Foto nota ({report.counts.NOTE}/{LOAD_MAX_PHOTOS.NOTE})</h2>
         <PhotoGrid photos={notePhotos} onRemove={remove} />
-        {canNote && camera !== 'NOTE' && <Button variant={report.counts.NOTE ? 'secondary' : 'primary'} className="min-h-12" onClick={() => setCamera('NOTE')}>{late ? 'Tambah foto nota susulan' : 'Foto nota'}</Button>}
-        {camera === 'NOTE' && <LiveCamera onPhoto={upload} onError={setError} label={busy ? 'Menyimpan…' : 'Ambil foto nota'} />}
+        {canNote && camera !== 'NOTE' && <Button variant={notes ? 'secondary' : 'primary'} className="min-h-12" onClick={() => setCamera('NOTE')}>{late ? 'Tambah foto nota susulan' : 'Foto nota'}</Button>}
+        {camera === 'NOTE' && (canNote ? <LiveCamera onPhoto={shoot} onError={setError} label="Ambil foto nota" /> : <p className="text-sm text-ink-muted">Foto nota sudah {LOAD_MAX_PHOTOS.NOTE}, batasnya.</p>)}
       </section>
 
       <section className="space-y-2">
         <h2 className="font-semibold">2. Foto barang ({report.counts.GOODS}/{LOAD_MAX_PHOTOS.GOODS})</h2>
-        {report.counts.NOTE === 0 && report.status === 'DRAFT' ? <p className="text-sm text-ink-muted">Foto nota dulu, baru foto barang.</p> : <PhotoGrid photos={goodsPhotos} onRemove={remove} />}
-        {canGoods && camera !== 'GOODS' && <Button variant={report.counts.GOODS ? 'secondary' : 'primary'} className="min-h-12" onClick={() => setCamera('GOODS')}>{late ? 'Tambah foto barang susulan' : 'Foto barang'}</Button>}
-        {camera === 'GOODS' && <LiveCamera onPhoto={upload} onError={setError} label={busy ? 'Menyimpan…' : 'Ambil foto barang'} />}
+        {notes === 0 && report.status === 'DRAFT' ? <p className="text-sm text-ink-muted">Foto nota dulu, baru foto barang.</p> : <PhotoGrid photos={goodsPhotos} onRemove={remove} />}
+        {canGoods && camera !== 'GOODS' && <Button variant={report.counts.GOODS + pending.GOODS ? 'secondary' : 'primary'} className="min-h-12" onClick={() => setCamera('GOODS')}>{late ? 'Tambah foto barang susulan' : 'Foto barang'}</Button>}
+        {camera === 'GOODS' && (canGoods ? <LiveCamera onPhoto={shoot} onError={setError} label="Ambil foto barang" /> : <p className="text-sm text-ink-muted">Foto barang sudah {LOAD_MAX_PHOTOS.GOODS}, batasnya.</p>)}
       </section>
 
+      {waiting > 0 && (
+        <Alert tone={failed ? 'danger' : 'info'} title={failed ? `${waiting} foto belum terkirim` : `Mengirim ${waiting} foto…`}>
+          <span className="block">
+            {failed ? <>Terakhir gagal: {failed} Foto tetap tersimpan di HP ini.</> : 'Kamera boleh terus dipakai. Foto tersimpan di HP sampai terkirim.'}
+          </span>
+          {failed && (
+            <span className="mt-2 flex flex-wrap gap-2">
+              <Button size="sm" onClick={() => setFailed(null)}>Coba kirim lagi</Button>
+              <Button size="sm" variant="secondary" onClick={() => { queue.clear(); setFailed(null); }}>Buang foto belum terkirim</Button>
+            </span>
+          )}
+        </Alert>
+      )}
       {camera && <Button variant="secondary" onClick={() => setCamera(null)}>Tutup kamera</Button>}
 
       {(report.canEditDraft || report.canClose) && (
         <div className="flex flex-wrap gap-2">
           {report.canEditDraft && (
-            <Button className="min-h-12" loading={busy} disabled={!report.counts.NOTE || !report.counts.GOODS} onClick={() => send({ action: 'finish', reportId: report.id }, 'Kiriman sudah siap.')}>Sudah siap</Button>
+            <Button className="min-h-12" loading={busy} disabled={!report.counts.NOTE || !report.counts.GOODS || waiting > 0} onClick={() => send({ action: 'finish', reportId: report.id }, 'Kiriman sudah siap.')}>Sudah siap</Button>
           )}
           {report.canEditDraft && <Button variant="danger" disabled={busy} onClick={() => setCancelOpen(true)}>Batal siapkan</Button>}
           {report.canClose && <Button variant="secondary" disabled={busy} onClick={() => setCloseOpen(true)}>Tutup tanpa foto</Button>}
         </div>
       )}
-      {report.status === 'DRAFT' && <p className="text-sm text-ink-muted">Foto langsung tersimpan; kiriman boleh ditinggal dan dilanjutkan. Sesudah Sudah siap, foto terkunci (hanya bisa menambah foto susulan).</p>}
+      {report.status === 'DRAFT' && <p className="text-sm text-ink-muted">Kamera tetap terbuka: jepret berkali-kali, tiap foto langsung dikirim. Kiriman boleh ditinggal dan dilanjutkan. Sesudah Sudah siap, foto terkunci (hanya bisa menambah foto susulan).</p>}
 
       {report.events.length > 0 && (
         <details>

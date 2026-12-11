@@ -29,9 +29,36 @@ Batal siapkan (alasan) · Ambil alih · nota batal/ubah cara kirim di kasir kelu
 
 1. Kasir Toko Pusat buat nota Truk berpelanggan → muncul di Belum disiapkan. 2. Karyawan Toko Pusat (mis. Groomer) Mulai siapkan → foto nota + barang → Sudah siap. 3. Akun lain Ambil alih. 4. Karyawan Gudang absen Masuk → Perbantuan → bisa Mulai siapkan; nama tampil "bantuan dari Gudang". 5. Kepala Gudang lihat status di Surat Jalan. 6. Tutup tanpa foto oleh Kepala Toko/Gudang. 7. Baca Buku Panduan.
 
-## Tahap 2 (belum)
+## Tahap 2 — `feat/hris-siapkan-kiriman-foto` (bertumpuk di atas Tahap 1, izin owner 11 Des)
 
-Kamera tetap terbuka (foto berkali-kali, pola `photo-set` driver) + foto driver/kurir tersimpan di HP saat dijepret + tahan tombol Kembali.
+Tanpa migrasi.
+
+- **Penyimpanan foto di HP** `apps/hris/lib/photo-drafts.ts`: IndexedDB `hris-photo-drafts`, satu catatan per langkah
+  (kunci mis. `trip:<id>:deliver:<visit>`, `self:<trip>:finish`, `prep:<report>`), isi beberapa slot foto. Ditulis tiap
+  foto berubah, dihapus sesudah langkah tersimpan di server, sesudah tombol Batal, atau otomatis lewat 3 hari. Gagal
+  menyimpan (mode privat/HP penuh) → foto tetap dipakai dari memori seperti sebelumnya. Isian teks (alasan, cara bayar)
+  tidak disimpan.
+- Dipakai di Trip Saya (Berangkat, kunjungan, Terkirim + bukti transfer + foto masalah, titik toko, Laporan Pulang,
+  belanja, ambil barang per nota, Menuju/Sampai Garasi), Lapor masalah, Jemput retur, Antar Sendiri (Foto 1/2/3,
+  Kirim Besok/Gagal, titik toko). Foto yang dipulihkan diberi tahu ("… foto … dipulihkan dari HP").
+- **Tahan tombol Kembali** `modules/logistics/ui/hold-back.tsx`: selama langkah terbuka ada entri riwayat tambahan
+  (state Next.js disalin); Kembali → jendela "Keluar dari langkah ini?" (Tetap di sini / Keluar). Trip Saya, Antar
+  Sendiri, Siapkan Kiriman (saat kamera terbuka atau foto masih dikirim).
+- **Siapkan Kiriman kamera tetap terbuka**: tiap jepretan masuk antrean di HP (slot NOTE/GOODS), dikirim satu per satu
+  (nota dulu); batas 5/20 dihitung termasuk antrean; gagal → kotak merah Coba kirim lagi / Buang foto belum terkirim;
+  Sudah siap mati selama antrean belum kosong.
+- Buku Panduan `/my-trips` dan `/logistics/load-reports` diperbarui (langkah "Baru (12 Des 2026)" → ganti tanggal rilis
+  produksi di branch rilis).
+- Di luar cakupan (layar kantor/gudang): rincian trip kantor, Barang Kembali gudang.
+
+### Uji owner (Tahap 2)
+
+1. Siapkan Kiriman: Foto nota → jepret 2 kali tanpa menutup kamera → keduanya tampil; Foto barang → jepret 3 kali.
+2. Saat mengirim, matikan data HP → jepret → kotak merah; nyalakan data → Coba kirim lagi → terkirim.
+3. Trip Saya (akun uji staging ujidriver): Terkirim → jepret 2 foto barang → keluar aplikasi (tutup tab/geser) →
+   buka lagi → tekan Terkirim di toko yang sama → 2 foto dipulihkan.
+4. Di langkah mana pun tekan tombol Kembali HP → muncul Keluar dari langkah ini?; Tetap di sini tidak menutup langkah.
+5. Tekan Batal lalu buka langkah yang sama → foto tidak muncul lagi. 6. Baca Buku Panduan Trip Saya & Siapkan Kiriman.
 
 ## Tahap 3 (belum)
 
