@@ -249,6 +249,21 @@ Keputusan owner 2026-12-11 (sesi tahap 4, semua pilihan yang disarankan):
   ganti tunai tidak lagi menyebut Terima Uang. Panduan BO: rujukan langkah Ditahan dibetulkan, kaitan ke Laporan Logistik.
 - Perbaikan akhir baris: berkas tahap 4 sempat tersimpan CRLF di indeks → dikembalikan LF (isi sama).
 
+### Tanggal mulai Uang Driver (keputusan owner 2026-12-11, sesudah cek prod)
+
+- Cek prod baca-saja 11 Des: go_live Logistik 10 Des; 2 trip tunai 10 Des sudah dilunasi manual di kasir DAN sudah dicentang di
+  Terima Uang lama (3 baris money_checks — menu lama ternyata sempat dipakai); 1 trip 11 Des masih berjalan. Tanpa batas
+  tanggal, trip lama seperti itu tampil "Ditahan" selamanya.
+- `app_settings` key `driver_money_settings` = `{"startDate":"YYYY-MM-DD"}`. Cara bayar dengan `recorded_at` (WIB) sebelum
+  tanggal itu tidak dibaca `selectRows` → tidak tampil di daftar dan Terima tunai/transfer ditolak (pesan menyebut tanggal mulai).
+  Kosong = tanpa batas (perilaku tahap 1–4) + baris kuning pengingat.
+- Owner/GM mengisi lewat baris paling atas tab Uang Driver (`PUT /api/bo/deposits/driver-money/settings`, alasan wajib, paling jauh
+  31 hari ke depan, audit `DRIVER_MONEY_START_DATE`). Tanpa migrasi (tabel app_settings sudah ada).
+- Saat rilis prod: Owner/GM mengisi tanggal mulai = hari rilis (atau hari Finance mulai menerima lewat BO). Trip yang cara bayarnya
+  dicatat sebelum itu tetap dilunasi di kasir seperti biasa.
+- Laporan Logistik HRIS tidak memakai tanggal ini: cara bayar lama yang sudah dicentang di Terima Uang tetap terbaca dari
+  money_checks; yang dilunasi di kasir tanpa pemeriksaan tampil di "Belum diterima Finance".
+
 ### Uji
 
 - HRIS `money-checks.integration.test.ts` 8 tes (baru: Laporan membaca BO, pemeriksaan lama tidak dihitung dua kali, Batalkan

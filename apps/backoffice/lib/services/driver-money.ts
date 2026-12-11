@@ -1,5 +1,5 @@
 import {
-  db, auditLogs, branches, customerDebts, debtPayments, driverMoneyReceiptLines, driverMoneyReceipts, moneyMovements, moneyPlaces,
+  db, appSettings, auditLogs, branches, customerDebts, debtPayments, driverMoneyReceiptLines, driverMoneyReceipts, moneyMovements, moneyPlaces,
   paymentMethodMoneyPlaces, paymentMethods, and, asc, eq, inArray, isNull, sql,
 } from '@/lib/db'
 import { webUrlsFromEnv } from '@/lib/web-access'
@@ -9,8 +9,9 @@ import { DEPOSIT_CORRECTOR_ROLES } from './deposit-rules'
 import { reverseSettlements, settleFromVerifiedSource } from './deposit-settlement-service'
 import { debtStatusAfterCover } from './customer-deposit-service'
 import {
-  allocateReceived, buildDriverMoneyTrips, driverMoneyReceiptPrefix, planCashReceipt,
-  type DebtNow, type DriverMoneyNote, type DriverMoneyRow, type DriverMoneyTrip,
+  DRIVER_MONEY_SETTINGS_KEY, allocateReceived, buildDriverMoneyTrips, driverMoneyReceiptPrefix, driverMoneyStartProblem,
+  parseDriverMoneySettings, planCashReceipt,
+  type DebtNow, type DriverMoneySettings, type DriverMoneyNote, type DriverMoneyRow, type DriverMoneyTrip,
 } from './driver-money-rules'
 
 // Uang Driver (Setoran; spec docs/work/specs/2026-12-11-uang-driver-setoran-design.md).
@@ -31,7 +32,48 @@ const SOURCE = 'DRIVER_MONEY' as const
 
 type RowFilter = { tripId: number } | { source: 'TRUCK' | 'SELF'; paymentId: number } | null
 
-function selectRows(executor: Executor, filter: RowFilter) {
+/** Pengaturan Uang Driver (tanggal mulai). */
+export async function getDriverMoneySettings(executor: Executor = db): Promise<DriverMoneySettings> {
+  const rows = (await executor.execute(sql`
+    SELECT value FROM petshop.app_settings WHERE key = ${DRIVER_MONEY_SETTINGS_KEY} LIMIT 1`)) as Record<string, unknown>[]
+  return parseDriverMoneySettings((rows[0]?.value as string | undefined) ?? null)
+}
+
+const beforeStart = (startDate: string | null) =>
+  startDate ? ` (uang yang dicatat sebelum tanggal mulai Uang Driver ${startDate} diurus di kasir)` : ''
+
+export type SetDriverMoneyStartInput = { startDate: string; reason: string }
+
+/** Owner/GM mengisi tanggal mulai Uang Driver (beralasan, tercatat di Log Aktivitas). */
+export async function setDriverMoneyStartDate(input: SetDriverMoneyStartInput, actor: DriverMoneyActor): Promise<DriverMoneySettings> {
+  if (!DEPOSIT_CORRECTOR_ROLES.includes(actor.role)) throw new DepositError('Hanya Owner/GM yang boleh mengubah tanggal mulai Uang Driver', 403)
+  const problem = driverMoneyStartProblem(input.startDate, todayWibDate())
+  if (problem) throw new DepositError(problem)
+  const reason = input.reason.trim().slice(0, 255)
+  if (!reason) throw new DepositError('Alasan wajib diisi')
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${DRIVER_MONEY_SETTINGS_KEY}))`)
+    const before = await getDriverMoneySettings(tx)
+    const next: DriverMoneySettings = { startDate: input.startDate }
+    const value = JSON.stringify(next)
+    await tx.insert(appSettings).values({ key: DRIVER_MONEY_SETTINGS_KEY, value, updatedBy: actor.userId })
+      .onConflictDoUpdate({ target: appSettings.key, set: { value, updatedAt: new Date(), updatedBy: actor.userId } })
+    await tx.insert(auditLogs).values({
+      branchId: actor.branchId, userId: actor.userId, action: 'DRIVER_MONEY_START_DATE', tableName: 'app_settings',
+      recordId: DRIVER_MONEY_SETTINGS_KEY, oldData: JSON.stringify(before), newData: JSON.stringify({ ...next, reason }),
+    })
+    return next
+  })
+}
+
+function selectRows(executor: Executor, filter: RowFilter, startDate: string | null) {
+  const conditions = [
+    filter == null ? null
+      : 'tripId' in filter ? sql`m.source = 'TRUCK' AND m.trip_id = ${filter.tripId}`
+      : sql`m.source = ${filter.source} AND m.payment_id = ${filter.paymentId} AND m.method = 'TRANSFER'`,
+    // Tanggal mulai Uang Driver: cara bayar yang dicatat sebelumnya diurus cara lama (kasir).
+    startDate == null ? null : sql`(m.recorded_at AT TIME ZONE 'Asia/Jakarta')::date >= ${startDate}::date`,
+  ].filter((c) => c != null)
   // Nama karyawan dari hris.employees (izin kolom id, name saja; roles.sql).
   return executor.execute(sql`
     SELECT m.source, m.payment_id, m.trip_id, m.trip_number, m.trip_done, m.trip_finished_at, m.store, m.kasir_branch_id,
@@ -43,9 +85,7 @@ function selectRows(executor: Executor, filter: RowFilter) {
     FROM logistics.bo_driver_money m
     LEFT JOIN hris.employees ce ON ce.id = m.carrier_employee_id
     LEFT JOIN hris.employees re ON re.id = m.branch_cash_receiver_employee_id
-    ${filter == null ? sql``
-      : 'tripId' in filter ? sql`WHERE m.source = 'TRUCK' AND m.trip_id = ${filter.tripId}`
-      : sql`WHERE m.source = ${filter.source} AND m.payment_id = ${filter.paymentId} AND m.method = 'TRANSFER'`}
+    ${conditions.length ? sql`WHERE ${sql.join(conditions, sql` AND `)}` : sql``}
     ORDER BY m.recorded_at`) as unknown as Promise<(DriverMoneyRow & { carrier_employee_id: number | null })[]>
 }
 
@@ -103,6 +143,7 @@ export type DriverMoneyList = {
   running: DriverMoneyTrip[]
   received: ReceivedReceipt[]
   transferMethods: TransferMethodChoice[]
+  settings: DriverMoneySettings
 }
 
 /** Penerimaan 30 hari terakhir (berlaku dan batal), terbaru di atas. */
@@ -141,8 +182,9 @@ async function listReceipts(branchId: number | null): Promise<ReceivedReceipt[]>
 
 /** Uang driver truk & antar sendiri: siap diterima, trip belum selesai (terkunci), dan yang sudah diterima. */
 export async function listDriverMoney(params: { branchId: number | null; now?: Date }): Promise<DriverMoneyList> {
+  const settings = await getDriverMoneySettings(db)
   const [rows, branchRows, received, transferMethods] = await Promise.all([
-    selectRows(db, null),
+    selectRows(db, null, settings.startDate),
     db.select({ id: branches.id, name: branches.name }).from(branches),
     listReceipts(params.branchId),
     listTransferMethods(db),
@@ -203,7 +245,7 @@ export async function listDriverMoney(params: { branchId: number | null; now?: D
     const sum = (k: 'CASH' | 'TRANSFER') => payments.filter((p) => p.kind === k).reduce((a, p) => a + p.received, 0)
     return [{ ...t, payments, cashTotal: sum('CASH'), transferTotal: sum('TRANSFER') }]
   })
-  return { ready: open, running: built.running, received, transferMethods }
+  return { ready: open, running: built.running, received, transferMethods, settings }
 }
 
 async function listTransferMethods(executor: Executor): Promise<TransferMethodChoice[]> {
@@ -259,8 +301,9 @@ export async function receiveDriverCash(input: ReceiveDriverCashInput, actor: Dr
   try {
     return await db.transaction(async (tx) => {
       const place = await financePlace(tx, input.moneyPlaceId)
-      const rows = await selectRows(tx, { tripId: input.tripId })
-      if (!rows.length) throw new DepositError('Trip tidak ditemukan atau tidak membawa uang', 404)
+      const { startDate } = await getDriverMoneySettings(tx)
+      const rows = await selectRows(tx, { tripId: input.tripId }, startDate)
+      if (!rows.length) throw new DepositError(`Trip tidak ditemukan atau tidak membawa uang${beforeStart(startDate)}`, 404)
       const trips = buildDriverMoneyTrips(rows, { branchNames: new Map(), webBase: null, branchId: null, now: new Date() })
       const trip = trips.ready[0]
       if (!trip) throw new DepositError('Trip belum Selesai — minta driver menyelesaikan trip (Sampai Garasi) dulu', 409)
@@ -348,8 +391,9 @@ export async function receiveDriverTransfer(input: ReceiveDriverTransferInput, a
       const [method] = await tx.select().from(paymentMethods).where(eq(paymentMethods.id, input.paymentMethodId)).limit(1)
       if (!method) throw new DepositError('Metode bayar tidak ditemukan', 404)
       if (method.type === 'CASH' || method.type === 'DEBT') throw new DepositError('Pilih metode bayar non-tunai (rekening penerima transfer)')
-      const rows = await selectRows(tx, { source: input.source, paymentId: input.paymentId })
-      if (!rows.length) throw new DepositError('Transfer toko ini tidak ditemukan — muat ulang', 404)
+      const { startDate } = await getDriverMoneySettings(tx)
+      const rows = await selectRows(tx, { source: input.source, paymentId: input.paymentId }, startDate)
+      if (!rows.length) throw new DepositError(`Transfer toko ini tidak ditemukan — muat ulang${beforeStart(startDate)}`, 404)
       const trips = buildDriverMoneyTrips(rows, { branchNames: new Map(), webBase: null, branchId: null, now: new Date() })
       const trip = trips.ready[0]
       if (!trip) throw new DepositError('Trip belum Selesai — minta driver menyelesaikan trip dulu', 409)

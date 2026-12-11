@@ -97,6 +97,7 @@ export const AUDIT_ACTION_GROUPS: { group: string; actions: ActionOption[] }[] =
       { value: 'CASH_DEPOSIT_CORRECT', label: 'Setoran tunai dikoreksi' },
       { value: 'DRIVER_MONEY_RECEIVE', label: 'Uang Driver diterima (tunai trip truk)' },
       { value: 'DRIVER_MONEY_CANCEL', label: 'Penerimaan Uang Driver dibatalkan' },
+      { value: 'DRIVER_MONEY_START_DATE', label: 'Tanggal mulai Uang Driver diubah' },
       { value: 'NONCASH_AWAITING_FUNDS', label: 'Non-tunai: dana belum cair' },
       { value: 'NONCASH_VERIFY', label: 'Non-tunai diverifikasi' },
       { value: 'NONCASH_CORRECT', label: 'Verifikasi non-tunai dikoreksi' },

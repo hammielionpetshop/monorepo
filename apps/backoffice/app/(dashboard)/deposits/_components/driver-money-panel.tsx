@@ -3,7 +3,9 @@
 import { useCallback, useEffect, useState } from 'react'
 import { formatRupiah, formatWIB } from '@petshop/shared'
 import { formatRupiahInput, parseRupiahInput } from '@/lib/number-input'
-import { DRIVER_MONEY_RED_DAYS, type DriverMoneyPayment, type DriverMoneyTrip } from '@/lib/services/driver-money-rules'
+import {
+  DRIVER_MONEY_RED_DAYS, type DriverMoneyPayment, type DriverMoneySettings, type DriverMoneyTrip,
+} from '@/lib/services/driver-money-rules'
 import type { DriverMoneyCashState, DriverMoneyTransferState, ReceivedReceipt, TransferMethodChoice } from '@/lib/services/driver-money'
 import type { DepositDestination } from '@/lib/services/deposit-queries'
 import { Modal, btnPrimary, btnSecondary, inputClass, postJson, settlementText } from './deposit-forms'
@@ -13,7 +15,53 @@ import { Modal, btnPrimary, btnSecondary, inputClass, postJson, settlementText }
 // contoh di driver-money-guide.tsx.
 
 type ReadyTrip = DriverMoneyTrip & { cash: DriverMoneyCashState | null; transfers: Record<string, DriverMoneyTransferState> }
-type Data = { ready: ReadyTrip[]; running: DriverMoneyTrip[]; received: ReceivedReceipt[]; transferMethods: TransferMethodChoice[] }
+type Data = {
+  ready: ReadyTrip[]; running: DriverMoneyTrip[]; received: ReceivedReceipt[]; transferMethods: TransferMethodChoice[]; settings: DriverMoneySettings
+}
+
+const dayLabel = (iso: string) => new Date(`${iso}T00:00:00+07:00`).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Jakarta' })
+
+/** Tahap 5: tanggal mulai Uang Driver (Owner/GM, beralasan). */
+function StartDateModal({ current, onClose, onDone }: { current: string | null; onClose: () => void; onDone: (text: string) => void }) {
+  const [date, setDate] = useState(current ?? '')
+  const [reason, setReason] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  async function submit(e: React.FormEvent) {
+    e.preventDefault()
+    if (!date || !reason.trim()) return
+    setBusy(true)
+    setError(null)
+    const { ok, data } = await postJson('/api/bo/deposits/driver-money/settings', { startDate: date, reason }, 'PUT')
+    setBusy(false)
+    if (!ok) { setError(String(data.error)); return }
+    onDone(`Tanggal mulai Uang Driver: ${dayLabel(date)}`)
+  }
+  return (
+    <Modal title="Tanggal mulai Uang Driver" onClose={onClose} busy={busy}>
+      <form onSubmit={submit} className="space-y-3">
+        <p className="text-sm">
+          Uang yang dicatat driver <strong>sebelum</strong> tanggal ini tidak tampil di tab Uang Driver dan tidak bisa diterima di sini —
+          uangnya diurus cara lama (pelunasan di kasir). Mulai tanggal ini, semua uang driver diterima lewat tab ini.
+        </p>
+        <label className="block">
+          <span className="mb-1 block text-sm font-medium">Mulai tanggal <span className="text-red-600">*</span></span>
+          <input type="date" required value={date} onChange={(e) => setDate(e.target.value)} className={inputClass} />
+        </label>
+        <label className="block">
+          <span className="mb-1 block text-sm font-medium">Alasan <span className="text-red-600">*</span></span>
+          <input required maxLength={255} value={reason} onChange={(e) => setReason(e.target.value)} className={inputClass}
+            placeholder="mis. Uang Driver mulai dipakai" />
+        </label>
+        {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+        <div className="flex justify-end gap-2">
+          <button type="button" onClick={onClose} disabled={busy} className={btnSecondary}>Tutup</button>
+          <button type="submit" disabled={busy} className={btnPrimary}>{busy ? 'Menyimpan…' : 'Simpan'}</button>
+        </div>
+      </form>
+    </Modal>
+  )
+}
 
 function ReceiveCashModal({ trip, expected, destinations, onClose, onDone }: {
   trip: DriverMoneyTrip; expected: number; destinations: DepositDestination[]; onClose: () => void; onDone: (text: string) => void
@@ -390,6 +438,7 @@ export function DriverMoneyPanel({ branchFilter, destinations, canCorrect, onErr
   const [receiving, setReceiving] = useState<{ trip: ReadyTrip; expected: number } | null>(null)
   const [cancelling, setCancelling] = useState<ReceivedReceipt | null>(null)
   const [transfer, setTransfer] = useState<{ trip: ReadyTrip; payment: DriverMoneyPayment; branchIds: number[] } | null>(null)
+  const [editingStart, setEditingStart] = useState(false)
   const financePlaces = destinations.filter((d) => d.heldBy === 'FINANCE')
 
   const load = useCallback(async () => {
@@ -415,6 +464,20 @@ export function DriverMoneyPanel({ branchFilter, destinations, canCorrect, onErr
 
   return (
     <div className="space-y-6">
+      <div className={`flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border px-3 py-2 text-sm ${data.settings.startDate
+        ? 'border-border bg-muted/40' : 'border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300'}`}>
+        {data.settings.startDate ? (
+          <span>Uang Driver mulai <strong>{dayLabel(data.settings.startDate)}</strong> · uang yang dicatat driver sebelum tanggal itu diurus di kasir.</span>
+        ) : (
+          <span>Tanggal mulai Uang Driver belum diisi: semua uang driver sejak Logistik dipakai ikut tampil, termasuk yang mungkin sudah dilunasi di kasir.</span>
+        )}
+        {canCorrect && (
+          <button type="button" onClick={() => setEditingStart(true)} className={btnSecondary}>
+            {data.settings.startDate ? 'Ubah tanggal mulai' : 'Isi tanggal mulai'}
+          </button>
+        )}
+      </div>
+
       <section>
         <div className="mb-2 flex flex-wrap items-baseline gap-x-4 gap-y-1">
           <h2 className="text-sm font-semibold">Belum diterima — trip Selesai ({data.ready.length})</h2>
@@ -465,6 +528,10 @@ export function DriverMoneyPanel({ branchFilter, destinations, canCorrect, onErr
       {transfer && (
         <ReceiveTransferModal trip={transfer.trip} payment={transfer.payment} branchIds={transfer.branchIds} methods={data.transferMethods}
           onClose={() => setTransfer(null)} onDone={(text) => { setTransfer(null); onSuccess(text); load() }} />
+      )}
+      {editingStart && (
+        <StartDateModal current={data.settings.startDate}
+          onClose={() => setEditingStart(false)} onDone={(text) => { setEditingStart(false); onSuccess(text); load() }} />
       )}
       {cancelling && (
         <CancelReceiptModal receipt={cancelling}

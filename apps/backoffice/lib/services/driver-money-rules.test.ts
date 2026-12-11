@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { allocateReceived, buildDriverMoneyTrips, planCashReceipt, type DriverMoneyRow } from './driver-money-rules'
+import {
+  allocateReceived, buildDriverMoneyTrips, driverMoneyStartProblem, parseDriverMoneySettings, planCashReceipt, type DriverMoneyRow,
+} from './driver-money-rules'
 
 const base: DriverMoneyRow = {
   source: 'TRUCK', payment_id: 1, trip_id: 10, trip_number: 'TR-261211-1', trip_done: true, trip_finished_at: '2026-12-07T10:00:00Z',
@@ -85,5 +87,21 @@ describe('allocateReceived (tahap 2)', () => {
   })
   it('menolak uang lebih', () => {
     expect(() => allocateReceived([100], 101)).toThrow()
+  })
+})
+
+describe('tanggal mulai Uang Driver', () => {
+  it('membaca pengaturan; rusak / kosong = tanpa tanggal', () => {
+    expect(parseDriverMoneySettings(null)).toEqual({ startDate: null })
+    expect(parseDriverMoneySettings('{"startDate":"2026-12-14"}')).toEqual({ startDate: '2026-12-14' })
+    expect(parseDriverMoneySettings('{"startDate":"2026-02-30"}')).toEqual({ startDate: null })
+    expect(parseDriverMoneySettings('bukan json')).toEqual({ startDate: null })
+  })
+  it('tanggal harus nyata dan paling jauh 31 hari ke depan', () => {
+    expect(driverMoneyStartProblem('2026-12-14', '2026-12-11')).toBeNull()
+    expect(driverMoneyStartProblem('2026-12-01', '2026-12-11')).toBeNull()
+    expect(driverMoneyStartProblem('2026-13-01', '2026-12-11')).toMatch(/tidak valid/)
+    expect(driverMoneyStartProblem('2027-01-11', '2026-12-11')).toBeNull()
+    expect(driverMoneyStartProblem('2027-01-12', '2026-12-11')).toMatch(/31 hari/)
   })
 })

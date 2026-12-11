@@ -4,7 +4,10 @@ import {
   db, branches, roles, users, customers, shifts, transactions, customerDebts, debtPayments, moneyPlaces, moneyMovements,
   depositSettlements, driverMoneyReceipts, driverMoneyReceiptLines, paymentMethods, paymentMethodMoneyPlaces, eq, and, sql,
 } from '../db'
-import { cancelDriverMoneyReceipt, listDriverMoney, receiveDriverCash, receiveDriverTransfer, type DriverMoneyActor } from './driver-money'
+import {
+  cancelDriverMoneyReceipt, listDriverMoney, receiveDriverCash, receiveDriverTransfer, setDriverMoneyStartDate, type DriverMoneyActor,
+} from './driver-money'
+import { DRIVER_MONEY_SETTINGS_KEY } from './driver-money-rules'
 import { listNoncashRows } from './deposit-queries'
 import { todayWibDate } from '../payment-date'
 
@@ -238,5 +241,34 @@ describe('Uang Driver — Terima transfer', () => {
     expect(card.transfers[pay.key].state).toBe('HOLD')
     await expect(receiveDriverTransfer({ source: 'TRUCK', paymentId: pay.paymentId, paymentMethodId: bankMethod, receivedAmount: 80_000 }, finance))
       .rejects.toThrow(/sudah dilunasi di kasir/)
+  })
+})
+
+describe('Uang Driver — tanggal mulai (tahap 5)', () => {
+  it('uang yang dicatat sebelum tanggal mulai tidak tampil dan tidak bisa diterima; hanya Owner/GM yang mengisi', async () => {
+    const a = await makeNota(branchA, 80_000)
+    const tripId = await makeTrip([{ ...a, branchId: branchA, bill: 80_000 }])
+    await db.execute(sql`UPDATE logistics.visit_payments SET recorded_at = now() - interval '3 days' WHERE trip_id = ${tripId}`)
+    const today = todayWibDate()
+    try {
+      expect((await listDriverMoney({ branchId: null })).ready.some((t) => t.tripId === tripId)).toBe(true)
+      await expect(setDriverMoneyStartDate({ startDate: today, reason: 'mulai pakai' }, finance)).rejects.toThrow(/Owner\/GM/)
+      await expect(setDriverMoneyStartDate({ startDate: '2099-01-01', reason: 'salah ketik' }, owner)).rejects.toThrow(/paling jauh/)
+      await expect(setDriverMoneyStartDate({ startDate: today, reason: '  ' }, owner)).rejects.toThrow(/Alasan/)
+      expect(await setDriverMoneyStartDate({ startDate: today, reason: 'mulai pakai' }, owner)).toEqual({ startDate: today })
+      const list = await listDriverMoney({ branchId: null })
+      expect(list.settings).toEqual({ startDate: today })
+      expect(list.ready.some((t) => t.tripId === tripId)).toBe(false)
+      await expect(receiveDriverCash({ tripId, moneyPlaceId: brankas, receivedAmount: 80_000 }, finance)).rejects.toThrow(/tanggal mulai Uang Driver/)
+      const [log] = (await db.execute(sql`
+        SELECT old_data, new_data FROM petshop.audit_logs WHERE action = 'DRIVER_MONEY_START_DATE' ORDER BY id DESC LIMIT 1`)) as Record<string, string>[]
+      expect(JSON.parse(log.new_data)).toEqual({ startDate: today, reason: 'mulai pakai' })
+      // Tanggal dimundurkan → trip itu tampil lagi.
+      const earlier = todayWibDate(new Date(Date.now() - 5 * 86_400_000))
+      await setDriverMoneyStartDate({ startDate: earlier, reason: 'mundur' }, owner)
+      expect((await listDriverMoney({ branchId: null })).ready.some((t) => t.tripId === tripId)).toBe(true)
+    } finally {
+      await db.execute(sql`DELETE FROM petshop.app_settings WHERE key = ${DRIVER_MONEY_SETTINGS_KEY}`)
+    }
   })
 })

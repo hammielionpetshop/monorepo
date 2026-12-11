@@ -13,6 +13,38 @@ export const DRIVER_MONEY_METHOD_LABEL: Record<DriverMoneyMethod, string> = {
 /** Hari tunggu sebelum uang yang belum diterima ditandai merah (sama dengan Terima Uang HRIS). */
 export const DRIVER_MONEY_RED_DAYS = 3
 
+// Tanggal mulai Uang Driver (keputusan owner 2026-12-11, tahap 5): cara bayar yang dicatat driver SEBELUM tanggal ini tidak
+// tampil dan tidak bisa diterima di sini — uangnya diurus cara lama (pelunasan di kasir). Kosong = semua sejak mulai Logistik.
+export const DRIVER_MONEY_SETTINGS_KEY = 'driver_money_settings'
+export type DriverMoneySettings = { startDate: string | null }
+/** Paling jauh ke depan yang boleh diisi (hari), supaya salah ketik tahun tidak menyembunyikan semua uang. */
+export const DRIVER_MONEY_START_MAX_AHEAD_DAYS = 31
+
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
+const isRealDate = (v: string) => {
+  if (!ISO_DATE.test(v)) return false
+  const d = new Date(`${v}T00:00:00Z`)
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v
+}
+
+export function parseDriverMoneySettings(raw: string | null | undefined): DriverMoneySettings {
+  if (!raw) return { startDate: null }
+  try {
+    const v = JSON.parse(raw) as Partial<DriverMoneySettings>
+    return { startDate: typeof v.startDate === 'string' && isRealDate(v.startDate) ? v.startDate : null }
+  } catch {
+    return { startDate: null }
+  }
+}
+
+/** Masalah isian tanggal mulai (null = boleh). `today` = 'YYYY-MM-DD' WIB. */
+export function driverMoneyStartProblem(startDate: string, today: string): string | null {
+  if (!isRealDate(startDate)) return 'Tanggal mulai tidak valid'
+  const ahead = (Date.parse(`${startDate}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000
+  if (ahead > DRIVER_MONEY_START_MAX_AHEAD_DAYS) return `Tanggal mulai paling jauh ${DRIVER_MONEY_START_MAX_AHEAD_DAYS} hari dari hari ini`
+  return null
+}
+
 export type DriverMoneyNote = { transactionId: number; number: string; bill: number; branchId: number | null; branchName: string | null }
 
 export type DriverMoneyPayment = {
