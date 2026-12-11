@@ -1436,7 +1436,10 @@ export default function BulkSaleClient({ currentUser, branches, paymentMethods }
       if (transactionNumber) {
         setPrintableBulkSale({
           transactionNumber,
-          delivery: deliveryPrintLine({ saleMethod: readString(transaction.deliveryMethod) }),
+          // Nota PO Internal: cara kirimnya disimpan di PO Internal (pilihan yang sama di jendela Tinjau).
+          delivery: sourceIbt
+            ? deliveryPrintLine({ fromTransfer: true, transferMethod: deliveryMethod })
+            : deliveryPrintLine({ saleMethod: readString(transaction.deliveryMethod) }),
           transactionDate,
           branchName: selectedBranchName,
           storeName: selectedBranch?.receiptName || 'HAMMIELION',
@@ -2166,7 +2169,6 @@ export default function BulkSaleClient({ currentUser, branches, paymentMethods }
           amountPaid={amountPaid}
           stockShortageCount={stockShortages.size}
           isSubmitting={isSubmitting}
-          askDelivery={!sourceIbt}
           branchId={branchId}
           onConfirm={(deliveryMethod) => { void submitBulkSale(deliveryMethod) }}
           onCancel={() => setShowReview(false)}

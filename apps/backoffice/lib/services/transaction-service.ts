@@ -109,6 +109,8 @@ export class TransactionService {
             // (approve hanya dilakukan lewat jalur ini sekarang, lihat internal-transfers/route.ts).
             status: 'APPROVED',
             approvedById: cashierId ?? null,
+            // Cara kirim dipilih di layar yang sama dengan konsumen luar; disimpan di PO Internal (nota tetap kosong).
+            ...(payload.sourceIbtDeliveryMethod ? { deliveryMethod: payload.sourceIbtDeliveryMethod } : {}),
           })
           .where(
             and(
