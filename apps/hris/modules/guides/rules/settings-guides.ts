@@ -516,6 +516,33 @@ export const SETTINGS_GUIDES: Record<string, SettingsGuide> = {
       'Tombol Terkirim tidak ada, yang ada hanya Menuju ke sini? Tempat itu belum dipilih sebagai tujuan. Tekan Menuju ke sini dulu. Pesan "Tekan Menuju ke sini di tujuan ini dulu" artinya sama.',
     ],
   },
+  // Siapkan Kiriman (owner 11 Des 2026): dulu Laporan Muat Toko; nota Truk masuk daftar otomatis.
+  '/logistics/load-reports': {
+    title: 'Siapkan Kiriman',
+    purpose: 'Daftar nota Truk yang barangnya harus disiapkan di toko sebelum diambil driver, beserta foto nota dan foto barang sebagai bukti. Letak: Logistik › Pengiriman Toko › tab Siapkan Kiriman. Kepala Gudang melihat statusnya di Logistik › Pengiriman › Surat Jalan.',
+    analogy: 'Seperti papan tugas di dinding toko: nota yang harus disiapkan ditempel di sana, yang sedang mengerjakan menulis namanya, dan sesudah barang siap ditempel foto buktinya. Gudang cukup melihat papan, tidak perlu menelepon.',
+    example: 'Kasir Toko Pusat membuat nota TRX-20261212-0031 untuk Toko Sinar dengan cara kirim Truk. Nota langsung muncul di tab Belum disiapkan. Rina (Groomer) menekan Mulai siapkan, memfoto nota, lalu memfoto 3 tumpukan barang, dan menekan Sudah siap. Di Surat Jalan, Kepala Gudang melihat "Sudah siap · 4 foto".',
+    steps: [
+      'Siapa: semua karyawan yang ditempatkan di cabang yang memakai Siapkan Kiriman (sekarang Toko Pusat), apa pun jabatannya. Karyawan cabang lain ikut membantu lewat tombol Perbantuan.',
+      'Kasir membuat nota dengan cara kirim Truk seperti biasa. Nota itu otomatis masuk tab Belum disiapkan; tidak perlu dipilih sendiri.',
+      'Buka tab Belum disiapkan, tekan Mulai siapkan pada nota yang mau dikerjakan. Nama Anda tercatat sebagai penanggung jawab dan nota pindah ke tab Sedang disiapkan.',
+      'Tekan Foto nota dan foto notanya (1–5 foto). Lalu tekan Foto barang dan foto barang yang disiapkan (1–20 foto). Foto langsung tersimpan; boleh ditinggal dan dilanjutkan.',
+      'Nota lain untuk toko yang sama: tekan Tambah nota toko ini, centang notanya, Tambah.',
+      'Barang sudah siap diambil driver: tekan Sudah siap. Foto terkunci; sesudah itu hanya bisa menambah foto susulan.',
+      'Teman boleh membantu memfoto kiriman yang sedang Anda siapkan. Bila Anda tidak bisa melanjutkan (pulang, istirahat), teman membuka kirimannya dan menekan Ambil alih; nama penanggung jawab berganti dan tercatat di Riwayat.',
+      'Salah pilih atau barang tidak jadi disiapkan: tekan Batal siapkan dan tulis alasannya. Nota kembali ke Belum disiapkan; foto tetap tersimpan sebagai riwayat.',
+      'Perbantuan (karyawan cabang lain): absen Masuk dulu, buka Siapkan Kiriman, tekan Perbantuan, pilih cabang yang dibantu, OK. Daftar cabang itu muncul di HP Anda sampai absen Pulang atau pukul 23.59. Selesai lebih cepat: tekan Selesai bantu. Nama Anda tampil "bantuan dari" cabang Anda. Tanpa persetujuan dan tanpa uang.',
+      'Kepala Toko (cabangnya), Kepala Gudang, dan Pemilik/GM: bila barang sudah dikirim tanpa disiapkan di sistem, tekan Tutup tanpa foto dan tulis alasannya. Nota langsung Sudah siap tanpa foto.',
+      'Kepala Gudang di Logistik › Pengiriman › Surat Jalan melihat tanda di tiap nota: Belum disiapkan / Sedang disiapkan · nama / Sudah siap · jumlah foto. Tekan tandanya untuk melihat foto. Tanda ini hanya keterangan: trip dan driver tidak ditahan.',
+    ],
+    mistakes: [
+      'Nota tidak muncul? Hanya nota cara kirim Truk, berpelanggan, tidak batal, dan bertanggal sejak tanggal mulai di Pengaturan (Siapkan Kiriman mulai tanggal) yang masuk daftar.',
+      'Nota dibatalkan atau cara kirimnya diubah di kasir: nota keluar dari Belum disiapkan sendiri. Bila sudah sedang disiapkan, rinciannya memberi tanda; tekan Batal siapkan atau Lepas nota itu.',
+      'Tombol Perbantuan mati? Absen Masuk dulu hari ini. Sesudah absen Pulang, Perbantuan berakhir sendiri.',
+      'Sudah siap butuh paling sedikit 1 foto nota dan 1 foto barang. Tanpa foto hanya lewat Tutup tanpa foto oleh Kepala Toko, Kepala Gudang, atau Pemilik.',
+      'Saklar cabang ada di Pengaturan (Siapkan Kiriman di cabang). Bila dimatikan, daftar, tombol, dan tanda di Surat Jalan cabang itu hilang; data lama tetap tersimpan.',
+    ],
+  },
   '/logistics/vehicles-routes': {
     title: 'Mobil & Rute',
     purpose: 'Daftar mobil, rute kirim, dan supplier belanja, beserta titik garasi, mode uji coba Logistik, dan kepemilikan/sewa mobil. Letak: HRIS › Logistik › Mobil › tombol Pengaturan › Mobil & Rute.',

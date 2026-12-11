@@ -1,111 +1,167 @@
-import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
-import { loadReportNotes, loadReportPhotos, loadReports } from '@petshop/logistics';
+import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { loadHelps, loadReportEvents, loadReportNotes, loadReportPhotos, loadReports } from '@petshop/logistics';
 import { db } from '@/lib/db';
 import { can, type Actor, type ServiceResult } from '@/modules/access';
 import { saveUpload } from '@/modules/files';
 import { settingOn } from '@/modules/settings';
 import {
-  LOAD_PHOTO_LABELS, LOAD_STATUS_LABELS, earliestNoteDate, finishProblem, noteProblem, notesProblem, photoProblem,
-  type LoadPhotoKind, type LoadReportStatus, type PhotoCounts,
+  LOAD_PHOTO_LABELS, LOAD_STATUS_LABELS, PREP_DELIVERY_METHOD, finishProblem, helpActive, noteProblem, notesProblem, photoProblem,
+  type LoadPhotoKind, type LoadReportStatus, type PhotoCounts, type PrepState, type PrepTab,
 } from '../rules/load-reports';
 import { reasonProblem, wibClock, wibDate, type IsoDate } from '../rules/trip';
 import { FORBIDDEN, fail, isUniqueViolation, peopleNames, type Executor } from './data';
+import { onDuty } from './self-delivery';
 
-// Laporan Muat (spec LT1 §15.1, LT3a): bukti foto barang yang dimuat di cabang. Hanya bukti, tidak menahan apa pun.
+// Siapkan Kiriman (dulu Laporan Muat Toko; spec LT1 §15.1, LT3a; owner 11 Des 2026): nota Truk cabang yang menyala masuk
+// daftar otomatis, karyawan cabang (penempatan atau Perbantuan) menyiapkan barang dan memfoto nota + barang. Hanya bukti dan
+// status: tidak menahan trip/driver dan tidak mengubah kasir.
 
 const CREATE = 'logistics.load_report.create';
 const VIEW = 'logistics.load_report.view';
-const NOTE_TAKEN = 'Nota ini sudah dipakai laporan muat toko lain.';
+const CLOSE = 'logistics.load_report.close';
+const NOTE_TAKEN = 'Nota ini sudah sedang disiapkan atau sudah siap.';
 const ids = (values: number[]) => sql.join((values.length ? values : [-1]).map((v) => sql`${v}`), sql`, `);
+const likeOf = (q: string | null | undefined) => (q?.trim() ? `%${q.trim().replace(/[%_\\]/g, (c) => `\\${c}`)}%` : null);
 
 type ReportRow = typeof loadReports.$inferSelect;
 export type LoadBranch = { id: number; name: string; kasirBranchId: number };
 
-/** Cabang HRIS aktif yang punya cabang kasir dan menyalakan Laporan Muat pada `on` (§15.1 butir 1). */
-export async function loadReportBranches(on: IsoDate): Promise<LoadBranch[]> {
-  const rows = await db.execute<{ id: number; name: string; kasir_branch_id: number }>(sql`
+/** Cabang HRIS aktif yang punya cabang kasir dan menyalakan Siapkan Kiriman pada `on` (§15.1 butir 1). */
+export async function loadReportBranches(on: IsoDate, executor: Executor = db): Promise<LoadBranch[]> {
+  const rows = await executor.execute<{ id: number; name: string; kasir_branch_id: number }>(sql`
     select id, name, kasir_branch_id from hris.branches where active and kasir_branch_id is not null and merged_into_branch_id is null order by name`);
   const result: LoadBranch[] = [];
   for (const r of rows) {
-    const on_ = await settingOn<string>('logistics.load_report_on', on, { branchId: Number(r.id) });
+    const on_ = await settingOn<string>('logistics.load_report_on', on, { branchId: Number(r.id) }, executor);
     if (on_ === 'YES') result.push({ id: Number(r.id), name: r.name, kasirBranchId: Number(r.kasir_branch_id) });
   }
   return result;
 }
 
-/** Cabang tempat pelaku boleh membuat laporan muat: cabangnya sendiri, atau semua yang menyala bagi Pemilik/GM. */
-export async function creatableBranches(actor: Actor | null, on: IsoDate = wibDate(new Date())): Promise<LoadBranch[]> {
-  if (!actor) return [];
-  const branches = await loadReportBranches(on);
-  return branches.filter((b) => can(actor, CREATE, { branchId: b.id }) && (actor.fullAccess || b.id === actor.branchId));
+/** Tanggal mulai Siapkan Kiriman: nota Truk sejak tanggal ini masuk daftar. Null = belum diatur. */
+export async function prepFrom(on: IsoDate, executor: Executor = db): Promise<IsoDate | null> {
+  const value = await settingOn<string | null>('logistics.load_prep_from', on, {}, executor);
+  return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : null;
 }
 
-const canWork = (actor: Actor, report: Pick<ReportRow, 'branchId'>) => can(actor, CREATE, { branchId: report.branchId });
+export type HelpView = { id: number; branchId: number; branch: string; since: string };
 
-function canSee(actor: Actor, report: Pick<ReportRow, 'branchId' | 'createdByAccountId' | 'status'>): boolean {
-  return can(actor, VIEW, { branchId: report.branchId }) || report.createdByAccountId === actor.accountId
-    || (report.status === 'DRAFT' && canWork(actor, report));
+/** Perbantuan yang masih berlaku milik pelaku (hari ini, belum diakhiri, masih absen Masuk). */
+async function activeHelp(actor: Actor, now: Date, executor: Executor = db): Promise<(HelpView & { fromBranchId: number | null }) | null> {
+  const today = wibDate(now);
+  const [row] = await executor.execute<{ id: number; branch_id: number; from_branch_id: number | null; name: string; started_at: Date }>(sql`
+    select h.id, h.branch_id, h.from_branch_id, b.name, h.started_at from logistics.load_helps h join hris.branches b on b.id = h.branch_id
+    where h.employee_id = ${actor.personId} and h.started_on = ${today}::date and h.ended_at is null limit 1`);
+  if (!row) return null;
+  if (!helpActive({ startedOn: today, ended: false }, today, await onDuty(actor.personId, now, executor))) return null;
+  return {
+    id: Number(row.id), branchId: Number(row.branch_id), branch: row.name, since: wibClock(new Date(row.started_at)),
+    fromBranchId: row.from_branch_id == null ? null : Number(row.from_branch_id),
+  };
 }
+
+type WorkPlace = { branches: LoadBranch[]; ids: Set<number>; help: Awaited<ReturnType<typeof activeHelp>> };
+
+/**
+ * Cabang tempat pelaku boleh menyiapkan kiriman (owner 11 Des 2026): penempatannya sendiri, cabang Perbantuan yang berlaku,
+ * atau semua cabang yang menyala bagi Pemilik/GM dan pemegang hak Siapkan Kiriman lingkup semua cabang.
+ */
+async function workPlace(actor: Actor, now: Date = new Date(), executor: Executor = db): Promise<WorkPlace> {
+  const enabled = await loadReportBranches(wibDate(now), executor);
+  const help = await activeHelp(actor, now, executor);
+  const everywhere = actor.fullAccess || actor.grants.get(CREATE) === 'ALL';
+  const branches = enabled.filter((b) => everywhere || b.id === actor.branchId || b.id === help?.branchId);
+  return { branches, ids: new Set(branches.map((b) => b.id)), help };
+}
+
+const canClose = (actor: Actor, branchId: number) => actor.fullAccess || can(actor, CLOSE, { branchId });
+
+function canSee(actor: Actor, report: Pick<ReportRow, 'branchId' | 'createdByAccountId' | 'holderAccountId'>, work: WorkPlace): boolean {
+  return can(actor, VIEW, { branchId: report.branchId }) || work.ids.has(report.branchId) || canClose(actor, report.branchId)
+    || report.createdByAccountId === actor.accountId || report.holderAccountId === actor.accountId;
+}
+
+/** Cabang dari mana pelaku bekerja saat ini di cabang `branchId`: null = penempatan sendiri / hak semua cabang. */
+const helpFromOf = (actor: Actor, work: WorkPlace, branchId: number) =>
+  work.help && work.help.branchId === branchId && actor.branchId !== branchId ? (work.help.fromBranchId ?? actor.branchId) : null;
 
 export type CandidateNote = { transactionId: number; trxNumber: string; customerId: number; store: string; amount: number; trxOn: string; at: string };
 
-/**
- * Nota kasir cabang ini yang boleh dipilih (§15.1 butir 2): berpelanggan, tidak batal, 7 hari terakhir, belum dipakai laporan
- * muat lain yang berlaku. `customerId` = hanya toko itu (menambah nota ke laporan yang sudah ada).
- */
-export async function candidateNotes(actor: Actor | null, branchId: number, filter: { q?: string | null; customerId?: number | null } = {}): Promise<CandidateNote[] | null> {
-  if (!actor || !can(actor, CREATE, { branchId })) return null;
-  const today = wibDate(new Date());
-  const branch = (await loadReportBranches(today)).find((b) => b.id === branchId);
-  if (!branch) return null;
-  const q = filter.q?.trim() ? `%${filter.q.trim().replace(/[%_\\]/g, (c) => `\\${c}`)}%` : null;
+/** Nota Truk cabang ini sejak tanggal mulai yang belum disiapkan (tidak batal, belum dipakai kiriman lain yang berlaku). */
+async function waitingNotes(kasirBranchId: number, from: IsoDate, filter: { q?: string | null; customerId?: number | null; limit?: number } = {}) {
+  const q = likeOf(filter.q);
   const rows = await db.execute<{ id: number; trx_number: string; customer_id: number; name: string; payable_amount: number; trx_on: string; created_at: Date }>(sql`
     select s.id, s.trx_number, s.customer_id, c.name, s.payable_amount, s.trx_on::text as trx_on, s.created_at
     from logistics.pos_branch_sales s
     join logistics.pos_customers c on c.id = s.customer_id
-    where s.branch_id = ${branch.kasirBranchId} and s.trx_on >= ${earliestNoteDate(today)}::date and s.status not in ('VOIDED', 'PENDING_VOID')
+    where s.branch_id = ${kasirBranchId} and s.trx_on >= ${from}::date and s.status not in ('VOIDED', 'PENDING_VOID')
+      and s.delivery_method = ${PREP_DELIVERY_METHOD}
       and not exists (select 1 from logistics.load_report_notes n where n.transaction_id = s.id and n.released_at is null)
       ${filter.customerId ? sql`and s.customer_id = ${filter.customerId}` : sql``}
       ${q ? sql`and (s.trx_number ilike ${q} or c.name ilike ${q})` : sql``}
-    order by s.created_at desc limit 100`);
-  return rows.map((r) => ({
+    order by s.created_at asc limit ${filter.limit ?? 300}`);
+  return rows.map((r): CandidateNote => ({
     transactionId: Number(r.id), trxNumber: r.trx_number, customerId: Number(r.customer_id), store: r.name, amount: Number(r.payable_amount),
     trxOn: r.trx_on, at: wibClock(new Date(r.created_at)),
   }));
 }
 
+/** Nota yang boleh ditambahkan ke kiriman toko yang sama (tombol Tambah nota toko ini). */
+export async function candidateNotes(actor: Actor | null, branchId: number, filter: { q?: string | null; customerId?: number | null } = {}): Promise<CandidateNote[] | null> {
+  if (!actor) return null;
+  const work = await workPlace(actor);
+  const branch = work.branches.find((b) => b.id === branchId);
+  if (!branch) return null;
+  const from = await prepFrom(wibDate(new Date()));
+  if (!from) return [];
+  return waitingNotes(branch.kasirBranchId, from, { ...filter, limit: 100 });
+}
+
 /** Baca nota kasir yang dipilih dan periksa aturannya (dalam transaksi pemanggil). */
 async function checkedSales(tx: Executor, transactionIds: number[], kasirBranchId: number) {
   const unique = [...new Set(transactionIds)];
-  const rows = await tx.execute<{ id: number; trx_number: string; branch_id: number; customer_id: number | null; payable_amount: number; status: string; trx_on: string }>(sql`
-    select id, trx_number, branch_id, customer_id, payable_amount, status, trx_on::text as trx_on from logistics.pos_branch_sales where id in (${ids(unique)})`);
+  const rows = await tx.execute<{ id: number; trx_number: string; branch_id: number; customer_id: number | null; payable_amount: number; status: string; trx_on: string; delivery_method: string | null }>(sql`
+    select id, trx_number, branch_id, customer_id, payable_amount, status, trx_on::text as trx_on, delivery_method
+    from logistics.pos_branch_sales where id in (${ids(unique)})`);
   if (rows.length !== unique.length) return { ok: false as const, error: 'Ada nota yang tidak ditemukan di kasir (nota tanpa pelanggan tidak bisa dipakai).' };
-  const today = wibDate(new Date());
+  const from = await prepFrom(wibDate(new Date()), tx);
   for (const r of rows) {
-    const problem = noteProblem({ trxNumber: r.trx_number, customerId: r.customer_id, status: r.status, trxOn: r.trx_on, kasirBranchId: Number(r.branch_id) }, kasirBranchId, today);
+    const problem = noteProblem({
+      trxNumber: r.trx_number, customerId: r.customer_id, status: r.status, trxOn: r.trx_on, kasirBranchId: Number(r.branch_id), deliveryMethod: r.delivery_method,
+    }, kasirBranchId, from);
     if (problem) return { ok: false as const, error: problem };
   }
   return { ok: true as const, rows: rows.map((r) => ({ id: Number(r.id), trxNumber: r.trx_number, customerId: Number(r.customer_id), amount: Number(r.payable_amount) })) };
 }
 
-/** Buat laporan muat dari nota kasir (§15.1 butir 2). Toko = pelanggan nota. */
-export async function createLoadReport(actor: Actor | null, input: { branchId: number; transactionIds: number[] }): Promise<ServiceResult<{ id: number }>> {
+/** Cabang Siapkan Kiriman (menyala) pemilik nota kasir ini. */
+async function branchOfSale(transactionId: number): Promise<LoadBranch | null> {
+  const [sale] = await db.execute<{ branch_id: number }>(sql`select branch_id from logistics.pos_branch_sales where id = ${transactionId}`);
+  if (!sale) return null;
+  return (await loadReportBranches(wibDate(new Date()))).find((b) => b.kasirBranchId === Number(sale.branch_id)) ?? null;
+}
+
+/** Mulai siapkan satu nota dari daftar Belum disiapkan; pelaku menjadi penanggung jawab. */
+export async function startPrep(actor: Actor | null, transactionId: number): Promise<ServiceResult<{ id: number }>> {
   if (!actor) return fail(403, FORBIDDEN);
-  const branch = (await creatableBranches(actor)).find((b) => b.id === input.branchId);
-  if (!branch) return fail(403, 'Anda tidak bisa membuat laporan muat toko untuk cabang ini.');
+  const branch = await branchOfSale(transactionId);
+  const work = await workPlace(actor);
+  if (!branch || !work.ids.has(branch.id)) return fail(403, 'Anda tidak bisa menyiapkan kiriman cabang ini. Karyawan cabang lain tekan Perbantuan dulu.');
+  const helpFrom = helpFromOf(actor, work, branch.id);
   try {
     return await db.transaction(async (tx) => {
-      const sales = await checkedSales(tx, input.transactionIds, branch.kasirBranchId);
+      const sales = await checkedSales(tx, [transactionId], branch.kasirBranchId);
       if (!sales.ok) return fail(400, sales.error);
-      const problem = notesProblem(sales.rows.map((s) => s.customerId));
-      if (problem) return fail(400, problem);
+      const now = new Date();
       const [report] = await tx.insert(loadReports).values({
         branchId: branch.id, kasirBranchId: branch.kasirBranchId, customerId: sales.rows[0].customerId,
         createdByEmployeeId: actor.personId, createdByAccountId: actor.accountId,
+        holderEmployeeId: actor.personId, holderAccountId: actor.accountId, holderSince: now, holderHelpFromBranchId: helpFrom,
       }).returning({ id: loadReports.id });
       await tx.insert(loadReportNotes).values(sales.rows.map((s) => ({
         reportId: report.id, transactionId: s.id, trxNumber: s.trxNumber, amount: s.amount, addedByAccountId: actor.accountId,
       })));
+      await tx.insert(loadReportEvents).values({ reportId: report.id, kind: 'START', employeeId: actor.personId, accountId: actor.accountId, helpFromBranchId: helpFrom, at: now });
       return { ok: true as const, data: { id: report.id } };
     });
   } catch (error) {
@@ -114,22 +170,41 @@ export async function createLoadReport(actor: Actor | null, input: { branchId: n
   }
 }
 
-/** Kunci laporan untuk diubah oleh pemegang hak buat di cabangnya. */
-async function lockedReport(tx: Executor, actor: Actor, reportId: number) {
+/** Kunci laporan untuk diubah oleh karyawan yang boleh menyiapkan kiriman cabangnya. */
+async function lockedReport(tx: Executor, actor: Actor, reportId: number, work: WorkPlace) {
   const [report] = await tx.select().from(loadReports).where(eq(loadReports.id, reportId)).for('update').limit(1);
-  if (!report || !canSee(actor, report)) return { ok: false as const, result: fail(404, 'Laporan muat tidak ditemukan.') };
-  if (!canWork(actor, report)) return { ok: false as const, result: fail(403, FORBIDDEN) };
+  if (!report || !canSee(actor, report, work)) return { ok: false as const, result: fail(404, 'Kiriman tidak ditemukan.') };
+  if (!work.ids.has(report.branchId)) return { ok: false as const, result: fail(403, FORBIDDEN) };
   return { ok: true as const, report };
 }
 
-const DRAFT_ONLY = 'Laporan muat ini sudah tidak dalam Proses.';
+const DRAFT_ONLY = 'Kiriman ini sudah tidak sedang disiapkan.';
 
-/** Tambah nota toko yang sama selama Proses. */
+/** Ambil alih: pelaku menjadi penanggung jawab kiriman yang sedang disiapkan orang lain. */
+export async function takeOverPrep(actor: Actor | null, reportId: number): Promise<ServiceResult> {
+  if (!actor) return fail(403, FORBIDDEN);
+  const work = await workPlace(actor);
+  return db.transaction(async (tx) => {
+    const locked = await lockedReport(tx, actor, reportId, work);
+    if (!locked.ok) return locked.result;
+    if (locked.report.status !== 'DRAFT') return fail(409, DRAFT_ONLY);
+    if (locked.report.holderAccountId === actor.accountId) return fail(409, 'Anda sudah penanggung jawab kiriman ini.');
+    const helpFrom = helpFromOf(actor, work, locked.report.branchId);
+    const now = new Date();
+    await tx.update(loadReports).set({ holderEmployeeId: actor.personId, holderAccountId: actor.accountId, holderSince: now, holderHelpFromBranchId: helpFrom })
+      .where(eq(loadReports.id, reportId));
+    await tx.insert(loadReportEvents).values({ reportId, kind: 'TAKEOVER', employeeId: actor.personId, accountId: actor.accountId, helpFromBranchId: helpFrom, at: now });
+    return { ok: true as const, data: undefined };
+  });
+}
+
+/** Tambah nota toko yang sama selama disiapkan. */
 export async function addLoadNotes(actor: Actor | null, reportId: number, transactionIds: number[]): Promise<ServiceResult> {
   if (!actor) return fail(403, FORBIDDEN);
+  const work = await workPlace(actor);
   try {
     return await db.transaction(async (tx) => {
-      const locked = await lockedReport(tx, actor, reportId);
+      const locked = await lockedReport(tx, actor, reportId, work);
       if (!locked.ok) return locked.result;
       const { report } = locked;
       if (report.status !== 'DRAFT') return fail(409, DRAFT_ONLY);
@@ -137,7 +212,7 @@ export async function addLoadNotes(actor: Actor | null, reportId: number, transa
       if (!sales.ok) return fail(400, sales.error);
       const active = await tx.select({ id: loadReportNotes.id }).from(loadReportNotes).where(and(eq(loadReportNotes.reportId, reportId), isNull(loadReportNotes.releasedAt)));
       const problem = notesProblem(sales.rows.map((s) => s.customerId), active.length)
-        ?? (sales.rows.some((s) => s.customerId !== report.customerId) ? 'Semua nota di satu laporan muat toko harus dari toko yang sama.' : null);
+        ?? (sales.rows.some((s) => s.customerId !== report.customerId) ? 'Semua nota di satu kiriman harus dari toko yang sama.' : null);
       if (problem) return fail(400, problem);
       await tx.insert(loadReportNotes).values(sales.rows.map((s) => ({
         reportId, transactionId: s.id, trxNumber: s.trxNumber, amount: s.amount, addedByAccountId: actor.accountId,
@@ -150,16 +225,17 @@ export async function addLoadNotes(actor: Actor | null, reportId: number, transa
   }
 }
 
-/** Lepas satu nota selama Proses; nota terakhir tidak bisa dilepas (batalkan laporannya). */
+/** Lepas satu nota selama disiapkan (kembali ke Belum disiapkan); nota terakhir tidak bisa dilepas (Batal siapkan). */
 export async function releaseLoadNote(actor: Actor | null, reportId: number, noteId: number): Promise<ServiceResult> {
   if (!actor) return fail(403, FORBIDDEN);
+  const work = await workPlace(actor);
   return db.transaction(async (tx) => {
-    const locked = await lockedReport(tx, actor, reportId);
+    const locked = await lockedReport(tx, actor, reportId, work);
     if (!locked.ok) return locked.result;
     if (locked.report.status !== 'DRAFT') return fail(409, DRAFT_ONLY);
     const active = await tx.select({ id: loadReportNotes.id }).from(loadReportNotes).where(and(eq(loadReportNotes.reportId, reportId), isNull(loadReportNotes.releasedAt)));
-    if (!active.some((n) => n.id === noteId)) return fail(404, 'Nota tidak ada di laporan ini.');
-    if (active.length <= 1) return fail(400, 'Nota terakhir tidak bisa dilepas. Batalkan laporannya bila salah.');
+    if (!active.some((n) => n.id === noteId)) return fail(404, 'Nota tidak ada di kiriman ini.');
+    if (active.length <= 1) return fail(400, 'Nota terakhir tidak bisa dilepas. Tekan Batal siapkan bila salah.');
     await tx.update(loadReportNotes).set({ releasedAt: new Date(), releasedByAccountId: actor.accountId }).where(eq(loadReportNotes.id, noteId));
     return { ok: true as const, data: undefined };
   });
@@ -170,18 +246,19 @@ async function photoCounts(tx: Executor, reportId: number): Promise<PhotoCounts>
   return { NOTE: rows.filter((r) => r.kind === 'NOTE').length, GOODS: rows.filter((r) => r.kind === 'GOODS').length };
 }
 
-/** Tambah foto (kamera langsung): selama Proses, atau susulan sesudah Selesai (§15.1 butir 3, 4). */
+/** Tambah foto (kamera langsung): selama disiapkan (penanggung jawab atau teman yang membantu), atau susulan sesudah Sudah siap. */
 export async function addLoadPhoto(actor: Actor | null, reportId: number, kind: LoadPhotoKind, photo: File | null): Promise<ServiceResult> {
   if (!actor) return fail(403, FORBIDDEN);
+  const work = await workPlace(actor);
   const [peek] = await db.select().from(loadReports).where(eq(loadReports.id, reportId)).limit(1);
-  if (!peek || !canSee(actor, peek)) return fail(404, 'Laporan muat tidak ditemukan.');
-  if (!canWork(actor, peek)) return fail(403, FORBIDDEN);
+  if (!peek || !canSee(actor, peek, work)) return fail(404, 'Kiriman tidak ditemukan.');
+  if (!work.ids.has(peek.branchId)) return fail(403, FORBIDDEN);
   const early = photoProblem(peek.status as LoadReportStatus, kind, await photoCounts(db, reportId));
   if (early) return fail(409, early);
   const upload = await saveUpload(actor, photo);
   if (!upload.ok) return upload;
   return db.transaction(async (tx) => {
-    const locked = await lockedReport(tx, actor, reportId);
+    const locked = await lockedReport(tx, actor, reportId, work);
     if (!locked.ok) return locked.result;
     const status = locked.report.status as LoadReportStatus;
     const problem = photoProblem(status, kind, await photoCounts(tx, reportId));
@@ -193,13 +270,14 @@ export async function addLoadPhoto(actor: Actor | null, reportId: number, kind: 
   });
 }
 
-/** Buang foto selama Proses (tercatat, tidak dihapus). Foto barang tidak bisa tinggal tanpa foto nota. */
+/** Buang foto selama disiapkan (tercatat, tidak dihapus). Foto barang tidak bisa tinggal tanpa foto nota. */
 export async function removeLoadPhoto(actor: Actor | null, reportId: number, photoId: number): Promise<ServiceResult> {
   if (!actor) return fail(403, FORBIDDEN);
+  const work = await workPlace(actor);
   return db.transaction(async (tx) => {
-    const locked = await lockedReport(tx, actor, reportId);
+    const locked = await lockedReport(tx, actor, reportId, work);
     if (!locked.ok) return locked.result;
-    if (locked.report.status !== 'DRAFT') return fail(409, 'Foto laporan yang sudah Selesai terkunci.');
+    if (locked.report.status !== 'DRAFT') return fail(409, 'Foto kiriman yang sudah siap terkunci.');
     const [photo] = await tx.select().from(loadReportPhotos)
       .where(and(eq(loadReportPhotos.id, photoId), eq(loadReportPhotos.reportId, reportId), isNull(loadReportPhotos.removedAt))).limit(1);
     if (!photo) return fail(404, 'Foto tidak ditemukan.');
@@ -210,11 +288,12 @@ export async function removeLoadPhoto(actor: Actor | null, reportId: number, pho
   });
 }
 
-/** Selesai: laporan terkunci (§15.1 butir 4). */
+/** Sudah siap: kiriman terkunci (§15.1 butir 4). */
 export async function finishLoadReport(actor: Actor | null, reportId: number): Promise<ServiceResult> {
   if (!actor) return fail(403, FORBIDDEN);
+  const work = await workPlace(actor);
   return db.transaction(async (tx) => {
-    const locked = await lockedReport(tx, actor, reportId);
+    const locked = await lockedReport(tx, actor, reportId, work);
     if (!locked.ok) return locked.result;
     const notes = await tx.select({ id: loadReportNotes.id }).from(loadReportNotes).where(and(eq(loadReportNotes.reportId, reportId), isNull(loadReportNotes.releasedAt)));
     const problem = finishProblem(locked.report.status as LoadReportStatus, await photoCounts(tx, reportId), notes.length);
@@ -224,16 +303,17 @@ export async function finishLoadReport(actor: Actor | null, reportId: number): P
   });
 }
 
-/** Batal selama Proses, alasan wajib; nota dilepas (§15.1 butir 5). */
+/** Batal siapkan, alasan wajib; nota kembali ke Belum disiapkan (§15.1 butir 5). Foto tetap tersimpan sebagai riwayat. */
 export async function cancelLoadReport(actor: Actor | null, reportId: number, reason: string): Promise<ServiceResult> {
   if (!actor) return fail(403, FORBIDDEN);
   const text = reason.trim();
   const reasonError = reasonProblem(text);
   if (reasonError) return fail(400, reasonError);
+  const work = await workPlace(actor);
   return db.transaction(async (tx) => {
-    const locked = await lockedReport(tx, actor, reportId);
+    const locked = await lockedReport(tx, actor, reportId, work);
     if (!locked.ok) return locked.result;
-    if (locked.report.status !== 'DRAFT') return fail(409, 'Hanya laporan Proses yang bisa dibatalkan.');
+    if (locked.report.status !== 'DRAFT') return fail(409, 'Hanya kiriman yang sedang disiapkan yang bisa dibatalkan.');
     const now = new Date();
     await tx.update(loadReportNotes).set({ releasedAt: now, releasedByAccountId: actor.accountId })
       .where(and(eq(loadReportNotes.reportId, reportId), isNull(loadReportNotes.releasedAt)));
@@ -243,87 +323,213 @@ export async function cancelLoadReport(actor: Actor | null, reportId: number, re
   });
 }
 
-export type LoadReportTab = 'DRAFT' | 'DONE' | 'CANCELLED';
-
-export type LoadReportListRow = {
-  id: number; status: LoadReportStatus; statusLabel: string; store: string; branch: string; notes: string[]; by: string; on: string; at: string;
-  doneAt: string | null; photos: PhotoCounts;
-};
-
-/** Syarat lihat di SQL, sama dengan `canSee`. */
-function visibleWhere(actor: Actor) {
-  if (actor.fullAccess || actor.grants.get(VIEW) === 'ALL') return sql`true`;
-  const parts = [sql`r.created_by_account_id = ${actor.accountId}`];
-  if (actor.grants.get(VIEW) && actor.branchId != null) parts.push(sql`r.branch_id = ${actor.branchId}`);
-  if (actor.grants.get(CREATE) === 'ALL') parts.push(sql`r.status = 'DRAFT'`);
-  else if (actor.grants.get(CREATE) && actor.branchId != null) parts.push(sql`(r.status = 'DRAFT' and r.branch_id = ${actor.branchId})`);
-  return sql`(${sql.join(parts, sql` or `)})`;
+/**
+ * Tutup tanpa foto (Kepala Toko cabangnya, Kepala Gudang, Pemilik/GM; alasan wajib): jalan keluar bila barang sudah dikirim
+ * tanpa disiapkan di sistem. Untuk nota Belum disiapkan dibuat kiriman langsung Sudah siap; untuk yang sedang disiapkan,
+ * kirimannya ditutup Sudah siap (foto yang sudah ada tetap tersimpan).
+ */
+export async function closeWithoutPhoto(actor: Actor | null, input: { reportId?: number; transactionId?: number; reason: string }): Promise<ServiceResult<{ id: number }>> {
+  if (!actor) return fail(403, FORBIDDEN);
+  const text = input.reason.trim();
+  const reasonError = reasonProblem(text);
+  if (reasonError) return fail(400, reasonError);
+  const now = new Date();
+  if (input.reportId) {
+    const reportId = input.reportId;
+    return db.transaction(async (tx) => {
+      const [report] = await tx.select().from(loadReports).where(eq(loadReports.id, reportId)).for('update').limit(1);
+      if (!report) return fail(404, 'Kiriman tidak ditemukan.');
+      if (!canClose(actor, report.branchId)) return fail(403, 'Hanya Kepala Toko, Kepala Gudang, atau Pemilik yang bisa Tutup tanpa foto.');
+      if (report.status !== 'DRAFT') return fail(409, DRAFT_ONLY);
+      await tx.update(loadReports).set({ status: 'DONE', doneAt: now, doneByAccountId: actor.accountId, noPhotoReason: text.slice(0, 500) })
+        .where(eq(loadReports.id, reportId));
+      await tx.insert(loadReportEvents).values({ reportId, kind: 'CLOSE_NO_PHOTO', employeeId: actor.personId, accountId: actor.accountId, reason: text.slice(0, 500), at: now });
+      return { ok: true as const, data: { id: reportId } };
+    });
+  }
+  if (!input.transactionId) return fail(400, 'Data tidak valid.');
+  const transactionId = input.transactionId;
+  const branch = await branchOfSale(transactionId);
+  if (!branch) return fail(404, 'Nota tidak ditemukan di cabang yang memakai Siapkan Kiriman.');
+  if (!canClose(actor, branch.id)) return fail(403, 'Hanya Kepala Toko, Kepala Gudang, atau Pemilik yang bisa Tutup tanpa foto.');
+  try {
+    return await db.transaction(async (tx) => {
+      const sales = await checkedSales(tx, [transactionId], branch.kasirBranchId);
+      if (!sales.ok) return fail(400, sales.error);
+      const [report] = await tx.insert(loadReports).values({
+        branchId: branch.id, kasirBranchId: branch.kasirBranchId, customerId: sales.rows[0].customerId, status: 'DONE',
+        createdByEmployeeId: actor.personId, createdByAccountId: actor.accountId, createdAt: now,
+        holderEmployeeId: actor.personId, holderAccountId: actor.accountId, holderSince: now,
+        doneAt: now, doneByAccountId: actor.accountId, noPhotoReason: text.slice(0, 500),
+      }).returning({ id: loadReports.id });
+      await tx.insert(loadReportNotes).values(sales.rows.map((s) => ({
+        reportId: report.id, transactionId: s.id, trxNumber: s.trxNumber, amount: s.amount, addedByAccountId: actor.accountId,
+      })));
+      await tx.insert(loadReportEvents).values({ reportId: report.id, kind: 'CLOSE_NO_PHOTO', employeeId: actor.personId, accountId: actor.accountId, reason: text.slice(0, 500), at: now });
+      return { ok: true as const, data: { id: report.id } };
+    });
+  } catch (error) {
+    if (isUniqueViolation(error, 'load_report_notes_once')) return fail(409, NOTE_TAKEN);
+    throw error;
+  }
 }
 
-/** Halaman Laporan Muat (§15.1 butir 8): tab, rentang tanggal buat (WIB), cari nomor nota / toko / pembuat. */
-export async function loadReportList(actor: Actor | null, filter: { tab: LoadReportTab; from: IsoDate; to: IsoDate; q?: string | null }) {
+// ---------- Perbantuan ----------
+
+/** Cabang yang bisa dibantu: menyala dan bukan penempatan sendiri. */
+async function helpableBranches(actor: Actor, on: IsoDate): Promise<LoadBranch[]> {
+  return (await loadReportBranches(on)).filter((b) => b.id !== actor.branchId);
+}
+
+/**
+ * Mulai Perbantuan (owner 11 Des 2026): wajib sudah absen Masuk hari ini; berlaku sampai absen Pulang atau 23.59 WIB; satu
+ * cabang sekaligus (memilih cabang lain mengakhiri yang lama). Tanpa persetujuan dan tanpa uang.
+ */
+export async function startHelp(actor: Actor | null, branchId: number): Promise<ServiceResult> {
+  if (!actor) return fail(403, FORBIDDEN);
+  const now = new Date();
+  const today = wibDate(now);
+  const branch = (await helpableBranches(actor, today)).find((b) => b.id === branchId);
+  if (!branch) return fail(400, 'Cabang ini tidak memakai Siapkan Kiriman, atau itu cabang Anda sendiri.');
+  if (!(await onDuty(actor.personId, now))) return fail(409, 'Absen Masuk dulu hari ini, baru bisa Perbantuan.');
+  try {
+    return await db.transaction(async (tx) => {
+      await tx.update(loadHelps).set({ endedAt: now })
+        .where(and(eq(loadHelps.employeeId, actor.personId), eq(loadHelps.startedOn, today), isNull(loadHelps.endedAt)));
+      await tx.insert(loadHelps).values({ employeeId: actor.personId, accountId: actor.accountId, branchId, fromBranchId: actor.branchId, startedOn: today, startedAt: now });
+      return { ok: true as const, data: undefined };
+    });
+  } catch (error) {
+    if (isUniqueViolation(error, 'load_helps_one_open')) return fail(409, 'Perbantuan Anda baru saja berubah. Muat ulang halaman.');
+    throw error;
+  }
+}
+
+/** Selesai bantu: Perbantuan hari ini diakhiri sendiri. */
+export async function endHelp(actor: Actor | null): Promise<ServiceResult> {
+  if (!actor) return fail(403, FORBIDDEN);
+  const now = new Date();
+  await db.update(loadHelps).set({ endedAt: now })
+    .where(and(eq(loadHelps.employeeId, actor.personId), eq(loadHelps.startedOn, wibDate(now)), isNull(loadHelps.endedAt)));
+  return { ok: true as const, data: undefined };
+}
+
+// ---------- Halaman ----------
+
+export type PrepReportRow = {
+  id: number; status: LoadReportStatus; statusLabel: string; store: string; notes: string[]; holder: string; helpFrom: string | null;
+  on: string; at: string; doneAt: string | null; doneBy: string | null; noPhotoReason: string | null; cancelReason: string | null; photos: PhotoCounts;
+};
+
+async function branchNames(): Promise<Map<number, string>> {
+  const rows = await db.execute<{ id: number; name: string }>(sql`select id, name from hris.branches`);
+  return new Map(rows.map((r) => [Number(r.id), r.name]));
+}
+
+async function accountNames(accountIds: number[]): Promise<Map<number, string>> {
+  const unique = [...new Set(accountIds)];
+  if (!unique.length) return new Map();
+  const rows = await db.execute<{ account_id: number; name: string }>(sql`
+    select l.account_id, e.name from auth.account_links l join hris.employees e on e.id = l.local_user_id
+    where l.app_code = 'hris' and l.account_id in (${ids(unique)})`);
+  return new Map(rows.map((a) => [Number(a.account_id), a.name]));
+}
+
+/**
+ * Halaman Siapkan Kiriman (owner 11 Des 2026): pilih cabang, tab Belum disiapkan / Sedang disiapkan / Sudah siap / Batal,
+ * kotak Perbantuan. Yang tampil: cabang tempat pelaku boleh menyiapkan, ditambah cabang yang boleh ia lihat atau tutup.
+ */
+export async function prepScreen(actor: Actor | null, filter: { branchId: number | null; tab: PrepTab; from: IsoDate; to: IsoDate; q?: string | null }) {
   if (!actor) return null;
-  const today = wibDate(new Date());
-  const branches = await creatableBranches(actor, today);
-  const mayView = actor.fullAccess || actor.grants.has(VIEW) || actor.grants.has(CREATE);
-  if (!mayView) return null;
-  const q = filter.q?.trim() ? `%${filter.q.trim().replace(/[%_\\]/g, (c) => `\\${c}`)}%` : null;
-  const rows = await db.execute<{
-    id: number; status: string; customer: string | null; branch: string | null; created_by_employee_id: number | null; created_at: Date; done_at: Date | null;
-    notes: string[] | null; note_photos: number; goods_photos: number;
-  }>(sql`
-    select r.id, r.status, c.name as customer, b.name as branch, r.created_by_employee_id, r.created_at, r.done_at,
-      (select array_agg(n.trx_number order by n.id) from logistics.load_report_notes n where n.report_id = r.id and (n.released_at is null or r.status = 'CANCELLED')) as notes,
-      (select count(*)::int from logistics.load_report_photos p where p.report_id = r.id and p.removed_at is null and p.kind = 'NOTE') as note_photos,
-      (select count(*)::int from logistics.load_report_photos p where p.report_id = r.id and p.removed_at is null and p.kind = 'GOODS') as goods_photos
-    from logistics.load_reports r
-    left join logistics.pos_customers c on c.id = r.customer_id
-    left join hris.branches b on b.id = r.branch_id
-    left join hris.employees e on e.id = r.created_by_employee_id
-    where r.status = ${filter.tab} and ${visibleWhere(actor)}
-      and (r.created_at at time zone 'Asia/Jakarta')::date between ${filter.from}::date and ${filter.to}::date
-      ${q ? sql`and (c.name ilike ${q} or e.name ilike ${q} or exists (select 1 from logistics.load_report_notes n where n.report_id = r.id and n.trx_number ilike ${q}))` : sql``}
-    order by r.created_at desc limit 200`);
-  const people = await peopleNames();
-  const list: LoadReportListRow[] = rows.map((r) => {
-    const created = new Date(r.created_at);
-    return {
-      id: Number(r.id), status: r.status as LoadReportStatus, statusLabel: LOAD_STATUS_LABELS[r.status as LoadReportStatus],
-      store: r.customer ?? '-', branch: r.branch ?? '-', notes: r.notes ?? [],
-      by: (r.created_by_employee_id ? people.get(Number(r.created_by_employee_id)) : null) ?? '-', on: wibDate(created), at: wibClock(created),
-      doneAt: r.done_at ? `${wibDate(new Date(r.done_at))} ${wibClock(new Date(r.done_at))}` : null,
-      photos: { NOTE: Number(r.note_photos), GOODS: Number(r.goods_photos) },
-    };
-  });
-  return { rows: list, branches, today };
+  const now = new Date();
+  const today = wibDate(now);
+  const [work, enabled, start] = await Promise.all([workPlace(actor, now), loadReportBranches(today), prepFrom(today)]);
+  const branches = enabled.filter((b) => work.ids.has(b.id) || can(actor, VIEW, { branchId: b.id }) || canClose(actor, b.id));
+  const helpable = actor.fullAccess || actor.grants.get(CREATE) === 'ALL' ? [] : await helpableBranches(actor, today);
+  const base = {
+    today, start, help: work.help ? { id: work.help.id, branchId: work.help.branchId, branch: work.help.branch, since: work.help.since } : null,
+    helpable, onDuty: helpable.length ? await onDuty(actor.personId, now) : false,
+  };
+  const branch = branches.find((b) => b.id === filter.branchId) ?? branches.find((b) => b.id === work.help?.branchId)
+    ?? branches.find((b) => b.id === actor.branchId) ?? branches[0] ?? null;
+  if (!branch) return { ...base, branches, branch: null, canWork: false, canClose: false, counts: null, waiting: [], reports: [] };
+
+  const q = likeOf(filter.q);
+  const [waiting, counted] = await Promise.all([
+    start ? waitingNotes(branch.kasirBranchId, start, { q: filter.tab === 'WAITING' ? filter.q : null }) : Promise.resolve([] as CandidateNote[]),
+    db.execute<{ status: string; n: number }>(sql`select status, count(*)::int as n from logistics.load_reports where branch_id = ${branch.id} and status = 'DRAFT' group by status`),
+  ]);
+  const counts = { WAITING: waiting.length, DRAFT: Number(counted.find((c) => c.status === 'DRAFT')?.n ?? 0) };
+  let reports: PrepReportRow[] = [];
+  if (filter.tab !== 'WAITING') {
+    const dated = filter.tab === 'DRAFT' ? sql`` : sql`and (coalesce(r.done_at, r.cancelled_at, r.created_at) at time zone 'Asia/Jakarta')::date between ${filter.from}::date and ${filter.to}::date`;
+    const rows = await db.execute<{
+      id: number; status: string; customer: string | null; holder_employee_id: number | null; holder_help_from_branch_id: number | null; created_at: Date;
+      done_at: Date | null; done_by_account_id: number | null; no_photo_reason: string | null; cancel_reason: string | null; notes: string[] | null;
+      note_photos: number; goods_photos: number;
+    }>(sql`
+      select r.id, r.status, c.name as customer, r.holder_employee_id, r.holder_help_from_branch_id, r.created_at, r.done_at, r.done_by_account_id,
+        r.no_photo_reason, r.cancel_reason,
+        (select array_agg(n.trx_number order by n.id) from logistics.load_report_notes n where n.report_id = r.id and (n.released_at is null or r.status = 'CANCELLED')) as notes,
+        (select count(*)::int from logistics.load_report_photos p where p.report_id = r.id and p.removed_at is null and p.kind = 'NOTE') as note_photos,
+        (select count(*)::int from logistics.load_report_photos p where p.report_id = r.id and p.removed_at is null and p.kind = 'GOODS') as goods_photos
+      from logistics.load_reports r
+      left join logistics.pos_customers c on c.id = r.customer_id
+      left join hris.employees e on e.id = r.holder_employee_id
+      where r.branch_id = ${branch.id} and r.status = ${filter.tab} ${dated}
+        ${q ? sql`and (c.name ilike ${q} or e.name ilike ${q} or exists (select 1 from logistics.load_report_notes n where n.report_id = r.id and n.trx_number ilike ${q}))` : sql``}
+      order by r.created_at ${filter.tab === 'DRAFT' ? sql`asc` : sql`desc`} limit 200`);
+    const [people, places, doneBy] = await Promise.all([
+      peopleNames(), branchNames(), accountNames(rows.map((r) => r.done_by_account_id).filter((v): v is number => v != null).map(Number)),
+    ]);
+    reports = rows.map((r) => {
+      const created = new Date(r.created_at);
+      return {
+        id: Number(r.id), status: r.status as LoadReportStatus, statusLabel: LOAD_STATUS_LABELS[r.status as LoadReportStatus],
+        store: r.customer ?? '-', notes: r.notes ?? [],
+        holder: (r.holder_employee_id ? people.get(Number(r.holder_employee_id)) : null) ?? '-',
+        helpFrom: r.holder_help_from_branch_id ? places.get(Number(r.holder_help_from_branch_id)) ?? null : null,
+        on: wibDate(created), at: wibClock(created),
+        doneAt: r.done_at ? `${wibDate(new Date(r.done_at))} ${wibClock(new Date(r.done_at))}` : null,
+        doneBy: r.done_by_account_id ? doneBy.get(Number(r.done_by_account_id)) ?? '-' : null,
+        noPhotoReason: r.no_photo_reason, cancelReason: r.cancel_reason,
+        photos: { NOTE: Number(r.note_photos), GOODS: Number(r.goods_photos) },
+      };
+    });
+  }
+  return {
+    ...base, branches, branch, canWork: work.ids.has(branch.id), canClose: canClose(actor, branch.id), counts,
+    waiting: filter.tab === 'WAITING' ? waiting : [], reports,
+  };
 }
 
 export type LoadPhotoView = { id: number; kind: LoadPhotoKind; label: string; url: string; late: boolean; by: string; at: string; removed: string | null };
 
-/** Rincian satu laporan muat (§15.1 butir 8). */
+const EVENT_LABELS = { START: 'Mulai siapkan', TAKEOVER: 'Ambil alih', CLOSE_NO_PHOTO: 'Tutup tanpa foto' } as const;
+
+/** Rincian satu kiriman (§15.1 butir 8). */
 export async function loadReportDetail(actor: Actor | null, reportId: number) {
   if (!actor) return null;
+  const work = await workPlace(actor);
   const [report] = await db.select().from(loadReports).where(eq(loadReports.id, reportId)).limit(1);
-  if (!report || !canSee(actor, report)) return null;
-  const [notes, photos, customerRows, branchRows, people, accountRows] = await Promise.all([
+  if (!report || !canSee(actor, report, work)) return null;
+  const [notes, photos, events, customerRows, places, people] = await Promise.all([
     db.select().from(loadReportNotes).where(eq(loadReportNotes.reportId, reportId)).orderBy(asc(loadReportNotes.id)),
     db.select().from(loadReportPhotos).where(eq(loadReportPhotos.reportId, reportId)).orderBy(asc(loadReportPhotos.id)),
+    db.select().from(loadReportEvents).where(eq(loadReportEvents.reportId, reportId)).orderBy(desc(loadReportEvents.at), desc(loadReportEvents.id)),
     db.execute<{ name: string; phone: string | null; address: string | null }>(sql`select name, phone, address from logistics.pos_customers where id = ${report.customerId}`),
-    db.execute<{ name: string }>(sql`select name from hris.branches where id = ${report.branchId}`),
+    branchNames(),
     peopleNames(),
-    db.execute<{ account_id: number; name: string }>(sql`
-      select l.account_id, e.name from auth.account_links l join hris.employees e on e.id = l.local_user_id
-      where l.app_code = 'hris' and l.account_id in (${ids([report.doneByAccountId, report.cancelledByAccountId].filter((v): v is number => v != null))})`),
   ]);
-  const accountName = new Map(accountRows.map((a) => [Number(a.account_id), a.name]));
+  const accountName = await accountNames([report.doneByAccountId, report.cancelledByAccountId].filter((v): v is number => v != null));
   const stamp = (at: Date | null) => (at ? `${wibDate(at)} ${wibClock(at)}` : null);
   const sales = notes.length
-    ? await db.execute<{ id: number; payable_amount: number; status: string }>(sql`
-      select id, payable_amount, status from logistics.pos_branch_sales where id in (${ids(notes.map((n) => n.transactionId))})`)
+    ? await db.execute<{ id: number; payable_amount: number; status: string; delivery_method: string | null }>(sql`
+      select id, payable_amount, status, delivery_method from logistics.pos_branch_sales where id in (${ids(notes.map((n) => n.transactionId))})`)
     : [];
   const sale = new Map(sales.map((s) => [Number(s.id), s]));
   const status = report.status as LoadReportStatus;
-  const work = canWork(actor, report);
+  const work_ = work.ids.has(report.branchId);
   const counts: PhotoCounts = {
     NOTE: photos.filter((p) => p.kind === 'NOTE' && !p.removedAt).length, GOODS: photos.filter((p) => p.kind === 'GOODS' && !p.removedAt).length,
   };
@@ -331,58 +537,87 @@ export async function loadReportDetail(actor: Actor | null, reportId: number) {
     id: p.id, kind: p.kind as LoadPhotoKind, label: LOAD_PHOTO_LABELS[p.kind as LoadPhotoKind], url: `/api/logistics/load-photo?photo=${p.id}`, late: p.late,
     by: (p.takenByEmployeeId ? people.get(p.takenByEmployeeId) : null) ?? '-', at: stamp(p.takenAt)!, removed: stamp(p.removedAt),
   });
+  const person = (id: number | null) => (id ? people.get(id) : null) ?? '-';
   return {
-    id: report.id, status, statusLabel: LOAD_STATUS_LABELS[status], branchId: report.branchId, branch: branchRows[0]?.name ?? '-',
+    id: report.id, status, statusLabel: LOAD_STATUS_LABELS[status], branchId: report.branchId, branch: places.get(report.branchId) ?? '-',
     customerId: report.customerId, store: customerRows[0]?.name ?? `Pelanggan #${report.customerId}`, phone: customerRows[0]?.phone ?? null,
     address: customerRows[0]?.address ?? null,
-    by: (report.createdByEmployeeId ? people.get(report.createdByEmployeeId) : null) ?? '-', createdAt: stamp(report.createdAt)!,
+    by: person(report.createdByEmployeeId), createdAt: stamp(report.createdAt)!,
+    holder: person(report.holderEmployeeId ?? report.createdByEmployeeId), holderSince: stamp(report.holderSince),
+    holderHelpFrom: report.holderHelpFromBranchId ? places.get(report.holderHelpFromBranchId) ?? null : null,
+    isHolder: (report.holderAccountId ?? report.createdByAccountId) === actor.accountId,
     doneAt: stamp(report.doneAt), doneBy: report.doneByAccountId ? accountName.get(report.doneByAccountId) ?? '-' : null,
+    noPhotoReason: report.noPhotoReason,
     cancelledAt: stamp(report.cancelledAt), cancelledBy: report.cancelledByAccountId ? accountName.get(report.cancelledByAccountId) ?? '-' : null,
     cancelReason: report.cancelReason,
+    events: events.map((e) => ({
+      id: e.id, label: EVENT_LABELS[e.kind as keyof typeof EVENT_LABELS] ?? e.kind, by: person(e.employeeId), at: stamp(e.at)!,
+      helpFrom: e.helpFromBranchId ? places.get(e.helpFromBranchId) ?? null : null, reason: e.reason,
+    })),
     notes: notes.filter((n) => !n.releasedAt || status === 'CANCELLED').map((n) => {
       const now = sale.get(n.transactionId);
       return {
         id: n.id, trxNumber: n.trxNumber, amount: n.amount, kasirAmount: now ? Number(now.payable_amount) : null,
         voided: now ? now.status === 'VOIDED' || now.status === 'PENDING_VOID' : false,
+        notTruck: now ? now.delivery_method !== PREP_DELIVERY_METHOD : false,
       };
     }),
     photos: photos.filter((p) => !p.removedAt).map(photoView),
     removedPhotos: photos.filter((p) => p.removedAt).map(photoView),
     counts,
-    canWork: work && status !== 'CANCELLED',
-    canEditDraft: work && status === 'DRAFT',
+    canWork: work_ && status !== 'CANCELLED',
+    canEditDraft: work_ && status === 'DRAFT',
+    canClose: status === 'DRAFT' && canClose(actor, report.branchId),
   };
 }
 
-/** Pintu foto laporan muat: hanya yang boleh melihat laporannya. */
+/** Pintu foto kiriman: hanya yang boleh melihat kirimannya. */
 export async function openLoadPhoto(actor: Actor | null, photoId: number): Promise<string | null> {
   if (!actor) return null;
   const [row] = await db.select({ fileId: loadReportPhotos.fileId, reportId: loadReportPhotos.reportId }).from(loadReportPhotos).where(eq(loadReportPhotos.id, photoId)).limit(1);
   if (!row) return null;
   const [report] = await db.select().from(loadReports).where(inArray(loadReports.id, [row.reportId])).limit(1);
-  return report && canSee(actor, report) ? row.fileId : null;
+  return report && canSee(actor, report, await workPlace(actor)) ? row.fileId : null;
 }
 
-export type LoadPhotoState = { reportId: number; photos: number; done: boolean } | { missing: true };
-
 /**
- * Foto Laporan Muat per nota (butir C): untuk nota dari cabang kasir yang menyalakan Laporan Muat (mis. Toko Pusat), laporan
- * berlaku yang memuatnya + jumlah foto; tanpa laporan = `missing`. Nota cabang lain tidak diberi tanda.
+ * Status Siapkan Kiriman per nota untuk Surat Jalan dan rincian trip (owner 11 Des 2026, 3 tingkat). Hanya nota cabang kasir
+ * yang menyalakan Siapkan Kiriman dan bertanggal sejak tanggal mulai; nota lain tidak diberi status.
  */
-export async function loadPhotoStates(notes: { transactionId: number; originBranchId: number }[]): Promise<Map<number, LoadPhotoState>> {
-  const out = new Map<number, LoadPhotoState>();
+export async function prepStates(notes: { transactionId: number; originBranchId: number }[]): Promise<Map<number, PrepState>> {
+  const out = new Map<number, PrepState>();
   if (!notes.length) return out;
-  const enabled = new Set((await loadReportBranches(wibDate(new Date()))).map((b) => b.kasirBranchId));
-  const wanted = notes.filter((n) => enabled.has(n.originBranchId)).map((n) => n.transactionId);
+  const today = wibDate(new Date());
+  const [enabledBranches, start] = await Promise.all([loadReportBranches(today), prepFrom(today)]);
+  if (!start) return out;
+  const enabled = new Set(enabledBranches.map((b) => b.kasirBranchId));
+  const candidates = notes.filter((n) => enabled.has(n.originBranchId)).map((n) => n.transactionId);
+  if (!candidates.length) return out;
+  const dated = await db.execute<{ id: number }>(sql`
+    select id from logistics.pos_branch_sales where id in (${ids(candidates)}) and trx_on >= ${start}::date`);
+  const wanted = dated.map((d) => Number(d.id));
   if (!wanted.length) return out;
-  const rows = await db.execute<{ transaction_id: number; report_id: number; status: string; photos: number }>(sql`
-    select n.transaction_id, r.id as report_id, r.status,
-      (select count(*)::int from logistics.load_report_photos p where p.report_id = r.id and p.removed_at is null) as photos
-    from logistics.load_report_notes n join logistics.load_reports r on r.id = n.report_id
-    where n.released_at is null and r.status <> 'CANCELLED' and n.transaction_id in (${ids(wanted)})`);
+  const [rows, people, places] = await Promise.all([
+    db.execute<{ transaction_id: number; report_id: number; status: string; holder_employee_id: number | null; help_from: number | null; no_photo: boolean; photos: number }>(sql`
+      select n.transaction_id, r.id as report_id, r.status, coalesce(r.holder_employee_id, r.created_by_employee_id) as holder_employee_id,
+        r.holder_help_from_branch_id as help_from, r.no_photo_reason is not null as no_photo,
+        (select count(*)::int from logistics.load_report_photos p where p.report_id = r.id and p.removed_at is null) as photos
+      from logistics.load_report_notes n join logistics.load_reports r on r.id = n.report_id
+      where n.released_at is null and r.status <> 'CANCELLED' and n.transaction_id in (${ids(wanted)})`),
+    peopleNames(),
+    branchNames(),
+  ]);
   for (const id of wanted) {
     const row = rows.find((r) => Number(r.transaction_id) === id);
-    out.set(id, row ? { reportId: Number(row.report_id), photos: Number(row.photos), done: row.status === 'DONE' } : { missing: true });
+    if (!row) out.set(id, { state: 'WAITING' });
+    else if (row.status === 'DONE') out.set(id, { state: 'READY', reportId: Number(row.report_id), photos: Number(row.photos), noPhoto: row.no_photo });
+    else {
+      out.set(id, {
+        state: 'PREPARING', reportId: Number(row.report_id), photos: Number(row.photos),
+        holder: (row.holder_employee_id ? people.get(Number(row.holder_employee_id)) : null) ?? '-',
+        helpFrom: row.help_from ? places.get(Number(row.help_from)) ?? null : null,
+      });
+    }
   }
   return out;
 }

@@ -13,7 +13,8 @@ import { outsidePoint } from '../rules/store-points';
 import { FORBIDDEN, fail, peopleNames, type Executor } from './data';
 import { goLiveConfig, preLiveSql } from './go-live';
 import { pointsOf, type ApprovedPoint } from './store-points';
-import { loadPhotoStates, type LoadPhotoState } from './load-reports';
+import { prepStates } from './load-reports';
+import type { PrepState } from '../rules/load-reports';
 import { moneyPhotoIds, openVisitBills, visitMoneyView, type VisitPaymentView, type VisitReportView } from './store-payments';
 import { noteItemsOf } from './note-items';
 import type { NoteItemOption } from '../rules/report-items';
@@ -400,7 +401,7 @@ export type TripNoteView = {
   /** Perubahan kasir sudah diputuskan Tetap antar oleh Kepala Gudang (spec LT1 §14.3 butir 4): tanda abu-abu. */
   kept: boolean;
   /** Foto Laporan Muat (butir C): nota cabang ber-Laporan Muat; null = tidak berlaku. */
-  load: LoadPhotoState | null;
+  load: PrepState | null;
 };
 export type TripVisitView = {
   id: number; destination: string; customerId: number | null; status: VisitStatus; statusLabel: string; tone: 'info' | 'ok' | 'warn' | 'danger';
@@ -442,7 +443,7 @@ export async function tripNotesView(tripId: number, executor: Executor = db): Pr
       select note_id, signature from logistics.kasir_changes where trip_id = ${tripId} and kept_at is not null and cleared_at is null`),
   ]);
   const kept = new Set(keptRows.map((r) => `${Number(r.note_id)}:${r.signature}`));
-  const loads = await loadPhotoStates(links.filter((l) => l.note.kind === 'SALE').map((l) => ({ transactionId: l.note.docId, originBranchId: l.note.originBranchId })));
+  const loads = await prepStates(links.filter((l) => l.note.kind === 'SALE').map((l) => ({ transactionId: l.note.docId, originBranchId: l.note.originBranchId })));
   const customerIds = [...new Set(visits.map((v) => v.customerId).filter((id): id is number => id != null))];
   const storeVisitIds = visits.filter((v) => v.customerId != null).map((v) => v.id);
   const reportable = new Set(visits.filter((v) => v.customerId != null && v.status === 'DELIVERED').map((v) => v.id));
