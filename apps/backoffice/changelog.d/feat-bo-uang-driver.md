@@ -1,3 +1,12 @@
 ### Added
 
-- Setoran: tab baru **Uang Driver** (baca-saja) — uang tunai dan transfer dari toko yang dibawa driver truk dan pengantar antar sendiri, per trip dan per nota, lengkap dengan pembawa uang, foto bukti transfer, dan umur hari. Trip yang belum Selesai tampil terkunci. Tombol Terima menyusul di tahap berikutnya. Panduan tab ini ikut ditambahkan.
+- Setoran: tab baru **Uang Driver** — uang tunai dan transfer dari toko yang dibawa driver truk dan pengantar antar sendiri, per trip dan per nota, lengkap dengan pembawa uang, foto bukti transfer, dan umur hari. Trip yang belum Selesai tampil terkunci.
+- Uang Driver: tombol **Terima tunai** untuk trip truk yang sudah Selesai. Finance memilih Tempat Uang yang dipegang Finance dan mengetik uang yang benar-benar diterima; piutang nota toko langsung lunas, uang masuk saldo Tempat Uang, dan seperti setoran cabang pemilik nota uangnya otomatis membayar utang antar cabang. Uang yang kurang tercatat sebagai kurang serah atas nama driver (gaji tidak dipotong otomatis). Nota yang ternyata sudah dilunasi di kasir membuat tunai trip ditahan sampai dicocokkan, supaya tidak tercatat dua kali.
+- Uang Driver: bagian **Sudah diterima** (30 hari) dan tombol **Batalkan** beralasan untuk Owner/GM — piutang terbuka lagi, uang dan pelunasan otomatis dibalik.
+- Tunai antar sendiri tetap lewat laci kasir cabang dan Setoran shift; di tab Uang Driver hanya ditampilkan.
+- Panduan tab Uang Driver ikut ditambahkan.
+
+### Changed
+
+- Finance: Saldo Tempat Uang & Arus Uang membaca baris baru **Uang driver**; Utang Antar Cabang dan Setoran vs Untung membaca pelunasan otomatis dari Uang Driver, dan kurang serah driver masuk baris selisih.
+- Pelunasan piutang yang berasal dari Uang Driver tidak bisa dibatalkan satu per satu dari halaman pelanggan; batalkan lewat Setoran › Uang Driver.

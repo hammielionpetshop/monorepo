@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { requirePermission } from '@/lib/authz'
 import { db, customerDebts, debtPayments, auditLogs, eq, and, isNull, sql } from '@/lib/db'
 import { debtStatusAfterCover } from '@/lib/services/customer-deposit-service'
+import { driverMoneyReceiptOfPayment } from '@/lib/services/driver-money'
 
 export const dynamic = 'force-dynamic'
 
@@ -57,6 +58,9 @@ export async function POST(
 
       if (!payment || payment.debtId !== debtIdNum) throw new Error('PAYMENT_NOT_FOUND')
       if (payment.voidedAt) throw new Error('PAYMENT_ALREADY_VOIDED')
+      // Pelunasan dari Uang Driver: uangnya sudah di Tempat Uang Finance; batal hanya lewat Setoran › Uang Driver.
+      const receiptNumber = await driverMoneyReceiptOfPayment(trx, paymentIdNum)
+      if (receiptNumber) throw new Error(`DRIVER_MONEY:${receiptNumber}`)
 
       await trx
         .update(debtPayments)
@@ -104,6 +108,12 @@ export async function POST(
       }
       if (error.message === 'PAYMENT_NOT_FOUND') {
         return NextResponse.json({ error: 'Data pembayaran tidak ditemukan' }, { status: 404 })
+      }
+      if (error.message.startsWith('DRIVER_MONEY:')) {
+        return NextResponse.json(
+          { error: `Pelunasan ini dari Uang Driver ${error.message.slice(13)}. Batalkan lewat Back Office › Shift › Setoran › tab Uang Driver (Owner/GM).` },
+          { status: 409 }
+        )
       }
       if (error.message === 'PAYMENT_ALREADY_VOIDED') {
         return NextResponse.json({ error: 'Pembayaran ini sudah dibatalkan sebelumnya' }, { status: 409 })

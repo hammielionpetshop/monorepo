@@ -17,6 +17,7 @@ export type Source = 'BO' | 'HRIS' | 'LOGISTIK';
 export type LineKind =
   | 'CASH_DEPOSIT' // setoran tunai terverifikasi (masuk)
   | 'NONCASH' // non-tunai cair (masuk)
+  | 'DRIVER_MONEY' // uang tunai trip truk diterima Finance di Setoran › Uang Driver (masuk)
   | 'CASHFLOW_IN' // Arus Kas uang masuk
   | 'ADVANCE_REPAY' // pelunasan kasbon tunai (masuk)
   | 'UNLOADING_REFUND' // uang kembali lebih bayar bongkaran (masuk)
@@ -32,6 +33,7 @@ export type LineKind =
 export const KIND_LABELS: Record<LineKind, string> = {
   CASH_DEPOSIT: 'Setoran tunai',
   NONCASH: 'Non-tunai cair',
+  DRIVER_MONEY: 'Uang driver',
   CASHFLOW_IN: 'Arus Kas masuk',
   ADVANCE_REPAY: 'Pelunasan kasbon tunai',
   UNLOADING_REFUND: 'Uang kembali bongkaran',
@@ -45,7 +47,7 @@ export const KIND_LABELS: Record<LineKind, string> = {
   TRANSFER_OUT: 'Pindah dana keluar',
 };
 
-export const IN_KINDS: LineKind[] = ['CASH_DEPOSIT', 'NONCASH', 'CASHFLOW_IN', 'ADVANCE_REPAY', 'UNLOADING_REFUND'];
+export const IN_KINDS: LineKind[] = ['CASH_DEPOSIT', 'NONCASH', 'DRIVER_MONEY', 'CASHFLOW_IN', 'ADVANCE_REPAY', 'UNLOADING_REFUND'];
 export const OUT_KINDS: LineKind[] = ['SUPPLIER', 'CASHFLOW_OUT', 'PAYROLL', 'ADVANCE', 'UNLOADING', 'VEHICLE_RENTAL'];
 export const TRANSFER_KINDS: LineKind[] = ['TRANSFER_IN', 'TRANSFER_OUT'];
 

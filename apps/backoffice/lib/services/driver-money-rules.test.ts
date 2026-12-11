@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildDriverMoneyTrips, type DriverMoneyRow } from './driver-money-rules'
+import { allocateReceived, buildDriverMoneyTrips, planCashReceipt, type DriverMoneyRow } from './driver-money-rules'
 
 const base: DriverMoneyRow = {
   source: 'TRUCK', payment_id: 1, trip_id: 10, trip_number: 'TR-261211-1', trip_done: true, trip_finished_at: '2026-12-07T10:00:00Z',
@@ -42,5 +42,48 @@ describe('buildDriverMoneyTrips', () => {
     const { ready } = buildDriverMoneyTrips(rows, { ...opts, branchId: 2, webBase: null })
     expect(ready.map((t) => t.tripId)).toEqual([12])
     expect(ready[0].tripUrl).toBeNull()
+  })
+})
+
+describe('planCashReceipt (tahap 2)', () => {
+  const debt = (debtId: number, remaining: number, branchId = 1) => ({ debtId, branchId, remaining, status: remaining > 0 ? 'UNPAID' : 'PAID' })
+  it('membagi tunai toko ke nota urut tagihan', () => {
+    const plan = planCashReceipt(
+      [{ paymentId: 5, store: 'Toko A', received: 150_000, notes: [
+        { transactionId: 1, number: 'N1', bill: 100_000, branchId: 1 },
+        { transactionId: 2, number: 'N2', bill: 80_000, branchId: 2 },
+      ] }],
+      new Map([[1, debt(11, 100_000)], [2, debt(12, 80_000, 2)]]),
+    )
+    expect(plan.holds).toEqual([])
+    expect(plan.lines.map((l) => [l.debtId, l.branchId, l.paid])).toEqual([[11, 1, 100_000], [12, 2, 50_000]])
+    expect(plan.expected).toBe(150_000)
+  })
+  it('menahan nota yang sisa piutangnya sudah turun (dilunasi di kasir)', () => {
+    const plan = planCashReceipt(
+      [{ paymentId: 5, store: 'Toko A', received: 100_000, notes: [{ transactionId: 1, number: 'N1', bill: 100_000, branchId: 1 }] }],
+      new Map([[1, debt(11, 0)]]),
+    )
+    expect(plan.lines).toEqual([])
+    expect(plan.holds[0]).toContain('kemungkinan sudah dilunasi di kasir')
+  })
+  it('menahan nota tanpa piutang dan uang melebihi tagihan', () => {
+    const plan = planCashReceipt(
+      [{ paymentId: 5, store: 'Toko A', received: 120_000, notes: [{ transactionId: 1, number: 'N1', bill: 100_000, branchId: 1 }] }],
+      new Map([[1, null]]),
+    )
+    expect(plan.holds).toHaveLength(2)
+  })
+})
+
+describe('allocateReceived (tahap 2)', () => {
+  it('kurang serah dipotong dari baris terakhir', () => {
+    expect(allocateReceived([100, 50, 30], 120)).toEqual([100, 20, 0])
+  })
+  it('utuh bila tidak kurang', () => {
+    expect(allocateReceived([100, 50], 150)).toEqual([100, 50])
+  })
+  it('menolak uang lebih', () => {
+    expect(() => allocateReceived([100], 101)).toThrow()
   })
 })

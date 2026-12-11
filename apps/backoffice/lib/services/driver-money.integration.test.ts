@@ -1,0 +1,160 @@
+import { randomUUID } from 'node:crypto'
+import { beforeAll, describe, expect, it } from 'vitest'
+import {
+  db, branches, roles, users, customers, shifts, transactions, customerDebts, debtPayments, moneyPlaces, moneyMovements,
+  depositSettlements, driverMoneyReceipts, driverMoneyReceiptLines, eq, and, sql,
+} from '../db'
+import { cancelDriverMoneyReceipt, listDriverMoney, receiveDriverCash, type DriverMoneyActor } from './driver-money'
+
+// Uang Driver tahap 2 (spec 2026-12-11-uang-driver-setoran §Tahap 2): Terima tunai trip truk → piutang lunas per nota,
+// uang ke Tempat Uang Finance per cabang nota + pelunasan otomatis, kurang serah, tahan bila nota sudah dilunasi di kasir,
+// Batalkan membalik semuanya.
+const run = randomUUID().slice(0, 8)
+let finance: DriverMoneyActor
+let owner: DriverMoneyActor
+let branchA: number
+let branchB: number
+let brankas: number
+let storeHeld: number
+let customerId: number
+let userId: number
+let employeeId: number
+let vehicleId: number
+let tripSeq = 0
+const shiftOf = new Map<number, number>()
+
+async function makeNota(branchId: number, amount: number) {
+  const [t] = await db.insert(transactions).values({
+    trxNumber: `UD${run}-${randomUUID().slice(0, 6)}`, branchId, shiftId: shiftOf.get(branchId)!, cashierId: userId, customerId,
+    totalAmount: amount, payableAmount: amount, paidAmount: 0, changeAmount: 0, status: 'COMPLETED',
+  }).returning()
+  const [d] = await db.insert(customerDebts).values({
+    customerId, transactionId: t.id, branchId, totalAmount: amount, remainingAmount: amount,
+  }).returning()
+  return { trxId: t.id, trxNumber: t.trxNumber, debtId: d.id }
+}
+
+/** Trip truk Selesai dengan satu toko Lunas cash untuk nota-nota yang diberikan. */
+async function makeTrip(notes: { trxId: number; trxNumber: string; branchId: number; bill: number }[], done = true) {
+  tripSeq += 1
+  const total = notes.reduce((a, n) => a + n.bill, 0)
+  const [trip] = (await db.execute(sql`
+    INSERT INTO logistics.trips (number, vehicle_id, status, created_by_account_id, departed_at, trip_date, crew_photo_file_id, finished_at)
+    VALUES (${`TR-${run}-${tripSeq}`}, ${vehicleId}, ${done ? 'DONE' : 'RUNNING'}, 1, now(), current_date, gen_random_uuid(), ${done ? sql`now()` : sql`NULL`})
+    RETURNING id`)) as { id: number }[]
+  await db.execute(sql`INSERT INTO logistics.trip_crew (trip_id, employee_id, role, added_by_account_id) VALUES (${trip.id}, ${employeeId}, 'DRIVER', 1)`)
+  const [visit] = (await db.execute(sql`
+    INSERT INTO logistics.trip_visits (trip_id, destination_name, customer_id, status) VALUES (${trip.id}, ${`Toko ${run}`}, ${customerId}, 'DELIVERED')
+    RETURNING id`)) as { id: number }[]
+  for (const n of notes) {
+    const [note] = (await db.execute(sql`
+      INSERT INTO logistics.delivery_notes (kind, doc_id, number, origin_branch_id, customer_id, status)
+      VALUES ('SALE', ${n.trxId}, ${n.trxNumber}, ${n.branchId}, ${customerId}, 'DELIVERED') RETURNING id`)) as { id: number }[]
+    await db.execute(sql`INSERT INTO logistics.visit_note_bills (visit_id, note_id, transaction_id, bill_amount) VALUES (${visit.id}, ${note.id}, ${n.trxId}, ${n.bill})`)
+  }
+  await db.execute(sql`
+    INSERT INTO logistics.visit_payments (visit_id, trip_id, customer_id, method, bill_amount, received_amount, recorded_by_employee_id)
+    VALUES (${visit.id}, ${trip.id}, ${customerId}, 'CASH', ${total}, ${total}, ${employeeId})`)
+  return Number(trip.id)
+}
+
+const debtOf = async (id: number) => (await db.select().from(customerDebts).where(eq(customerDebts.id, id)))[0]
+const movementsOf = (receiptId: number) => db.select().from(moneyMovements)
+  .where(and(eq(moneyMovements.sourceType, 'DRIVER_MONEY'), eq(moneyMovements.sourceId, receiptId)))
+const settlementsOf = (receiptId: number) => db.select().from(depositSettlements)
+  .where(and(eq(depositSettlements.sourceType, 'DRIVER_MONEY'), eq(depositSettlements.sourceId, receiptId)))
+
+beforeAll(async () => {
+  branchA = (await db.insert(branches).values({ code: `UA${run}`, name: `Uang A ${run}` }).returning())[0].id
+  branchB = (await db.insert(branches).values({ code: `UB${run}`, name: `Uang B ${run}` }).returning())[0].id
+  const roleId = (await db.insert(roles).values({ name: `UD${run}` }).returning())[0].id
+  userId = (await db.insert(users).values({ name: `Fin ${run}`, roleId, branchId: branchA }).returning())[0].id
+  finance = { userId, branchId: branchA, role: 'FINANCE', branchScope: 'ALL' }
+  owner = { userId, branchId: branchA, role: 'OWNER', branchScope: 'ALL' }
+  brankas = (await db.insert(moneyPlaces).values({ name: `Brankas ${run}`, kind: 'CASH', branchId: branchA }).returning())[0].id
+  storeHeld = (await db.insert(moneyPlaces).values({ name: `Kas Toko ${run}`, kind: 'CASH', branchId: branchA, heldBy: 'STORE' }).returning())[0].id
+  for (const [i, b] of [branchA, branchB].entries()) {
+    const [sh] = await db.insert(shifts).values({
+      branchId: b, openedById: userId, shiftNumber: 700 + i, assignedCashiers: [userId], openingCash: 0, status: 'CLOSED', origin: 'POS',
+      closedAt: new Date(), totalClosingCashReal: 0, totalClosingCashExpected: 0,
+    }).returning()
+    shiftOf.set(b, sh.id)
+  }
+  customerId = (await db.insert(customers).values({ name: `Toko ${run}` }).returning())[0].id
+  const [emp] = (await db.execute(sql`
+    INSERT INTO hris.employees (code, name, joined_on) VALUES (${`UD${run}`}, ${`Driver ${run}`}, current_date) RETURNING id`)) as { id: number }[]
+  employeeId = Number(emp.id)
+  const [veh] = (await db.execute(sql`INSERT INTO logistics.vehicles (name, plate) VALUES (${`Truk ${run}`}, ${`B ${run}`}) RETURNING id`)) as { id: number }[]
+  vehicleId = Number(veh.id)
+})
+
+describe('Uang Driver — Terima tunai', () => {
+  it('melunasi piutang per nota, uang per cabang ke Tempat Uang Finance, kurang serah atas nama driver, lalu Batalkan membalik', async () => {
+    const a = await makeNota(branchA, 300_000)
+    const b = await makeNota(branchB, 200_000)
+    const tripId = await makeTrip([{ ...a, branchId: branchA, bill: 300_000 }, { ...b, branchId: branchB, bill: 200_000 }])
+
+    const list = await listDriverMoney({ branchId: null })
+    const card = list.ready.find((t) => t.tripId === tripId)
+    expect(card?.cash).toEqual({ state: 'READY', expected: 500_000 })
+
+    await expect(receiveDriverCash({ tripId, moneyPlaceId: storeHeld, receivedAmount: 500_000 }, finance)).rejects.toThrow(/dipegang Finance/)
+    await expect(receiveDriverCash({ tripId, moneyPlaceId: brankas, receivedAmount: 500_001 }, finance)).rejects.toThrow(/melebihi/)
+
+    const receipt = await receiveDriverCash({ tripId, moneyPlaceId: brankas, receivedAmount: 450_000 }, finance)
+    expect(receipt.shortfallAmount).toBe(50_000)
+    expect(receipt.carrierName).toBe(`Driver ${run}`)
+    expect((await debtOf(a.debtId)).status).toBe('PAID')
+    expect((await debtOf(b.debtId))).toMatchObject({ status: 'PAID', remainingAmount: 0, paidAmount: 200_000 })
+    const pays = await db.select().from(debtPayments).where(eq(debtPayments.debtId, b.debtId))
+    expect(pays).toHaveLength(1)
+    expect(pays[0].shiftId).toBeNull()
+
+    // Kurang serah dari nota terakhir (cabang B): A 300rb, B 150rb.
+    const mm = await movementsOf(receipt.id)
+    expect(mm.map((m) => m.amount).sort((x, y) => x - y)).toEqual([150_000, 300_000])
+    expect(mm.every((m) => m.toMoneyPlaceId === brankas && m.fromMoneyPlaceId === null)).toBe(true)
+    const st = await settlementsOf(receipt.id)
+    const byPayer = new Map<number, number>()
+    for (const s of st.filter((x) => x.level === 1)) byPayer.set(s.payerBranchId, (byPayer.get(s.payerBranchId) ?? 0) + s.amount)
+    expect(byPayer.get(branchA)).toBe(300_000)
+    expect(byPayer.get(branchB)).toBe(150_000)
+
+    // Sekali saja per trip.
+    await expect(receiveDriverCash({ tripId, moneyPlaceId: brankas, receivedAmount: 500_000 }, finance)).rejects.toThrow()
+    const after = await listDriverMoney({ branchId: null })
+    expect(after.ready.find((t) => t.tripId === tripId)).toBeUndefined()
+    expect(after.received.find((r) => r.id === receipt.id)?.status).toBe('ACTIVE')
+
+    await expect(cancelDriverMoneyReceipt(receipt.id, 'salah hitung', finance)).rejects.toThrow(/Owner\/GM/)
+    await cancelDriverMoneyReceipt(receipt.id, 'salah hitung', owner)
+    expect((await debtOf(a.debtId))).toMatchObject({ status: 'UNPAID', remainingAmount: 300_000, paidAmount: 0 })
+    expect((await debtOf(b.debtId))).toMatchObject({ status: 'UNPAID', remainingAmount: 200_000 })
+    expect((await movementsOf(receipt.id)).reduce((s, m) => s + m.amount, 0)).toBe(0)
+    expect((await settlementsOf(receipt.id)).reduce((s, x) => s + x.amount, 0)).toBe(0)
+    const lines = await db.select().from(driverMoneyReceiptLines).where(eq(driverMoneyReceiptLines.receiptId, receipt.id))
+    expect(lines.every((l) => l.releasedAt != null)).toBe(true)
+    const [r] = await db.select().from(driverMoneyReceipts).where(eq(driverMoneyReceipts.id, receipt.id))
+    expect(r.status).toBe('CANCELLED')
+
+    // Sesudah batal, trip bisa diterima lagi dengan angka benar.
+    const again = await receiveDriverCash({ tripId, moneyPlaceId: brankas, receivedAmount: 500_000 }, finance)
+    expect(again.shortfallAmount).toBe(0)
+  })
+
+  it('menahan trip bila nota sudah dilunasi di kasir (tidak dobel)', async () => {
+    const a = await makeNota(branchA, 100_000)
+    await db.update(customerDebts).set({ paidAmount: 100_000, remainingAmount: 0, status: 'PAID' }).where(eq(customerDebts.id, a.debtId))
+    const tripId = await makeTrip([{ ...a, branchId: branchA, bill: 100_000 }])
+    const list = await listDriverMoney({ branchId: null })
+    const cash = list.ready.find((t) => t.tripId === tripId)?.cash
+    expect(cash?.state).toBe('HOLD')
+    await expect(receiveDriverCash({ tripId, moneyPlaceId: brankas, receivedAmount: 100_000 }, finance)).rejects.toThrow(/sudah dilunasi di kasir/)
+  })
+
+  it('menolak trip yang belum Selesai', async () => {
+    const a = await makeNota(branchA, 50_000)
+    const tripId = await makeTrip([{ ...a, branchId: branchA, bill: 50_000 }], false)
+    await expect(receiveDriverCash({ tripId, moneyPlaceId: brankas, receivedAmount: 50_000 }, finance)).rejects.toThrow(/belum Selesai/)
+  })
+})

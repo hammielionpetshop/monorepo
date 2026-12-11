@@ -90,6 +90,8 @@ BEGIN
     -- Posisi Akhir Bulan (migrasi 0086): catatan stok & ringkasan tutup bulan, dibaca Cek Akhir Bulan.
     'petshop.month_end_positions', 'petshop.month_end_position_stocks', 'petshop.month_end_position_cancellations',
     'petshop.month_end_position_stock_sources',
+    -- Uang Driver tahap 2 (migrasi 0091): tunai trip truk langsung ke Tempat Uang Finance + kurang serah driver.
+    'petshop.driver_money_receipts', 'petshop.driver_money_receipt_lines',
     'auth.sessions', 'auth.session_app_access', 'auth.account_links'
   ] LOOP
     IF to_regclass(rel_name) IS NOT NULL THEN

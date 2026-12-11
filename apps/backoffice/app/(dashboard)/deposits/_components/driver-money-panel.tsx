@@ -2,14 +2,149 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { formatRupiah, formatWIB } from '@petshop/shared'
+import { formatRupiahInput, parseRupiahInput } from '@/lib/number-input'
 import { DRIVER_MONEY_RED_DAYS, type DriverMoneyTrip } from '@/lib/services/driver-money-rules'
+import type { DriverMoneyCashState, ReceivedReceipt } from '@/lib/services/driver-money'
+import type { DepositDestination } from '@/lib/services/deposit-queries'
+import { Modal, btnPrimary, btnSecondary, inputClass, postJson, settlementText } from './deposit-forms'
 
-// Tab Uang Driver (tahap 1 baca-saja). Tombol Terima menyusul di tahap 2 (tunai) dan 3 (transfer).
-// Bila susunan tampilan diubah, ubah juga contoh di driver-money-guide.tsx.
+// Tab Uang Driver. Tahap 2: Terima tunai trip truk (langsung ke Tempat Uang Finance) dan Batalkan (Owner/GM).
+// Transfer menyusul di tahap 3. Bila susunan tampilan diubah, ubah juga contoh di driver-money-guide.tsx.
 
-type Data = { ready: DriverMoneyTrip[]; running: DriverMoneyTrip[] }
+type ReadyTrip = DriverMoneyTrip & { cash: DriverMoneyCashState | null }
+type Data = { ready: ReadyTrip[]; running: DriverMoneyTrip[]; received: ReceivedReceipt[] }
 
-function TripCard({ trip, locked }: { trip: DriverMoneyTrip; locked: boolean }) {
+function ReceiveCashModal({ trip, expected, destinations, onClose, onDone }: {
+  trip: DriverMoneyTrip; expected: number; destinations: DepositDestination[]; onClose: () => void; onDone: (text: string) => void
+}) {
+  const [placeId, setPlaceId] = useState<number | ''>(() => destinations.find((d) => d.kind === 'CASH' && /brankas/i.test(d.name))?.id ?? '')
+  const [amount, setAmount] = useState('')
+  const [note, setNote] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const received = parseRupiahInput(amount)
+  const short = received == null ? null : expected - received
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault()
+    if (placeId === '' || received == null) return
+    if (received > expected) { setError(`Uang diterima tidak boleh melebihi ${formatRupiah(expected)}. Uang lebih dikembalikan ke driver atau dicatat di Arus Kas.`); return }
+    setBusy(true)
+    setError(null)
+    const { ok, data } = await postJson('/api/bo/deposits/driver-money/receive', { tripId: trip.tripId, moneyPlaceId: placeId, receivedAmount: received, note: note || null })
+    setBusy(false)
+    if (!ok) { setError(String(data.error)); return }
+    const settlements = (data.settlements as unknown[] | undefined) ?? []
+    onDone(`Uang driver ${String(data.receiptNumber)} diterima ${formatRupiah(received)}${short ? ` · kurang serah ${formatRupiah(short)} atas nama ${trip.carrierName ?? 'driver'}` : ''}${settlements.map(settlementText).join('')}`)
+  }
+
+  return (
+    <Modal title={`Terima tunai ${trip.tripNumber}`} onClose={onClose} busy={busy}>
+      <form onSubmit={submit} className="space-y-3">
+        <div className="rounded-md bg-muted/50 px-3 py-2 text-sm">
+          <p>Pembawa uang: <span className="font-medium">{trip.carrierName ?? '-'}</span></p>
+          <p>Tunai yang dibayar toko ke driver: <span className="font-semibold tabular-nums">{formatRupiah(expected)}</span></p>
+        </div>
+        <label className="block">
+          <span className="mb-1 block text-sm font-medium">Masuk ke Tempat Uang (dipegang Finance) <span className="text-red-600">*</span></span>
+          <select required value={placeId} onChange={(e) => setPlaceId(e.target.value ? Number(e.target.value) : '')} className={inputClass}>
+            <option value="">— pilih tujuan —</option>
+            {destinations.map((d) => (
+              <option key={d.id} value={d.id}>{d.name} ({d.kind === 'BANK' ? `Rekening${d.bankName ? ` ${d.bankName}` : ''}` : 'Tunai'}) · {d.branchName}</option>
+            ))}
+          </select>
+          {destinations.length === 0 && <span className="mt-1 block text-xs text-red-600">Belum ada Tempat Uang aktif yang dipegang Finance (atur di Tempat Uang).</span>}
+        </label>
+        <label className="block">
+          <span className="mb-1 block text-sm font-medium">Uang yang benar-benar diterima (hitung fisik) <span className="text-red-600">*</span></span>
+          <input required inputMode="numeric" value={amount} onChange={(e) => setAmount(formatRupiahInput(e.target.value))} placeholder="0"
+            className={`${inputClass} text-right tabular-nums`} />
+          <span className="mt-1 block text-xs text-muted-foreground">Ketik hasil hitungan uang di tangan, bukan disalin dari angka di atas.</span>
+        </label>
+        {short != null && short > 0 && (
+          <p className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
+            Kurang serah {formatRupiah(short)} dicatat atas nama <strong>{trip.carrierName ?? 'driver'}</strong>. Piutang nota toko tetap lunas penuh
+            (toko sudah membayar); tindak lanjut kurang serah di HRIS, gaji tidak dipotong otomatis.
+          </p>
+        )}
+        {short != null && short < 0 && <p className="text-xs text-red-600">Lebih dari uang yang dibawa driver — periksa lagi hitungannya.</p>}
+        <label className="block">
+          <span className="mb-1 block text-sm font-medium">Catatan (boleh kosong)</span>
+          <input value={note} maxLength={255} onChange={(e) => setNote(e.target.value)} className={inputClass} />
+        </label>
+        {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+        <div className="flex justify-end gap-2 pt-1">
+          <button type="button" onClick={onClose} disabled={busy} className={btnSecondary}>Batal</button>
+          <button type="submit" disabled={busy} className={btnPrimary}>{busy ? 'Menyimpan…' : 'Terima'}</button>
+        </div>
+      </form>
+    </Modal>
+  )
+}
+
+function CancelReceiptModal({ receipt, onClose, onDone }: { receipt: ReceivedReceipt; onClose: () => void; onDone: (text: string) => void }) {
+  const [reason, setReason] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  async function submit(e: React.FormEvent) {
+    e.preventDefault()
+    if (!reason.trim()) return
+    setBusy(true)
+    setError(null)
+    const { ok, data } = await postJson(`/api/bo/deposits/driver-money/${receipt.id}/cancel`, { reason })
+    setBusy(false)
+    if (!ok) { setError(String(data.error)); return }
+    onDone(`Penerimaan ${receipt.receiptNumber} dibatalkan: piutang nota terbuka lagi, uang ${formatRupiah(receipt.received)} dibalik dari ${receipt.placeName}`)
+  }
+  return (
+    <Modal title={`Batalkan ${receipt.receiptNumber}`} onClose={onClose} busy={busy}>
+      <form onSubmit={submit} className="space-y-3">
+        <p className="text-sm">Pelunasan piutang {receipt.lines.length} nota dibatalkan (piutang terbuka lagi), uang {formatRupiah(receipt.received)} dibalik dari
+          {' '}{receipt.placeName}, dan pelunasan otomatis utang antar cabang ikut dibalik. Trip {receipt.tripNumber} kembali ke Belum diterima.</p>
+        <label className="block">
+          <span className="mb-1 block text-sm font-medium">Alasan <span className="text-red-600">*</span></span>
+          <input required minLength={1} maxLength={255} value={reason} onChange={(e) => setReason(e.target.value)} className={inputClass} />
+        </label>
+        {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+        <div className="flex justify-end gap-2">
+          <button type="button" onClick={onClose} disabled={busy} className={btnSecondary}>Tutup</button>
+          <button type="submit" disabled={busy} className={btnPrimary}>{busy ? 'Menyimpan…' : 'Batalkan penerimaan'}</button>
+        </div>
+      </form>
+    </Modal>
+  )
+}
+
+function CashAction({ trip, onReceive }: { trip: ReadyTrip; onReceive: () => void }) {
+  const c = trip.cash
+  if (trip.source === 'SELF' && trip.cashTotal > 0) {
+    return (
+      <p className="border-b border-border bg-muted/50 px-4 py-2 text-xs text-muted-foreground">
+        Tunai antar sendiri diserahkan PJ ke laci kasir cabang, lalu ikut Setoran shift cabang itu — tidak diterima di sini.
+      </p>
+    )
+  }
+  if (!c) return null
+  if (c.state === 'RECEIVED') {
+    return <p className="border-b border-border bg-green-500/10 px-4 py-2 text-xs text-green-800 dark:text-green-300">✓ Tunai sudah diterima ({c.receiptNumber}); yang tersisa di kotak ini hanya transfer.</p>
+  }
+  if (c.state === 'HOLD') {
+    return (
+      <div className="border-b border-border bg-amber-500/10 px-4 py-2 text-xs text-amber-800 dark:text-amber-300">
+        <p className="font-semibold">Tunai {formatRupiah(trip.cashTotal)} ditahan — cocokkan dulu:</p>
+        <ul className="ml-4 list-disc">{c.holds.map((h, i) => <li key={i}>{h}</li>)}</ul>
+      </div>
+    )
+  }
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2">
+      <p className="text-xs text-muted-foreground">Tunai siap diterima: <span className="font-semibold text-foreground tabular-nums">{formatRupiah(c.expected)}</span></p>
+      <button type="button" onClick={onReceive} className={btnPrimary}>Terima tunai</button>
+    </div>
+  )
+}
+
+function TripCard({ trip, locked, action }: { trip: DriverMoneyTrip; locked: boolean; action?: React.ReactNode }) {
   return (
     <div className={`rounded-lg border bg-card ${locked ? 'border-dashed border-border opacity-80' : 'border-border'}`}>
       <div className="flex flex-wrap items-start justify-between gap-2 border-b border-border px-4 py-3">
@@ -37,6 +172,7 @@ function TripCard({ trip, locked }: { trip: DriverMoneyTrip; locked: boolean }) 
           🔒 Trip belum Selesai — uang belum bisa diterima. Minta driver menyelesaikan trip (Sampai Garasi) dulu.
         </p>
       )}
+      {action}
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead className="text-xs text-muted-foreground">
@@ -85,9 +221,69 @@ function TripCard({ trip, locked }: { trip: DriverMoneyTrip; locked: boolean }) 
   )
 }
 
-export function DriverMoneyPanel({ branchFilter, onError }: { branchFilter: number | ''; onError: (text: string) => void }) {
+function ReceivedList({ receipts, canCorrect, onCancel }: { receipts: ReceivedReceipt[]; canCorrect: boolean; onCancel: (r: ReceivedReceipt) => void }) {
+  if (receipts.length === 0) return <p className="text-sm text-muted-foreground">Belum ada uang driver yang diterima 30 hari terakhir.</p>
+  return (
+    <div className="overflow-x-auto rounded-lg border border-border bg-card">
+      <table className="w-full text-sm">
+        <thead className="text-xs text-muted-foreground">
+          <tr className="border-b border-border">
+            <th className="px-3 py-2 text-left font-medium">No. / trip</th>
+            <th className="px-3 py-2 text-left font-medium">Nota lunas (cabang · piutang lunas · uang sampai)</th>
+            <th className="px-3 py-2 text-right font-medium">Diterima</th>
+            <th className="px-3 py-2 text-left font-medium">Ke / oleh</th>
+            <th className="px-3 py-2" />
+          </tr>
+        </thead>
+        <tbody>
+          {receipts.map((r) => (
+            <tr key={r.id} className={`border-b border-border last:border-0 align-top ${r.status === 'CANCELLED' ? 'opacity-60' : ''}`}>
+              <td className="px-3 py-2">
+                <p className={`font-medium ${r.status === 'CANCELLED' ? 'line-through' : ''}`}>{r.receiptNumber}</p>
+                <p className="text-xs text-muted-foreground">{r.tripNumber} · {r.carrierName ?? '-'}</p>
+                {r.status === 'CANCELLED' && <p className="text-xs text-red-600">Dibatalkan{r.cancelledAt ? ` ${formatWIB(r.cancelledAt)}` : ''}: {r.cancelReason}</p>}
+              </td>
+              <td className="px-3 py-2 text-xs">
+                {r.lines.map((l, i) => (
+                  <div key={i}>
+                    <span className="font-medium">{l.trxNumber}</span> · {l.store} · {l.branchName} · <span className="tabular-nums">{formatRupiah(l.paid)}</span>
+                    {l.cash !== l.paid && <span className="text-amber-700 dark:text-amber-300 tabular-nums"> · sampai {formatRupiah(l.cash)}</span>}
+                  </div>
+                ))}
+              </td>
+              <td className="px-3 py-2 text-right tabular-nums">
+                <p className="font-semibold">{formatRupiah(r.received)}</p>
+                {r.shortfall > 0 && <p className="text-xs text-amber-700 dark:text-amber-300">kurang serah {formatRupiah(r.shortfall)}</p>}
+              </td>
+              <td className="px-3 py-2 text-xs text-muted-foreground">
+                {r.placeName}<br />{r.createdByName ?? '-'} · {formatWIB(r.createdAt)}
+                {r.note && <><br />Catatan: {r.note}</>}
+              </td>
+              <td className="px-3 py-2 text-right">
+                {canCorrect && r.status === 'ACTIVE' && (
+                  <button type="button" onClick={() => onCancel(r)} className="text-xs text-red-600 hover:underline">Batalkan</button>
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+export function DriverMoneyPanel({ branchFilter, destinations, canCorrect, onError, onSuccess }: {
+  branchFilter: number | ''
+  destinations: DepositDestination[]
+  canCorrect: boolean
+  onError: (text: string) => void
+  onSuccess: (text: string) => void
+}) {
   const [data, setData] = useState<Data | null>(null)
   const [loading, setLoading] = useState(false)
+  const [receiving, setReceiving] = useState<{ trip: ReadyTrip; expected: number } | null>(null)
+  const [cancelling, setCancelling] = useState<ReceivedReceipt | null>(null)
+  const financePlaces = destinations.filter((d) => d.heldBy === 'FINANCE')
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -124,10 +320,15 @@ export function DriverMoneyPanel({ branchFilter, onError }: { branchFilter: numb
         {data.ready.length === 0 ? (
           <p className="text-sm text-muted-foreground">Tidak ada uang driver yang menunggu diterima.</p>
         ) : (
-          <div className="space-y-3">{data.ready.map((t) => <TripCard key={t.key} trip={t} locked={false} />)}</div>
+          <div className="space-y-3">
+            {data.ready.map((t) => (
+              <TripCard key={t.key} trip={t} locked={false}
+                action={<CashAction trip={t} onReceive={() => t.cash?.state === 'READY' && setReceiving({ trip: t, expected: t.cash.expected })} />} />
+            ))}
+          </div>
         )}
         <p className="mt-2 text-xs text-muted-foreground">
-          Merah = sudah lebih dari {DRIVER_MONEY_RED_DAYS} hari sejak dicatat driver. Tombol Terima belum tersedia: tab ini masih untuk dibaca.
+          Merah = sudah lebih dari {DRIVER_MONEY_RED_DAYS} hari sejak dicatat driver. Transfer belum bisa diterima di sini (menyusul); sementara tetap lewat tab Non-tunai.
         </p>
       </section>
 
@@ -139,6 +340,20 @@ export function DriverMoneyPanel({ branchFilter, onError }: { branchFilter: numb
           <div className="space-y-3">{data.running.map((t) => <TripCard key={t.key} trip={t} locked />)}</div>
         )}
       </section>
+
+      <section>
+        <h2 className="mb-2 text-sm font-semibold">Sudah diterima — 30 hari terakhir ({data.received.filter((r) => r.status === 'ACTIVE').length})</h2>
+        <ReceivedList receipts={data.received} canCorrect={canCorrect} onCancel={setCancelling} />
+      </section>
+
+      {receiving && (
+        <ReceiveCashModal trip={receiving.trip} expected={receiving.expected} destinations={financePlaces}
+          onClose={() => setReceiving(null)} onDone={(text) => { setReceiving(null); onSuccess(text); load() }} />
+      )}
+      {cancelling && (
+        <CancelReceiptModal receipt={cancelling}
+          onClose={() => setCancelling(null)} onDone={(text) => { setCancelling(null); onSuccess(text); load() }} />
+      )}
     </div>
   )
 }

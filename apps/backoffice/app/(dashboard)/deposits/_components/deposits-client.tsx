@@ -141,6 +141,7 @@ export default function DepositsClient(props: Props) {
   useEffect(() => { load() }, [load])
 
   const showError = useCallback((text: string) => setMessage({ kind: 'error', text }), [])
+  const showOk = useCallback((text: string) => setMessage({ kind: 'ok', text }), [])
 
   function done(text: string) {
     setVerifying(null)
@@ -338,7 +339,7 @@ export default function DepositsClient(props: Props) {
         )
       )}
 
-      {tab === 'driver' && <DriverMoneyPanel branchFilter={branchFilter} onError={showError} />}
+      {tab === 'driver' && <DriverMoneyPanel branchFilter={branchFilter} destinations={destinations} canCorrect={canCorrect} onError={showError} onSuccess={showOk} />}
 
       {tab === 'undeposited' && (
         summary.length === 0 ? (

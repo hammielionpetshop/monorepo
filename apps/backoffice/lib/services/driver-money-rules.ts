@@ -133,3 +133,97 @@ export function buildDriverMoneyTrips(
   return { ready: all.filter((t) => t.tripDone), running: all.filter((t) => !t.tripDone) }
 }
 
+
+// ── Tahap 2: Terima tunai trip truk ─────────────────────────────────────────
+
+/** Piutang kasir per nota saat ini (customer_debts). null = nota tidak punya piutang di kasir. */
+export type DebtNow = { debtId: number; branchId: number | null; remaining: number; status: string } | null
+
+export type CashPlanLine = {
+  paymentId: number
+  store: string
+  transactionId: number
+  trxNumber: string
+  debtId: number
+  branchId: number
+  /** Pelunasan piutang nota ini (yang dibayar toko ke driver). */
+  paid: number
+}
+
+export type CashPlan = { lines: CashPlanLine[]; expected: number; holds: string[] }
+
+const rp = (n: number) => `Rp${n.toLocaleString('id-ID')}`
+
+/**
+ * Bagi tunai yang dibayar tiap toko ke nota-notanya (urut nota), sebesar tagihan nota, tidak melebihi sisa piutang
+ * kasir sekarang. Sisa piutang kurang dari bagiannya = kemungkinan sudah dilunasi di kasir → ditahan, Finance
+ * mencocokkan dulu (keputusan owner 2026-12-11), supaya uang tidak tercatat dua kali.
+ */
+export function planCashReceipt(
+  payments: { paymentId: number; store: string; received: number; notes: { transactionId: number; number: string; bill: number; branchId: number | null }[] }[],
+  debts: Map<number, DebtNow>,
+): CashPlan {
+  const lines: CashPlanLine[] = []
+  const holds: string[] = []
+  for (const p of payments) {
+    if (p.received <= 0) continue
+    if (p.notes.length === 0) {
+      holds.push(`${p.store}: nota tidak tercatat di trip — uang ${rp(p.received)} tidak bisa dipasangkan ke piutang.`)
+      continue
+    }
+    let left = p.received
+    for (const n of p.notes) {
+      if (left <= 0) break
+      const pay = Math.min(n.bill, left)
+      if (pay <= 0) continue
+      left -= pay
+      const debt = debts.get(n.transactionId) ?? null
+      if (!debt || debt.status === 'VOIDED') {
+        holds.push(`Nota ${n.number} (${p.store}): piutangnya tidak ada / dibatalkan di kasir.`)
+        continue
+      }
+      if (debt.remaining < pay) {
+        holds.push(`Nota ${n.number} (${p.store}): sisa piutang di kasir ${rp(debt.remaining)}, kurang dari ${rp(pay)} yang dibayar toko — `
+          + 'kemungkinan sudah dilunasi di kasir. Cek pelunasannya; batalkan yang dobel, lalu muat ulang.')
+        continue
+      }
+      const branchId = debt.branchId ?? n.branchId
+      if (branchId == null) {
+        holds.push(`Nota ${n.number} (${p.store}): cabang nota tidak diketahui.`)
+        continue
+      }
+      lines.push({ paymentId: p.paymentId, store: p.store, transactionId: n.transactionId, trxNumber: n.number, debtId: debt.debtId, branchId, paid: pay })
+    }
+    if (left > 0) holds.push(`${p.store}: uang ${rp(p.received)} melebihi tagihan nota-notanya (lebih ${rp(left)}).`)
+  }
+  // Satu nota boleh muncul di dua toko/kunjungan: jumlah bagiannya tetap tidak boleh melebihi sisa piutang.
+  const perDebt = new Map<number, number>()
+  for (const l of lines) perDebt.set(l.debtId, (perDebt.get(l.debtId) ?? 0) + l.paid)
+  for (const [debtId, total] of perDebt) {
+    const debt = [...debts.values()].find((d) => d?.debtId === debtId)
+    if (debt && debt.remaining < total) holds.push(`Nota dengan piutang #${debtId} dibayar ${rp(total)}, melebihi sisa piutang ${rp(debt.remaining)}.`)
+  }
+  return { lines, expected: lines.reduce((a, l) => a + l.paid, 0), holds }
+}
+
+/**
+ * Uang yang benar-benar diterima dibagi ke baris: kurang serah dibebankan dari baris terakhir ke depan, sehingga
+ * nota-nota awal tetap utuh. Hasil `cash` per baris (≤ paid); jumlahnya = received.
+ */
+export function allocateReceived(paid: number[], received: number): number[] {
+  const total = paid.reduce((a, b) => a + b, 0)
+  if (!Number.isInteger(received) || received < 0) throw new Error('Uang diterima harus rupiah bulat ≥ 0')
+  if (received > total) throw new Error('Uang diterima tidak boleh melebihi uang yang dibawa driver')
+  let short = total - received
+  const cash = [...paid]
+  for (let i = cash.length - 1; i >= 0 && short > 0; i--) {
+    const cut = Math.min(cash[i], short)
+    cash[i] -= cut
+    short -= cut
+  }
+  return cash
+}
+
+export function driverMoneyReceiptPrefix(date: string): string {
+  return `UD-${date.slice(2, 4)}${date.slice(5, 7)}${date.slice(8, 10)}-`
+}

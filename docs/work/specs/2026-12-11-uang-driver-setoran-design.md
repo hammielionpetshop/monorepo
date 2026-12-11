@@ -67,3 +67,62 @@ Tanggal: 2026-12-11 · Branch tahap 1: `feat/bo-uang-driver` · Migrasi: logisti
 
 Tahap 1 tidak menulis data. Bila perlu dimatikan: hapus tab di rilis berikutnya; view boleh tetap ada (baca-saja,
 dijaga trigger tolak tulis).
+
+## Tahap 2 — Terima tunai trip truk
+
+Keputusan owner 2026-12-11 (sesi tahap 2, semua pilihan yang disarankan):
+1. Uang driver yang diterima Finance = **setoran cabang pemilik nota**: ikut pelunasan otomatis utang antar cabang, sama dengan Terima Setoran.
+2. Tujuan hanya Tempat Uang **Tunai/Rekening yang dipegang Finance** (bukan laci, bukan yang dipegang toko/orang lain).
+3. Nota yang ternyata **sudah dilunasi di kasir** (sisa piutang < bagian yang dibayar toko): tunai trip **ditahan**, Finance mencocokkan dulu.
+4. **Antar sendiri tunai tetap lewat laci kasir cabang** (alur HRIS "Terima tunai" cabang → Setoran shift); di tab hanya keterangan. Ini menggantikan keputusan 11 Des butir 4 untuk tunai; transfer antar sendiri tetap ikut tahap 3.
+
+### Data (migrasi petshop 0091)
+
+- `driver_money_receipts`: satu baris per sekali Terima satu trip truk (`UD-YYMMDD-nn`); salinan trip, pembawa (id karyawan + nama),
+  Tempat Uang + `held_by` (CHECK = FINANCE), `expected` (Σ dibayar toko), `received` (hitung fisik, ≤ expected), `shortfall` =
+  selisih; ACTIVE/CANCELLED + alasan. Unik: satu penerimaan ACTIVE per trip.
+- `driver_money_receipt_lines`: per nota — `debt_id`, cabang nota, `paid_amount` (pelunasan piutang), `cash_amount` (uang yang
+  sampai, ≤ paid), `debt_payment_id`; batal mengisi `released_at`. Unik aktif per (cara bayar logistics, nota).
+- `money_movements.source_type` + `deposit_settlements.source_type` ditambah `DRIVER_MONEY` (sumber = receipt id).
+- `finance_app` SELECT kedua tabel baru (roles.sql).
+
+### Aturan Terima (`receiveDriverCash`)
+
+- Trip truk harus Selesai; cara bayar Lunas cash / Bayar sebagian. Tunai tiap toko dibagi ke nota urut, sebesar tagihan nota
+  (`planCashReceipt`). Ditahan bila: piutang nota tidak ada/batal, sisa piutang < bagiannya, uang > tagihan, nota tidak tercatat.
+- Kurang serah dibebankan dari nota terakhir ke depan (`allocateReceived`); piutang semua nota tetap lunas penuh.
+- Satu transaksi DB: kunci piutang (FOR UPDATE) → receipt → `debt_payments` tunai **tanpa shift** per nota (catatan
+  "Uang Driver UD-… · trip …") + status piutang → lines → per cabang nota: `money_movements` (dari kosong ke Tempat Uang) dan
+  `settleFromVerifiedSource` → audit `DRIVER_MONEY_RECEIVE`.
+- Batal (`cancelDriverMoneyReceipt`, Owner/GM, alasan wajib): void `debt_payments` + hitung ulang piutang, pembalikan
+  `money_movements`, `reverseSettlements`, lines dilepas, status CANCELLED, audit `DRIVER_MONEY_CANCEL`. Trip bisa diterima lagi.
+- Void pelunasan satu-satu (route pelanggan) ditolak bila pelunasan milik penerimaan aktif.
+
+### Pembaca yang disesuaikan / dicek
+
+| Pembaca | Akibat |
+|---|---|
+| Finance Saldo Tempat Uang & Arus Uang (`money/sources`) | baris baru `DRIVER_MONEY` "Uang driver UD-…" (masuk) |
+| Utang Antar Cabang / Setoran bebas (`inter-branch-debts/sources`) | tanggal & nomor sumber `DRIVER_MONEY` |
+| Setoran vs Untung (`deposit-bridge`) | pelunasan piutang (+) diimbangi setoran bebas; kurang serah masuk baris `variances` |
+| Dana Belum Cair, antrean Non-tunai, Tunai belum disetor, kas shift, Dashboard | tidak berubah: `debt_payments` tunai tanpa shift tidak dibaca (filter metode non-tunai / join shift) |
+| HRIS Perlu dicatat di kasir | pelunasan baru terbaca lewat `pos_debt_payments` (otomatis "sudah masuk POS") |
+
+### Panduan
+
+Langkah baru: Terima tunai, isi jendela, kurang serah, ditahan, antar sendiri lewat laci, Sudah diterima, Batalkan; langkah
+pembuka & Kaitan diperbarui.
+
+### Uji
+
+- Tes: `driver-money-rules.test.ts` (pembagian & kurang serah), `driver-money.integration.test.ts` (Terima → lunas, uang per
+  cabang, pelunasan otomatis, kurang serah; tolak Tempat Uang non-Finance & uang lebih; sekali per trip; Batalkan membalik
+  semuanya & bisa diterima ulang; ditahan bila sudah dilunasi di kasir; tolak trip belum Selesai).
+- Uji owner (staging, bersama tahap lain): trip truk uji Lunas cash + Bayar sebagian → Sampai Garasi → Terima tunai dengan
+  angka kurang → cek Laporan › Piutang (lunas), Finance › Saldo Tempat Uang (masuk), Utang Antar Cabang, Setoran vs Untung
+  (kurang serah) → Batalkan (Owner) → semua kembali → Terima lagi.
+
+### Belum (tahap berikut)
+
+- Transfer (tahap 3). Kurang serah dibaca HRIS + notifikasi, Terima Uang HRIS disembunyikan (tahap 4). Bila cara bayar dikoreksi
+  di Logistik sesudah diterima, penerimaan harus dibatalkan dulu (pemeriksaan otomatisnya tahap 4).

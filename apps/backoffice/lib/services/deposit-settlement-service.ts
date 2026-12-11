@@ -17,7 +17,7 @@ import {
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0]
 type Executor = Pick<typeof db, 'select' | 'execute'>
-export type SettlementSource = 'CASH_DEPOSIT' | 'NONCASH_VERIFICATION' | 'LEGACY_RUN'
+export type SettlementSource = 'CASH_DEPOSIT' | 'NONCASH_VERIFICATION' | 'LEGACY_RUN' | 'DRIVER_MONEY'
 
 export const SETTLEMENT_PAYMENT_SOURCE = 'SETORAN'
 export const SETTLEMENT_REVERSAL_SOURCE = 'BATAL_SETORAN'
