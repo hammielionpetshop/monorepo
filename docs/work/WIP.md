@@ -101,6 +101,7 @@ Owner: repo session state
 
 ## In Progress
 
+- **Uang Driver di Setoran** Tahap 1 baca-saja (`feat/bo-uang-driver`, migrasi logistics `0031` view `bo_driver_money` + SELECT bo_app, spec `docs/work/specs/2026-12-11-uang-driver-setoran-design.md`): terintegrasi di development, menunggu tayang staging & uji owner; tahap 2 (terima tunai) berikutnya.
 - **Cocokkan Hutang Supplier** (Tahap 2 Cek Akhir Bulan, `feat/bo-cocokkan-hutang`, migrasi petshop `0089`, spec `docs/work/specs/2026-12-09-cocokkan-hutang-design.md`): kotak Cocokkan di layar kerja Hutang Supplier, tanda Cocok/Selisih di daftar, Batalkan beralasan, saklar Matikan/Nyalakan (exit plan), hak `payable.reconcile` Owner/GM, Panduan diperbarui. Status: **tayang staging — menunggu uji owner** sesudah integrasi; tanggal badge `new-features` & "Baru (9 Des 2026)" di Panduan diganti tanggal rilis di branch rilis.
 - L1b: spec disetujui owner; klaim path/kunci auth terintegrasi lewat PR #47/#48. Worktree `C:/wt/hris-l1b` memuat migrasi auth 0002 dan layanan sesi/kredensial/HTTP beserta tes DB sintetis PostgreSQL 14. Runtime app belum diubah; detail bukti pada spec L1b.
 - Rilis 1.107.100 masuk main lewat PR #38 (`df1619f5`), sesudah persiapan staging PR #37 (`d0be34a0`). Tree kandidat identik dengan staging; tiga fragment digabung lewat script.

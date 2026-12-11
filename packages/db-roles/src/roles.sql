@@ -105,6 +105,17 @@ BEGIN
   -- Akun: hanya kolom yang perlu untuk memeriksa sesi (bukan hash kata sandi).
   EXECUTE format('GRANT SELECT (id, is_active) ON auth.accounts TO %I', role_name);
 
+  -- Uang Driver di Back Office › Setoran (logistics 0031): bo_app hanya membaca satu view logistics, ditambah
+  -- nama karyawan HRIS (kolom id, name saja) untuk pembawa uang. Tanpa tabel logistics lain, tanpa data karyawan lain.
+  IF to_regclass('logistics.bo_driver_money') IS NOT NULL THEN
+    EXECUTE format('GRANT USAGE ON SCHEMA logistics TO %I', prefix || 'bo_app');
+    EXECUTE format('GRANT SELECT ON logistics.bo_driver_money TO %I', prefix || 'bo_app');
+  END IF;
+  IF to_regclass('hris.employees') IS NOT NULL THEN
+    EXECUTE format('GRANT USAGE ON SCHEMA hris TO %I', prefix || 'bo_app');
+    EXECUTE format('GRANT SELECT (id, name) ON hris.employees TO %I', prefix || 'bo_app');
+  END IF;
+
   FOREACH role_name IN ARRAY ARRAY['bo_app', 'order_app', 'hris_app', 'finance_app'] LOOP
     EXECUTE format('GRANT CONNECT ON DATABASE %I TO %I', current_database(), prefix || role_name);
   END LOOP;
