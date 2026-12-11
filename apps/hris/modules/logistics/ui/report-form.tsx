@@ -6,6 +6,7 @@ import { Field, Input, Textarea } from '@/components/ui/field';
 import { Alert, Card } from '@/components/ui/surface';
 import { useToast } from '@/components/ui/toast';
 import { postJson } from '@/lib/post-json';
+import { usePhotoDraft } from '@/lib/photo-drafts';
 import { RETURN_ITEMS_MAX } from '../rules/returned-goods';
 import { ITEMS_REQUIRED, cleanReportItems, type NoteItemOption, type ReportItemInput } from '../rules/report-items';
 import { REPORT_KINDS, type ReportKind } from '../rules/store-payments';
@@ -171,7 +172,10 @@ export function ReportForm({ destination, origins, items: noteItems, endpoint, f
 }) {
   const toast = useToast();
   const draft = useReportDraft(noteItems, origins);
-  const [photo, setPhoto] = useState<Blob | null>(null);
+  // Foto tersimpan di HP begitu dijepret (Siapkan Kiriman Tahap 2); kunci = isian tetap API (trip + tujuan).
+  const shots = usePhotoDraft(`report:${JSON.stringify(fields)}`);
+  const photo = shots.one('photo');
+  const setPhoto = (p: Blob | null) => shots.setOne('photo', p);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -185,6 +189,7 @@ export function ReportForm({ destination, origins, items: noteItems, endpoint, f
     setBusy(false);
     if (!result.ok) return setError(result.error ?? 'Gagal menyimpan.');
     toast(`Laporan ${destination} terkirim ke kantor.`, 'ok');
+    shots.clear();
     onDone(true);
   }
 
@@ -208,7 +213,7 @@ export function ReportForm({ destination, origins, items: noteItems, endpoint, f
           </div>
         </>
       ) : <LiveCamera onPhoto={setPhoto} onError={setError} label="Foto barangnya" />}
-      <Button variant="ghost" block disabled={busy} onClick={() => onDone(false)}>Batal</Button>
+      <Button variant="ghost" block disabled={busy} onClick={() => { shots.clear(); onDone(false); }}>Batal</Button>
     </Card>
     </div>
   );

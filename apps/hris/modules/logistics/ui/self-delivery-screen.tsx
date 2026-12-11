@@ -9,6 +9,7 @@ import { NewBadge } from '@/components/ui/new-badge';
 import { Alert, Badge, Card, EmptyState } from '@/components/ui/surface';
 import { useToast } from '@/components/ui/toast';
 import { postJson } from '@/lib/post-json';
+import { usePhotoDraft, type PhotoDraft } from '@/lib/photo-drafts';
 import { OTHER, type VisitOutcome } from '../rules/driver-trip';
 import { rupiah } from '../rules/rates';
 import { SELF_MAX_STOPS, SELF_STOP_TONES, gapMinutes } from '../rules/self-delivery';
@@ -20,6 +21,7 @@ import type { SelfDeliveryScreenData, SelfStopView, SelfTask, SelfTripView } fro
 import { LiveCamera, photoForm, readLocation } from './capture';
 import { PaymentCorrectForm, PromiseField, defaultPromise } from './payment-correct';
 import { ReportForm } from './report-form';
+import { RestoredPhotos, useHoldBack } from './hold-back';
 import { PhotoLink } from './photo-popup';
 
 const API = '/api/logistics/self-delivery';
@@ -45,6 +47,11 @@ export function SelfDeliveryScreen({ data }: { data: SelfDeliveryScreenData }) {
   const [picked, setPicked] = useState<number[]>([]);
   const done = (saved: boolean) => { setStep(null); if (saved) { setPicked([]); router.refresh(); } };
   const trip = data.running;
+  // Tombol Kembali HP selama langkah terbuka: tanya dulu; foto tetap tersimpan di HP (Siapkan Kiriman Tahap 2).
+  const holdBack = useHoldBack(step !== null, () => setStep(null));
+  return <>{holdBack}{body()}</>;
+
+  function body() {
 
   if (step?.kind === 'start') return <StartFlow tasks={step.tasks} onDone={done} />;
   if (step?.kind === 'deliver') return <DeliverFlow tripId={trip!.id} stop={step.stop} onDone={done} />;
@@ -177,6 +184,7 @@ export function SelfDeliveryScreen({ data }: { data: SelfDeliveryScreenData }) {
       )}
     </div>
   );
+  }
 }
 
 function StopHead({ stop }: { stop: SelfStopView }) {
@@ -305,7 +313,11 @@ export function CashRow({ trip }: { trip: SelfTripView }) {
   );
 }
 
-function FlowCard({ title, sub, error, children, busy, onCancel }: { title: string; sub?: string; error: string | null; children: React.ReactNode; busy: boolean; onCancel: () => void }) {
+function FlowCard({ title, sub, error, children, busy, onCancel, shots }: {
+  title: string; sub?: string; error: string | null; children: React.ReactNode; busy: boolean; onCancel: () => void;
+  /** Foto langkah yang tersimpan di HP: dipulihkan diberi tahu, Batal membuangnya. */
+  shots?: PhotoDraft;
+}) {
   return (
     <Card className="mx-auto max-w-md space-y-3">
       <div>
@@ -313,8 +325,9 @@ function FlowCard({ title, sub, error, children, busy, onCancel }: { title: stri
         <h2 className="font-semibold">{title}</h2>
       </div>
       {error && <Alert tone="danger">{error}</Alert>}
+      {shots && <RestoredPhotos count={shots.restored} />}
       {children}
-      <Button variant="ghost" block disabled={busy} onClick={onCancel}>Batal</Button>
+      <Button variant="ghost" block disabled={busy} onClick={() => { shots?.clear(); onCancel(); }}>Batal</Button>
     </Card>
   );
 }
@@ -322,7 +335,9 @@ function FlowCard({ title, sub, error, children, busy, onCancel }: { title: stri
 /** Foto 1 ambil barang (LOG-43): kamera langsung, lalu perjalanan dimulai. */
 function StartFlow({ tasks, onDone }: { tasks: SelfTask[]; onDone: (saved: boolean) => void }) {
   const toast = useToast();
-  const [photo, setPhoto] = useState<Blob | null>(null);
+  const shots = usePhotoDraft(`self:start:${tasks.map((t) => t.transactionId).sort((a, b) => a - b).join(',')}`);
+  const photo = shots.one('photo');
+  const setPhoto = (p: Blob | null) => shots.setOne('photo', p);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   async function send() {
@@ -336,10 +351,11 @@ function StartFlow({ tasks, onDone }: { tasks: SelfTask[]; onDone: (saved: boole
     setBusy(false);
     if (!result.ok) return setError(result.error ?? 'Gagal menyimpan.');
     toast('Perjalanan antar dimulai.', 'ok');
+    shots.clear();
     onDone(true);
   }
   return (
-    <FlowCard title="Foto 1: barang yang dibawa" sub={`Mulai antar · ${tasks.length} nota`} error={error} busy={busy} onCancel={() => onDone(false)}>
+    <FlowCard title="Foto 1: barang yang dibawa" sub={`Mulai antar · ${tasks.length} nota`} error={error} busy={busy} onCancel={() => onDone(false)} shots={shots}>
       <ul className="text-sm">{tasks.map((t) => <li key={t.transactionId}>{t.destination} <span className="text-ink-muted tabular-nums">{t.trxNumber}</span></li>)}</ul>
       {photo ? (
         <>
@@ -359,8 +375,11 @@ function DeliverFlow({ tripId, stop, onDone }: { tripId: number; stop: SelfStopV
   const toast = useToast();
   const bill = stop.bill;
   const [page, setPage] = useState<'PHOTO' | 'PAY' | 'PROOF' | 'SUMMARY'>('PHOTO');
-  const [photo, setPhoto] = useState<Blob | null>(null);
-  const [proof, setProof] = useState<Blob | null>(null);
+  const shots = usePhotoDraft(`self:${tripId}:deliver:${stop.id}`);
+  const photo = shots.one('photo');
+  const setPhoto = (p: Blob | null) => shots.setOne('photo', p);
+  const proof = shots.one('proof');
+  const setProof = (p: Blob | null) => shots.setOne('proof', p);
   const [method, setMethod] = useState<ChosenMethod | null>(null);
   const [partial, setPartial] = useState('');
   const [promise, setPromise] = useState(defaultPromise);
@@ -384,12 +403,13 @@ function DeliverFlow({ tripId, stop, onDone }: { tripId: number; stop: SelfStopV
     setBusy(false);
     if (!result.ok) return setError(result.error ?? 'Gagal menyimpan.');
     toast(`${stop.destination}: Terkirim tercatat.`, 'ok');
+    shots.clear();
     onDone(true);
   }
 
   const title = page === 'PHOTO' ? 'Foto 2: barang diterima' : page === 'PAY' ? 'Cara bayar' : page === 'PROOF' ? 'Foto bukti transfer' : 'Periksa lalu simpan';
   return (
-    <FlowCard title={title} sub={`Terkirim · ${stop.destination} · ${stop.trxNumber}`} error={error} busy={busy} onCancel={() => onDone(false)}>
+    <FlowCard title={title} sub={`Terkirim · ${stop.destination} · ${stop.trxNumber}`} error={error} busy={busy} onCancel={() => onDone(false)} shots={shots}>
       <p className="text-sm">Tagihan: <b className="tabular-nums">{bill > 0 ? rupiah(bill) : 'tidak ada (lunas di kasir / nota Umum)'}</b></p>
       {page === 'PHOTO' && (photo ? (
         <>
@@ -463,7 +483,9 @@ function OutcomeFlow({ tripId, stop, outcome, reasons, onDone }: {
   const toast = useToast();
   const [code, setCode] = useState<string | null>(null);
   const [note, setNote] = useState('');
-  const [photo, setPhoto] = useState<Blob | null>(null);
+  const shots = usePhotoDraft(`self:${tripId}:${outcome}:${stop.id}`);
+  const photo = shots.one('photo');
+  const setPhoto = (p: Blob | null) => shots.setOne('photo', p);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const ready = !!code && (code !== OTHER || note.trim().length >= 5);
@@ -480,11 +502,12 @@ function OutcomeFlow({ tripId, stop, outcome, reasons, onDone }: {
     setBusy(false);
     if (!result.ok) return setError(result.error ?? 'Gagal menyimpan.');
     toast(`${stop.destination}: ${label} tercatat.`, 'ok');
+    shots.clear();
     onDone(true);
   }
   return (
     <FlowCard title={`${label}: ${stop.destination}`} sub={outcome === 'TOMORROW' ? 'Nota kembali ke daftar tugas.' : 'Barang dibawa kembali; cabang memutuskan kirim ulang atau batal.'}
-      error={error} busy={busy} onCancel={() => onDone(false)}>
+      error={error} busy={busy} onCancel={() => onDone(false)} shots={shots}>
       <div className="grid grid-cols-2 gap-2">
         {reasons.map((r) => <Button key={r.code} className="min-h-11" variant={code === r.code ? 'primary' : 'secondary'} onClick={() => setCode(r.code)}>{r.label}</Button>)}
       </div>
@@ -508,7 +531,9 @@ function OutcomeFlow({ tripId, stop, outcome, reasons, onDone }: {
 function FinishFlow({ data, onDone }: { data: SelfDeliveryScreenData; onDone: (saved: boolean) => void }) {
   const toast = useToast();
   const trip = data.running!;
-  const [photo, setPhoto] = useState<Blob | null>(null);
+  const shots = usePhotoDraft(`self:${trip.id}:finish`);
+  const photo = shots.one('photo');
+  const setPhoto = (p: Blob | null) => shots.setOne('photo', p);
   const [code, setCode] = useState<string | null>(null);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
@@ -532,10 +557,11 @@ function FinishFlow({ data, onDone }: { data: SelfDeliveryScreenData; onDone: (s
     setBusy(false);
     if (!result.ok) return setError(result.error ?? 'Gagal menyimpan.');
     toast(cash > 0 ? `Kembali tercatat. Serahkan tunai ${rupiah(cash)} ke laci; rekan cabang menekan Sudah diterima.` : 'Kembali tercatat.', 'ok');
+    shots.clear();
     onDone(true);
   }
   return (
-    <FlowCard title="Foto 3: kembali di cabang" sub={trip.number} error={error} busy={busy} onCancel={() => onDone(false)}>
+    <FlowCard title="Foto 3: kembali di cabang" sub={trip.number} error={error} busy={busy} onCancel={() => onDone(false)} shots={shots}>
       {cash > 0 && <Alert tone="info">Tunai yang dibawa: <b>{rupiah(cash)}</b>. Serahkan ke laci cabang; rekan yang bertugas menekan Sudah diterima.</Alert>}
       {trip.stops.some((s) => s.status === 'TOMORROW' || s.status === 'FAILED') && (
         <p className="text-sm">Barang yang tidak terkirim dibawa kembali ke cabang dan ikut difoto.</p>
@@ -571,7 +597,9 @@ function PointFlow({ tripId, stop, pointKind, limitM, onDone }: { tripId: number
   const toast = useToast();
   const [where, setWhere] = useState<Located | null>(null);
   const [reading, setReading] = useState(false);
-  const [photo, setPhoto] = useState<Blob | null>(null);
+  const shots = usePhotoDraft(`self:${tripId}:point:${stop.id}`);
+  const photo = shots.one('photo');
+  const setPhoto = (p: Blob | null) => shots.setOne('photo', p);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -595,12 +623,13 @@ function PointFlow({ tripId, stop, pointKind, limitM, onDone }: { tripId: number
     setBusy(false);
     if (!result.ok) return setError(result.error ?? 'Gagal menyimpan.');
     toast(result.data?.status === 'APPROVED' ? `Titik ${stop.destination} tersimpan.` : `Titik ${stop.destination} terkirim, menunggu persetujuan.`, 'ok');
+    shots.clear();
     onDone(true);
   }
   const accurate = !!where && where.accuracy <= limitM;
   const reasonReady = !correction || reason.trim().length >= 5;
   return (
-    <FlowCard title={`${correction ? 'Laporkan titik salah' : 'Pasang titik toko'}: ${stop.destination}`} error={error} busy={busy} onCancel={() => onDone(false)}>
+    <FlowCard title={`${correction ? 'Laporkan titik salah' : 'Pasang titik toko'}: ${stop.destination}`} error={error} busy={busy} onCancel={() => onDone(false)} shots={shots}>
       <p className="text-sm text-ink-muted">Berdiri di depan pintu toko. 1) Baca lokasi HP (akurasi {limitM} m atau kurang). 2) Foto depan toko.</p>
       <Button block variant={where ? 'secondary' : 'primary'} className="min-h-12" loading={reading} onClick={locate}>{where ? 'Baca lokasi lagi' : 'Baca lokasi HP'}</Button>
       {where && <p className={`text-sm ${accurate ? 'text-ink' : 'text-danger-fg'}`}>Akurasi {Math.round(where.accuracy)} m{accurate ? ' — cukup.' : ` — belum cukup (harus ≤ ${limitM} m).`}</p>}

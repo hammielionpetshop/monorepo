@@ -11,6 +11,7 @@ import { NewBadge } from '@/components/ui/new-badge';
 import { Alert, Badge, Card, EmptyState } from '@/components/ui/surface';
 import { useToast } from '@/components/ui/toast';
 import { postJson } from '@/lib/post-json';
+import { usePhotoDraft } from '@/lib/photo-drafts';
 import { RETURN_ITEMS_MAX, cleanReturnItems } from '../rules/returned-goods';
 import type { PickupOutcome } from '../rules/return-pickups';
 import type { ReturnPickupView } from '../server/return-pickups';
@@ -107,7 +108,10 @@ export function PickupFlow({ tripId, pickup, outcome, onDone }: {
 }) {
   const toast = useToast();
   const [note, setNote] = useState('');
-  const [photo, setPhoto] = useState<Blob | null>(null);
+  // Foto tersimpan di HP begitu dijepret (Siapkan Kiriman Tahap 2).
+  const shots = usePhotoDraft(`trip:${tripId}:return-pickup:${pickup.id}:${outcome}`);
+  const photo = shots.one('photo');
+  const setPhoto = (p: Blob | null) => shots.setOne('photo', p);
   const [items, setItems] = useState([{ name: '', quantity: '', unit: '' }]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -132,6 +136,7 @@ export function PickupFlow({ tripId, pickup, outcome, onDone }: {
     setBusy(false);
     if (!result.ok) return setError(result.error ?? 'Gagal menyimpan.');
     toast(`${pickup.store}: ${OUTCOME_TITLES[outcome]} tercatat.`, 'ok');
+    shots.clear();
     onDone(true);
   }
 
@@ -176,7 +181,7 @@ export function PickupFlow({ tripId, pickup, outcome, onDone }: {
           {!ready && <p className="text-xs text-ink-muted">{picked ? 'Isi nama, jumlah, dan satuan barang.' : 'Tulis alasannya, paling sedikit 5 huruf.'}</p>}
         </>
       ) : <LiveCamera onPhoto={setPhoto} onError={setError} label={picked ? 'Foto barang retur' : 'Foto keadaan toko'} />}
-      <Button variant="ghost" block disabled={busy} onClick={() => onDone(false)}>Batal</Button>
+      <Button variant="ghost" block disabled={busy} onClick={() => { shots.clear(); onDone(false); }}>Batal</Button>
     </Card>
   );
 }
