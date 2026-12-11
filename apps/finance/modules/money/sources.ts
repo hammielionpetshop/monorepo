@@ -73,6 +73,17 @@ async function backofficeLines(sql: Sql, to: string): Promise<LineRow[]> {
       and mm.occurred_on between ${START_DATE}::date and ${to}::date
 
     union all
+    -- Uang Driver (migrasi 0091): tunai trip truk langsung ke Tempat Uang Finance, satu baris per cabang nota.
+    select mm.to_money_place_id, to_char(mm.occurred_on, 'YYYY-MM-DD'), mm.amount, 'DRIVER_MONEY', null,
+      'Uang driver ' || dr.receipt_number || ' trip ' || dr.trip_number || coalesce(' (' || dr.carrier_name || ')', '')
+        || case when mm.reversal_of_id is not null then ' (batal)' else '' end,
+      'BO', 'mm:' || mm.id
+    from petshop.money_movements mm
+    join petshop.money_places tp on tp.id = mm.to_money_place_id and tp.kind <> 'DRAWER'
+    join petshop.driver_money_receipts dr on dr.id = mm.source_id
+    where mm.source_type = 'DRIVER_MONEY' and mm.occurred_on between ${START_DATE}::date and ${to}::date
+
+    union all
     -- Pindah dana: dua sisi dengan ref sama.
     select mm.to_money_place_id, to_char(mm.occurred_on, 'YYYY-MM-DD'), mm.amount, 'TRANSFER_IN', null,
       'Pindah dana dari ' || fp.name || case when mm.reversal_of_id is not null then ' (batal)' else '' end, 'BO', 'tr:' || mm.id

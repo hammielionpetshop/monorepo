@@ -5,7 +5,7 @@ import { activeFence, peopleNames } from './data';
 import { countFollowup } from './driver-trip';
 import { fuelPeriodSummary } from './fuel';
 import { countKasirChanges } from './kasir-changes';
-import { countMoneyChecks, shortHandoverSummary } from './money-checks';
+import { shortHandoverSummary } from './money-checks';
 import { outsideWaitingCounts } from './outside-points';
 import { countPendingPoints } from './store-points';
 import { countOpenReports, countUnrecorded } from './store-payments';
@@ -85,13 +85,11 @@ export async function logisticsDashboard(actor: Actor | null): Promise<{ section
   }
 
   if (parts.money) {
-    const [money, selfCash, self, short] = await Promise.all([
-      countMoneyChecks(), countSelfCashWaitingAll(), countSelfAttention(null),
+    const [selfCash, self, short] = await Promise.all([
+      countSelfCashWaitingAll(), countSelfAttention(null),
       parts.shortHandover ? shortHandoverSummary() : Promise.resolve(null),
     ]);
     const rows: BoardRow[] = [];
-    if (money.waiting) rows.push({ key: 'money', label: 'Uang toko belum diperiksa', value: n(money.waiting), detail: `Menurut laporan awak${money.red ? ` · ${money.red} lebih dari 3 hari` : ''}`, href: '/logistics/money-checks', tone: money.red ? 'danger' : 'warn' });
-    if (money.posRed) rows.push({ key: 'money-pos', label: 'Nota belum masuk POS', value: n(money.posRed), detail: 'Sudah diperiksa lebih dari 3 hari', href: '/logistics/money-checks?tab=DONE', tone: 'danger' });
     if (selfCash) rows.push({ key: 'self-cash', label: 'Tunai antar sendiri belum diterima laci', value: n(selfCash), detail: self?.cashLate ? `${self.cashLate} lewat hari` : undefined, href: '/logistics/self-delivery/office?tab=CASH', tone: self?.cashLate ? 'danger' : 'warn' });
     if (short?.count) rows.push({ key: 'short', label: 'Kurang serah 30 hari', value: rupiah(short.total), detail: `${short.count} nota, bahan Potongan Lain HR`, href: '/logistics/money-checks?tab=DIFF', tone: 'warn' });
     sections.push({ key: 'MONEY', title: 'Uang', rows });

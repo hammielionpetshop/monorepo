@@ -25,7 +25,7 @@ export const LINE_DEFS: { key: BridgeLineKey; group: BridgeGroup; label: string 
   { key: 'internal-sales', group: 'C', label: 'Penjualan ke toko sendiri (dibayar lewat utang antar toko)' },
   { key: 'receivables', group: 'C', label: 'Piutang pelanggan bertambah (nota kredit − pelunasan piutang)' },
   { key: 'cashier-expenses', group: 'C', label: 'Pengeluaran Kasir dari laci' },
-  { key: 'variances', group: 'C', label: 'Selisih kas shift & selisih setoran' },
+  { key: 'variances', group: 'C', label: 'Selisih kas shift, selisih setoran & kurang serah uang driver' },
   { key: 'cash-undeposited', group: 'C', label: 'Tunai shift bulan ini belum disetor / menunggu verifikasi / disetor bulan depan' },
   { key: 'cash-prior', group: 'C', label: 'Tunai shift bulan lalu yang disetor bulan ini' },
   { key: 'noncash-pending', group: 'C', label: 'QRIS & transfer belum dicek Finance / belum masuk rekening' },

@@ -207,7 +207,16 @@ async function cashItems(sql: Sql, month: string): Promise<BridgeItem[]> {
       join petshop.payment_methods pm on pm.id = v.payment_method_id
       left join petshop.shifts s on s.id = v.shift_id
       where v.superseded_at is null and v.status = 'VERIFIED' and v.received_amount is not null
-        and v.business_date between ${from}::date and ${to}::date`,
+        and v.business_date between ${from}::date and ${to}::date
+      union all
+      -- Uang Driver (migrasi 0091): piutang lunas sebesar yang dibayar toko, uang sampai lebih kecil = kurang serah driver.
+      select l.branch_id, sum(l.cash_amount - l.paid_amount), to_char(r.received_on, 'YYYY-MM-DD'),
+        'Kurang serah uang driver ' || r.receipt_number || coalesce(' (' || r.carrier_name || ')', ''), 'udv:' || r.id || ':' || l.branch_id
+      from petshop.driver_money_receipts r
+      join petshop.driver_money_receipt_lines l on l.receipt_id = r.id and l.released_at is null
+      where r.status = 'ACTIVE' and r.received_on between ${from}::date and ${to}::date
+      group by r.id, l.branch_id
+      having sum(l.cash_amount - l.paid_amount) <> 0`,
     sql<Row[]>`
       select cd.branch_id, -cd.received_amount as amount, to_char(cd.deposit_date, 'YYYY-MM-DD') as date,
         'Setoran ' || cd.deposit_number || ' ke ' || mp.name as label, 'dep:' || cd.id as ref
