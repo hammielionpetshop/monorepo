@@ -5,7 +5,7 @@ import { verifyAccessToken } from '@/lib/auth'
 import { hasPermission } from '@/lib/authz'
 import { db, interBranchTransfers, interBranchTransferItems, eq, and } from '@/lib/db'
 import { getPosBranchId } from '@/lib/pos-branch'
-import { DeliveryMethodError, resolveTransferDeliveryMethod } from '@/lib/delivery-method'
+import { DeliveryMethodError, resolveShipDeliveryMethod } from '@/lib/delivery-method'
 import { getDeliverySettings } from '@/lib/delivery-method-server'
 import { resolveBulkSaleQtyByItem } from '@/lib/services/ibt-bulk-sale-match'
 
@@ -50,6 +50,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
         sourceBranchId: interBranchTransfers.sourceBranchId,
         status: interBranchTransfers.status,
         convertedTransactionId: interBranchTransfers.convertedTransactionId,
+        deliveryMethod: interBranchTransfers.deliveryMethod,
       })
       .from(interBranchTransfers)
       .where(eq(interBranchTransfers.id, transferId))
@@ -74,11 +75,12 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
       )
     }
 
-    // Cara kirim wajib dipilih saat Kirim (Truk Gudang / Kirim sendiri) — lib/delivery-method.
+    // Cara kirim yang sudah dipilih di Bulk Sale/kasir dipakai; belum ada = wajib dipilih saat Kirim
+    // (Ambil sendiri / Dikirim truk Gudang) — lib/delivery-method.
     const body = (await req.json().catch(() => ({}))) as { deliveryMethod?: string | null }
     let deliveryMethod: string | null
     try {
-      deliveryMethod = resolveTransferDeliveryMethod(body?.deliveryMethod ?? null, (await getDeliverySettings()).required)
+      deliveryMethod = resolveShipDeliveryMethod(transfer.deliveryMethod, body?.deliveryMethod ?? null, (await getDeliverySettings()).required)
     } catch (error) {
       if (error instanceof DeliveryMethodError) return NextResponse.json({ error: error.message }, { status: error.status })
       throw error

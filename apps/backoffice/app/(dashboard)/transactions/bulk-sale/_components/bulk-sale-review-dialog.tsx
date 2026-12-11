@@ -20,8 +20,6 @@ type BulkSaleReviewDialogProps = {
   amountPaid: number
   stockShortageCount?: number
   isSubmitting: boolean
-  /** Tanyakan cara kirim (nota Bulk Sale biasa; nota PO Internal tidak). */
-  askDelivery: boolean
   branchId: number
   onConfirm: (deliveryMethod: SaleDeliveryMethod | null) => void
   onCancel: () => void
@@ -51,17 +49,16 @@ export default function BulkSaleReviewDialog({
   amountPaid,
   stockShortageCount = 0,
   isSubmitting,
-  askDelivery,
   branchId,
   onConfirm,
   onCancel,
 }: BulkSaleReviewDialogProps) {
   const confirmRef = useRef<HTMLButtonElement>(null)
-  // Cara kirim wajib dipilih (tanpa pilihan bawaan) bila saklarnya menyala.
+  // Cara kirim wajib dipilih (tanpa pilihan bawaan) bila saklarnya menyala. Nota konsumen luar dan nota
+  // PO Internal ditanya sama persis: Ambil sendiri / Dikirim truk Gudang (owner 2026-12-11).
   const [deliverySettings, setDeliverySettings] = useState<{ required: boolean; truckFirst: boolean } | null>(null)
   const [deliveryMethod, setDeliveryMethod] = useState<SaleDeliveryMethod | null>(null)
   useEffect(() => {
-    if (!askDelivery) return
     let active = true
     fetch(`/api/pos/delivery-method?branchId=${branchId}`)
       .then((res) => (res.ok ? res.json() : null))
@@ -74,8 +71,8 @@ export default function BulkSaleReviewDialog({
     return () => {
       active = false
     }
-  }, [askDelivery, branchId])
-  const showDelivery = askDelivery && deliverySettings?.required !== false
+  }, [branchId])
+  const showDelivery = deliverySettings?.required !== false
   const deliveryMissing = showDelivery && deliveryMethod == null
 
   useEffect(() => {

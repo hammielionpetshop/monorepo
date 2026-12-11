@@ -3,11 +3,11 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import type { JWTPayload } from '@petshop/shared'
 import {
   db, branches, unitsOfMeasure, products, roles, users, shifts, paymentMethods, customers,
-  transactions, deliveryMethodChanges, eq, sql,
+  transactions, deliveryMethodChanges, interBranchTransfers, eq, sql,
 } from '../db'
 import { StockService } from './stock-service'
 import { TransactionService } from './transaction-service'
-import { changeTransactionDeliveryMethod } from '../delivery-method-server'
+import { changeTransactionDeliveryMethod, changeTransferDeliveryMethod } from '../delivery-method-server'
 
 // Ubah cara kirim nota (Logistik Tahap 1 bagian kasir): tercatat di riwayat yang tidak bisa
 // dihapus, dibatasi cabang asal + 7 hari untuk non Owner/GM.
@@ -94,5 +94,46 @@ describe('cara kirim nota', () => {
   it('nilai di luar daftar ditolak database', async () => {
     const trx = await sale(null)
     await expect(db.update(transactions).set({ deliveryMethod: 'DRONE' }).where(eq(transactions.id, trx.id))).rejects.toThrow()
+  })
+})
+
+// Owner 2026-12-11: nota PO Internal di Bulk Sale ditanya sama persis dengan konsumen luar
+// (Ambil sendiri / Dikirim truk Gudang); jawabannya disimpan di PO Internal, notanya tetap kosong.
+describe('cara kirim nota PO Internal dari Bulk Sale', () => {
+  const ibtSale = async (method: string | null) => {
+    const [ibt] = await db.insert(interBranchTransfers).values({
+      ibtNumber: `IBT-DM-${randomUUID()}`, sourceBranchId: toko, destinationBranchId: lain, requestedById: userId, status: 'PENDING_APPROVAL',
+    }).returning()
+    const trx = (await TransactionService.createTransaction({
+      branchId: toko, cashierId: userId, shiftId, customerId, saleType: 'BULK', sourceIbtId: ibt.id,
+      deliveryMethod: null, sourceIbtDeliveryMethod: method,
+      items: [{ productId, uomId: pcs, qty: 1, unitPrice: 2000, discountAmount: 0, subtotal: 2000, priceTier: 'ECERAN' }],
+      payments: [{ paymentMethodId: cashMethodId, amount: 2000 }], totals: { subtotal: 2000, discountTotal: 0, grandTotal: 2000 }, amountPaid: 2000, change: 0,
+    } as never)) as { id: number }
+    return { ibtId: ibt.id, trxId: trx.id }
+  }
+
+  it('Ambil sendiri tersimpan di PO Internal, nota tetap kosong', async () => {
+    const { ibtId, trxId } = await ibtSale('PICKUP')
+    const [ibt] = await db.select({ m: interBranchTransfers.deliveryMethod, s: interBranchTransfers.status }).from(interBranchTransfers).where(eq(interBranchTransfers.id, ibtId))
+    expect(ibt).toEqual({ m: 'PICKUP', s: 'APPROVED' })
+    const [trx] = await db.select({ m: transactions.deliveryMethod }).from(transactions).where(eq(transactions.id, trxId))
+    expect(trx.m).toBeNull()
+  })
+
+  it('bisa diubah ke truk Gudang sebelum dikirim (tercatat); Kirim sendiri tidak bisa dipilih lagi', async () => {
+    const { ibtId } = await ibtSale('PICKUP')
+    await expect(changeTransferDeliveryMethod(kasir(toko), { transferId: ibtId, newMethod: 'SELF', reason: 'x' })).rejects.toThrow(/Ambil sendiri atau Dikirim truk Gudang/)
+    await changeTransferDeliveryMethod(kasir(toko), { transferId: ibtId, newMethod: 'TRUCK', reason: 'Dibawa truk' })
+    const [ibt] = await db.select({ m: interBranchTransfers.deliveryMethod }).from(interBranchTransfers).where(eq(interBranchTransfers.id, ibtId))
+    expect(ibt.m).toBe('TRUCK')
+    const log = await db.select().from(deliveryMethodChanges).where(eq(deliveryMethodChanges.documentId, ibtId))
+    expect(log.find((r) => r.documentType === 'INTERNAL_TRANSFER')).toMatchObject({ oldMethod: 'PICKUP', newMethod: 'TRUCK' })
+  })
+
+  it('database menerima PICKUP dan data lama SELF untuk PO Internal, menolak nilai asing', async () => {
+    const { ibtId } = await ibtSale(null)
+    await db.update(interBranchTransfers).set({ deliveryMethod: 'SELF' }).where(eq(interBranchTransfers.id, ibtId))
+    await expect(db.update(interBranchTransfers).set({ deliveryMethod: 'BRANCH_COURIER' }).where(eq(interBranchTransfers.id, ibtId))).rejects.toThrow()
   })
 })

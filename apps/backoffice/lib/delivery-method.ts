@@ -5,8 +5,13 @@
 export const SALE_DELIVERY_METHODS = ['PICKUP', 'BRANCH_COURIER', 'TRUCK'] as const
 export type SaleDeliveryMethod = (typeof SALE_DELIVERY_METHODS)[number]
 
-export const TRANSFER_DELIVERY_METHODS = ['TRUCK', 'SELF'] as const
+// PO Internal: nilai yang sah di data (SELF = "Kirim sendiri", hanya data lama sebelum 2026-12-11).
+export const TRANSFER_DELIVERY_METHODS = ['PICKUP', 'TRUCK', 'SELF'] as const
 export type TransferDeliveryMethod = (typeof TRANSFER_DELIVERY_METHODS)[number]
+
+// Pilihan PO Internal sekarang sama persis dengan nota konsumen luar di Bulk Sale (permintaan owner 2026-12-11).
+export const TRANSFER_DELIVERY_CHOICES = ['PICKUP', 'TRUCK'] as const
+export type TransferDeliveryChoice = (typeof TRANSFER_DELIVERY_CHOICES)[number]
 
 export const SALE_DELIVERY_LABELS: Record<SaleDeliveryMethod, string> = {
   PICKUP: 'Ambil sendiri',
@@ -15,7 +20,8 @@ export const SALE_DELIVERY_LABELS: Record<SaleDeliveryMethod, string> = {
 }
 
 export const TRANSFER_DELIVERY_LABELS: Record<TransferDeliveryMethod, string> = {
-  TRUCK: 'Truk Gudang',
+  PICKUP: SALE_DELIVERY_LABELS.PICKUP,
+  TRUCK: SALE_DELIVERY_LABELS.TRUCK,
   SELF: 'Kirim sendiri',
 }
 
@@ -53,6 +59,10 @@ export function saleDeliveryLabel(value: string | null | undefined): string | nu
   return isSaleDeliveryMethod(value) ? SALE_DELIVERY_LABELS[value] : null
 }
 
+export function isTransferDeliveryChoice(value: unknown): value is TransferDeliveryChoice {
+  return typeof value === 'string' && (TRANSFER_DELIVERY_CHOICES as readonly string[]).includes(value)
+}
+
 export function transferDeliveryLabel(value: string | null | undefined): string | null {
   return isTransferDeliveryMethod(value) ? TRANSFER_DELIVERY_LABELS[value] : null
 }
@@ -66,7 +76,7 @@ export interface DeliveryPrintLine {
 /**
  * Teks cara kirim untuk kertas (struk, surat jalan, gambar). Satu-satunya tempat aturannya:
  * truk Gudang dicetak tebal huruf besar supaya cepat terbaca orang gudang/sopir; kurir cabang
- * dan kirim sendiri dicetak biasa; ambil sendiri / belum dipilih tidak dicetak.
+ * dan kirim sendiri (PO Internal lama) dicetak biasa; ambil sendiri / belum dipilih tidak dicetak.
  * Nota hasil PO Internal memakai cara kirim PO Internal-nya (`transferMethod`), bukan nota.
  */
 export function deliveryPrintLine(input: {
@@ -97,14 +107,18 @@ export function saleDeliveryOrder(truckFirst: boolean): SaleDeliveryMethod[] {
   return truckFirst ? ['TRUCK', 'PICKUP', 'BRANCH_COURIER'] : ['PICKUP', 'BRANCH_COURIER', 'TRUCK']
 }
 
-/** Apakah nota berpelanggan ini perlu ditanya cara kirim (Bulk Sale: nota PO Internal tidak). */
-export function needsDeliveryChoice(input: { customerId: number | null | undefined; sourceIbtId?: number | null }): boolean {
-  return input.customerId != null && input.customerId > 0 && input.sourceIbtId == null
+/**
+ * Apakah nota berpelanggan ini perlu ditanya cara kirim. Nota PO Internal juga ditanya dengan
+ * pilihan yang sama, tetapi jawabannya disimpan di PO Internal (lihat resolveTransferDeliveryMethod).
+ */
+export function needsDeliveryChoice(input: { customerId: number | null | undefined }): boolean {
+  return input.customerId != null && input.customerId > 0
 }
 
 /**
  * Cara kirim yang disimpan untuk satu nota.
- * - Nota hasil PO Internal: selalu kosong (pilihannya di PO Internal).
+ * - Nota hasil PO Internal: selalu kosong; pilihannya disimpan di PO Internal (resolveTransferDeliveryMethod),
+ *   supaya Logistik tidak membaca nota dan PO Internal yang sama dua kali.
  * - `everyNota` (kasir POS): semua nota ditanya, termasuk nota Umum. Tanpa itu (Bulk Sale) hanya nota
  *   berpelanggan; nota Umum kosong.
  * - Nota berisi baris ongkir + pengantar: selalu kurir cabang.
@@ -144,14 +158,32 @@ export function resolveSaleDeliveryMethod(input: {
   return null
 }
 
-/** PO Internal saat Kirim: wajib bila saklar menyala. */
-export function resolveTransferDeliveryMethod(requested: string | null | undefined, required: boolean): TransferDeliveryMethod | null {
+export const TRANSFER_CHOICE_MESSAGE = 'Pilih cara kirim dulu: Ambil sendiri atau Dikirim truk Gudang.'
+
+/**
+ * Cara kirim PO Internal yang baru dipilih (Bulk Sale/kasir, atau Kirim bila belum dipilih): hanya
+ * Ambil sendiri / Dikirim truk Gudang; wajib bila saklar menyala.
+ */
+export function resolveTransferDeliveryMethod(requested: string | null | undefined, required: boolean): TransferDeliveryChoice | null {
   if (requested != null) {
-    if (!isTransferDeliveryMethod(requested)) throw new DeliveryMethodError('Cara kirim PO Internal tidak dikenal')
+    if (!isTransferDeliveryChoice(requested)) throw new DeliveryMethodError('Cara kirim PO Internal hanya Ambil sendiri atau Dikirim truk Gudang.')
     return requested
   }
-  if (required) throw new DeliveryMethodError('Pilih cara kirim PO Internal dulu: Truk Gudang atau Kirim sendiri.')
+  if (required) throw new DeliveryMethodError(TRANSFER_CHOICE_MESSAGE)
   return null
+}
+
+/**
+ * Cara kirim yang disimpan saat Kirim PO Internal. Bila sudah dipilih (di Bulk Sale/kasir), pilihan
+ * itu dipakai dan pilihan di layar Kirim diabaikan; mengubahnya lewat "Ubah cara kirim" yang tercatat.
+ */
+export function resolveShipDeliveryMethod(
+  existing: string | null | undefined,
+  requested: string | null | undefined,
+  required: boolean,
+): TransferDeliveryMethod | null {
+  if (existing != null && isTransferDeliveryMethod(existing)) return existing
+  return resolveTransferDeliveryMethod(requested, required)
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000

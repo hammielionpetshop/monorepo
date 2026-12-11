@@ -6,6 +6,7 @@ import {
   parseDeliverySettings,
   resolveSaleDeliveryMethod,
   resolveTransferDeliveryMethod,
+  resolveShipDeliveryMethod,
   saleDeliveryOrder,
 } from './delivery-method'
 
@@ -70,8 +71,26 @@ describe('resolveTransferDeliveryMethod', () => {
   it('wajib saat saklar menyala, bebas saat mati', () => {
     expect(() => resolveTransferDeliveryMethod(null, true)).toThrow(DeliveryMethodError)
     expect(resolveTransferDeliveryMethod(null, false)).toBeNull()
-    expect(resolveTransferDeliveryMethod('SELF', true)).toBe('SELF')
-    expect(() => resolveTransferDeliveryMethod('PICKUP', true)).toThrow(DeliveryMethodError)
+    expect(resolveTransferDeliveryMethod('PICKUP', true)).toBe('PICKUP')
+    expect(resolveTransferDeliveryMethod('TRUCK', true)).toBe('TRUCK')
+  })
+
+  it('pilihan sama dengan konsumen luar: Kirim sendiri & kurir cabang tidak bisa dipilih lagi', () => {
+    expect(() => resolveTransferDeliveryMethod('SELF', true)).toThrow(DeliveryMethodError)
+    expect(() => resolveTransferDeliveryMethod('BRANCH_COURIER', true)).toThrow(DeliveryMethodError)
+  })
+})
+
+describe('resolveShipDeliveryMethod', () => {
+  it('memakai pilihan yang sudah tersimpan di PO Internal, pilihan layar Kirim diabaikan', () => {
+    expect(resolveShipDeliveryMethod('PICKUP', 'TRUCK', true)).toBe('PICKUP')
+    expect(resolveShipDeliveryMethod('SELF', null, true)).toBe('SELF')
+  })
+
+  it('belum tersimpan: ditanya seperti biasa', () => {
+    expect(resolveShipDeliveryMethod(null, 'TRUCK', true)).toBe('TRUCK')
+    expect(() => resolveShipDeliveryMethod(null, null, true)).toThrow(DeliveryMethodError)
+    expect(resolveShipDeliveryMethod(null, null, false)).toBeNull()
   })
 })
 
@@ -136,6 +155,7 @@ describe('deliveryPrintLine', () => {
     expect(deliveryPrintLine({ fromTransfer: true, transferMethod: 'TRUCK' })).toEqual({ text: 'DIKIRIM TRUK GUDANG', bold: true })
     expect(deliveryPrintLine({ fromTransfer: true, transferMethod: 'SELF' })).toEqual({ text: 'Kirim sendiri', bold: false })
     expect(deliveryPrintLine({ fromTransfer: true, transferMethod: null })).toBeNull()
+    expect(deliveryPrintLine({ fromTransfer: true, transferMethod: 'PICKUP' })).toBeNull()
     expect(deliveryPrintLine({ fromTransfer: true, saleMethod: 'TRUCK' })).toBeNull()
   })
 })

@@ -80,8 +80,8 @@ export default function DeliveryMethodSetting({
       </h2>
       <p className="mb-3 text-xs text-muted-foreground">
         Sebelum layar bayar, kasir menjawab langkah Pengiriman: Ambil sendiri, Kurir cabang (pengantar + ongkir / Gratis ongkir),
-        atau Dikirim truk Gudang (gratis ongkir, nota berpelanggan). Bulk Sale: Ambil sendiri / Truk Gudang. Kirim PO Internal:
-        Truk Gudang / Kirim sendiri.
+        atau Dikirim truk Gudang (gratis ongkir, nota berpelanggan). Bulk Sale, termasuk nota PO Internal: Ambil sendiri / Dikirim
+        truk Gudang (pilihan PO Internal disimpan di PO Internal; saat Kirim tinggal ditampilkan).
       </p>
       <label className="mb-3 flex items-center gap-2 text-sm">
         <input type="checkbox" checked={required} onChange={(e) => setRequired(e.target.checked)} className="h-4 w-4" />

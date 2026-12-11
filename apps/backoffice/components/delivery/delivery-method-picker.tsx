@@ -7,12 +7,12 @@ import {
   DELIVERY_REASON_MAX,
   SALE_DELIVERY_LABELS,
   SALE_DELIVERY_METHODS,
+  TRANSFER_DELIVERY_CHOICES,
   TRANSFER_DELIVERY_LABELS,
-  TRANSFER_DELIVERY_METHODS,
   saleDeliveryOrder,
   COURIER_NEEDS_ONGKIR_MESSAGE,
   type SaleDeliveryMethod,
-  type TransferDeliveryMethod,
+  type TransferDeliveryChoice,
 } from '@/lib/delivery-method'
 
 const HINTS: Record<SaleDeliveryMethod, string> = {
@@ -107,36 +107,45 @@ export function usePosDeliveryRequired(enabled: boolean): boolean | null {
   return required
 }
 
-/** Pilihan cara kirim PO Internal saat Kirim. */
+/**
+ * Pilihan cara kirim PO Internal: tampilan dan pilihan sama persis dengan nota konsumen luar di
+ * Bulk Sale (Ambil sendiri / Dikirim truk Gudang), permintaan owner 2026-12-11.
+ */
 export function TransferDeliveryPicker({
   value,
   onChange,
+  truckFirst = false,
 }: {
-  value: TransferDeliveryMethod | null
-  onChange: (value: TransferDeliveryMethod) => void
+  value: TransferDeliveryChoice | null
+  onChange: (value: TransferDeliveryChoice) => void
+  truckFirst?: boolean
 }) {
   return (
+    <SaleDeliveryPicker
+      value={value}
+      onChange={(m) => {
+        if (m === 'PICKUP' || m === 'TRUCK') onChange(m)
+      }}
+      truckFirst={truckFirst}
+      courier="hidden"
+    />
+  )
+}
+
+/**
+ * Cara kirim PO Internal yang sudah dipilih (di Bulk Sale/kasir): ditampilkan saja saat Kirim, tidak
+ * ditanya lagi. Salah pilih dibetulkan lewat "Ubah cara kirim" di Back Office (tercatat).
+ */
+export function ChosenTransferDelivery({ method }: { method: string }) {
+  return (
     <div>
-      <p className="mb-1.5 text-xs font-semibold text-foreground">
-        Cara kirim <span className="text-destructive">*</span>
+      <p className="mb-1 text-xs font-semibold text-foreground">Cara kirim</p>
+      <p className="rounded-lg border-2 border-primary bg-primary/10 px-3 py-2 text-sm font-semibold">
+        {TRANSFER_DELIVERY_LABELS[method as keyof typeof TRANSFER_DELIVERY_LABELS] ?? method}
       </p>
-      <div className="flex gap-2" role="radiogroup" aria-label="Cara kirim PO Internal">
-        {TRANSFER_DELIVERY_METHODS.map((m) => (
-          <button
-            key={m}
-            type="button"
-            role="radio"
-            aria-checked={value === m}
-            onClick={() => onChange(m)}
-            className={choiceClass(value === m, false)}
-          >
-            <span className="block text-sm font-semibold">{TRANSFER_DELIVERY_LABELS[m]}</span>
-            <span className="block text-[11px] text-muted-foreground">
-              {m === 'TRUCK' ? 'Dibawa driver Gudang' : 'Diantar sendiri oleh cabang'}
-            </span>
-          </button>
-        ))}
-      </div>
+      <p className="mt-1 text-[11px] text-muted-foreground">
+        Sudah dipilih saat nota dibuat. Salah pilih? Ubah lewat Back Office › PO Internal › detail › Ubah cara kirim.
+      </p>
     </div>
   )
 }
@@ -161,7 +170,7 @@ export function ChangeDeliveryDialog({
 }) {
   // Kurir cabang tidak bisa dipilih lewat Ubah: hanya lahir dari baris Ongkos Kirim saat bayar.
   const options: readonly string[] =
-    kind === 'TRANSACTION' ? SALE_DELIVERY_METHODS.filter((m) => m !== 'BRANCH_COURIER') : TRANSFER_DELIVERY_METHODS
+    kind === 'TRANSACTION' ? SALE_DELIVERY_METHODS.filter((m) => m !== 'BRANCH_COURIER') : TRANSFER_DELIVERY_CHOICES
   const labels: Record<string, string> = kind === 'TRANSACTION' ? SALE_DELIVERY_LABELS : TRANSFER_DELIVERY_LABELS
   const [next, setNext] = useState<string | null>(null)
   const [reason, setReason] = useState('')

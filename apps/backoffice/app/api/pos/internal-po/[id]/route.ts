@@ -64,6 +64,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
         destinationBranchName: destBranchAlias.name,
         requestedByName: users.name,
         convertedTransactionId: interBranchTransfers.convertedTransactionId,
+        deliveryMethod: interBranchTransfers.deliveryMethod,
         notes: interBranchTransfers.notes,
         createdAt: interBranchTransfers.createdAt,
       })
@@ -226,6 +227,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
       destinationCustomerName: internalCustomerRows[0]?.name ?? null,
       requestedByName: transfer.requestedByName,
       convertedTransactionId: transfer.convertedTransactionId,
+      deliveryMethod: transfer.deliveryMethod,
       notes: transfer.notes,
       createdAt: transfer.createdAt,
       items,
