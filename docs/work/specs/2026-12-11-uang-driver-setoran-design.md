@@ -124,5 +124,63 @@ pembuka & Kaitan diperbarui.
 
 ### Belum (tahap berikut)
 
-- Transfer (tahap 3). Kurang serah dibaca HRIS + notifikasi, Terima Uang HRIS disembunyikan (tahap 4). Bila cara bayar dikoreksi
+- ~~Transfer (tahap 3)~~ → lihat Tahap 3. Kurang serah dibaca HRIS + notifikasi, Terima Uang HRIS disembunyikan (tahap 4). Bila cara bayar dikoreksi
   di Logistik sesudah diterima, penerimaan harus dibatalkan dulu (pemeriksaan otomatisnya tahap 4).
+
+## Tahap 3 — Terima transfer per toko
+
+### Keputusan owner (2026-12-11)
+
+1. Sesudah **Terima transfer** di Uang Driver, transfer itu **masuk antrean Non-tunai biasa**; Finance mencocokkan mutasi /
+   rekening di sana seperti pelunasan transfer lain di Back Office. Tidak ada jalur uang baru.
+2. Diterima **per toko** (satu cara bayar logistics = satu penerimaan), bukan sekaligus per trip.
+3. Transfer yang masuk **kurang** dari catatan driver: piutang nota lunas sebesar yang masuk, **sisanya tetap piutang toko**
+   (bukan kurang serah driver). Belum ada di mutasi = biarkan menunggu (tidak diterima).
+
+### Data (migrasi petshop 0091 diubah sebelum terbit)
+
+0091 belum pernah diterapkan di staging/produksi, jadi diubah di tempat (bukan migrasi baru). DB lokal yang sudah memakai
+0091 versi tahap 2 harus dipasang ulang (hapus 2 tabel + baris drizzle 0091, lalu `pnpm db:local:migrate`).
+
+- `driver_money_receipts.kind` `CASH` | `TRANSFER`; `source` `TRUCK` | `SELF` (SELF hanya TRANSFER).
+- CASH: `money_place_id` + `held_by = FINANCE` wajib, `payment_id`/`payment_method_id` kosong, satu yang berlaku per trip.
+- TRANSFER: `payment_id` (visit_payments / self_trip_payments) + `payment_method_id` wajib, tanpa Tempat Uang,
+  `shortfall_amount = 0`, `received_amount > 0` dan ≤ `expected_amount` (catatan driver); satu yang berlaku per
+  (`source`, `payment_id`).
+- `driver_money_receipt_lines.source` ditambah; unik baris aktif per (`source`, `payment_id`, `transaction_id`) karena id
+  truk dan antar sendiri berasal dari tabel berbeda. Baris TRANSFER: `cash_amount = paid_amount`.
+
+### Aturan Terima (`receiveDriverTransfer`)
+
+- Trip Selesai; cara bayar `TRANSFER`; belum ada penerimaan transfer berlaku untuk toko itu.
+- Metode bayar non-tunai (bukan CASH/DEBT) yang **ditautkan ke rekening di semua cabang nota** (`payment_method_money_places`).
+  Pilihan di layar sudah disaring begitu.
+- Uang masuk dibagi ke nota urut (sama dengan `planCashReceipt`, memakai angka yang masuk); ditahan bila nota sudah
+  dilunasi di kasir / dibatalkan / tanpa nota. Akses satu cabang ditolak bila ada nota cabang lain.
+- Per nota: `debt_payments` **tanpa shift**, metode pilihan, catatan "Uang Driver UD-… · transfer <toko> · trip …" →
+  otomatis tampil di antrean Non-tunai baris `B<cabang>:<hari ini>:<metode>` dan Dana Belum Cair, persis pelunasan transfer
+  BO. Tidak ada `money_movements` / `deposit_settlements` di langkah ini: keduanya terjadi saat baris Non-tunai diverifikasi.
+- Batal (Owner/GM): fungsi batal yang sama — pelunasan dibatalkan, baris dilepas. Bila baris Non-tunai sudah diverifikasi,
+  baris itu bertanda "angka berubah" (perilaku yang sudah ada untuk pelunasan BO yang dibatalkan).
+
+### Pembaca
+
+Tidak ada pembaca Finance yang diubah: pelunasan non-tunai tanpa shift sudah dibaca Non-tunai, Dana Belum Cair, Setoran vs
+Untung. `deposit-bridge` baris kurang serah (`cash_amount − paid_amount`) bernilai 0 untuk transfer.
+**Tahap 4 (HRIS kurang serah) wajib menyaring `kind = 'CASH'`.**
+
+### Tampilan & Panduan
+
+Tombol **Terima transfer** di kolom "Dibawa / ditransfer" tiap toko (atau keterangan Ditahan / ✓ Diterima); jendela: rekening
+(metode), uang masuk menurut mutasi, catatan, peringatan "sisa tetap piutang toko". Sudah diterima bertanda Tunai/Transfer.
+Panduan: langkah pembuka, Terima transfer, isi jendela, Sudah diterima, Batalkan, Kaitan diperbarui.
+
+### Uji
+
+- Integrasi `driver-money.integration.test.ts` (+2): lunas sebagian → sisa piutang toko, tanpa shift & metode pilihan,
+  tolak metode tak bertaut & uang lebih, baris Non-tunai bertambah, sekali saja, Batalkan → baris Non-tunai turun, terima ulang;
+  ditahan bila sudah dilunasi di kasir.
+- Uji owner (staging, bersama tahap lain): trip truk uji Lunas transfer (2 toko) + antar sendiri transfer → Selesai → Terima
+  transfer satu toko dengan angka kurang → cek piutang (sisa), tab Non-tunai (baris cabang hari ini), Dana Belum Cair →
+  Batalkan (Owner) → Terima lagi.
+

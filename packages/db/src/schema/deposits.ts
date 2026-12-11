@@ -186,16 +186,19 @@ export const legacySettlementRuns = petshop.table('legacy_settlement_runs', {
 ]);
 
 /**
- * Uang Driver tahap 2 (spec docs/work/specs/2026-12-11-uang-driver-setoran-design.md §Tahap 2): satu baris per sekali
- * Terima tunai satu trip truk oleh Finance. Uang langsung ke Tempat Uang dipegang Finance (bukan laci), piutang nota
- * lunas sebesar yang dibayar toko, kurang serah tercatat atas nama pembawa uang. Batal = status CANCELLED + pembalikan;
- * baris tidak dihapus. Aturan isian dijaga CHECK migrasi 0091.
+ * Uang Driver (spec docs/work/specs/2026-12-11-uang-driver-setoran-design.md §Tahap 2–3). CASH: sekali Terima tunai satu
+ * trip truk oleh Finance; uang langsung ke Tempat Uang dipegang Finance (bukan laci), piutang nota lunas sebesar yang
+ * dibayar toko, kurang serah tercatat atas nama pembawa uang. TRANSFER: sekali Terima transfer satu toko (truk / antar
+ * sendiri); piutang lunas sebesar yang masuk, sisanya tetap piutang toko; pelunasan non-tunai tanpa shift itu dicek di
+ * antrean Non-tunai biasa. Batal = status CANCELLED + pembalikan; baris tidak dihapus. Aturan isian dijaga CHECK migrasi 0091.
  */
 export const driverMoneyReceipts = petshop.table('driver_money_receipts', {
   id: serial('id').primaryKey(),
   /** UD-<YYMMDD>-<urut>. */
   receiptNumber: varchar('receipt_number', { length: 40 }).notNull().unique(),
-  /** TRUCK (antar sendiri tunai lewat laci cabang, tidak diterima di sini). */
+  /** CASH · TRANSFER. */
+  kind: varchar('kind', { length: 10 }).notNull(),
+  /** TRUCK · SELF (antar sendiri; hanya TRANSFER, tunainya lewat laci cabang). */
   source: varchar('source', { length: 10 }).notNull(),
   /** Id trip di schema logistics (tanpa FK lintas schema). */
   tripId: integer('trip_id').notNull(),
@@ -203,15 +206,20 @@ export const driverMoneyReceipts = petshop.table('driver_money_receipts', {
   /** Pembawa uang (driver), id karyawan HRIS + salinan nama saat diterima. */
   carrierEmployeeId: integer('carrier_employee_id'),
   carrierName: varchar('carrier_name', { length: 120 }),
-  moneyPlaceId: integer('money_place_id').references(() => moneyPlaces.id).notNull(),
-  /** Salinan `money_places.held_by` saat diterima (selalu FINANCE). */
-  heldBy: varchar('held_by', { length: 10 }).notNull(),
+  /** TRANSFER: cara bayar logistics (visit_payments.id truk / self_trip_payments.id antar sendiri). CASH kosong. */
+  paymentId: integer('payment_id'),
+  /** CASH: Tempat Uang tujuan. TRANSFER kosong (rekening ditentukan saat dicek di antrean Non-tunai). */
+  moneyPlaceId: integer('money_place_id').references(() => moneyPlaces.id),
+  /** CASH: salinan `money_places.held_by` saat diterima (selalu FINANCE). TRANSFER kosong. */
+  heldBy: varchar('held_by', { length: 10 }),
+  /** TRANSFER: metode bayar pelunasan (rekening penerima). CASH kosong. */
+  paymentMethodId: integer('payment_method_id').references(() => paymentMethods.id),
   receivedOn: date('received_on').notNull(),
-  /** Tunai yang dibayar toko ke driver (Σ baris paid_amount). */
+  /** CASH: tunai yang dibayar toko ke driver (Σ baris paid_amount). TRANSFER: transfer yang dicatat driver. */
   expectedAmount: integer('expected_amount').notNull(),
-  /** Tunai yang benar-benar diterima Finance (Σ baris cash_amount). */
+  /** CASH: tunai yang benar-benar diterima Finance (Σ baris cash_amount). TRANSFER: yang masuk (Σ baris paid_amount). */
   receivedAmount: integer('received_amount').notNull(),
-  /** expected − received (≥ 0): kurang serah atas nama pembawa, ditindaklanjuti di HRIS; gaji tidak dipotong otomatis. */
+  /** CASH: expected − received (≥ 0) = kurang serah atas nama pembawa, ditindaklanjuti di HRIS; gaji tidak dipotong otomatis. TRANSFER: selalu 0 (sisa tetap piutang toko). */
   shortfallAmount: integer('shortfall_amount').notNull(),
   note: varchar('note', { length: 255 }),
   /** ACTIVE · CANCELLED. */
@@ -222,18 +230,21 @@ export const driverMoneyReceipts = petshop.table('driver_money_receipts', {
   cancelledAt: timestamp('cancelled_at'),
   cancelReason: varchar('cancel_reason', { length: 255 }),
 }, (t) => [
-  uniqueIndex('uq_driver_money_receipts_trip_active').on(t.source, t.tripId).where(sql`${t.status} = 'ACTIVE'`),
+  uniqueIndex('uq_driver_money_receipts_trip_active').on(t.source, t.tripId).where(sql`${t.status} = 'ACTIVE' AND ${t.kind} = 'CASH'`),
+  uniqueIndex('uq_driver_money_receipts_transfer_active').on(t.source, t.paymentId).where(sql`${t.status} = 'ACTIVE' AND ${t.kind} = 'TRANSFER'`),
   index('idx_driver_money_receipts_received_on').on(t.receivedOn),
 ]);
 
 /**
  * Nota di dalam penerimaan Uang Driver: pelunasan piutang (`debt_payment_id`, sebesar `paid_amount`) dan bagian uang yang
- * benar-benar sampai (`cash_amount` ≤ paid_amount). Batal mengisi `released_at`; baris tidak dihapus.
+ * benar-benar sampai (`cash_amount` ≤ paid_amount; TRANSFER selalu = paid_amount). Batal mengisi `released_at`; baris tidak dihapus.
  */
 export const driverMoneyReceiptLines = petshop.table('driver_money_receipt_lines', {
   id: serial('id').primaryKey(),
   receiptId: integer('receipt_id').references(() => driverMoneyReceipts.id).notNull(),
-  /** Cara bayar di logistics (visit_payments.id untuk truk). */
+  /** TRUCK · SELF: tabel asal `payment_id`. */
+  source: varchar('source', { length: 10 }).notNull(),
+  /** Cara bayar di logistics (visit_payments.id truk / self_trip_payments.id antar sendiri). */
   paymentId: integer('payment_id').notNull(),
   store: varchar('store', { length: 200 }).notNull(),
   transactionId: integer('transaction_id').notNull(),
@@ -246,6 +257,6 @@ export const driverMoneyReceiptLines = petshop.table('driver_money_receipt_lines
   releasedAt: timestamp('released_at'),
 }, (t) => [
   index('idx_driver_money_receipt_lines_receipt').on(t.receiptId),
-  uniqueIndex('uq_driver_money_receipt_lines_active').on(t.paymentId, t.transactionId).where(sql`${t.releasedAt} IS NULL`),
+  uniqueIndex('uq_driver_money_receipt_lines_active').on(t.source, t.paymentId, t.transactionId).where(sql`${t.releasedAt} IS NULL`),
   uniqueIndex('uq_driver_money_receipt_lines_debt_payment').on(t.debtPaymentId),
 ]);

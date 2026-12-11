@@ -2,13 +2,15 @@ import { randomUUID } from 'node:crypto'
 import { beforeAll, describe, expect, it } from 'vitest'
 import {
   db, branches, roles, users, customers, shifts, transactions, customerDebts, debtPayments, moneyPlaces, moneyMovements,
-  depositSettlements, driverMoneyReceipts, driverMoneyReceiptLines, eq, and, sql,
+  depositSettlements, driverMoneyReceipts, driverMoneyReceiptLines, paymentMethods, paymentMethodMoneyPlaces, eq, and, sql,
 } from '../db'
-import { cancelDriverMoneyReceipt, listDriverMoney, receiveDriverCash, type DriverMoneyActor } from './driver-money'
+import { cancelDriverMoneyReceipt, listDriverMoney, receiveDriverCash, receiveDriverTransfer, type DriverMoneyActor } from './driver-money'
+import { listNoncashRows } from './deposit-queries'
+import { todayWibDate } from '../payment-date'
 
 // Uang Driver tahap 2 (spec 2026-12-11-uang-driver-setoran §Tahap 2): Terima tunai trip truk → piutang lunas per nota,
 // uang ke Tempat Uang Finance per cabang nota + pelunasan otomatis, kurang serah, tahan bila nota sudah dilunasi di kasir,
-// Batalkan membalik semuanya.
+// Batalkan membalik semuanya. Tahap 3: Terima transfer per toko → pelunasan non-tunai tanpa shift di antrean Non-tunai.
 const run = randomUUID().slice(0, 8)
 let finance: DriverMoneyActor
 let owner: DriverMoneyActor
@@ -21,6 +23,8 @@ let userId: number
 let employeeId: number
 let vehicleId: number
 let tripSeq = 0
+let bankMethod: number
+let unlinkedMethod: number
 const shiftOf = new Map<number, number>()
 
 async function makeNota(branchId: number, amount: number) {
@@ -35,7 +39,7 @@ async function makeNota(branchId: number, amount: number) {
 }
 
 /** Trip truk Selesai dengan satu toko Lunas cash untuk nota-nota yang diberikan. */
-async function makeTrip(notes: { trxId: number; trxNumber: string; branchId: number; bill: number }[], done = true) {
+async function makeTrip(notes: { trxId: number; trxNumber: string; branchId: number; bill: number }[], done = true, method: 'CASH' | 'TRANSFER' = 'CASH') {
   tripSeq += 1
   const total = notes.reduce((a, n) => a + n.bill, 0)
   const [trip] = (await db.execute(sql`
@@ -53,8 +57,8 @@ async function makeTrip(notes: { trxId: number; trxNumber: string; branchId: num
     await db.execute(sql`INSERT INTO logistics.visit_note_bills (visit_id, note_id, transaction_id, bill_amount) VALUES (${visit.id}, ${note.id}, ${n.trxId}, ${n.bill})`)
   }
   await db.execute(sql`
-    INSERT INTO logistics.visit_payments (visit_id, trip_id, customer_id, method, bill_amount, received_amount, recorded_by_employee_id)
-    VALUES (${visit.id}, ${trip.id}, ${customerId}, 'CASH', ${total}, ${total}, ${employeeId})`)
+    INSERT INTO logistics.visit_payments (visit_id, trip_id, customer_id, method, bill_amount, received_amount, recorded_by_employee_id, proof_photo_file_id)
+    VALUES (${visit.id}, ${trip.id}, ${customerId}, ${method}, ${total}, ${total}, ${employeeId}, ${method === 'TRANSFER' ? sql`gen_random_uuid()` : sql`NULL`})`)
   return Number(trip.id)
 }
 
@@ -86,6 +90,10 @@ beforeAll(async () => {
   employeeId = Number(emp.id)
   const [veh] = (await db.execute(sql`INSERT INTO logistics.vehicles (name, plate) VALUES (${`Truk ${run}`}, ${`B ${run}`}) RETURNING id`)) as { id: number }[]
   vehicleId = Number(veh.id)
+  const rekening = (await db.insert(moneyPlaces).values({ name: `Rek ${run}`, kind: 'BANK', branchId: branchA, bankName: 'BCA', accountNumber: '123', accountHolder: 'Uji' }).returning())[0].id
+  bankMethod = (await db.insert(paymentMethods).values({ name: `TF${run}`, type: 'BANK_TRANSFER' }).returning())[0].id
+  unlinkedMethod = (await db.insert(paymentMethods).values({ name: `TX${run}`, type: 'BANK_TRANSFER' }).returning())[0].id
+  await db.insert(paymentMethodMoneyPlaces).values({ paymentMethodId: bankMethod, branchId: branchA, moneyPlaceId: rekening })
 })
 
 describe('Uang Driver — Terima tunai', () => {
@@ -156,5 +164,63 @@ describe('Uang Driver — Terima tunai', () => {
     const a = await makeNota(branchA, 50_000)
     const tripId = await makeTrip([{ ...a, branchId: branchA, bill: 50_000 }], false)
     await expect(receiveDriverCash({ tripId, moneyPlaceId: brankas, receivedAmount: 50_000 }, finance)).rejects.toThrow(/belum Selesai/)
+  })
+})
+
+describe('Uang Driver — Terima transfer', () => {
+  it('melunasi sebesar yang masuk, sisa tetap piutang toko, masuk antrean Non-tunai, Batalkan membalik', async () => {
+    const a = await makeNota(branchA, 300_000)
+    const b = await makeNota(branchA, 200_000)
+    const tripId = await makeTrip([{ ...a, branchId: branchA, bill: 300_000 }, { ...b, branchId: branchA, bill: 200_000 }], true, 'TRANSFER')
+
+    const list = await listDriverMoney({ branchId: null })
+    const card = list.ready.find((t) => t.tripId === tripId)!
+    expect(card.cash).toBeNull()
+    const pay = card.payments[0]
+    expect(card.transfers[pay.key]).toEqual({ state: 'READY', expected: 500_000, branchIds: [branchA] })
+    expect(list.transferMethods.find((m) => m.id === bankMethod)?.branchIds).toEqual([branchA])
+
+    const input = { source: 'TRUCK' as const, paymentId: pay.paymentId, paymentMethodId: bankMethod }
+    await expect(receiveDriverTransfer({ ...input, paymentMethodId: unlinkedMethod, receivedAmount: 400_000 }, finance)).rejects.toThrow(/belum ditautkan/)
+    await expect(receiveDriverTransfer({ ...input, receivedAmount: 500_001 }, finance)).rejects.toThrow(/melebihi/)
+
+    const receipt = await receiveDriverTransfer({ ...input, receivedAmount: 400_000 }, finance)
+    expect(receipt).toMatchObject({ kind: 'TRANSFER', shortfallAmount: 0, expectedAmount: 500_000, receivedAmount: 400_000, moneyPlaceId: null })
+    expect((await debtOf(a.debtId))).toMatchObject({ status: 'PAID', remainingAmount: 0 })
+    // Sisa 100rb tetap piutang toko, bukan kurang serah driver.
+    expect((await debtOf(b.debtId))).toMatchObject({ status: 'PARTIAL', remainingAmount: 100_000, paidAmount: 100_000 })
+    const pays = await db.select().from(debtPayments).where(eq(debtPayments.debtId, b.debtId))
+    expect(pays[0]).toMatchObject({ shiftId: null, paymentMethodId: bankMethod, branchId: branchA })
+    expect(await movementsOf(receipt.id)).toHaveLength(0)
+    expect(await settlementsOf(receipt.id)).toHaveLength(0)
+
+    const today = todayWibDate()
+    const row = (await listNoncashRows({ branchId: branchA, from: today, to: today }))
+      .find((r) => r.key === `B${branchA}:${today}:${bankMethod}`)
+    expect(row?.expected).toBe(400_000)
+    expect(row?.status).toBe('PENDING')
+
+    await expect(receiveDriverTransfer({ ...input, receivedAmount: 100_000 }, finance)).rejects.toThrow(/sudah diterima/)
+    const after = await listDriverMoney({ branchId: null })
+    expect(after.ready.find((t) => t.tripId === tripId)).toBeUndefined()
+
+    await cancelDriverMoneyReceipt(receipt.id, 'salah rekening', owner)
+    expect((await debtOf(b.debtId))).toMatchObject({ status: 'UNPAID', remainingAmount: 200_000 })
+    const rowAfter = (await listNoncashRows({ branchId: branchA, from: today, to: today }))
+      .find((r) => r.key === `B${branchA}:${today}:${bankMethod}`)
+    expect(rowAfter?.expected ?? 0).toBe(0)
+    const again = await receiveDriverTransfer({ ...input, receivedAmount: 500_000 }, finance)
+    expect(again.receivedAmount).toBe(500_000)
+  })
+
+  it('menahan transfer bila nota sudah dilunasi di kasir', async () => {
+    const a = await makeNota(branchA, 80_000)
+    await db.update(customerDebts).set({ paidAmount: 80_000, remainingAmount: 0, status: 'PAID' }).where(eq(customerDebts.id, a.debtId))
+    const tripId = await makeTrip([{ ...a, branchId: branchA, bill: 80_000 }], true, 'TRANSFER')
+    const card = (await listDriverMoney({ branchId: null })).ready.find((t) => t.tripId === tripId)!
+    const pay = card.payments[0]
+    expect(card.transfers[pay.key].state).toBe('HOLD')
+    await expect(receiveDriverTransfer({ source: 'TRUCK', paymentId: pay.paymentId, paymentMethodId: bankMethod, receivedAmount: 80_000 }, finance))
+      .rejects.toThrow(/sudah dilunasi di kasir/)
   })
 })
