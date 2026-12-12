@@ -68,10 +68,11 @@ const transactionSchema = z.object({
             holdId: z.number().int().positive().optional().nullable(),
           })
           .optional(),
-        // Baris ongkir: pengantar (wajib); alamat hanya untuk delivery grooming (tab Grooming).
+        // Baris ongkir antar (kurir cabang); alamat hanya untuk delivery grooming (tab Grooming). Kurir tahap 3: kasir
+        // tidak memilih pengantar — yang mengantar dicatat HRIS Antar Sendiri. Kasir lama yang masih mengirim id diabaikan.
         delivery: z
           .object({
-            courierId: z.number().int().positive('Pilih pengantarnya'),
+            courierId: z.number().int().positive().optional().nullable(),
             address: z.string().trim().max(DELIVERY_ADDRESS_MAX, 'Alamat terlalu panjang').optional().nullable(),
             freeShipping: z.boolean().optional(),
           })

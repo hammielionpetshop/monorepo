@@ -150,7 +150,7 @@ export default function HoldNotaDialog(props: Props) {
           </li>
         ))}
         {hold.delivery && (
-          <li>Antar-jemput: {hold.delivery.courier.name}{hold.delivery.free ? ' (gratis ongkir)' : ''}</li>
+          <li>Antar-jemput: {hold.delivery.address}{hold.delivery.free ? ' (gratis ongkir)' : ''}</li>
         )}
       </ul>
       <p className="mt-2 text-xs text-muted-foreground">Harga dihitung sekarang, mengikuti harga jasa dan golongan pelanggan hari ini.</p>

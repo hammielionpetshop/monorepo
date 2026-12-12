@@ -33,7 +33,8 @@ const createSchema = z.object({
     .max(20, 'Terlalu banyak kucing dalam satu tahanan'),
   delivery: z
     .object({
-      courierId: z.number().int().positive('Pilih pengantar-jemputnya'),
+      // Kurir tahap 3: kasir tidak memilih pengantar. Kasir lama yang masih mengirim id diabaikan.
+      courierId: z.number().int().positive().optional().nullable(),
       address: z.string().trim().min(1, 'Alamat delivery wajib diisi').max(DELIVERY_ADDRESS_MAX, 'Alamat terlalu panjang'),
       qty: z.number().int().positive('Isi qty ongkos kirim'),
       free: z.boolean(),

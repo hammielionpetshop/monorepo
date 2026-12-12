@@ -113,9 +113,19 @@ BEGIN
     EXECUTE format('GRANT USAGE ON SCHEMA logistics TO %I', prefix || 'bo_app');
     EXECUTE format('GRANT SELECT ON logistics.bo_driver_money TO %I', prefix || 'bo_app');
   END IF;
+  -- Kurir tahap 3 (logistics 0032): siapa yang benar-benar mengantar nota kurir cabang, untuk laporan ongkir kasir.
+  IF to_regclass('logistics.bo_courier_deliverers') IS NOT NULL THEN
+    EXECUTE format('GRANT USAGE ON SCHEMA logistics TO %I', prefix || 'bo_app');
+    EXECUTE format('GRANT SELECT ON logistics.bo_courier_deliverers TO %I', prefix || 'bo_app');
+  END IF;
   IF to_regclass('hris.employees') IS NOT NULL THEN
     EXECUTE format('GRANT USAGE ON SCHEMA hris TO %I', prefix || 'bo_app');
     EXECUTE format('GRANT SELECT (id, name) ON hris.employees TO %I', prefix || 'bo_app');
+  END IF;
+  -- Kurir tahap 4 (hris 0097): daftar groomer kasir = karyawan ber-Izin Groomer (nama + cabang saja).
+  IF to_regclass('hris.bo_groomers') IS NOT NULL THEN
+    EXECUTE format('GRANT USAGE ON SCHEMA hris TO %I', prefix || 'bo_app');
+    EXECUTE format('GRANT SELECT ON hris.bo_groomers TO %I', prefix || 'bo_app');
   END IF;
   -- Uang Driver tahap 4: Batalkan penerimaan ditolak bila kurang serahnya sudah ditindaklanjuti di HRIS. bo_app hanya
   -- membaca kolom penanda (sumber, cara bayar, status), tanpa nominal / nama / alasan.
@@ -124,6 +134,13 @@ BEGIN
   END IF;
   IF to_regclass('hris.short_handover_settlements') IS NOT NULL THEN
     EXECUTE format('GRANT SELECT (source, payment_id, voided_at) ON hris.short_handover_settlements TO %I', prefix || 'bo_app');
+  END IF;
+  -- Blokir settle grooming (2026-12-12): jam tutup toko = jam pulang shift terakhir cabang di HRIS. bo_app hanya
+  -- membaca kolom jadwal (cabang, urutan, jam pulang, masa berlaku), tanpa nama/alasan/pembuat.
+  IF to_regclass('hris.work_shift_versions') IS NOT NULL THEN
+    EXECUTE format('GRANT SELECT (id, kasir_branch_id, merged_into_branch_id, active) ON hris.branches TO %I', prefix || 'bo_app');
+    EXECUTE format('GRANT SELECT (id, branch_id, position, active) ON hris.work_shifts TO %I', prefix || 'bo_app');
+    EXECUTE format('GRANT SELECT (shift_id, end_time, effective_from, effective_until, cancelled_at) ON hris.work_shift_versions TO %I', prefix || 'bo_app');
   END IF;
 
   FOREACH role_name IN ARRAY ARRAY['bo_app', 'order_app', 'hris_app', 'finance_app'] LOOP

@@ -22,7 +22,7 @@ const jpeg = () => new File([new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]
 let admin: postgres.Sql;
 let sql: postgres.Sql;
 let actorOf: (employeeId: number) => Promise<Actor>;
-let ids: Record<'kasir' | 'pramu' | 'kt' | 'gk', number>;
+let ids: Record<'kasir' | 'pramu' | 'kt' | 'gk' | 'groomer', number>;
 let lg: typeof import('@/modules/logistics');
 const pos: Record<string, number> = {};
 let tpBranch = 0;
@@ -72,6 +72,8 @@ describe.skipIf(!ADMIN_URL)('LT3b: Antar sendiri', () => {
     ids = {
       kasir: await person('Kasir Pusat', 'Kasir', tpBranch), pramu: await person('Pramu Pusat', 'Pramuniaga', tpBranch),
       kt: await person('Kepala Pusat', 'Kepala Toko', tpBranch), gk: await person('Kasir Gudang', 'Kasir', gudang),
+      // Jabatan tanpa hak Antar Sendiri (owner 12 Des 2026: semua karyawan yang bisa absen boleh antar).
+      groomer: await person('Groomer Pusat', 'Groomer', tpBranch),
     };
     // Pengantar kasir: "Budi" = Kasir Pusat; "Lama" belum dipasangkan.
     const [budi] = await sql`insert into petshop.groomers (name, is_groomer, is_courier) values ('Budi', false, true) returning id`;
@@ -120,12 +122,12 @@ describe.skipIf(!ADMIN_URL)('LT3b: Antar sendiri', () => {
       values (${day.id}, 'IN', ${tpBranch}, ${at('08:00')}, 0, 0, 0, ${fileId}, ${attempt.id})`;
   };
 
-  it('tugas antar: nota kurir cabang sejak tanggal mulai, tanpa batal / truk; milik saya dipisah', async () => {
+  it('tugas antar: nota kurir cabang sejak tanggal mulai, tanpa batal / truk; satu daftar tanpa pengantar kasir (kurir tahap 3)', async () => {
     const screen = await lg.selfDeliveryScreen(await actorOf(ids.kasir));
-    expect(screen!.tasks.mine.map((t) => t.trxNumber)).toEqual(['TRX-A', 'TRX-B']);
-    expect(screen!.tasks.others.map((t) => t.trxNumber)).toEqual(['TRX-UMUM']);
-    expect(screen!.tasks.others[0]).toMatchObject({ destination: 'Umum (TRX-UMUM)', courier: 'Lama (belum dipasangkan)' });
-    expect(await lg.selfDeliveryScreen(await actorOf(ids.gk))).toMatchObject({ tasks: { mine: [], others: [] } });
+    expect(screen!.tasks.map((t) => t.trxNumber)).toEqual(['TRX-A', 'TRX-B', 'TRX-UMUM']);
+    expect(screen!.tasks[2]).toMatchObject({ destination: 'Umum (TRX-UMUM)' });
+    expect(screen!.tasks[2]).not.toHaveProperty('courier');
+    expect(await lg.selfDeliveryScreen(await actorOf(ids.gk))).toMatchObject({ tasks: [] });
   });
 
   it('Mulai antar butuh absen masuk; satu perjalanan berjalan per orang; satu nota satu tujuan', async () => {
@@ -137,10 +139,12 @@ describe.skipIf(!ADMIN_URL)('LT3b: Antar sendiri', () => {
     expect(made.ok).toBe(true);
     tripId = made.ok ? made.data.id : 0;
     const stops = await sql`select trx_number, courier_mismatch from logistics.self_trip_stops where trip_id = ${tripId} order by id`;
-    expect(stops.map((s) => [s.trx_number, s.courier_mismatch])).toEqual([['TRX-A', false], ['TRX-B', false], ['TRX-UMUM', true]]);
+    expect(stops.map((s) => [s.trx_number, s.courier_mismatch])).toEqual([['TRX-A', false], ['TRX-B', false], ['TRX-UMUM', false]]);
     expect(await lg.startSelfTrip(kasir, { transactionIds: [pos.old] }, jpeg())).toMatchObject({ ok: false });
     await clockIn(ids.pramu);
-    expect(await lg.startSelfTrip(await actorOf(ids.pramu), { transactionIds: [pos.a] }, jpeg())).toMatchObject({ ok: false, status: 409 });
+    // Klik bersamaan: pesan menyebut siapa yang sudah membawa nota itu.
+    expect(await lg.startSelfTrip(await actorOf(ids.pramu), { transactionIds: [pos.a] }, jpeg()))
+      .toMatchObject({ ok: false, status: 409, error: expect.stringContaining('Nota TRX-A sudah dibawa Kasir Pusat (Foto 1 pukul') });
     expect(await lg.runningSelfTripNumber(ids.kasir)).toMatch(/^AS-261106-1$/);
   });
 
@@ -165,7 +169,7 @@ describe.skipIf(!ADMIN_URL)('LT3b: Antar sendiri', () => {
     vi.setSystemTime(at('09:20'));
     expect(await lg.selfStopOutcome(kasir, tripId, stopOf('TRX-B'), { outcome: 'TOMORROW', reasonCode: 'CLOSED' }, jpeg(), null)).toMatchObject({ ok: true });
     const screen = await lg.selfDeliveryScreen(await actorOf(ids.pramu));
-    expect(screen!.tasks.others.map((t) => t.trxNumber)).toEqual(['TRX-B']);
+    expect(screen!.tasks.map((t) => t.trxNumber)).toEqual(['TRX-B']);
   });
 
   it('Foto 3: selisih lama ≥ 20 menit wajib alasan; tunai diterima rekan cabang, bukan PJ', async () => {
@@ -225,5 +229,27 @@ describe.skipIf(!ADMIN_URL)('LT3b: Antar sendiri', () => {
     const [told] = await sql`select count(*)::int as n from hris.notifications where kind = 'logistics.self_forgot' and recipient_account_id = ${ids.kt + 1000}`;
     expect(told.n).toBe(1);
     expect(await db.transaction((tx) => lg.selfTripReminderAtClockIn(ids.pramu, tx))).toMatch(/masih berjalan/);
+  });
+
+  it('owner 12 Des 2026: semua karyawan yang bisa absen boleh antar; Perbantuan mengantar nota cabang lain, tunai ke laci cabang itu', async () => {
+    const [row] = await sql`insert into petshop.transactions (trx_number, payable_amount, created_at, branch_id, customer_id, status, revision, delivery_method)
+      values ('TRX-D', 90000, '2026-11-06 04:00:00'::text::timestamp, 2, ${pos.sinar}, 'COMPLETED', 1, 'BRANCH_COURIER') returning id`;
+    const groomer = await lg.selfDeliveryScreen(await actorOf(ids.groomer));
+    expect(groomer).toMatchObject({ canRun: true, branch: 'Toko Pusat', help: null });
+    expect(groomer!.tasks.map((t) => t.trxNumber)).toContain('TRX-D');
+    // Kasir Gudang: tanpa Perbantuan tidak melihat nota Toko Pusat.
+    const before = await lg.selfDeliveryScreen(await actorOf(ids.gk));
+    expect(before!.tasks.map((t) => t.trxNumber)).not.toContain('TRX-D');
+    expect(before!.helpable.map((b) => b.name)).toEqual(['Toko Pusat']);
+    await clockIn(ids.gk);
+    expect((await lg.startHelp(await actorOf(ids.gk), tpBranch)).ok).toBe(true);
+    const gk = await actorOf(ids.gk);
+    const helping = await lg.selfDeliveryScreen(gk);
+    expect(helping).toMatchObject({ branch: 'Toko Pusat', help: { branch: 'Toko Pusat' } });
+    expect(helping!.tasks.map((t) => t.trxNumber)).toContain('TRX-D');
+    const made = await lg.startSelfTrip(gk, { transactionIds: [Number(row.id)] }, jpeg());
+    expect(made.ok).toBe(true);
+    const [trip] = await sql`select branch_id from logistics.self_trips where id = ${made.ok ? made.data.id : 0}`;
+    expect(Number(trip.branch_id)).toBe(tpBranch);
   });
 });

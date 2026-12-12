@@ -15,7 +15,7 @@ export const NEW_FEATURES: Record<string, string> = {
   'fitur/transaksi-filter-kasir': '2026-10-31',
   'fitur/piutang-filter-periode': '2026-10-31',
   'fitur/piutang-per-pelanggan': '2026-12-05', // Laporan Piutang per pelanggan + layar kerja centang nota
-  'fitur/hutang-supplier-bayar-sekaligus': '2026-12-08', // Hutang Supplier Tahap 2: Bayar Sekaligus di layar kerja (samakan dengan tanggal rilis produksi)
+  'fitur/hutang-supplier-bayar-sekaligus': '2026-12-08', // Hutang Supplier Tahap 2: Bayar Sekaligus di layar kerja
   'fitur/hutang-supplier-per-supplier': '2026-12-08', // Hutang Supplier per supplier + layar kerja supplier+cabang (tanggal disamakan dengan tanggal rilis produksi)
   'fitur/deposit-pelanggan': '2026-12-05', // Deposit Pelanggan 4a: Isi Deposit + lebih bayar jadi deposit + kolom Deposit
   'fitur/putihkan-piutang': '2026-12-05', // Putihkan sisa piutang (Owner/GM) + kolom Akumulasi Diputihkan
@@ -78,6 +78,8 @@ export const NEW_FEATURES: Record<string, string> = {
   'fitur/ganti-groomer': '2026-10-12', // tombol Ganti groomer di Riwayat Grooming
   'fitur/piutang-grooming': '2026-10-12', // tanda Grooming di Laporan Piutang
   'fitur/nilai-gratis-ongkir': '2026-10-12', // Pengaturan nilai gratis ongkir (ongkir standar) di Groomer & Pengantar
+  'fitur/groomer-dari-hris': '2026-12-12', // kurir tahap 4: daftar groomer kasir dari Izin Groomer HRIS
+  'fitur/kurir-klaim-di-hris': '2026-12-12', // kurir tahap 3: kasir tidak memilih pengantar, pengantar klaim bonus di HRIS
   'fitur/antar-barang-pengantar': '2026-10-12', // pilih pengantar saat ada ongkir di layar bayar + laporan antar barang
   'fitur/diskon-per-barang': '2026-10-13', // tombol Diskon per barang di keranjang kasir
   '/reports/discount-history': '2026-10-13', // laporan Riwayat Diskon

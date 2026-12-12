@@ -5,6 +5,7 @@ import { getPosBranchId } from '@/lib/pos-branch'
 import { db, voidRequests, transactions, eq, and, ne } from '@/lib/db'
 import { findCashierOpenShift } from '@/lib/services/pos-drawer-shift'
 import ShiftDashboardClient from '@/components/pos/shift-dashboard-client'
+import { listUnfinishedGrooming } from '@/lib/services/settle-grooming-check'
 
 export default async function ShiftPage() {
   const cookieStore = await cookies()
@@ -31,6 +32,10 @@ export default async function ShiftPage() {
         .where(and(eq(voidRequests.status, 'PENDING'), ne(voidRequests.kind, 'RETUR'), eq(transactions.shiftId, activeShift.id)))
     : []
 
+  // Grooming belum selesai di toko ini ikut menahan tutup shift (harus diselesaikan atau dijelaskan) —
+  // diberitahukan sepanjang hari supaya kasir sempat membereskannya.
+  const unfinishedGroomingCount = activeShift ? (await listUnfinishedGrooming(branchId)).length : 0
+
   const shiftForClient =
     activeShift && isCashierInShift
       ? {
@@ -47,6 +52,7 @@ export default async function ShiftPage() {
       shift={shiftForClient}
       cashierId={payload.userId}
       pendingApprovals={pendingApprovals}
+      unfinishedGroomingCount={unfinishedGroomingCount}
     />
   )
 }

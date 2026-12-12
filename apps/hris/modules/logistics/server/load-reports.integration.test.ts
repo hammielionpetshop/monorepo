@@ -137,13 +137,18 @@ describe.skipIf(!ADMIN_URL)('Siapkan Kiriman', () => {
   };
   const screen = async (employeeId: number, tab: 'WAITING' | 'DRAFT' | 'DONE' | 'CANCELLED' = 'WAITING') =>
     lg.prepScreen(await actorOf(employeeId), { branchId: null, tab, from: '2026-12-01', to: DAY });
+  /** Nomor nota Truk di daftar Belum disiapkan (nota kurir cabang diuji terpisah). */
+  const trucks = async (employeeId: number) => (await screen(employeeId))!.waiting.filter((n) => !n.courier).map((n) => n.trxNumber);
 
   it('daftar otomatis: nota Truk Toko Pusat sejak tanggal mulai, tidak batal; semua karyawan penempatan Toko Pusat', async () => {
     const tp = await screen(ids.groomer);
     expect(tp!.branch?.name).toBe('Toko Pusat');
     expect(tp!.canWork).toBe(true);
-    expect(tp!.waiting.map((n) => n.trxNumber)).toEqual(['TRX-1', 'TRX-2', 'TRX-3', 'TRX-4']);
-    expect(tp!.waiting.every((n) => n.canStart && n.courier === null)).toBe(true);
+    // Owner 12 Des 2026: nota Diantar kurir cabang ikut daftar semua karyawan cabang, sama seperti Truk.
+    expect(tp!.waiting.map((n) => [n.trxNumber, n.courier])).toEqual([
+      ['TRX-1', false], ['TRX-2', false], ['TRX-3', false], ['TRX-4', false], ['TRX-K1', true], ['TRX-K2', true], ['TRX-KX', true],
+    ]);
+    expect(tp!.waiting.every((n) => n.canStart)).toBe(true);
     const gudang = await screen(ids.gk);
     expect(gudang!.branch).toBeNull();
     expect(gudang!.helpable.map((b) => b.name)).toEqual(['Toko Pusat']);
@@ -164,8 +169,9 @@ describe.skipIf(!ADMIN_URL)('Siapkan Kiriman', () => {
     reportId = made.ok ? made.data.id : 0;
     const [row] = await sql`select customer_id, status, holder_employee_id from logistics.load_reports where id = ${reportId}`;
     expect(row).toMatchObject({ customer_id: pos.sinar, status: 'DRAFT', holder_employee_id: ids.tp1 });
-    expect(await lg.startPrep(await actorOf(ids.tp2), pos.s1)).toMatchObject({ ok: false, status: 409 });
-    expect((await screen(ids.tp1))!.waiting.map((n) => n.trxNumber)).toEqual(['TRX-2', 'TRX-3', 'TRX-4']);
+    // Klik bersamaan: pesan menyebut siapa yang sudah mengambil nota itu.
+    expect(await lg.startPrep(await actorOf(ids.tp2), pos.s1)).toMatchObject({ ok: false, status: 409, error: 'Nota TRX-1 sudah diambil oleh Kasir Pusat. Muat ulang daftar.' });
+    expect(await trucks(ids.tp1)).toEqual(['TRX-2', 'TRX-3', 'TRX-4']);
     expect((await lg.addLoadNotes(tp1, reportId, [pos.s2])).ok).toBe(true);
     expect(await lg.addLoadNotes(tp1, reportId, [pos.s3])).toMatchObject({ ok: false, status: 400 });
   });
@@ -224,7 +230,7 @@ describe.skipIf(!ADMIN_URL)('Siapkan Kiriman', () => {
     const id = made.ok ? made.data.id : 0;
     expect(await lg.cancelLoadReport(tp1, id, 'ok')).toMatchObject({ ok: false, status: 400 });
     expect((await lg.cancelLoadReport(tp1, id, REASON)).ok).toBe(true);
-    expect((await screen(ids.tp1))!.waiting.map((n) => n.trxNumber)).toEqual(['TRX-3', 'TRX-4']);
+    expect(await trucks(ids.tp1)).toEqual(['TRX-3', 'TRX-4']);
   });
 
   it('Tutup tanpa foto: hanya Kepala Toko / Kepala Gudang / Pemilik, alasan wajib', async () => {
@@ -237,7 +243,7 @@ describe.skipIf(!ADMIN_URL)('Siapkan Kiriman', () => {
     const started = await lg.startPrep(await actorOf(ids.tp1), pos.s4);
     const id = started.ok ? started.data.id : 0;
     expect((await lg.closeWithoutPhoto(await actorOf(ids.owner), { reportId: id, reason: REASON })).ok).toBe(true);
-    expect((await screen(ids.tp1))!.waiting).toEqual([]);
+    expect(await trucks(ids.tp1)).toEqual([]);
   });
 
   it('Perbantuan: wajib absen Masuk, satu cabang, berakhir saat Pulang atau Selesai bantu', async () => {
@@ -265,36 +271,39 @@ describe.skipIf(!ADMIN_URL)('Siapkan Kiriman', () => {
     expect(await lg.startHelp(await actorOf(ids.tp1), tpBranch)).toMatchObject({ ok: false, status: 400 });
   });
 
-  it('Tahap 3: nota Diantar kurir cabang hanya untuk pengantarnya, dari cabang mana pun; tidak digabung dengan Truk', async () => {
+  it('nota Diantar kurir cabang: semua karyawan cabang (owner 12 Des 2026); cabang lain lewat Perbantuan; tidak digabung dengan Truk', async () => {
+    const tp1 = await actorOf(ids.tp1);
     const kurir = await actorOf(ids.kurir);
-    const mine = await screen(ids.kurir);
-    expect(mine!.branch?.name).toBe('Toko Pusat');
-    expect(mine!.canWork).toBe(false);
-    expect(mine!.waiting.map((n) => [n.trxNumber, n.courier, n.canStart])).toEqual([['TRX-K1', 'Kurir Gudang', true], ['TRX-K2', 'Kurir Gudang', true]]);
-    // Karyawan Toko Pusat tidak melihat nota kurir; Kepala Toko melihat semua (untuk Tutup tanpa foto), tanpa Mulai siapkan.
-    expect((await screen(ids.tp1))!.waiting.some((n) => n.courier)).toBe(false);
+    // Kurir Gudang (dulu pengantar pilihan kasir) tanpa Perbantuan tidak lagi melihat / menyiapkan nota Toko Pusat.
+    expect((await screen(ids.kurir))!.branch).toBeNull();
+    expect(await lg.startPrep(kurir, pos.kx)).toMatchObject({ ok: false, status: 403 });
+    // Kepala Toko melihat nota kurir dan bisa Mulai siapkan (karyawan cabang).
     const kt = (await screen(ids.kt))!.waiting.filter((n) => n.courier);
-    expect(kt.map((n) => [n.trxNumber, n.canStart])).toEqual([['TRX-K1', false], ['TRX-K2', false], ['TRX-KX', false]]);
-    expect(kt.find((n) => n.trxNumber === 'TRX-KX')!.courier).toBe('Lepas (belum dipasangkan)');
-    expect(await lg.startPrep(await actorOf(ids.tp1), pos.k1)).toMatchObject({ ok: false, status: 400 });
-    expect(await lg.startPrep(kurir, pos.kx)).toMatchObject({ ok: false, status: 400 });
-    const made = await lg.startPrep(kurir, pos.k1);
+    expect(kt.map((n) => [n.trxNumber, n.canStart])).toEqual([['TRX-K1', true], ['TRX-K2', true], ['TRX-KX', true]]);
+    const made = await lg.startPrep(tp1, pos.k1);
     expect(made.ok).toBe(true);
     const id = made.ok ? made.data.id : 0;
-    expect((await lg.loadReportDetail(kurir, id))).toMatchObject({ courier: 'Kurir Gudang', canWork: true, isHolder: true });
-    expect((await lg.candidateNotes(kurir, tpBranch, { customerId: pos.sinar, reportId: id }))!.map((n) => n.trxNumber)).toEqual(['TRX-K2']);
+    expect(await lg.startPrep(await actorOf(ids.tp2), pos.k1)).toMatchObject({ ok: false, status: 409, error: 'Nota TRX-K1 sudah diambil oleh Kasir Pusat. Muat ulang daftar.' });
+    expect((await lg.loadReportDetail(tp1, id))).toMatchObject({ courier: true, canWork: true, isHolder: true });
+    expect((await lg.candidateNotes(tp1, tpBranch, { customerId: pos.sinar, reportId: id }))!.map((n) => n.trxNumber)).toEqual(['TRX-K2', 'TRX-KX']);
     const truck = await sql`insert into petshop.transactions (trx_number, payable_amount, created_at, branch_id, customer_id, status, revision, delivery_method)
       values ('TRX-6', 90000, '2026-12-13 01:00:00'::text::timestamp, 2, ${pos.sinar}, 'COMPLETED', 1, 'TRUCK') returning id`;
-    expect(await lg.addLoadNotes(kurir, id, [Number(truck[0].id)])).toMatchObject({ ok: false, status: 400 });
-    expect((await lg.addLoadNotes(kurir, id, [pos.k2])).ok).toBe(true);
-    expect((await lg.addLoadPhoto(kurir, id, 'NOTE', jpeg())).ok).toBe(true);
-    expect((await lg.addLoadPhoto(kurir, id, 'GOODS', jpeg())).ok).toBe(true);
+    expect(await lg.addLoadNotes(tp1, id, [Number(truck[0].id)])).toMatchObject({ ok: false, status: 400 });
+    expect((await lg.addLoadNotes(tp1, id, [pos.k2])).ok).toBe(true);
+    expect((await lg.addLoadPhoto(tp1, id, 'NOTE', jpeg())).ok).toBe(true);
+    expect((await lg.addLoadPhoto(tp1, id, 'GOODS', jpeg())).ok).toBe(true);
     const { prepAttention } = await import('./load-reports');
-    expect(await prepAttention(kurir)).toMatchObject({ waiting: 0, mine: 1 });
-    expect((await lg.finishLoadReport(kurir, id)).ok).toBe(true);
-    expect(await prepAttention(kurir)).toBeNull();
-    // Kasir lain di Gudang (bukan pengantar) tetap tidak bisa membuka kirimannya.
+    expect(await prepAttention(tp1)).toMatchObject({ mine: 1 });
+    expect((await lg.finishLoadReport(tp1, id)).ok).toBe(true);
+    // Kasir cabang lain (bukan karyawan Toko Pusat) tidak bisa membuka kirimannya.
     expect(await lg.loadReportDetail(await actorOf(ids.gk2), id)).toBeNull();
+    // Kurir Gudang menekan Perbantuan ke Toko Pusat → boleh menyiapkan nota kurir Toko Pusat.
+    await clockIn(ids.kurir);
+    expect((await lg.startHelp(kurir, tpBranch)).ok).toBe(true);
+    const helped = await lg.startPrep(await actorOf(ids.kurir), pos.kx);
+    expect(helped.ok).toBe(true);
+    const [row] = await sql`select b.name from logistics.load_reports l join hris.branches b on b.id = l.holder_help_from_branch_id where l.id = ${helped.ok ? helped.data.id : 0}`;
+    expect(row.name).toBe('Gudang');
   });
 
   it('Tahap 3: kartu Beranda nota belum disiapkan untuk karyawan cabang; Pemilik tidak', async () => {

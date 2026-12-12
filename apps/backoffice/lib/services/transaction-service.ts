@@ -292,7 +292,7 @@ export class TransactionService {
       // Urutan kucing di nota (1, 2, …) — jadi bagian nomor karcis grooming.
       let groomingSequence = 0;
       // Nota grooming: pengantarannya = delivery antar-jemput kucing (alamat wajib). Selain itu
-      // ongkir = antar barang (cukup pengantar).
+      // ongkir = antar barang (tanpa alamat). Pengantar tidak dipilih kasir (kurir tahap 3).
       const groomingNota = items.some((i: { grooming?: unknown }) => i.grooming != null);
       // Grooming Ditahan yang dibuatkan nota: tahanan dikunci & dicocokkan dengan isi nota di sini,
       // lalu ditandai DIBUATKAN_NOTA setelah semua baris tersimpan (transaksi DB yang sama).
@@ -358,11 +358,12 @@ export class TransactionService {
               ...(groomingHold ? { receivedAt: groomingHold.heldAt, receivedById: groomingHold.heldById } : {}),
             });
           }
-          // Setiap ongkir wajib mencatat pengantar internal (bonus 50% ongkir) — spec butir 28–31.
+          // Setiap ongkir wajib bertanda antar kurir cabang (dipasang layar bayar). Yang mengantar dicatat HRIS Antar
+          // Sendiri dan mendapat bonus ongkir (kurir tahap 3).
           if (isOngkirKind(product.productKind) && !item.delivery) {
             throw new GroomingOrderError(
               'COURIER_REQUIRED',
-              `${product.name}: pilih pengantarnya dulu. Bila baris ini dari daftar tunggu lama, hapus lalu tambahkan lagi dari daftar produk.`,
+              `${product.name}: ongkos kirim belum bertanda antar. Bila baris ini dari daftar tunggu lama, hapus lalu tambahkan lagi dari daftar produk.`,
             );
           }
           if (item.delivery) {

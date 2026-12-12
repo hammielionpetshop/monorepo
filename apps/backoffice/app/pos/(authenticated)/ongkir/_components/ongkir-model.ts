@@ -9,7 +9,7 @@ export interface CashierOngkirRow {
   id: number
   trxNumber: string
   createdAt: string
-  courierId: number
+  courierKey: string
   courierName: string
   /** GROOMING = antar-jemput kucing; BARANG = antar barang dari tab Kasir. */
   kind: 'GROOMING' | 'BARANG'
@@ -39,7 +39,7 @@ export function toCashierRows(rows: DeliveryHistoryRow[]): CashierOngkirRow[] {
     id: r.id,
     trxNumber: r.trxNumber,
     createdAt: r.createdAt.toISOString(),
-    courierId: r.courierId,
+    courierKey: r.courierKey,
     courierName: r.courierName,
     kind: r.kind,
     customerName: r.ownerName,
@@ -72,9 +72,9 @@ export function summarizeOngkir(rows: CashierOngkirRow[]): OngkirSummary {
   return { ...s, chargedTotal: charged.toNumber(), freeTotal: free.toNumber() }
 }
 
-export function filterOngkirRows(rows: CashierOngkirRow[], courierId: number | null, billing: 'ALL' | 'CHARGED' | 'FREE'): CashierOngkirRow[] {
+export function filterOngkirRows(rows: CashierOngkirRow[], courierKey: string | null, billing: 'ALL' | 'CHARGED' | 'FREE'): CashierOngkirRow[] {
   return rows.filter((r) =>
-    (courierId == null || r.courierId === courierId) &&
+    (courierKey == null || r.courierKey === courierKey) &&
     (billing === 'ALL' || (billing === 'FREE' ? r.isFreeShipping : !r.isFreeShipping)),
   )
 }

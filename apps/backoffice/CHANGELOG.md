@@ -2,6 +2,20 @@
 
 # Changelog
 
+## [1.107.166] - 2026-12-12
+
+### Changed
+- POS Settlement: shift tidak bisa ditutup selama di toko masih ada grooming yang belum selesai (kucing dikerjakan, grooming ditahan, atau antar-jemput diproses), kecuali tiap grooming dijelaskan: "Diteruskan ke shift berikutnya" (hanya sampai 1 jam sebelum toko tutup menurut jadwal shift HRIS) atau alasan lain yang ditulis. Penjelasan tersimpan di catatan settlement. Halaman Shift menampilkan pengingat grooming yang belum selesai. POS belum punya tombol Panduan, jadi tidak ada Panduan yang diperbarui.
+- Kasir: ongkos kirim "Diantar kurir cabang" tidak lagi meminta memilih pengantar (langkah Pengiriman, layar Bayar, dan Delivery antar-jemput di tab Grooming). Tertulis "pengantar klaim bonus di HRIS": siapa pun karyawan cabang boleh mengantar, dan yang benar-benar mengantar dicatat di HRIS › Logistik › Antar Sendiri.
+- Laporan Ongkir (Back Office dan POS › Ongkir): kolom Pengantar diambil dari HRIS (karyawan yang memotret Terkirim); nota lama tetap memakai pilihan kasir; yang belum diantar tertulis "Belum diantar".
+- Karcis grooming: baris Delivery menulis "antar-jemput" tanpa nama pengantar.
+
+- Kasir › Grooming: pilihan groomer diambil dari HRIS (karyawan ber-Izin Groomer, dari cabang mana pun), tidak lagi dari daftar di Back Office. Nama lama tanpa data karyawan tidak tampil lagi sebagai pilihan; riwayat grooming lama tetap utuh.
+- Pengaturan › Groomer: hanya menampilkan daftar groomer dari HRIS (nama + cabang) dan pengaturan gratis ongkir; menambah/mengubah groomer dilakukan di HRIS › Data Karyawan.
+
+### Removed
+- Daftar pengantar di Pengaturan › Groomer & Pengantar (menu sekarang bernama "Groomer", hanya untuk groomer).
+
 ## [1.107.165] - 2026-12-12
 
 ### Changed

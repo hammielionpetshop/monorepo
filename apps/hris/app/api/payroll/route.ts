@@ -13,7 +13,7 @@ import {
   saveOfficePercent, saveSoSettings, unlinkPosUser,
 } from '@/modules/payroll';
 import { cancelOther, otherFromShortHandover, recordOtherDirect, rescheduleOther, saveDeductionType } from '@/modules/payroll';
-import { approveGrooming, approveMeasuredBonus, decidePosChange, linkGroomer, rejectOrCancelBonus, saveBonusPercents, syncNow, unlinkGroomer, BONUS_PERCENT_KEYS } from '@/modules/payroll';
+import { approveGrooming, approveMeasuredBonus, decidePosChange, rejectOrCancelBonus, saveBonusPercents, syncNow, BONUS_PERCENT_KEYS } from '@/modules/payroll';
 import { changeFund, recordFreeDirect, saveBonusType } from '@/modules/payroll';
 import { closeSlips, reopenSlip, writeOffOther, writeOffReceivable } from '@/modules/payroll';
 import { cancelPayment, paySlips } from '@/modules/payroll';
@@ -80,8 +80,6 @@ const bodySchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('bonus_reject'), id, reason }),
   z.object({ kind: z.literal('bonus_change_decide'), id, accept: z.boolean(), reason }),
   z.object({ kind: z.literal('bonus_sync') }),
-  z.object({ kind: z.literal('groomer_link'), posGroomerId: id, employeeId: id.nullable(), notEmployee: z.boolean(), note: z.string().max(500).nullable() }),
-  z.object({ kind: z.literal('groomer_unlink'), posGroomerId: id, reason }),
   z.object({ kind: z.literal('bonus_percent_save'), values: z.record(z.string(), z.unknown()), effectiveFrom: z.string().max(10), reason, announcement: announcementChoiceSchema.optional() }),
   z.object({ kind: z.literal('bonus_percent_cancel'), id, reason }),
   // L4d-2: Bonus Bebas, jenis ketik, Dana Disiplin & Dana Tidak Hadir (spec L4d).
@@ -200,8 +198,6 @@ export async function POST(req: Request) {
     case 'bonus_reject': return respond(await rejectOrCancelBonus(actor, body.id, body.reason, announceToOwners));
     case 'bonus_change_decide': return respond(await decidePosChange(actor, body.id, body.accept, body.reason, announceToOwners));
     case 'bonus_sync': return respond(await syncNow(actor));
-    case 'groomer_link': return respond(await linkGroomer(actor, body, announceToOwners));
-    case 'groomer_unlink': return respond(await unlinkGroomer(actor, body.posGroomerId, body.reason, announceToOwners));
     case 'bonus_percent_save': return respond(await saveBonusPercents(actor, body, announceToOwners, toAnnounceChoice(body.announcement)));
     case 'bonus_percent_cancel': {
       // Hanya persen milik layar Jenis Bonus yang boleh dibatalkan lewat pintu ini.

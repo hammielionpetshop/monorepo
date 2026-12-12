@@ -33,21 +33,21 @@ describe('baris nota dari Terima Kucing', () => {
     const items = buildGroomingCartItems(
       [line(11, 'Mochi', hotelish), line(12, 'Oyen', sehat)],
       'RESELLER',
-      { courier: { id: 8, name: 'Ujang' }, address: ' Jl. Cikupang no. 12 ', qty: 15 },
+      { address: ' Jl. Cikupang no. 12 ', qty: 15 },
       ongkir,
     )
     expect(items).toHaveLength(3)
     expect(items[0]).toMatchObject({ unitPrice: '90000', priceTier: 'RESELLER' })
     expect(items[1]).toMatchObject({ unitPrice: '40000', priceTier: 'RETAIL' })
     expect(items[2]).toMatchObject({
-      productId: 9, qty: 15, unitPrice: '1000', subtotal: '15000', delivery: { courierId: 8, address: 'Jl. Cikupang no. 12' },
+      productId: 9, qty: 15, unitPrice: '1000', subtotal: '15000', delivery: { address: 'Jl. Cikupang no. 12' },
     })
     expect(items[2].grooming).toBeUndefined()
     expect(cartTotal(items)).toBe('145000')
   })
 
   it('delivery tanpa produk ongkir, atau jasa tanpa harga, ditolak dengan pesan jelas', () => {
-    expect(() => buildGroomingCartItems([line(11, 'Mochi', sehat)], 'RETAIL', { courier: { id: 8, name: 'Ujang' }, address: 'Jl. A', qty: 10 }, null))
+    expect(() => buildGroomingCartItems([line(11, 'Mochi', sehat)], 'RETAIL', { address: 'Jl. A', qty: 10 }, null))
       .toThrow('Produk ongkos kirim belum tersedia')
     expect(() => buildGroomingCartItems([line(11, 'Mochi', { ...sehat, tierPrices: {} })], 'RETAIL', null, ongkir)).toThrow('belum punya harga')
   })
@@ -60,10 +60,10 @@ describe('gratis antar-jemput', () => {
     const items = buildGroomingCartItems(
       [{ pet, service: sehat, groomer: { id: 3, name: 'Dedi' }, condition: 'sehat' }],
       'RETAIL',
-      { courier: { id: 9, name: 'Ujang' }, address: 'Jl. Mawar 1', qty: 15, free: true, freeValue: 10000 },
+      { address: 'Jl. Mawar 1', qty: 15, free: true, freeValue: 10000 },
       ongkir,
     )
-    expect(items[1]).toMatchObject({ qty: 10, unitPrice: '1000', discountAmount: '10000', subtotal: '0', ongkirFree: true, delivery: { courierId: 9, address: 'Jl. Mawar 1', freeShipping: true } })
+    expect(items[1]).toMatchObject({ qty: 10, unitPrice: '1000', discountAmount: '10000', subtotal: '0', ongkirFree: true, delivery: { address: 'Jl. Mawar 1', freeShipping: true } })
     expect(cartTotal(items)).toBe('40000')
   })
 })

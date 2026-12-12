@@ -25,7 +25,7 @@ const bodySchema = z.discriminatedUnion('kind', [
     resignationNotice: z.enum(['WITH_NOTICE', 'WITHOUT_NOTICE']).nullable(), note: reason,
   }),
   z.object({ kind: z.literal('reactivate'), startDate: z.string().max(10), note: reason }),
-  z.object({ kind: z.literal('permit'), permit: z.enum(['DRIVE', 'ASSIST']), granted: z.boolean(), reason: reason.optional() }),
+  z.object({ kind: z.literal('permit'), permit: z.enum(['DRIVE', 'ASSIST', 'GROOM']), granted: z.boolean(), reason: reason.optional() }),
 ]);
 
 // Promosi punya dua bentuk isian dengan `kind` yang sama, jadi diperiksa terpisah.

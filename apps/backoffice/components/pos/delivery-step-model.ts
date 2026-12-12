@@ -5,11 +5,12 @@ import { ONGKIR_KIND, freeShippingQty } from '@/lib/ongkir'
 import type { PosOngkirProduct } from '@/app/api/pos/delivery-options/route'
 
 // Langkah Pengiriman tab Kasir: jawaban kasir sebelum layar bayar. Kurir cabang selalu membawa
-// pengantar + baris ongkir (bayar atau Gratis ongkir); truk Gudang selalu gratis ongkir (penanda HRIS).
+// baris ongkir (bayar atau Gratis ongkir); pengantar tidak dipilih kasir (kurir tahap 3) — yang mengantar
+// dicatat HRIS Antar Sendiri. Truk Gudang selalu gratis ongkir (penanda HRIS).
 export type DeliveryChoice =
   | { method: 'PICKUP' }
   | { method: 'TRUCK' }
-  | { method: 'BRANCH_COURIER'; courierId: number; courierName: string; amount: number; free: boolean }
+  | { method: 'BRANCH_COURIER'; amount: number; free: boolean }
 
 /** Tombol cepat nilai ongkir (ongkir standar Rp 10.000, ada juga 8 rb / 15 rb). */
 export const ONGKIR_QUICK_AMOUNTS = [8000, 10000, 15000]
@@ -31,7 +32,7 @@ export function ongkirUnitPrice(ongkir: PosOngkirProduct, tier: string): { tier:
 }
 
 /**
- * Baris ongkir untuk nota kasir dari pilihan kurir cabang. Pengantar & potongan Gratis ongkir dipasang
+ * Baris ongkir untuk nota kasir dari pilihan kurir cabang. Penanda antar & potongan Gratis ongkir dipasang
  * layar bayar lewat mesin ongkir (sama seperti sebelumnya), jadi baris ini dikirim tanpa `delivery`.
  * Gratis ongkir: qty = nilai standar ÷ harga (mesin ongkir memotongnya penuh di layar bayar).
  */

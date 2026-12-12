@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { buildOngkirCartItem, ongkirAmountProblem } from './delivery-step-model'
 
 const ongkir = { productId: 9, name: 'Ongkir', uomId: 1, uomCode: 'PCS', tierPrices: { RETAIL: '1000' } }
-const courier = { method: 'BRANCH_COURIER' as const, courierId: 3, courierName: 'Budi', amount: 15000, free: false }
+const courier = { method: 'BRANCH_COURIER' as const, amount: 15000, free: false }
 
 describe('langkah Pengiriman: baris ongkir', () => {
   it('nilai ongkir jadi qty × harga per qty', () => {

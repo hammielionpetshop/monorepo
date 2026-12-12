@@ -101,6 +101,16 @@ describe.skipIf(!ADMIN_URL)('roles.sql', () => {
     await expect(sql`select note from hris.short_handover_settlements limit 1`).rejects.toThrow(/permission denied/)
   })
 
+  it('bo_app membaca jadwal shift HRIS (jam tutup toko) tanpa nama dan alasan', async () => {
+    const sql = connectAs('bo_app')
+    await expect(sql`select id, kasir_branch_id, merged_into_branch_id, active from hris.branches limit 1`).resolves.toBeDefined()
+    await expect(sql`select name from hris.branches limit 1`).rejects.toThrow(/permission denied/)
+    await expect(sql`select id, branch_id, position, active from hris.work_shifts limit 1`).resolves.toBeDefined()
+    await expect(sql`select name from hris.work_shifts limit 1`).rejects.toThrow(/permission denied/)
+    await expect(sql`select shift_id, end_time, effective_from, effective_until, cancelled_at from hris.work_shift_versions limit 1`).resolves.toBeDefined()
+    await expect(sql`select reason from hris.work_shift_versions limit 1`).rejects.toThrow(/permission denied/)
+  })
+
   it('hris_app membaca penerimaan Uang Driver hanya lewat view logistics', async () => {
     const sql = connectAs('hris_app')
     await expect(sql`select count(*) from logistics.pos_driver_money_lines`).resolves.toBeDefined()

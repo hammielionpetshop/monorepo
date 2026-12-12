@@ -34,7 +34,6 @@ export default function GroomingClient(props: Props) {
   const [ongkir, setOngkir] = useState<ServiceOption | null>(null)
   const [freeShippingValue, setFreeShippingValue] = useState<number | null>(null)
   const [groomers, setGroomers] = useState<PersonOption[]>([])
-  const [couriers, setCouriers] = useState<PersonOption[]>([])
   const [loadError, setLoadError] = useState<string | null>(null)
   const [loaded, setLoaded] = useState(false)
   const [refreshKey, setRefreshKey] = useState(0)
@@ -48,13 +47,12 @@ export default function GroomingClient(props: Props) {
     let cancelled = false
     ;(async () => {
       try {
-        const [svc, gr, cr] = await Promise.all([
+        const [svc, gr] = await Promise.all([
           fetch('/api/pos/grooming/services'),
           fetch('/api/bo/groomers?active=1&role=groomer'),
-          fetch('/api/bo/groomers?active=1&role=courier'),
         ])
-        if (!svc.ok || !gr.ok || !cr.ok) {
-          const data = await (svc.ok ? (gr.ok ? cr : gr) : svc).json().catch(() => ({}))
+        if (!svc.ok || !gr.ok) {
+          const data = await (svc.ok ? gr : svc).json().catch(() => ({}))
           if (!cancelled) setLoadError((data as { error?: string }).error ?? 'Gagal memuat data grooming')
           return
         }
@@ -64,7 +62,6 @@ export default function GroomingClient(props: Props) {
         setOngkir(svcData.ongkir)
         setFreeShippingValue(svcData.freeShippingValue ?? null)
         setGroomers(await gr.json())
-        setCouriers(await cr.json())
         setLoaded(true)
       } catch {
         if (!cancelled) setLoadError('Terjadi kesalahan jaringan saat memuat data grooming')
@@ -257,7 +254,7 @@ export default function GroomingClient(props: Props) {
           </div>
         ) : groomers.length === 0 ? (
           <div className="rounded-lg border border-dashed border-border px-4 py-8 text-center text-sm text-muted-foreground">
-            Belum ada groomer terdaftar. Minta Owner/GM menambahkannya di Back Office → Pengaturan → Groomer &amp; Pengantar.
+            Belum ada groomer. Minta HR/Owner memberi Izin Groomer di HRIS › Data Karyawan.
           </div>
         ) : (
           <IntakePanel
@@ -265,7 +262,6 @@ export default function GroomingClient(props: Props) {
             ongkir={ongkir}
             freeShippingValue={freeShippingValue}
             groomers={groomers}
-            couriers={couriers}
             paymentMethods={props.paymentMethods}
             shiftId={canIntake ? props.shiftId : null}
             cashierId={props.cashierId}

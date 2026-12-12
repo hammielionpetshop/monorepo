@@ -6,7 +6,6 @@ import { db, products, productPrices, unitsOfMeasure, eq, and, asc } from '@/lib
 import { ONGKIR_KIND } from '@/lib/ongkir'
 import { getFreeShippingValue } from '@/lib/ongkir-server'
 import { getDeliverySettings } from '@/lib/delivery-method-server'
-import { listGroomers } from '@/lib/services/grooming-master-service'
 
 export const dynamic = 'force-dynamic'
 
@@ -26,21 +25,19 @@ export interface PosDeliveryOptions {
   truckFirst: boolean
   ongkir: PosOngkirProduct | null
   freeShippingValue: number
-  couriers: { id: number; name: string }[]
 }
 
 // Bahan langkah Pengiriman di tab Kasir: produk ongkos kirim + harganya di cabang ini, nilai gratis
-// ongkir, daftar pengantar aktif, dan saklar truk. Dibaca sekali tiap langkah dibuka.
+// ongkir, dan saklar truk. Pengantar tidak dipilih kasir (kurir tahap 3). Dibaca sekali tiap langkah dibuka.
 export async function GET() {
   try {
     const payload = await getAuth()
     if (!payload) return NextResponse.json({ error: 'Sesi tidak valid, silakan login kembali' }, { status: 401 })
     const branchId = getPosBranchId(payload, await cookies())
 
-    const [settings, freeShippingValue, couriers, rows] = await Promise.all([
+    const [settings, freeShippingValue, rows] = await Promise.all([
       getDeliverySettings(),
       getFreeShippingValue(),
-      listGroomers({ activeOnly: true, role: 'courier' }),
       db
         .select({
           productId: products.id,
@@ -74,7 +71,6 @@ export async function GET() {
       truckFirst: settings.truckFirstBranchIds.includes(branchId),
       ongkir,
       freeShippingValue,
-      couriers: couriers.map((c) => ({ id: c.id, name: c.name })),
     }
     return NextResponse.json(body)
   } catch (error) {
