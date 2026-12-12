@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Field, Input, Textarea } from '@/components/ui/field';
 import { Alert, Card } from '@/components/ui/surface';
@@ -8,7 +8,9 @@ import { useToast } from '@/components/ui/toast';
 import { postJson } from '@/lib/post-json';
 import { usePhotoDraft } from '@/lib/photo-drafts';
 import { RETURN_ITEMS_MAX } from '../rules/returned-goods';
-import { ITEMS_REQUIRED, cleanReportItems, type NoteItemOption, type ReportItemInput } from '../rules/report-items';
+import {
+  ITEMS_REQUIRED, PRODUCT_SEARCH_MIN, cleanReportItems, type NoteItemOption, type ProductSuggestion, type ReportItemInput,
+} from '../rules/report-items';
 import { REPORT_KINDS, type ReportKind } from '../rules/store-payments';
 import { LiveCamera, photoForm } from './capture';
 import { StepHeader } from './step-header';
@@ -28,6 +30,61 @@ const NOTE_HINTS: Record<ReportKind, string> = {
 const ITEMS_TITLES: Partial<Record<ReportKind, string>> = { WRONG_NOTE: 'Barang di nota yang TIDAK dipesan toko' };
 const noteRequired = (kind: ReportKind | null) => kind === 'OTHER' || kind === 'PRICE' || kind === 'WRONG_ITEM' || kind === 'WRONG_NOTE';
 const emptyRow = () => ({ name: '', quantity: '', unit: '' });
+/** Daftar barang nota sepanjang ini atau lebih diberi kotak cari. */
+const NOTE_SEARCH_FROM = 6;
+const folded = (text: string) => text.toLocaleLowerCase('id-ID');
+
+/**
+ * Nama barang di luar nota: saran dari daftar produk kasir (≥ 2 huruf) supaya nama sama dengan Master Produk; menekan satuan
+ * mengisi nama dan satuan. Tetap boleh diketik bebas bila barangnya tidak ada di daftar.
+ */
+function ProductNameInput({ index, value, required, onPick, onChange }: {
+  index: number; value: string; required: boolean; onPick: (p: ProductSuggestion) => void; onChange: (value: string) => void;
+}) {
+  const [results, setResults] = useState<ProductSuggestion[]>([]);
+  const [open, setOpen] = useState(false);
+  const [searching, setSearching] = useState(false);
+  useEffect(() => {
+    const q = value.trim();
+    if (!open || q.length < PRODUCT_SEARCH_MIN) { setResults([]); return; }
+    let live = true;
+    const timer = setTimeout(async () => {
+      setSearching(true);
+      const res = await fetch(`/api/logistics/products?q=${encodeURIComponent(q)}`, { cache: 'no-store' }).then((r) => r.json()).catch(() => null);
+      if (!live) return;
+      setSearching(false);
+      setResults(Array.isArray(res?.products) ? res.products : []);
+    }, 300);
+    return () => { live = false; clearTimeout(timer); };
+  }, [value, open]);
+  const grouped = [...results.reduce((map, p) => map.set(p.productId, [...(map.get(p.productId) ?? []), p]), new Map<number, ProductSuggestion[]>()).values()];
+  return (
+    <div className="col-span-3 space-y-1">
+      <Input
+        aria-label={`Nama barang ${index + 1}`} placeholder="Ketik nama barang, lalu pilih dari daftar" value={value} maxLength={120} required={required}
+        minLength={2} onChange={(e) => { onChange(e.target.value); setOpen(true); }}
+      />
+      {open && searching && <p className="text-xs text-ink-muted">Mencari…</p>}
+      {open && grouped.length > 0 && (
+        <ul className="divide-y divide-line rounded-lg border border-line text-sm">
+          {grouped.map((units) => (
+            <li key={units[0].productId} className="space-y-1 p-2">
+              <p className="font-medium leading-tight">{units[0].name}</p>
+              <div className="flex flex-wrap gap-1">
+                {units.map((u) => (
+                  <Button key={u.unit} size="sm" variant="secondary" onClick={() => { onPick(u); setOpen(false); setResults([]); }}>{u.unit}</Button>
+                ))}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {open && !searching && value.trim().length >= PRODUCT_SEARCH_MIN && grouped.length === 0 && (
+        <p className="text-xs text-ink-muted">Tidak ada di daftar produk. Boleh ditulis apa adanya.</p>
+      )}
+    </div>
+  );
+}
 
 export type ReportDraft = ReturnType<typeof useReportDraft>;
 /** Isian laporan masalah sebelum dikirim (jenis, barang, catatan, cabang pemilik retur). Dipakai ReportForm dan alur Terkirim. */
@@ -69,6 +126,10 @@ export function ReportFields({ draft, start = 1 }: { draft: ReportDraft; start?:
   const pickedCount = Object.values(counts).filter((n) => n > 0).length;
   const typedFilled = typedOpen && rows.some((r) => r.name.trim() || r.quantity.trim() || r.unit.trim());
   const multiNote = new Set(noteItems.map((i) => i.noteNumber)).size > 1;
+  const [search, setSearch] = useState('');
+  const term = folded(search.trim());
+  // Barang yang sudah ditekan + tetap tampil walau tidak cocok dengan pencarian.
+  const shown = term ? noteItems.filter((i) => folded(i.name).includes(term) || (counts[i.ref] ?? 0) > 0) : noteItems;
   const setRow = (index: number, field: 'name' | 'quantity' | 'unit', value: string) =>
     setRows((list) => list.map((row, n) => (n === index ? { ...row, [field]: value } : row)));
   const bump = (item: NoteItemOption, step: number) =>
@@ -95,12 +156,16 @@ export function ReportFields({ draft, start = 1 }: { draft: ReportDraft; start?:
               className="space-y-1" data-required={needsItems && !typedFilled ? '' : undefined} data-filled={pickedCount > 0 ? 'true' : 'false'}
               data-required-message="Tekan + pada barang yang bermasalah."
             >
-              <p className="text-xs text-ink-muted">Tekan + sebanyak barang yang bermasalah.</p>
-              {noteItems.map((item, n) => {
+              <p className="text-xs text-ink-muted">Barang di bawah ini sesuai isi nota. Tekan + sebanyak barang yang bermasalah.</p>
+              {noteItems.length >= NOTE_SEARCH_FROM && (
+                <Input aria-label="Cari barang di nota" placeholder="Cari barang di nota…" value={search} onChange={(e) => setSearch(e.target.value)} />
+              )}
+              {term && shown.length === 0 && <p className="text-xs text-ink-muted">Tidak ada barang di nota yang cocok. Barang di luar nota: tekan tombol di bawah.</p>}
+              {shown.map((item, n) => {
                 const count = counts[item.ref] ?? 0;
                 return (
                   <div key={item.ref}>
-                    {multiNote && (n === 0 || noteItems[n - 1].noteNumber !== item.noteNumber) && (
+                    {multiNote && (n === 0 || shown[n - 1].noteNumber !== item.noteNumber) && (
                       <p className="pt-1 text-xs font-semibold text-ink-muted">Nota {item.noteNumber}</p>
                     )}
                     <div className={`flex items-center gap-2 rounded-lg border p-2 ${count > 0 ? 'border-brand-600 bg-brand-50' : 'border-line'}`}>
@@ -122,12 +187,17 @@ export function ReportFields({ draft, start = 1 }: { draft: ReportDraft; start?:
           )}
           {typedOpen && (
             <div className="space-y-2">
-              {noteItems.length > 0 && <p className="text-xs text-ink-muted">Barang tidak ada di nota: ketik nama, jumlah, satuan.</p>}
+              <p className="text-xs text-ink-muted">
+                {noteItems.length > 0 ? 'Barang tidak ada di nota: ketik' : 'Ketik'} nama lalu pilih dari daftar produk (satuan ikut terisi), lalu isi jumlah.
+              </p>
               {rows.map((row, n) => {
                 const must = needsItems && pickedCount === 0 && n === 0;
                 return (
-                  <div key={n} className="grid grid-cols-[1fr_4.5rem_4.5rem] gap-1">
-                    <Input aria-label={`Nama barang ${n + 1}`} placeholder="Nama barang" value={row.name} maxLength={120} required={must} minLength={2} onChange={(e) => setRow(n, 'name', e.target.value)} />
+                  <div key={n} className="grid grid-cols-2 gap-1">
+                    <ProductNameInput
+                      index={n} value={row.name} required={must} onChange={(value) => setRow(n, 'name', value)}
+                      onPick={(p) => setRows((list) => list.map((r, i) => (i === n ? { ...r, name: p.name.slice(0, 120), unit: p.unit } : r)))}
+                    />
                     <Input aria-label={`Jumlah ${n + 1}`} placeholder="Jml" inputMode="decimal" value={row.quantity} maxLength={10} required={must} onChange={(e) => setRow(n, 'quantity', e.target.value)} />
                     <Input aria-label={`Satuan ${n + 1}`} placeholder="pcs" value={row.unit} maxLength={20} required={must} onChange={(e) => setRow(n, 'unit', e.target.value)} />
                   </div>

@@ -14,6 +14,9 @@ export type ReportItem = ReturnItem & { noteKind: NoteItemKind | null; noteItemI
 /** Jenis yang wajib menyebut barangnya. Harga beda dan Lainnya boleh tanpa barang. */
 export const ITEMS_REQUIRED: ReportKind[] = ['WRONG_ITEM', 'WRONG_NOTE', 'SHORT', 'DAMAGED', 'RETURN'];
 export const REPORT_ITEMS_MAX = 50;
+/** Saran barang di luar nota dari daftar produk kasir: satu baris per satuan. Cari mulai huruf ke-`PRODUCT_SEARCH_MIN`. */
+export type ProductSuggestion = { productId: number; name: string; unit: string };
+export const PRODUCT_SEARCH_MIN = 2;
 
 export const noteItemRef = (kind: NoteItemKind, itemId: number) => `${kind === 'SALE' ? 'S' : 'T'}${itemId}`;
 
