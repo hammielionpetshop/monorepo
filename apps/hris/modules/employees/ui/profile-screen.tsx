@@ -10,6 +10,7 @@ import { Alert, Badge, Card } from '@/components/ui/surface';
 import { GENDER_LABELS, OWN_CONTACT_FIELDS } from '../rules/fields';
 import { PLACEMENT_KIND_LABELS, WORK_STATUS_LABELS } from '../rules/history';
 import type { OwnProfile } from '../server/employees';
+import { ProfilePhoto } from './profile-photo';
 import { ActiveBadge, LongDate, WorkStatusBadge, useMutation } from './shared';
 
 type ContactField = (typeof OWN_CONTACT_FIELDS)[number];
@@ -106,8 +107,13 @@ export function ProfileScreen({ profile, identity }: { profile: OwnProfile; iden
   return (
     <div className="space-y-4">
       <Card>
-        <h1 className="text-xl font-semibold">{summary.name}</h1>
-        <p className="text-sm text-ink-muted">{summary.code}</p>
+        <div className="flex items-center gap-3">
+          <ProfilePhoto employeeId={summary.id} name={summary.name} hasPhoto={profile.hasPhoto} />
+          <div>
+            <h1 className="flex items-center gap-2 text-xl font-semibold">{summary.name} <NewBadge feature="fitur/foto-profil" /></h1>
+            <p className="text-sm text-ink-muted">{summary.code}</p>
+          </div>
+        </div>
       </Card>
 
       <div className="grid items-start gap-4 xl:grid-cols-2">
