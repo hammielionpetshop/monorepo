@@ -22,7 +22,7 @@ Permintaan owner 12 Des 2026. Dikerjakan bertahap, satu tahap per sesi.
 | 1 | Tampilkan foto di Karyawan › halaman orang dan Profil Saya; klik diperbesar; tanpa foto → huruf awal nama | dikoding 12 Des (`feat/hris-foto-profil`), tanpa migrasi |
 | 2 | Ganti foto sendiri (kamera/galeri), langsung berlaku, riwayat foto + HR bisa kembalikan | dikoding 12 Des (`feat/hris-foto-profil`, branch yang sama), tanpa migrasi |
 | 3 | Ganti nama: pengajuan Ubah data diri diperjelas untuk salah ketik; nama di kasir ikut berganti otomatis | dikoding 12 Des (`feat/hris-foto-profil`, branch yang sama), tanpa migrasi |
-| 4 | Ganti email login lewat pengajuan + ACC HR (menyentuh auth pusat — paling berisiko) | belum |
+| 4 | Ganti email login lewat pengajuan + ACC HR (menyentuh auth pusat — paling berisiko) | dikoding 12 Des (`feat/hris-foto-profil`, branch yang sama), tanpa migrasi |
 
 ## Tahap 1 — rincian
 
@@ -72,3 +72,23 @@ Temuan: ganti nama sudah ada lewat pengajuan Ubah data diri (ACC HR) dan HR ubah
 2. Masuk sebagai HR › setujui pengajuan itu → pesan sukses tanpa peringatan.
 3. Buka kasir (Backoffice) staging › Pengaturan › Pengguna: nama orang itu sudah nama baru; username tetap.
 4. HR › Karyawan › klik nama › ubah Nama langsung › simpan → nama di kasir ikut berganti.
+
+## Tahap 4 — rincian (owner 12 Des 2026)
+
+Keputusan owner: karyawan **mengetik sendiri** bagian depan email (ada usulan dari nama); sesudah ACC HR email lama **langsung tidak berlaku**; dikerjakan di **branch yang sama**, dirilis bersama Tahap 1–3.
+
+- Pengajuan **Ubah data diri** mendapat kotak **Email login** (`loginEmail`, bukan kolom `employees`). Isian: bagian depan atau alamat lengkap; aturan `cleanLoginEmailInput` (huruf kecil a–z 2–40, boleh diakhiri angka; sama dengan pemeriksaan DB `accounts_login_email_format`). Tombol "Pakai usulan dari nama" memakai `loginEmailLocalPart`.
+- Saat diajukan: ditolak bila sudah dipakai akun lain (username/email lama/email login) atau sedang diusulkan formulir data karyawan yang belum disetujui. `identity_changes.before/after` menyimpan `loginEmail` (jsonb, tanpa migrasi).
+- Saat ACC (`identityChangeHandler.apply`): kolom karyawan diterapkan dulu, lalu akun pusat `changeLoginEmail` (`packages/auth/src/login-email.ts`) di langkah terakhir: kunci global email login, akun harus aktif & bertaut HRIS ke karyawan itu, email saat diajukan harus masih sama (`LOGIN_EMAIL_STALE`), bentrok → `EMAIL_TAKEN`; jejak `auth.audit_events` `LOGIN_EMAIL_CHANGED`. Gagal → seluruh keputusan dibatalkan. Aman diulang (email sudah sama → tidak diubah). Sesi berjalan tidak dicabut. Password tidak berubah.
+- Profil Saya › Data identitas menampilkan **Email login** (tanda Baru `fitur/ganti-email-login`).
+- Kasir (Backoffice) masuk lewat `auth.accounts.login_email`, jadi ikut berganti tanpa perubahan kode kasir. Salinan `petshop.users.email` (dibuat saat Akses kasir) tidak diperbarui — hanya tampilan, bukan dipakai masuk.
+- Belum diubah: kalimat deskripsi jenis pengajuan di `modules/requests/rules/types.ts` (di luar klaim) masih menyebut "Nama, tanggal lahir, jenis kelamin, atau rekening bank".
+- Tes: `rules/onboarding.test.ts` (aturan isian) + `requests.integration.test.ts` (ajukan → bentrok/format → ACC → akun pusat berganti; jalan di CI dengan DB uji).
+
+### Uji owner (staging) Tahap 4
+
+1. Masuk sebagai karyawan biasa › Profil Saya: baris **Email login** tampil di Data identitas.
+2. **Ajukan perubahan** › kotak **Email login**: ketik email yang sudah dipakai orang lain → Kirim → ditolak "sudah dipakai orang lain". Ketik dengan titik/spasi → ditolak.
+3. Ketik email baru yang benar (atau klik usulan dari nama) → muncul kotak kuning peringatan → Kirim pengajuan.
+4. Masuk sebagai HR › setujui → pesan "Masuk HRIS dan kasir sekarang memakai …".
+5. Keluar, lalu masuk HRIS dengan email LAMA → gagal; dengan email BARU + password lama → berhasil. Ulangi di kasir (Backoffice) staging.

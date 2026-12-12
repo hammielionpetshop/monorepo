@@ -42,6 +42,21 @@ export function loginEmailLocalPart(name: string): string | null {
 }
 
 /**
+ * Email login yang diketik karyawan (ganti email login, foto profil Tahap 4): boleh bagian depan saja atau alamat
+ * lengkap @hammielion.com. Huruf kecil a–z (2–40), boleh diakhiri angka. Hasil alamat lengkap, atau null bila tidak sah.
+ */
+export function cleanLoginEmailInput(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  let local = value.trim().toLowerCase();
+  const suffix = `@${LOGIN_EMAIL_DOMAIN}`;
+  if (local.endsWith(suffix)) local = local.slice(0, -suffix.length);
+  if (!new RegExp(`^[a-z]{2,${MAX_LOCAL_LENGTH}}[0-9]*$`).test(local) || local.length > 50) return null;
+  return `${local}${suffix}`;
+}
+
+export const LOGIN_EMAIL_RULE_TEXT = 'Email login hanya huruf kecil a–z (2–40 huruf), tanpa spasi atau titik, boleh diakhiri angka. Contoh: budisantoso atau budisantoso2.';
+
+/**
  * Usulan email unik: `budisantoso@…`, bila dipakai `budisantoso2@…`, `budisantoso3@…`, dst.
  * `taken` menerima alamat lengkap huruf kecil (email lama, email login baru, dan usulan yang sedang menunggu).
  */

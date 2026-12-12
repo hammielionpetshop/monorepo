@@ -104,6 +104,45 @@ export async function approveLoginEmail(sql: Sql, input: {
 }
 
 /**
+ * Ganti email login lewat pengajuan Ubah data diri yang di-ACC HR (foto profil Tahap 4, keputusan owner 2026-12-12).
+ * Email lama LANGSUNG tidak berlaku (bebas dipakai akun lain); sesi yang sedang berjalan tidak diputus.
+ * Akun harus aktif dan bertaut HRIS ke karyawan itu. `expectedCurrent` = email login saat diajukan: bila sudah berubah
+ * sejak itu, ditolak (LOGIN_EMAIL_STALE). Aman diulang: email sudah sama dengan yang diminta → `changed: false`.
+ */
+export async function changeLoginEmail(sql: Sql, input: {
+  accountId: number; employeeId: number; loginEmail: string; expectedCurrent: string | null; actorAccountId: number; reference: string;
+}): Promise<AuthResult<{ changed: boolean }>> {
+  if (!positiveId(input.accountId) || !positiveId(input.employeeId) || !positiveId(input.actorAccountId)
+    || typeof input.loginEmail !== 'string' || !LOGIN_EMAIL_PATTERN.test(input.loginEmail)
+    || (input.expectedCurrent !== null && typeof input.expectedCurrent !== 'string')) {
+    return failure('INVALID_REQUEST');
+  }
+  if (input.accountId === input.actorAccountId) return failure('SELF_FORBIDDEN');
+  return await sql.begin(async (tx) => {
+    await tx`select pg_advisory_xact_lock(hashtext('auth.login_email'))`;
+    await lockAccounts(tx, [input.accountId]);
+    const [account] = await tx`select a.id, a.is_active, a.login_email,
+        exists (select 1 from auth.account_links l where l.account_id = a.id and l.app_code = 'hris'
+          and l.local_user_id = ${input.employeeId} and l.revoked_at is null) as linked
+      from auth.accounts a where a.id = ${input.accountId}`;
+    if (!account || !account.is_active || !account.linked) return failure('NOT_FOUND');
+    if (account.login_email === input.loginEmail) return { ok: true, changed: false };
+    if ((account.login_email ?? null) !== input.expectedCurrent) {
+      return { ok: false, code: 'LOGIN_EMAIL_STALE', error: 'Email login sudah berubah sejak diajukan.' };
+    }
+    const clash = await tx`select id from auth.accounts where id <> ${input.accountId}
+      and (username = ${input.loginEmail} or email = ${input.loginEmail} or login_email = ${input.loginEmail})`;
+    if (clash.length) return failure('EMAIL_TAKEN');
+    const now = await databaseNow(tx);
+    await tx`update auth.accounts set login_email = ${input.loginEmail}, updated_at = ${now.toISOString()} where id = ${input.accountId}`;
+    await audit(tx, input.accountId, input.actorAccountId, 'LOGIN_EMAIL_CHANGED',
+      { before: account.login_email ?? null, after: input.loginEmail, employeeId: input.employeeId, reference: input.reference.slice(0, 50) },
+      'Email login diganti lewat pengajuan Ubah data diri yang disetujui HR; email lama tidak berlaku lagi.');
+    return { ok: true, changed: true };
+  });
+}
+
+/**
  * Link pendaftaran (keputusan owner 2026-12-02): password pilihan pendaftar di-hash di sini, disimpan HRIS sampai
  * disetujui. Null = password tidak memenuhi aturan (8–1024 karakter).
  */

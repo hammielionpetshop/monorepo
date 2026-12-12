@@ -12,6 +12,7 @@ export const NEW_FEATURES: Record<string, string> = {
   // Foto profil Tahap 1 (owner 12 Des 2026; tanggal = tayang staging, diganti tanggal rilis produksi)
   'fitur/foto-profil': '2026-12-12', // foto di Karyawan › halaman orang + Profil Saya, klik diperbesar
   'fitur/ganti-foto-sendiri': '2026-12-12', // Tahap 2: tombol Ganti foto di Profil Saya + Riwayat foto profil di halaman orang (HR)
+  'fitur/ganti-email-login': '2026-12-12', // Tahap 4: Email login di Profil Saya + kotak Email login di pengajuan Ubah data diri
   // Siapkan Kiriman Tahap 1 (owner 11 Des 2026; tanggal = tayang staging, diganti tanggal rilis produksi)
   'fitur/status-siapkan-kiriman': '2026-12-11', // status Belum disiapkan / Sedang disiapkan / Sudah siap di Surat Jalan + rincian trip
   'fitur/perbantuan-siapkan-kiriman': '2026-12-11', // tombol Perbantuan di Siapkan Kiriman
