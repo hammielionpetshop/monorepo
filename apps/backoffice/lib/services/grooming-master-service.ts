@@ -1,4 +1,4 @@
-import { db, groomers, pets, customers, auditLogs, eq, and, or, ne, ilike, inArray, asc, sql } from '../db'
+import { db, groomers, pets, customers, auditLogs, eq, and, or, ne, ilike, inArray, asc, sql, isNotNull } from '../db'
 import { birthDateFromAge } from '../pet-age'
 import { normalizePhone, phoneSearchDigits } from '../phone'
 
@@ -43,16 +43,74 @@ export interface GroomerRow {
 
 const groomerSelect = { id: groomers.id, name: groomers.name, isActive: groomers.isActive, isGroomer: groomers.isGroomer, isCourier: groomers.isCourier }
 
+/**
+ * `role: 'groomer'` = pilihan kasir: karyawan HRIS ber-Izin Groomer (cabang mana pun), disamakan dulu ke petshop.groomers
+ * (kurir tahap 4). Nama lama tanpa karyawan tidak ikut.
+ */
 export async function listGroomers(options: { activeOnly?: boolean; role?: 'groomer' | 'courier' } = {}): Promise<GroomerRow[]> {
+  if (options.role === 'groomer') await syncGroomersFromHris()
   return db
     .select(groomerSelect)
     .from(groomers)
     .where(and(
       options.activeOnly ? eq(groomers.isActive, true) : undefined,
-      options.role === 'groomer' ? eq(groomers.isGroomer, true) : undefined,
+      options.role === 'groomer' ? and(eq(groomers.isGroomer, true), isNotNull(groomers.employeeId)) : undefined,
       options.role === 'courier' ? eq(groomers.isCourier, true) : undefined,
     ))
     .orderBy(asc(groomers.name))
+}
+
+export interface HrisGroomer {
+  employeeId: number
+  name: string
+  branchName: string | null
+}
+
+/** Karyawan aktif ber-Izin Groomer di HRIS (view hris.bo_groomers, migrasi hris 0097). */
+export async function listHrisGroomers(): Promise<HrisGroomer[]> {
+  const rows = await db.execute<{ employee_id: number; name: string; branch_name: string | null }>(
+    sql`SELECT employee_id, name, branch_name FROM hris.bo_groomers ORDER BY name`,
+  )
+  return [...rows].map((r) => ({ employeeId: Number(r.employee_id), name: String(r.name), branchName: r.branch_name ?? null }))
+}
+
+/**
+ * Samakan petshop.groomers dengan Izin Groomer HRIS: satu baris per karyawan ber-izin (nama ikut HRIS, aktif), baris
+ * karyawan yang izinnya dicabut/berhenti dinonaktifkan. Riwayat grooming tetap menunjuk baris yang sama. Idempoten;
+ * dikunci supaya dua kasir yang membuka tab Grooming bersamaan tidak membuat baris ganda.
+ */
+export async function syncGroomersFromHris(): Promise<void> {
+  const people = await listHrisGroomers()
+  const wanted = new Map(people.map((p) => [p.employeeId, p]))
+  await db.transaction(async (tx) => {
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('petshop.groomers.hris_sync'))`)
+    const rows = await tx
+      .select({ ...groomerSelect, employeeId: groomers.employeeId })
+      .from(groomers).where(isNotNull(groomers.employeeId))
+    const byEmployee = new Map(rows.map((r) => [Number(r.employeeId), r]))
+    const log = (recordId: number, oldData: unknown, newData: unknown) => tx.insert(auditLogs).values({
+      action: 'GROOMER_SYNC_HRIS', tableName: 'groomers', recordId: String(recordId),
+      oldData: oldData == null ? null : JSON.stringify(oldData), newData: JSON.stringify(newData),
+    })
+    for (const p of people) {
+      const row = byEmployee.get(p.employeeId)
+      if (!row) {
+        const [created] = await tx.insert(groomers)
+          .values({ name: p.name.slice(0, 100), employeeId: p.employeeId, isGroomer: true, isCourier: false, isActive: true })
+          .returning({ id: groomers.id })
+        await log(created.id, null, { name: p.name, employeeId: p.employeeId })
+      } else if (row.name !== p.name.slice(0, 100) || !row.isActive || !row.isGroomer) {
+        await tx.update(groomers).set({ name: p.name.slice(0, 100), isActive: true, isGroomer: true, updatedAt: new Date() }).where(eq(groomers.id, row.id))
+        await log(row.id, row, { name: p.name, isActive: true, isGroomer: true })
+      }
+    }
+    for (const row of rows) {
+      if (row.isActive && !wanted.has(Number(row.employeeId))) {
+        await tx.update(groomers).set({ isActive: false, updatedAt: new Date() }).where(eq(groomers.id, row.id))
+        await log(row.id, row, { isActive: false, reason: 'Izin Groomer HRIS dicabut / karyawan nonaktif' })
+      }
+    }
+  })
 }
 
 async function assertGroomerNameFree(tx: Tx, name: string, exceptId?: number) {

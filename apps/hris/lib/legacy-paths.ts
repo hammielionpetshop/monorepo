@@ -80,7 +80,6 @@ const SEGMENTS: Readonly<Record<string, string>> = {
   'mobil-rute': 'vehicles-routes',
   'organisasi': 'organization',
   'panduan': 'guides',
-  'pasangkan': 'pairings',
   'pekerja-lepas': 'casual-workers',
   'pemberitahuan': 'notifications',
   'pembetulan': 'adjustments',

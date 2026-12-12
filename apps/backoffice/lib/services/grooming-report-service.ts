@@ -66,7 +66,11 @@ export interface DeliveryHistoryRow {
   branchName: string
   status: string
   createdAt: Date
-  courierId: number
+  /**
+   * Pengantar untuk dikelompokkan: nota lama = pilihan kasir (`pos:<id>`); sejak kurir tahap 3 = karyawan yang
+   * benar-benar mengantar di HRIS Antar Sendiri (`hris:<id>`), atau `none` bila belum diantar.
+   */
+  courierKey: string
   courierName: string
   /** GROOMING = antar-jemput kucing (ada alamat); BARANG = antar barang dari tab Kasir. */
   kind: 'GROOMING' | 'BARANG'
@@ -231,6 +235,15 @@ async function loadGroomerChanges(orderIds: number[]): Promise<Map<number, Groom
   return map
 }
 
+/** Pengantar nota baru (kurir tahap 3): tujuan Terkirim di Antar Sendiri (view logistics 0032), nama dari HRIS. */
+const deliveredByIdOf = (transactionId: typeof serviceDeliveries.transactionId) =>
+  sql<number | null>`(SELECT v.employee_id FROM logistics.bo_courier_deliverers v WHERE v.transaction_id = ${transactionId} LIMIT 1)`
+const deliveredByNameOf = (transactionId: typeof serviceDeliveries.transactionId) =>
+  sql<string | null>`(SELECT e.name FROM logistics.bo_courier_deliverers v JOIN hris.employees e ON e.id = v.employee_id
+    WHERE v.transaction_id = ${transactionId} LIMIT 1)`
+
+export const NOT_DELIVERED_YET = 'Belum diantar (dicatat di HRIS)'
+
 /** Delivery (antar-jemput) pada periode yang sama — dasar bonus pengantar. Saringan groomer/cari tidak berlaku. */
 export async function listDeliveryHistory(filters: Pick<GroomingReportFilters, 'branchScope' | 'branchId' | 'from' | 'to'>): Promise<DeliveryHistoryRow[]> {
   const rows = await db
@@ -244,6 +257,8 @@ export async function listDeliveryHistory(filters: Pick<GroomingReportFilters, '
       createdAt: serviceDeliveries.createdAt,
       courierId: groomers.id,
       courierName: groomers.name,
+      deliveredById: deliveredByIdOf(serviceDeliveries.transactionId),
+      deliveredByName: deliveredByNameOf(serviceDeliveries.transactionId),
       ownerName: customers.name,
       address: serviceDeliveries.address,
       fee: transactionItems.totalPrice,
@@ -258,7 +273,7 @@ export async function listDeliveryHistory(filters: Pick<GroomingReportFilters, '
     .innerJoin(transactionItems, eq(transactionItems.id, serviceDeliveries.transactionItemId))
     .innerJoin(branches, eq(branches.id, serviceDeliveries.branchId))
     .leftJoin(customers, eq(customers.id, serviceDeliveries.customerId))
-    .innerJoin(groomers, eq(groomers.id, serviceDeliveries.courierId))
+    .leftJoin(groomers, eq(groomers.id, serviceDeliveries.courierId))
     .where(and(
       filters.branchScope,
       filters.branchId ? eq(serviceDeliveries.branchId, filters.branchId) : undefined,
@@ -279,8 +294,11 @@ export async function listDeliveryHistory(filters: Pick<GroomingReportFilters, '
       branchName: r.branchName,
       status: r.status,
       createdAt: r.createdAt,
-      courierId: r.courierId,
-      courierName: r.courierName,
+      ...(r.courierId != null
+        ? { courierKey: `pos:${r.courierId}`, courierName: r.courierName ?? '-' }
+        : r.deliveredById != null
+          ? { courierKey: `hris:${r.deliveredById}`, courierName: r.deliveredByName ?? `#${r.deliveredById}` }
+          : { courierKey: 'none', courierName: NOT_DELIVERED_YET }),
       kind: r.address == null ? 'BARANG' : 'GROOMING',
       ownerName: r.ownerName,
       address: r.address,
@@ -354,7 +372,7 @@ export function summarizeGrooming(rows: GroomingHistoryRow[], deliveries: Delive
   }
   for (const d of deliveries) {
     if (d.status === DELIVERY_STATUS.DIBATALKAN) continue
-    addTo(byCourier, String(d.courierId), d.courierName, d.netFee, d.bonus, d.isPaid)
+    addTo(byCourier, d.courierKey, d.courierName, d.netFee, d.bonus, d.isPaid)
   }
   const delivery = summarizeDeliveries(deliveries.map((d) => ({
     cancelled: d.status === DELIVERY_STATUS.DIBATALKAN,

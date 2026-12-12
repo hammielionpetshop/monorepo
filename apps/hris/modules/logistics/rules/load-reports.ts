@@ -14,7 +14,7 @@ export const LOAD_MAX_PHOTOS: Record<LoadPhotoKind, number> = { NOTE: 5, GOODS: 
 
 /** Cara kirim nota kasir yang masuk daftar Siapkan Kiriman untuk semua karyawan cabang (owner 11 Des 2026). */
 export const PREP_DELIVERY_METHOD = 'TRUCK';
-/** Nota "Diantar kurir cabang" (Tahap 3, owner 11 Des 2026): ikut daftar, tetapi hanya untuk pengantar yang dipilih kasir. */
+/** Nota "Diantar kurir cabang" (Tahap 3, owner 11 Des 2026): ikut daftar; owner 12 Des 2026: semua karyawan cabang boleh. */
 export const COURIER_DELIVERY_METHOD = 'BRANCH_COURIER';
 
 /** Nota kasir batal / menunggu batal tidak bisa dipakai. */
@@ -22,25 +22,18 @@ const VOID_STATUSES = new Set(['VOIDED', 'PENDING_VOID']);
 
 export type SaleForLoad = {
   trxNumber: string; customerId: number | null; status: string; trxOn: IsoDate; kasirBranchId: number; deliveryMethod: string | null;
-  /** Karyawan HRIS pengantar nota kurir cabang (pasangan groomer kasir); null = belum dipasangkan / bukan nota kurir. */
-  courierEmployeeId?: number | null;
 };
 
 /**
  * Alasan nota tidak bisa disiapkan di cabang ini, atau null bila boleh: nota kasir cabang itu, berpelanggan, tidak batal,
  * cara kirim Truk atau Diantar kurir cabang, dan bertanggal sejak tanggal mulai Siapkan Kiriman (`from`; null = belum diatur).
- * `courier` = karyawan yang harus menjadi pengantar nota kurir cabang (pelaku, atau pengantar kiriman yang sudah ada);
- * null = tidak diperiksa (Tutup tanpa foto oleh Kepala Toko/Kepala Gudang/Pemilik).
+ * Siapa yang boleh menyiapkan (karyawan cabang / Perbantuan) diperiksa di server, bukan di sini.
  */
-export function noteProblem(sale: SaleForLoad, kasirBranchId: number, from: IsoDate | null, courier: number | null = null): string | null {
+export function noteProblem(sale: SaleForLoad, kasirBranchId: number, from: IsoDate | null): string | null {
   if (sale.kasirBranchId !== kasirBranchId) return `Nota ${sale.trxNumber} bukan nota kasir cabang ini.`;
   if (sale.customerId == null) return `Nota ${sale.trxNumber} tanpa pelanggan; Siapkan Kiriman butuh nota berpelanggan.`;
   if (VOID_STATUSES.has(sale.status)) return `Nota ${sale.trxNumber} sudah dibatalkan di kasir.`;
-  if (sale.deliveryMethod === COURIER_DELIVERY_METHOD) {
-    if (courier != null && sale.courierEmployeeId !== courier) {
-      return `Nota ${sale.trxNumber} diantar kurir cabang; hanya pengantar yang dipilih kasir yang bisa menyiapkannya.`;
-    }
-  } else if (sale.deliveryMethod !== PREP_DELIVERY_METHOD) return `Nota ${sale.trxNumber} bukan nota kirim Truk atau Diantar kurir cabang.`;
+  if (sale.deliveryMethod !== COURIER_DELIVERY_METHOD && sale.deliveryMethod !== PREP_DELIVERY_METHOD) return `Nota ${sale.trxNumber} bukan nota kirim Truk atau Diantar kurir cabang.`;
   if (!from) return 'Tanggal mulai Siapkan Kiriman belum diatur di Pengaturan.';
   if (sale.trxOn < from) return `Nota ${sale.trxNumber} sebelum tanggal mulai Siapkan Kiriman (${from}).`;
   return null;

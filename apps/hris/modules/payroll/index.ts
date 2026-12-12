@@ -51,7 +51,7 @@ export { ObjectionForm } from './ui/objection-form';
 export { DeductionsTabScreen } from './ui/deductions-tab-screen';
 export {
   approveGrooming, approveMeasuredBonus, bonusApprovalScreen, bonusAttentionCounts, bonusBookScreen, bonusesOf, bonusTabScreen, bonusTypesScreen, decidePosChange,
-  groomerLinksScreen, linkGroomer, rejectOrCancelBonus, runBonusSync, saveBonusPercents, syncBonuses, syncNow, unlinkGroomer,
+  rejectOrCancelBonus, runBonusSync, saveBonusPercents, syncBonuses, syncNow,
   BONUS_FROM, BONUS_PERCENT_KEYS, type BonusEntryView,
 } from './server/bonus';
 export { BONUS_KIND_LABELS, BONUS_STATUS_LABELS, type BonusKind, type BonusStatus } from './rules/bonus';
@@ -60,7 +60,6 @@ export { afterPromoBonus, promoBookStatus, recordPromoBonus, type PromoRecordInp
 export { afterSoHelpBonus, recordSoHelpBonus, soHelpBonusesOf, type SoHelpRecordInput } from './server/so-help-bonus';
 export { BonusApprovalScreen } from './ui/bonus-approval-screen';
 export { BonusBookScreen } from './ui/bonus-book-screen';
-export { GroomerLinksScreen } from './ui/groomer-links-screen';
 export { BonusTypesScreen } from './ui/bonus-types-screen';
 export { BonusTabScreen } from './ui/bonus-tab-screen';
 export { freeBonusFormScreen, freeBonusHandler, recordFreeDirect, saveBonusType } from './server/free-bonus';

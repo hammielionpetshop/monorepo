@@ -119,7 +119,6 @@ export const DELIVERY_STATUS = { DIPROSES: 'DIPROSES', SELESAI: 'SELESAI', DIBAT
 export const DELIVERY_ADDRESS_MAX = 500
 
 export interface DeliveryLineInput {
-  courierId: number
   /** Wajib untuk delivery grooming; tidak dipakai untuk antar barang. */
   address?: string | null
   /** Gratis ongkir: baris ongkir harus Rp 0 (dipotong penuh); pengantar tidak dapat bonus. */
@@ -131,8 +130,8 @@ export interface DeliveryLineInput {
  * dalam transaksi DB nota. Satu nota paling banyak satu pengantaran.
  * - `groomingNota` (nota berisi grooming): delivery antar-jemput kucing — pelanggan & alamat wajib,
  *   alamat disalin ke data pelanggan, status DIPROSES sampai kucing terakhir diserahkan.
- * - selain itu: antar barang dari tab Kasir — cukup pengantar (spec butir 28–31), tanpa alamat &
- *   pelanggan, langsung SELESAI.
+ * - selain itu: antar barang dari tab Kasir — tanpa alamat & pelanggan, langsung SELESAI.
+ * Pengantar tidak dipilih kasir (kurir tahap 3): yang mengantar dicatat HRIS Antar Sendiri, `courier_id` kosong.
  */
 export async function attachDeliveryInTx(
   tx: Tx,
@@ -177,13 +176,6 @@ export async function attachDeliveryInTx(
     }
   }
 
-  const [courier] = await tx
-    .select({ id: groomers.id, name: groomers.name, isActive: groomers.isActive, isCourier: groomers.isCourier })
-    .from(groomers).where(eq(groomers.id, params.delivery.courierId)).limit(1)
-  if (!courier) throw new GroomingOrderError('COURIER_NOT_FOUND', 'Pengantar tidak ditemukan')
-  if (!courier.isActive) throw new GroomingOrderError('COURIER_INACTIVE', `Pengantar ${courier.name} sudah dinonaktifkan`)
-  if (!courier.isCourier) throw new GroomingOrderError('COURIER_ROLE', `${courier.name} tidak terdaftar sebagai pengantar`)
-
   const [existing] = await tx
     .select({ id: serviceDeliveries.id })
     .from(serviceDeliveries).where(eq(serviceDeliveries.transactionId, params.transactionId)).limit(1)
@@ -198,7 +190,6 @@ export async function attachDeliveryInTx(
       transactionId: params.transactionId,
       transactionItemId: params.transactionItemId,
       customerId: params.customerId ?? null,
-      courierId: courier.id,
       address: null,
       isFreeShipping: free,
       status: DELIVERY_STATUS.SELESAI,
@@ -213,7 +204,6 @@ export async function attachDeliveryInTx(
     transactionId: params.transactionId,
     transactionItemId: params.transactionItemId,
     customerId: params.customerId,
-    courierId: courier.id,
     address: savedAddress,
     isFreeShipping: free,
   })
@@ -321,7 +311,7 @@ export interface GroomingOrderView {
   isPaid: boolean
   ticketPrintCount: number
   /** Delivery (antar-jemput) nota ini — null bila kucing diambil sendiri atau delivery-nya batal. */
-  delivery: { id: number; status: string; address: string; courier: { id: number; name: string }; fee: number } | null
+  delivery: { id: number; status: string; address: string; fee: number } | null
 }
 
 const debtRemainingSql = sql<number>`COALESCE((
@@ -329,7 +319,6 @@ const debtRemainingSql = sql<number>`COALESCE((
   WHERE cd.transaction_id = ${groomingOrders.transactionId} AND cd.status <> 'VOIDED'
 ), 0)::integer`
 
-const couriers = alias(groomers, 'couriers')
 const deliveryItems = alias(transactionItems, 'delivery_items')
 
 const viewSelect = {
@@ -361,8 +350,6 @@ const viewSelect = {
   deliveryId: serviceDeliveries.id,
   deliveryStatus: serviceDeliveries.status,
   deliveryAddress: serviceDeliveries.address,
-  courierId: couriers.id,
-  courierName: couriers.name,
   deliveryFee: deliveryItems.totalPrice,
 }
 
@@ -379,7 +366,6 @@ function baseQuery(executor: Tx | typeof db = db) {
       eq(serviceDeliveries.transactionId, groomingOrders.transactionId),
       ne(serviceDeliveries.status, DELIVERY_STATUS.DIBATALKAN),
     ))
-    .leftJoin(couriers, eq(couriers.id, serviceDeliveries.courierId))
     .leftJoin(groomingHolds, eq(groomingHolds.transactionId, groomingOrders.transactionId))
     .leftJoin(deliveryItems, eq(deliveryItems.id, serviceDeliveries.transactionItemId))
 }
@@ -407,12 +393,11 @@ function toView(r: ViewRow): GroomingOrderView {
     debtRemaining,
     isPaid: debtRemaining <= 0,
     ticketPrintCount: r.ticketPrintCount,
-    delivery: r.deliveryId != null && r.courierId != null
+    delivery: r.deliveryId != null
       ? {
           id: r.deliveryId,
           status: r.deliveryStatus ?? DELIVERY_STATUS.DIPROSES,
           address: r.deliveryAddress ?? '',
-          courier: { id: r.courierId, name: r.courierName ?? '' },
           fee: r.deliveryFee ?? 0,
         }
       : null,

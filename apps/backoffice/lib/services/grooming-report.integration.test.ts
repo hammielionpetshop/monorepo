@@ -99,7 +99,7 @@ describe('Riwayat Grooming & bonus (DB lokal)', () => {
     ])
     expect(rows[0].ticketNumber).toBe(`${trx.trxNumber}/1`)
     const d = (await deliveries()).find((x) => x.transactionId === trx.id)
-    expect(d).toMatchObject({ courierId: ujang, fee: 15000, netFee: 15000, bonus: 7500, status: 'DIPROSES' })
+    expect(d).toMatchObject({ courierKey: 'none', fee: 15000, netFee: 15000, bonus: 7500, status: 'DIPROSES' })
   })
 
   it('contoh owner: jasa 100 ribu didiskon jadi 80 ribu → bonus 8 ribu', async () => {
@@ -183,14 +183,24 @@ describe('Riwayat Grooming & bonus (DB lokal)', () => {
     // pakan 80.000 + ongkir 20.000 = 100.000; diskon nota 10.000 → ongkir bersih 18.000 → bonus 9.000
     const trx = await sale([{ productId: pakan, qty: 2, unitPrice: 40000 }, { productId: ongkir, qty: 20, unitPrice: 1000, delivery: { courierId: ujang } }], { discount: 10000 })
     const d = (await deliveries()).find((x) => x.transactionId === trx.id)
-    expect(d).toMatchObject({ kind: 'BARANG', courierId: ujang, fee: 20000, netFee: 18000, bonus: 9000, status: 'SELESAI', address: null })
+    expect(d).toMatchObject({ kind: 'BARANG', courierKey: 'none', fee: 20000, netFee: 18000, bonus: 9000, status: 'SELESAI', address: null })
     const g = (await deliveries()).find((x) => x.address != null)
     expect(g?.kind).toBe('GROOMING')
     const sum = summarizeGrooming([], d ? [d] : [])
-    expect(sum.byCourier.map((c) => [c.key, c.count, c.bonus])).toEqual([[String(ujang), 1, 9000]])
+    expect(sum.byCourier.map((c) => [c.key, c.count, c.bonus])).toEqual([['none', 1, 9000]])
+
+    // Kurir tahap 3: pengantar = karyawan HRIS yang memotret Terkirim di Antar Sendiri (view logistics.bo_courier_deliverers).
+    const [emp] = await db.execute<{ id: number }>(sql`insert into hris.employees (code, name, joined_on, bank_name, bank_account_number)
+      values (hris.next_employee_code(), ${`Rahmat ${run}`}, '2026-01-01', 'BCA', '1') returning id`)
+    const [trip] = await db.execute<{ id: number }>(sql`insert into logistics.self_trips (number, branch_id, kasir_branch_id, employee_id, account_id, pickup_photo_file_id)
+      values (${`AS-${run}`}, 1, 1, ${emp.id}, 1, gen_random_uuid()) returning id`)
+    await db.execute(sql`insert into logistics.self_trip_stops (trip_id, transaction_id, trx_number, destination_name, amount_at_start, status, photo_file_id, done_at, done_by_employee_id)
+      values (${trip.id}, ${trx.id}, 'TRX', 'Umum', 0, 'DELIVERED', gen_random_uuid(), now(), ${emp.id})`)
+    const delivered = (await deliveries()).find((x) => x.transactionId === trx.id)
+    expect(delivered).toMatchObject({ courierKey: `hris:${emp.id}`, courierName: `Rahmat ${run}` })
   })
 
-  it('gratis ongkir (antar barang & grooming): pengantar tercatat, bonus 0, nilai ongkir tercatat sebagai ditanggung toko', async () => {
+  it('gratis ongkir (antar barang & grooming): bonus 0, nilai ongkir tercatat sebagai ditanggung toko', async () => {
     // Gratis ongkir selalu bernilai ongkir standar (bawaan Rp 10.000 = qty 10 × Rp 1.000)
     const barang = await sale([{ productId: pakan, qty: 1, unitPrice: 40000 }, { productId: ongkir, qty: 10, unitPrice: 1000, delivery: { courierId: ujang, freeShipping: true } }])
     const groomGratis = await sale([groom(mochi, dedi), { productId: ongkir, qty: 10, unitPrice: 1000, delivery: { courierId: ujang, address: 'Jl. Mawar 1', freeShipping: true } }])
@@ -201,7 +211,7 @@ describe('Riwayat Grooming & bonus (DB lokal)', () => {
     expect(d2).toMatchObject({ kind: 'GROOMING', isFreeShipping: true, fee: 0, freeValue: 10000, bonus: 0, status: 'DIPROSES' })
     const sum = summarizeGrooming([], [d1!, d2!])
     expect(sum.delivery).toMatchObject({ count: 2, paidCount: 0, bonus: 0, freeCount: 2, freeTotal: 20000 })
-    expect(sum.byCourier.map((c) => [c.key, c.count, c.bonus])).toEqual([[String(ujang), 2, 0]])
+    expect(sum.byCourier.map((c) => [c.key, c.count, c.bonus])).toEqual([['none', 2, 0]])
     // groomer tetap dapat bonus penuh dari jasanya
     expect((await ofTrx(groomGratis.id))[0]).toMatchObject({ bonus: 10000 })
   })

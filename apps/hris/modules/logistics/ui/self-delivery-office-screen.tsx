@@ -66,19 +66,6 @@ export function SelfDeliveryOfficeScreen({ data }: { data: SelfDeliveryOfficeDat
       )}
       <p className="text-sm text-ink-muted">{HINTS[data.tab]}</p>
 
-      {data.unpaired.length > 0 && (
-        <Alert tone="warn">
-          <p className="font-medium">Pengantar di kasir belum dipasangkan ke karyawan</p>
-          <ul className="mt-1 text-sm">
-            {data.unpaired.map((u) => <li key={`${u.branch}-${u.name}`}>{u.name} · {u.branch} · {u.notes} nota menunggu diantar</li>)}
-          </ul>
-          <p className="mt-1 text-sm">
-            Nota mereka tetap bisa dibawa siapa pun di cabang (bertanda pengantar beda dengan kasir), tapi bonus ongkirnya tertahan.
-            {data.canPair && <> <Link href="/bonuses/pairings" className="text-brand underline">Pasangkan sekarang</Link></>}
-          </p>
-        </Alert>
-      )}
-
       {!data.trips.length ? <EmptyState title="Tidak ada perjalanan di bagian ini." /> : (
         <Card className="space-y-2">
           {data.trips.map((trip) => (

@@ -6,7 +6,7 @@ import { FreeShippingSettingError, getFreeShippingValue, setFreeShippingValue } 
 
 export const dynamic = 'force-dynamic'
 
-// Pengaturan nilai gratis ongkir — Owner/GM (izin yang sama dengan daftar Groomer & Pengantar).
+// Pengaturan nilai gratis ongkir — Owner/GM (izin yang sama dengan daftar Groomer).
 const schema = z.object({ value: z.number().int('Nilai harus angka rupiah bulat') })
 
 export async function GET() {

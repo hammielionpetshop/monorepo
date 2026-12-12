@@ -41,13 +41,12 @@ export default function DeliveryStep({
   const [options, setOptions] = useState<PosDeliveryOptions | null>(null)
   const [loadError, setLoadError] = useState('')
   const [courierMode, setCourierMode] = useState(initial?.method === 'BRANCH_COURIER')
-  const [courierId, setCourierId] = useState(initial?.method === 'BRANCH_COURIER' ? String(initial.courierId) : '')
   const [amountText, setAmountText] = useState(
     initial?.method === 'BRANCH_COURIER' && !initial.free ? String(initial.amount) : '',
   )
   const [free, setFree] = useState(initial?.method === 'BRANCH_COURIER' ? initial.free : false)
   const [error, setError] = useState('')
-  const courierSelectRef = useRef<HTMLSelectElement>(null)
+  const amountInputRef = useRef<HTMLInputElement>(null)
   const dialogRef = useRef<HTMLDivElement>(null)
 
   // Pindahkan kursor ke langkah ini saat dibuka (biasanya kursor masih di kotak cari produk),
@@ -55,7 +54,7 @@ export default function DeliveryStep({
   useEffect(() => {
     const active = document.activeElement
     if (active instanceof HTMLElement && !dialogRef.current?.contains(active)) active.blur()
-    if (!courierSelectRef.current) dialogRef.current?.focus()
+    if (!amountInputRef.current) dialogRef.current?.focus()
   }, [])
 
   useEffect(() => {
@@ -93,18 +92,13 @@ export default function DeliveryStep({
   function openCourier() {
     setError('')
     setCourierMode(true)
-    setTimeout(() => courierSelectRef.current?.focus(), 0)
+    setTimeout(() => amountInputRef.current?.focus(), 0)
   }
 
   function confirmCourier() {
     if (!options) return
     if (!options.ongkir || !unit) {
       setError('Produk Ongkos Kirim belum ada atau belum berharga di cabang ini. Minta Owner/GM mengisinya.')
-      return
-    }
-    const courier = options.couriers.find((c) => String(c.id) === courierId)
-    if (!courier) {
-      setError('Pilih siapa yang mengantar.')
       return
     }
     if (!free) {
@@ -114,7 +108,7 @@ export default function DeliveryStep({
         return
       }
     }
-    const choice = { method: 'BRANCH_COURIER' as const, courierId: courier.id, courierName: courier.name, amount: free ? 0 : amount, free }
+    const choice = { method: 'BRANCH_COURIER' as const, amount: free ? 0 : amount, free }
     try {
       onConfirm(choice, buildOngkirCartItem(options.ongkir, customerTier, choice, options.freeShippingValue))
     } catch (e) {
@@ -205,27 +199,10 @@ export default function DeliveryStep({
 
             {courierMode && (
               <div className="mt-4 space-y-3 rounded-xl border border-sky-300 bg-sky-50 px-3 py-3 dark:border-sky-800 dark:bg-sky-950/30">
-                <div>
-                  <label htmlFor="delivery-courier" className="mb-1 block text-xs font-semibold">Diantar siapa? *</label>
-                  {options.couriers.length === 0 ? (
-                    <p className="text-xs font-medium text-destructive">
-                      Belum ada pengantar terdaftar. Minta Owner/GM menambahkannya di Back Office → Pengaturan → Groomer &amp; Pengantar.
-                    </p>
-                  ) : (
-                    <select
-                      id="delivery-courier"
-                      ref={courierSelectRef}
-                      value={courierId}
-                      onChange={(e) => setCourierId(e.target.value)}
-                      className="w-full min-h-[40px] rounded-lg border border-input bg-background px-3 text-sm"
-                    >
-                      <option value="">-- Pilih pengantar --</option>
-                      {options.couriers.map((c) => (
-                        <option key={c.id} value={c.id}>{c.name}</option>
-                      ))}
-                    </select>
-                  )}
-                </div>
+                <p className="text-xs">
+                  Pengantar tidak dipilih di kasir. Siapa pun karyawan cabang boleh mengantar: <b>pengantar klaim bonus di
+                  HRIS</b> (Logistik › Antar Sendiri, Foto 1 saat membawa barang). <NewBadge feature="fitur/kurir-klaim-di-hris" />
+                </p>
 
                 <div>
                   <p className="mb-1 text-xs font-semibold">Ongkos kirim *</p>
@@ -244,6 +221,7 @@ export default function DeliveryStep({
                       </button>
                     ))}
                     <input
+                      ref={amountInputRef}
                       inputMode="numeric"
                       disabled={free}
                       value={free ? '' : amountText}

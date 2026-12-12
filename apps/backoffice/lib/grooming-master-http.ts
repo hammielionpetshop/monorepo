@@ -50,3 +50,7 @@ export const newOwnerSchema = z.object({
   name: text('Nama pemilik', 100),
   phone: text('Nomor telepon pemilik', 20),
 })
+
+/** Groomer tidak lagi diatur di Back Office (kurir tahap 4). */
+export const GROOMER_FROM_HRIS_MESSAGE =
+  'Groomer sekarang diatur di HRIS: Data Karyawan › buka karyawannya › Izin tugas lapangan › Groomer.'

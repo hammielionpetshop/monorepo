@@ -12,12 +12,13 @@ function PersonLink({ id, name, canOpen }: { id: number; name: string; canOpen: 
   return canOpen ? <Link href={`/employees/${id}`} className="font-medium text-brand-700 hover:underline">{name}</Link> : <>{name}</>;
 }
 
-function Permits({ permits }: { permits: { DRIVE: boolean; ASSIST: boolean } }) {
-  if (!permits.DRIVE && !permits.ASSIST) return <span className="text-ink-muted">—</span>;
+function Permits({ permits }: { permits: { DRIVE: boolean; ASSIST: boolean; GROOM: boolean } }) {
+  if (!permits.DRIVE && !permits.ASSIST && !permits.GROOM) return <span className="text-ink-muted">—</span>;
   return (
     <span className="flex flex-wrap justify-end gap-1 md:justify-start">
       {permits.DRIVE && <Badge>Menyetir</Badge>}
       {permits.ASSIST && <Badge>Kenek</Badge>}
+      {permits.GROOM && <Badge>Groomer</Badge>}
     </span>
   );
 }
