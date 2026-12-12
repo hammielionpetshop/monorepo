@@ -1,7 +1,8 @@
 import { sql } from 'drizzle-orm';
 import { db } from '@/lib/db';
-import { noteItemRef, type NoteItemKind, type NoteItemOption } from '../rules/report-items';
-import type { Executor } from './data';
+import type { Actor, ServiceResult } from '@/modules/access';
+import { PRODUCT_SEARCH_MIN, noteItemRef, type NoteItemKind, type NoteItemOption, type ProductSuggestion } from '../rules/report-items';
+import { FORBIDDEN, fail, type Executor } from './data';
 
 export type NoteSource = { kind: NoteItemKind; docId: number; number: string };
 
@@ -32,4 +33,20 @@ export async function visitNoteItems(visitId: number, executor: Executor = db): 
     select n.kind, n.doc_id, n.number from logistics.trip_visit_notes l join logistics.delivery_notes n on n.id = l.note_id
     where l.visit_id = ${visitId} order by l.id`);
   return noteItemsOf(notes.map((n) => ({ kind: n.kind, docId: Number(n.doc_id), number: n.number })), executor);
+}
+
+/**
+ * Saran nama barang yang tidak ada di nota (laporan masalah, owner 2026-12-12): cari ≥ 2 huruf nama atau kode di daftar
+ * produk kasir aktif, satu baris per satuan, supaya nama dan satuan yang dilaporkan sama dengan Master Produk.
+ */
+export async function suggestReportProducts(actor: Actor | null, query: string): Promise<ServiceResult<ProductSuggestion[]>> {
+  if (!actor) return fail(403, FORBIDDEN);
+  const q = query.trim().slice(0, 80);
+  if (q.length < PRODUCT_SEARCH_MIN) return { ok: true, data: [] };
+  const like = `%${q.replace(/[%_\\]/g, (c) => `\\${c}`)}%`;
+  const rows = await db.execute<{ product_id: number; name: string; uom_name: string }>(sql`
+    select p.id as product_id, p.name, u.uom_name from hris.pos_products p join hris.pos_product_units u on u.product_id = p.id
+    where p.id in (select id from hris.pos_products where active and (name ilike ${like} or sku ilike ${like}) order by name limit 12)
+    order by p.name, u.is_base desc, u.uom_name`);
+  return { ok: true, data: rows.map((r) => ({ productId: Number(r.product_id), name: r.name, unit: r.uom_name.slice(0, 20) })) };
 }

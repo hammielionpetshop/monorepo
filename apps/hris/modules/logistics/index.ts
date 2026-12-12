@@ -138,6 +138,7 @@ export {
   finishSelfTrip, openSelfPhoto, receiveSelfCash, runningSelfTripNumber, selfTripAtClockOut, selfTripReminderAtClockIn, selfCashWaitingCount, selfDeliveryMenuVisible, selfDeliveryPhotoGaps,
   selfDeliveryScreen, selfStopOutcome, startSelfTrip, type SelfDeliveryScreenData, type SelfStopInput, type SelfStopView, type SelfTask, type SelfTripView,
 } from './server/self-delivery';
+export { suggestReportProducts } from './server/note-items';
 export { proposeFromSelfStop } from './server/store-points';
 export { SelfDeliveryScreen } from './ui/self-delivery-screen';
 export { OFFICE_TABS, officeTab, type OfficeTab } from './rules/self-delivery-office';
