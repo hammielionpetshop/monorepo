@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation';
 import { PageHeader } from '@/components/ui/surface';
-import { requirePageAction } from '@/lib/authz';
+import { getRequestActor, requirePageAction } from '@/lib/authz';
 import { NoAccess } from '@/modules/access';
 import { PostponeForm, postponeFormScreen } from '@/modules/advances';
 
@@ -10,7 +10,9 @@ export const dynamic = 'force-dynamic';
 export default async function PostponePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!/^\d+$/.test(id)) notFound();
-  const actor = await requirePageAction('profile.view');
+  // Data milik sendiri: target = diri sendiri, supaya hak "Lihat profil" lingkup diri sendiri lolos.
+  const { actor: me } = await getRequestActor();
+  const actor = await requirePageAction('profile.view', { personId: me?.personId });
   if (!actor) return <NoAccess />;
   const data = await postponeFormScreen(actor, Number(id));
   if (!data) notFound();

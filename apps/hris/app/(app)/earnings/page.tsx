@@ -1,6 +1,6 @@
 import { NewBadge } from '@/components/ui/new-badge';
 import { Card, EmptyState, PageHeader } from '@/components/ui/surface';
-import { requirePageAction } from '@/lib/authz';
+import { getRequestActor, requirePageAction } from '@/lib/authz';
 import { NoAccess } from '@/modules/access';
 import { SettingsGuideButton } from '@/modules/guides';
 import { MY_PAY_TABS, MyPayScreen, MyUnloadingCard, myPayScreen, myUnloadingScreen, type MyPayTab } from '@/modules/payroll';
@@ -9,7 +9,9 @@ export const dynamic = 'force-dynamic';
 
 // GAJ-L39 Pendapatan Saya (spec L4g-1 §3.1). Hanya data orangnya sendiri.
 export default async function MyPayPage({ searchParams }: { searchParams: Promise<{ periode?: string; tab?: string }> }) {
-  const actor = await requirePageAction('profile.view');
+  // Data milik sendiri: target = diri sendiri, supaya hak "Lihat profil" lingkup diri sendiri lolos.
+  const { actor: me } = await getRequestActor();
+  const actor = await requirePageAction('profile.view', { personId: me?.personId });
   if (!actor) return <NoAccess />;
   const q = await searchParams;
   const tab = (MY_PAY_TABS.some((t) => t.key === q.tab) ? q.tab : 'ringkasan') as MyPayTab;

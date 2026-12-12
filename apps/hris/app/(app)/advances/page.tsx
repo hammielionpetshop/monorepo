@@ -1,5 +1,5 @@
 import { PageHeader } from '@/components/ui/surface';
-import { requirePageAction } from '@/lib/authz';
+import { getRequestActor, requirePageAction } from '@/lib/authz';
 import { NoAccess } from '@/modules/access';
 import { MyAdvancesScreen, myAdvancesScreen } from '@/modules/advances';
 
@@ -7,7 +7,9 @@ export const dynamic = 'force-dynamic';
 
 // DRV-L23 Kasbon Saya (spec L5 §4). Hanya kasbon orangnya sendiri.
 export default async function MyAdvancesPage() {
-  const actor = await requirePageAction('profile.view');
+  // Data milik sendiri: target = diri sendiri, supaya hak "Lihat profil" lingkup diri sendiri lolos.
+  const { actor: me } = await getRequestActor();
+  const actor = await requirePageAction('profile.view', { personId: me?.personId });
   if (!actor) return <NoAccess />;
   const data = await myAdvancesScreen(actor);
   if (!data) return <NoAccess />;
