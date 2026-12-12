@@ -92,3 +92,7 @@ Keputusan owner: karyawan **mengetik sendiri** bagian depan email (ada usulan da
 3. Ketik email baru yang benar (atau klik usulan dari nama) → muncul kotak kuning peringatan → Kirim pengajuan.
 4. Masuk sebagai HR › setujui → pesan "Masuk HRIS dan kasir sekarang memakai …".
 5. Keluar, lalu masuk HRIS dengan email LAMA → gagal; dengan email BARU + password lama → berhasil. Ulangi di kasir (Backoffice) staging.
+
+## Rilis
+
+HRIS 1.33.0 + Backoffice 1.107.164 (`release/hris-foto-profil`, 2026-12-12), Tahap 1–4 sekaligus, tanpa migrasi. Kandidat staging 6d9603fd. Owner 2026-12-12: "ok rilis" (hasil uji staging tidak dirinci). Tanda Baru `fitur/foto-profil`, `fitur/ganti-foto-sendiri`, `fitur/ganti-email-login` bertanggal 2026-12-12 (= tanggal rilis produksi).

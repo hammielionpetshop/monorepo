@@ -2,6 +2,16 @@
 
 # Changelog
 
+## [1.107.165] - 2026-12-12
+
+### Changed
+- **Riwayat Pelunasan: nomor Nota Asal dibuka sebagai jendela, bukan tab baru.** Klik nomor nota sekarang memunculkan jendela isi nota di atas halaman Riwayat Pelunasan; tutup jendelanya untuk kembali ke daftar (filter tidak hilang). Jendela ini hanya untuk melihat: tombol Ubah/Pilih cara kirim tidak ditampilkan, tombol cetak/unduh tetap ada. Halaman ini belum punya Panduan, jadi tidak ada Panduan yang diperbarui.
+
+## [1.107.164] - 2026-12-12
+
+### Changed
+- **Nama pengguna kasir ikut nama karyawan di HRIS.** Bila nama karyawan diganti di HRIS (pengajuan Ubah data diri disetujui HR, atau HR mengganti langsung), nama yang tampil di kasir ikut berganti otomatis. Username login, role, dan cabang tidak berubah.
+
 ## [1.107.163] - 2026-12-11
 
 ### Added

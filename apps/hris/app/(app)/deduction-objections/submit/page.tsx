@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation';
 import { PageHeader } from '@/components/ui/surface';
-import { requirePageAction } from '@/lib/authz';
+import { getRequestActor, requirePageAction } from '@/lib/authz';
 import { NoAccess } from '@/modules/access';
 import { ObjectionForm, objectionFormScreen } from '@/modules/payroll';
 
@@ -8,7 +8,9 @@ export const dynamic = 'force-dynamic';
 
 // GAJ-L18 Keberatan Potongan, dari pemberitahuan potongan. Hanya potongan atas nama sendiri.
 export default async function ObjectionPage({ searchParams }: { searchParams: Promise<{ jenis?: string; id?: string }> }) {
-  const actor = await requirePageAction('profile.view');
+  // Data milik sendiri: target = diri sendiri, supaya hak "Lihat profil" lingkup diri sendiri lolos.
+  const { actor: me } = await getRequestActor();
+  const actor = await requirePageAction('profile.view', { personId: me?.personId });
   if (!actor) return <NoAccess />;
   const q = await searchParams;
   if (!q.id || !/^\d+$/.test(q.id)) notFound();
