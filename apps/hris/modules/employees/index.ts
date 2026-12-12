@@ -19,7 +19,7 @@ export { NewEmployeeForm } from './ui/new-employee-form';
 export { PromotionScreen } from './ui/promotion-screen';
 export { ProfileScreen } from './ui/profile-screen';
 export { PhotoHistoryCard } from './ui/photo-history-card';
-export { appliedNameChange, identityChangeHandler, ownIdentityValues } from './server/identity-change';
+export { appliedNameChange, identityChangeHandler, ownIdentityValues, ownLoginEmail } from './server/identity-change';
 export { IDENTITY_FIELDS, IDENTITY_LABELS, GENDER_LABELS, type IdentityField } from './rules/fields';
 export { IdentityChangeForm } from './ui/identity-change-form';
 export { bankAccountsOf, placementHistory, type BankAccount } from './server/data';

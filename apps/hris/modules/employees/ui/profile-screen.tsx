@@ -84,7 +84,7 @@ function PasswordCard() {
 export type IdentityRequestState = { canRequest: boolean; pendingId: number | null };
 
 /** KAR-L10 Profil saya + KAR-L11 Ubah kontak. Data identitas diubah lewat pengajuan ke HR (KAR-66, L2f-1). */
-export function ProfileScreen({ profile, identity }: { profile: OwnProfile; identity: IdentityRequestState }) {
+export function ProfileScreen({ profile, identity, loginEmail }: { profile: OwnProfile; identity: IdentityRequestState; loginEmail: string | null }) {
   const { summary, person } = profile;
   const [form, setForm] = useState<Record<ContactField, string> | null>(null);
   const [showHistory, setShowHistory] = useState(false);
@@ -167,6 +167,9 @@ export function ProfileScreen({ profile, identity }: { profile: OwnProfile; iden
           </div>
           <dl className="divide-y divide-line">
             <Row label="Nama">{person.name}</Row>
+            <Row label="Email login">
+              {loginEmail && <span className="inline-flex items-center gap-2"><NewBadge feature="fitur/ganti-email-login" />{loginEmail}</span>}
+            </Row>
             <Row label="NIK">{person.nationalId}</Row>
             <Row label="Tanggal lahir"><LongDate value={person.birthDate} /></Row>
             <Row label="Jenis kelamin">{person.gender ? GENDER_LABELS[person.gender] : null}</Row>
@@ -175,7 +178,7 @@ export function ProfileScreen({ profile, identity }: { profile: OwnProfile; iden
           <p className="mt-2 text-xs text-ink-muted">
             {identity.pendingId
               ? 'Ada perubahan yang menunggu HR. Data di atas tetap dipakai sampai disetujui.'
-              : 'Nama salah ketik, tanggal lahir, jenis kelamin, atau rekening keliru? Klik Ajukan perubahan — berlaku setelah disetujui HR. Nama baru ikut dipakai di aplikasi kasir.'}
+              : 'Nama atau email login salah ketik, tanggal lahir, jenis kelamin, atau rekening keliru? Klik Ajukan perubahan — berlaku setelah disetujui HR. Nama baru ikut dipakai di aplikasi kasir; email login baru dipakai masuk HRIS dan kasir.'}
           </p>
         </Card>
 
