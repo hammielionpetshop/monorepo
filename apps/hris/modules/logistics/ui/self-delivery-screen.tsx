@@ -97,7 +97,7 @@ export function SelfDeliveryScreen({ data }: { data: SelfDeliveryScreenData }) {
     );
   }
 
-  const all = [...data.tasks.mine, ...data.tasks.others];
+  const all = data.tasks;
   const toggle = (id: number) => setPicked((list) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]));
   const wait = data.lastStageAt ? new Date(new Date(data.lastStageAt).getTime() + data.minMinutes * 60_000) : null;
 
@@ -170,9 +170,8 @@ export function SelfDeliveryScreen({ data }: { data: SelfDeliveryScreenData }) {
           {!data.onDuty && <Alert tone="warn">Absen masuk dulu. Mulai antar hanya bisa sesudah absen masuk dan sebelum absen pulang.</Alert>}
           {!all.length ? <EmptyState title="Tidak ada nota kurir yang menunggu diantar." /> : (
             <>
-              <TaskList title="Untuk Anda" tasks={data.tasks.mine} picked={picked} toggle={toggle} />
-              <TaskList title="Nota kurir lain di cabang ini" hint="Pengantar di kasir orang lain atau belum dipasangkan. Bila Anda yang mengantar, nota ditandai pengantar beda dengan kasir; bonus ongkir tetap mengikuti kasir."
-                tasks={data.tasks.others} picked={picked} toggle={toggle} />
+              <TaskList tasks={all} picked={picked} toggle={toggle}
+                hint="Siapa pun karyawan cabang boleh mengantar. Bonus ongkir untuk yang memotret Terkirim (Foto 2) di rumah pelanggan." />
               <Button block className="min-h-12" disabled={!picked.length || !data.onDuty || picked.length > SELF_MAX_STOPS}
                 onClick={() => setStep({ kind: 'start', tasks: all.filter((t) => picked.includes(t.transactionId)) })}>
                 Mulai antar ({picked.length} nota) · Foto 1
@@ -248,12 +247,11 @@ function StopHead({ stop }: { stop: SelfStopView }) {
   );
 }
 
-function TaskList({ title, hint, tasks, picked, toggle }: { title: string; hint?: string; tasks: SelfTask[]; picked: number[]; toggle: (id: number) => void }) {
+function TaskList({ hint, tasks, picked, toggle }: { hint?: string; tasks: SelfTask[]; picked: number[]; toggle: (id: number) => void }) {
   if (!tasks.length) return null;
   return (
     <div className="space-y-2">
-      <p className="text-sm font-medium">{title}</p>
-      {hint && <p className="text-xs text-ink-muted">{hint}</p>}
+      {hint && <p className="text-xs text-ink-muted">{hint} <NewBadge feature="fitur/kurir-bonus-foto" /></p>}
       <ul className="space-y-1">
         {tasks.map((t) => (
           <li key={t.transactionId}>
@@ -262,7 +260,7 @@ function TaskList({ title, hint, tasks, picked, toggle }: { title: string; hint?
               <span className="min-w-0 flex-1 text-sm">
                 <span className="font-medium">{t.destination}</span>
                 <span className="block text-xs text-ink-muted tabular-nums">
-                  {t.trxNumber} · {t.trxOn} {t.at} · {rupiah(t.amount)} · kasir: {t.courier}{t.tomorrowCount ? ` · pernah Kirim Besok ×${t.tomorrowCount}` : ''}
+                  {t.trxNumber} · {t.trxOn} {t.at} · {rupiah(t.amount)}{t.tomorrowCount ? ` · pernah Kirim Besok ×${t.tomorrowCount}` : ''}
                 </span>
                 {t.address && <span className="block text-xs text-ink-muted">{t.address}</span>}
               </span>

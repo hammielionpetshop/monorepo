@@ -32,11 +32,11 @@ export default function OngkirClient({
   const [billing, setBilling] = useState<'ALL' | 'CHARGED' | 'FREE'>('ALL')
 
   const couriers = useMemo(() => {
-    const map = new Map<number, string>()
-    for (const r of rows) map.set(r.courierId, r.courierName)
+    const map = new Map<string, string>()
+    for (const r of rows) map.set(r.courierKey, r.courierName)
     return [...map.entries()].sort((a, b) => a[1].localeCompare(b[1]))
   }, [rows])
-  const shown = filterOngkirRows(rows, courierId ? Number(courierId) : null, billing)
+  const shown = filterOngkirRows(rows, courierId || null, billing)
   const summary = summarizeOngkir(shown)
 
   function applyDates() {
@@ -52,7 +52,7 @@ export default function OngkirClient({
         </h1>
         <p className="text-xs text-muted-foreground">
           Semua ongkos kirim dan pengantarnya di cabang ini, termasuk antar-jemput grooming. Kiriman truk Gudang tidak ada di sini
-          (tanpa ongkir).
+          (tanpa ongkir). Pengantar = karyawan yang mengantar di HRIS (Antar Sendiri); belum diantar = belum ada namanya.
         </p>
       </div>
 

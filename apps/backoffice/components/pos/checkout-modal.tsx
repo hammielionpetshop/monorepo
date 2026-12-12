@@ -154,8 +154,9 @@ export default function CheckoutModal({
 
   const { isOnline, status: connectionStatus, reportFailure } = useConnection()
 
-  // Ongkir dari daftar produk (antar barang) wajib memilih pengantar internal — bonus 50% ongkir
-  // (spec jasa grooming butir 28–31). Baris ongkir delivery dari tab Grooming sudah membawa datanya.
+  // Ongkir dari daftar produk (antar barang) = diantar kurir cabang. Pengantar tidak dipilih kasir (kurir tahap 3):
+  // yang mengantar dicatat HRIS Antar Sendiri dan mendapat bonus ongkir. Baris ongkir delivery dari tab Grooming sudah
+  // membawa datanya.
   const plainOngkirLines = cartItems.filter((i) => isOngkirItem(i) && !i.delivery)
   const needsCourier = plainOngkirLines.length > 0
   const courierProblem = !needsCourier
@@ -165,28 +166,9 @@ export default function CheckoutModal({
       : cartItems.some((i) => i.grooming || i.delivery)
         ? 'Nota ini berisi grooming: ongkos kirimnya diatur dari tab Grooming (pilihan Delivery). Hapus baris ongkir ini dari keranjang.'
         : null
-  const [couriers, setCouriers] = useState<{ id: number; name: string }[] | null>(null)
   const presetCourier = deliveryChoice?.method === 'BRANCH_COURIER' ? deliveryChoice : null
-  const [courierId, setCourierId] = useState(presetCourier ? String(presetCourier.courierId) : '')
   // Nilai gratis ongkir (ongkir standar dari Pengaturan) — null = belum termuat / gagal.
   const [freeShippingValue, setFreeShippingValue] = useState<number | null>(null)
-  useEffect(() => {
-    if (!needsCourier || couriers) return
-    let cancelled = false
-    fetch('/api/bo/groomers?active=1&role=courier')
-      .then((res) => (res.ok ? res.json() : []))
-      .then((list: { id: number; name: string }[]) => {
-        if (!cancelled) setCouriers(list.map((c) => ({ id: c.id, name: c.name })))
-      })
-      .catch(() => {
-        if (!cancelled) setCouriers([])
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [needsCourier, couriers])
-  // Sengaja efek terpisah: dulu satu efek dengan daftar kurir, sehingga bila daftar kurir
-  // tiba duluan efeknya dibersihkan dan jawaban nilai gratis ongkir dibuang (acak).
   useEffect(() => {
     if (!needsCourier || freeShippingValue != null) return
     let cancelled = false
@@ -200,7 +182,6 @@ export default function CheckoutModal({
       cancelled = true
     }
   }, [needsCourier, freeShippingValue])
-  const courierPicked = !needsCourier || (courierId !== '' && courierProblem === null)
 
   // Gratis ongkir (kasir yang menentukan): baris ongkir tetap tercatat nilainya tetapi dipotong
   // penuh — pelanggan tidak membayar, pengantar tidak dapat bonus. Tidak dicentang = tertagih.
@@ -220,12 +201,12 @@ export default function CheckoutModal({
       }
     }
   }
-  // Baris yang benar-benar disimpan & dicetak: baris ongkir membawa pengantar (dan potongan bila gratis).
-  const items: CartItem[] = ongkirLine && courierId
+  // Baris yang benar-benar disimpan & dicetak: baris ongkir membawa penanda antar (dan potongan bila gratis).
+  const items: CartItem[] = ongkirLine
     ? cartItems.map((i) => i === ongkirLine
       ? {
           ...(freeLine ?? i),
-          delivery: { courierId: Number(courierId), ...(freeLine ? { freeShipping: true } : {}) },
+          delivery: freeLine ? { freeShipping: true } : {},
         }
       : i)
     : cartItems
@@ -341,7 +322,7 @@ export default function CheckoutModal({
   }, [selectedPaymentMethodId, isCash, isDebt, netTotalNum])
 
   const isAmountValid = amountPaidBig.gte(netTotalBig)
-  const courierReady = courierPicked && freeShippingError === null
+  const courierReady = courierProblem === null && freeShippingError === null
   const canSubmit = loading || !isOnline || !courierReady
     ? false
     : splitMode
@@ -869,7 +850,7 @@ export default function CheckoutModal({
                   ? 'Ambil sendiri'
                   : deliveryChoice.method === 'TRUCK'
                     ? 'Dikirim truk Gudang (gratis ongkir)'
-                    : `Kurir: ${deliveryChoice.courierName}`}
+                    : 'Diantar kurir cabang'}
               </b>
               {deliveryChoice.method === 'BRANCH_COURIER' && (
                 <span className="text-muted-foreground">
@@ -896,29 +877,15 @@ export default function CheckoutModal({
 
         {needsCourier && !presetCourier && (
           <div className="mb-3 rounded-xl border border-sky-300 dark:border-sky-800 bg-sky-50 dark:bg-sky-950/30 px-3 py-2.5">
-            <label htmlFor="checkout-courier" className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-sky-900 dark:text-sky-100">
-              Ada ongkos kirim — siapa yang mengantar? * <NewBadge feature="fitur/antar-barang-pengantar" />
-            </label>
+            <p className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-sky-900 dark:text-sky-100">
+              Ada ongkos kirim — diantar kurir cabang <NewBadge feature="fitur/kurir-klaim-di-hris" />
+            </p>
             {courierProblem ? (
               <p className="text-xs font-medium text-destructive">{courierProblem}</p>
-            ) : couriers === null ? (
-              <p className="text-xs text-muted-foreground">Memuat daftar pengantar…</p>
-            ) : couriers.length === 0 ? (
-              <p className="text-xs font-medium text-destructive">
-                Belum ada pengantar terdaftar. Minta Owner/GM menambahkannya di Back Office → Pengaturan → Groomer &amp; Pengantar.
-              </p>
             ) : (
-              <select
-                id="checkout-courier"
-                value={courierId}
-                onChange={(e) => setCourierId(e.target.value)}
-                className="w-full min-h-[40px] rounded-lg border border-input bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
-              >
-                <option value="">-- Pilih pengantar --</option>
-                {couriers.map((c) => (
-                  <option key={c.id} value={c.id}>{c.name}</option>
-                ))}
-              </select>
+              <p className="text-xs text-sky-900 dark:text-sky-100">
+                Pengantar tidak dipilih di kasir: <b>pengantar klaim bonus di HRIS</b> (Logistik › Antar Sendiri).
+              </p>
             )}
             {!courierProblem && ongkirLine && (
               <label className="mt-2 flex items-start gap-2 text-xs text-sky-900 dark:text-sky-100">

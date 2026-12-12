@@ -41,7 +41,7 @@ async function grooming(groomerId: number, lineTotal: number, opts: { payable?: 
     values (${kasirBranch}, ${n.trxId}, ${n.itemId}, ${groomerId}, ${picked ? 'DIAMBIL' : 'DIKERJAKAN'}, ${picked}) returning id`;
   return { ...n, id: Number(row.id) };
 }
-async function delivery(courierId: number, lineTotal: number, free = false) {
+async function delivery(courierId: number | null, lineTotal: number, free = false) {
   const n = await nota(lineTotal);
   const [row] = await sql`insert into petshop.service_deliveries (branch_id, transaction_id, transaction_item_id, courier_id, address, is_free_shipping, status)
     values (${kasirBranch}, ${n.trxId}, ${n.itemId}, ${courierId}, 'Jl. Melati', ${free}, 'SELESAI') returning id`;
@@ -208,6 +208,27 @@ describe.skipIf(!ADMIN_URL)('L4d-1: Buku Bonus grooming dan ongkir', () => {
     expect(await bonus.rejectOrCancelBonus(hr, row.id, 'Pengantar salah ketik di kasir', noAnnounce)).toMatchObject({ ok: true });
     await sql`update petshop.service_deliveries set status = 'DIBATALKAN' where id = ${row.pos_ref_id}`;
     expect(await bonus.syncBonuses()).toMatchObject({ created: 0, cancelled: 0, flagged: 0 });
+  });
+
+  it('kurir tahap 3: ongkir tanpa pengantar kasir menunggu Terkirim, lalu bonus ke yang memotret Foto 2 (bukan pasangan)', async () => {
+    const d = await delivery(null, 20_000);
+    const first = await bonus.syncBonuses();
+    expect(first).toMatchObject({ undelivered: 1, created: 0 });
+    expect((await sql`select 1 from hris.bonus_entries where kind = 'DELIVERY' and pos_ref_id = ${d.id}`)).toHaveLength(0);
+    // Kirim Besok belum menentukan penerima; Terkirim (Foto 2) oleh Sari (Groomer, bukan pengantar kasir) yang menentukan.
+    const [trip] = await sql`insert into logistics.self_trips (number, branch_id, kasir_branch_id, employee_id, account_id, pickup_photo_file_id)
+      values ('AS-UJI-1', 1, ${kasirBranch}, ${ids.sari}, ${ids.sari + 1000}, gen_random_uuid()) returning id`;
+    await sql`insert into logistics.self_trip_stops (trip_id, transaction_id, trx_number, destination_name, amount_at_start, status, reason_code, reason_text, photo_file_id, done_at, done_by_employee_id)
+      values (${trip.id}, ${d.trxId}, 'TRX-UJI', 'Bu Ani', 20000, 'TOMORROW', 'CLOSED', 'Toko tutup', gen_random_uuid(), now(), ${ids.dodi})`;
+    expect(await bonus.syncBonuses()).toMatchObject({ undelivered: 1, created: 0 });
+    await sql`insert into logistics.self_trip_stops (trip_id, transaction_id, trx_number, destination_name, amount_at_start, status, photo_file_id, done_at, done_by_employee_id)
+      values (${trip.id}, ${d.trxId}, 'TRX-UJI', 'Bu Ani', 20000, 'DELIVERED', gen_random_uuid(), now(), ${ids.sari})`;
+    expect(await bonus.syncBonuses()).toMatchObject({ undelivered: 0, created: 1 });
+    const [row] = await sql`select employee_id, amount, status, pos_groomer_id from hris.bonus_entries where kind = 'DELIVERY' and pos_ref_id = ${d.id}`;
+    expect(row).toMatchObject({ employee_id: ids.sari, amount: 10_000, status: 'APPROVED', pos_groomer_id: null });
+    // Tidak masuk daftar "Belum dipasangkan".
+    const screen = await bonus.bonusApprovalScreen(await actorOf(ids.owner), { period: PERIOD });
+    expect(screen!.unpaired.every((u) => u.posGroomerId != null)).toBe(true);
   });
 
   it('Ditahan menjadi Menunggu sesudah jabatan penerima diubah (mulai tanggal 26)', async () => {

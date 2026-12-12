@@ -54,7 +54,7 @@ export default async function OngkirReportPage({
   const startRaw = isCalendarDay(params.startDate) ? (params.startDate as string) : `${endDate.slice(0, 8)}01`
   const startDate = startRaw <= endDate ? startRaw : endDate
   const branchId = isGlobal && /^\d+$/.test(params.branchId ?? '') ? Number(params.branchId) : undefined
-  const courierId = /^\d+$/.test(params.courierId ?? '') ? Number(params.courierId) : undefined
+  const courierId = /^(pos|hris):\d+$|^none$/.test(params.courierId ?? '') ? params.courierId : undefined
   const billing = params.billing === 'CHARGED' || params.billing === 'FREE' ? params.billing : ''
 
   let all: DeliveryHistoryRow[] = []
@@ -77,10 +77,10 @@ export default async function OngkirReportPage({
     error = 'Terjadi kesalahan saat mengambil riwayat ongkir'
   }
 
-  const couriers = [...new Map(all.map((d) => [d.courierId, d.courierName])).entries()].sort((a, b) => a[1].localeCompare(b[1]))
+  const couriers = [...new Map(all.map((d) => [d.courierKey, d.courierName])).entries()].sort((a, b) => a[1].localeCompare(b[1]))
   const rows = all.filter(
     (d) =>
-      (courierId == null || d.courierId === courierId) &&
+      (courierId == null || d.courierKey === courierId) &&
       (billing === '' || (billing === 'FREE' ? d.isFreeShipping : !d.isFreeShipping)),
   )
   const summary = summarizeGrooming([], rows)
@@ -95,6 +95,8 @@ export default async function OngkirReportPage({
           {isGlobal ? 'Semua cabang. ' : 'Cabang Anda. '}
           Semua ongkos kirim beserta pengantarnya (antar barang dari kasir dan antar-jemput grooming). Bonus pengantar 50% dari ongkir
           sesudah diskon; gratis ongkir dan yang dibatalkan tanpa bonus. Kiriman truk Gudang tidak ada di sini (tanpa ongkir).
+          Pengantar = karyawan yang benar-benar mengantar di HRIS (Logistik › Antar Sendiri); nota lama memakai pilihan kasir.
+          Bonus resmi dihitung di HRIS › Bonus.
         </p>
       </div>
 
@@ -120,7 +122,7 @@ export default async function OngkirReportPage({
         )}
         <div>
           <label className="mb-1 block text-xs text-muted-foreground">Pengantar</label>
-          <select name="courierId" defaultValue={courierId ? String(courierId) : ''} className={input}>
+          <select name="courierId" defaultValue={courierId ?? ''} className={input}>
             <option value="">Semua</option>
             {couriers.map(([id, name]) => (
               <option key={id} value={id}>{name}</option>

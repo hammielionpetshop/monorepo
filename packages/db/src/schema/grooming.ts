@@ -134,7 +134,9 @@ export const serviceDeliveries = petshop.table('service_deliveries', {
   transactionId: integer('transaction_id').references(() => transactions.id).notNull(),
   transactionItemId: integer('transaction_item_id').references(() => transactionItems.id).notNull(),
   customerId: integer('customer_id').references(() => customers.id),
-  courierId: integer('courier_id').references(() => groomers.id).notNull(),
+  // Pengantar pilihan kasir (nota lama). Sejak kurir tahap 3 (migrasi 0092) kosong: yang mengantar dicatat HRIS
+  // (Antar Sendiri, view logistics.bo_courier_deliverers).
+  courierId: integer('courier_id').references(() => groomers.id),
   // Alamat delivery grooming (disalin juga ke data pelanggan). Kosong = antar barang.
   address: text('address'),
   // Gratis ongkir (migrasi 0042): baris ongkir dipotong penuh (pelanggan tidak bayar), tanpa bonus.

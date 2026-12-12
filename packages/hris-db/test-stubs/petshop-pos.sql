@@ -22,7 +22,7 @@ CREATE TABLE IF NOT EXISTS petshop.grooming_orders (
 );
 CREATE TABLE IF NOT EXISTS petshop.grooming_groomer_changes (id serial PRIMARY KEY, grooming_order_id integer NOT NULL);
 CREATE TABLE IF NOT EXISTS petshop.service_deliveries (
-  id serial PRIMARY KEY, branch_id integer NOT NULL, transaction_id integer NOT NULL, transaction_item_id integer NOT NULL, courier_id integer NOT NULL,
+  id serial PRIMARY KEY, branch_id integer NOT NULL, transaction_id integer NOT NULL, transaction_item_id integer NOT NULL, courier_id integer,
   address text, is_free_shipping boolean NOT NULL DEFAULT false, status varchar(20) NOT NULL DEFAULT 'DIPROSES'
 );
 -- L8a (migrasi hris 0036): produk, satuan, dan supplier untuk view pos_products, pos_product_units, pos_suppliers.

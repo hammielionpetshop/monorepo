@@ -6,3 +6,6 @@
 - Antar Sendiri › kantor: calon PJ pengganti (Alihkan PJ) mengikuti aturan yang sama, termasuk yang sedang Perbantuan di cabang itu.
 - Dua orang menekan bersamaan pada nota yang sama: pesan menyebut siapa yang sudah mengambil/membawa nota itu (dan jam Foto 1 untuk Antar Sendiri).
 - Panduan Siapkan Kiriman diperbarui.
+- Antar Sendiri: nota kurir tampil satu daftar (tidak lagi dipisah "Untuk Anda / Nota kurir lain"), tanpa nama pengantar dari kasir. Tanda "pengantar beda dengan kasir" tidak dipakai lagi untuk perjalanan baru.
+- Bonus ongkir untuk nota baru diberikan kepada karyawan yang memotret Terkirim (Foto 2) di rumah pelanggan, tidak lagi kepada pengantar pilihan kasir. Ongkir yang belum Terkirim menunggu (tidak masuk "Belum dipasangkan"). Nota lama tetap mengikuti pasangan pengantar kasir.
+- Antar Sendiri › kantor: peringatan "Pengantar di kasir belum dipasangkan" dihapus.

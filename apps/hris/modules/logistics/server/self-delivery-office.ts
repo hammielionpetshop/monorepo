@@ -10,7 +10,7 @@ import {
 } from '../rules/self-delivery-office';
 import { addDays, wibDate } from '../rules/trip';
 import { FORBIDDEN, accountsOf, fail, isUniqueViolation, peopleNames } from './data';
-import { branchAccounts, onDuty, openSales, tripViews, type SelfTripView } from './self-delivery';
+import { branchAccounts, onDuty, tripViews, type SelfTripView } from './self-delivery';
 import { canCorrectSelf } from './self-delivery-money';
 
 // Antar sendiri sisi kantor (spec LT1 §15.3, LT3c): daftar per cabang, tutup perjalanan, alihkan PJ, keputusan Gagal,
@@ -62,7 +62,6 @@ function tabWhere(tab: OfficeTab, today: string) {
 }
 
 export type OfficeCandidate = { id: number; name: string };
-export type UnpairedCourier = { name: string; branch: string; notes: number };
 
 /** Layar kantor Antar Sendiri (spec LT1 §15.3). */
 export async function selfDeliveryOfficeScreen(actor: Actor | null, filter: { tab: OfficeTab; branchId: number | null }) {
@@ -107,18 +106,6 @@ export async function selfDeliveryOfficeScreen(actor: Actor | null, filter: { ta
     }
   }
 
-  // Pengantar kasir belum dipasangkan (LOG-108): nota kurir yang menunggu diantar dengan nama kasir tanpa pasangan karyawan.
-  const kasirOf = new Map(branches.map((b) => [Number(b.kasir_branch_id), b.name]));
-  const chosenKasir = branches.filter((b) => chosen.includes(Number(b.id))).map((b) => Number(b.kasir_branch_id));
-  const unpairedMap = new Map<string, UnpairedCourier>();
-  for (const s of chosenKasir.length ? await openSales(chosenKasir, db) : []) {
-    if (s.courier_id == null || s.courier_employee_id != null) continue;
-    const key = `${s.branch_id}:${s.courier_id}`;
-    const row = unpairedMap.get(key) ?? { name: s.courier_name ?? `#${s.courier_id}`, branch: kasirOf.get(Number(s.branch_id)) ?? '-', notes: 0 };
-    row.notes += 1;
-    unpairedMap.set(key, row);
-  }
-
   return {
     tab: filter.tab, tabs: OFFICE_TABS.map((t) => ({ key: t, label: OFFICE_TAB_LABELS[t], count: counts[t] })),
     branches: branches.map((b) => ({ id: Number(b.id), name: b.name })), branchId: chosen.length === 1 && branches.length > 1 ? chosen[0] : null,
@@ -131,7 +118,6 @@ export async function selfDeliveryOfficeScreen(actor: Actor | null, filter: { ta
       canCash: can(actor, CASH, { branchId: t.branchId }) && t.employeeId !== actor.personId,
       candidates: (candidates.get(t.branchId) ?? []).filter((c) => c.id !== t.employeeId),
     })),
-    unpaired: [...unpairedMap.values()], canPair: can(actor, 'pos_groomer_link.manage') || can(actor, 'bonus.view'),
   };
 }
 
@@ -211,11 +197,6 @@ export async function handoverSelfTrip(actor: Actor | null, tripId: number, toEm
       if (trip.status !== 'RUNNING') throw new Rollback(409, 'Perjalanan ini sudah kembali atau sudah ditutup.');
       const now = new Date();
       await tx.update(selfTrips).set({ employeeId: toEmployeeId, accountId: account }).where(eq(selfTrips.id, tripId));
-      await tx.execute(sql`
-        update logistics.self_trip_stops x set courier_mismatch = true
-        where x.trip_id = ${tripId} and x.status = 'OPEN' and not exists (
-          select 1 from logistics.pos_courier_sales s join hris.pos_groomer_links l on l.pos_groomer_id = s.courier_id and l.released_at is null
-          where s.id = x.transaction_id and l.employee_id = ${toEmployeeId})`);
       await tx.insert(selfTripEvents).values({
         tripId, kind: 'HANDOVER', reason: clean.text, fromEmployeeId: trip.employeeId, toEmployeeId, byEmployeeId: actor.personId, byAccountId: actor.accountId, at: now,
       });

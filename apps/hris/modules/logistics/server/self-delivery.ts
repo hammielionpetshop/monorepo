@@ -204,8 +204,7 @@ export async function branchAccounts(branchId: number, action: string): Promise<
 
 export type SaleRow = {
   id: number; trx_number: string; branch_id: number; customer_id: number | null; customer_name: string | null; customer_phone: string | null;
-  address: string | null; payable_amount: number; status: string; courier_id: number | null; courier_name: string | null; trx_on: string;
-  created_at: Date; courier_employee_id: number | null; courier_employee_name: string | null; tomorrow_count: number;
+  address: string | null; payable_amount: number; status: string; trx_on: string; created_at: Date; tomorrow_count: number;
 };
 
 /** Nota kurir cabang yang belum dibawa / sudah Kirim Besok (tanpa tujuan berlaku), sejak tanggal mulai antar sendiri. */
@@ -213,11 +212,9 @@ export async function openSales(kasirBranchId: number | number[], executor: Exec
   const from = String(await settingOn<string>('logistics.self_delivery_from', wibDate(new Date()), {}, executor));
   return executor.execute<SaleRow>(sql`
     select s.id, s.trx_number, s.branch_id, s.customer_id, s.customer_name, s.customer_phone, s.address, s.payable_amount, s.status,
-      s.courier_id, s.courier_name, s.trx_on::text as trx_on, s.created_at, l.employee_id as courier_employee_id, e.name as courier_employee_name,
+      s.trx_on::text as trx_on, s.created_at,
       (select count(*)::int from logistics.self_trip_stops x where x.transaction_id = s.id and (x.status = 'TOMORROW' or x.decision = 'RESEND')) as tomorrow_count
     from logistics.pos_courier_sales s
-    left join hris.pos_groomer_links l on l.pos_groomer_id = s.courier_id and l.released_at is null
-    left join hris.employees e on e.id = l.employee_id
     where s.branch_id in (${ids(Array.isArray(kasirBranchId) ? kasirBranchId : [kasirBranchId])}) and s.trx_on >= ${from}::date
       and s.status not in ('VOIDED', 'PENDING_VOID')
       and not exists (select 1 from logistics.self_trip_stops x where x.transaction_id = s.id and ${LIVE_STOP})
@@ -227,11 +224,10 @@ export async function openSales(kasirBranchId: number | number[], executor: Exec
 
 export type SelfTask = {
   transactionId: number; trxNumber: string; destination: string; phone: string | null; address: string | null; amount: number;
-  trxOn: IsoDate; at: string; courier: string; mine: boolean; tomorrowCount: number;
+  trxOn: IsoDate; at: string; tomorrowCount: number;
 };
 
 const destinationOf = (r: Pick<SaleRow, 'customer_name' | 'trx_number'>) => r.customer_name ?? `Umum (${r.trx_number})`;
-const courierLabel = (r: SaleRow) => r.courier_employee_name ?? (r.courier_name ? `${r.courier_name} (belum dipasangkan)` : 'Tanpa pengantar');
 
 /** Sisa piutang kasir per nota (belum PAID). Nota Umum / lunas = 0. */
 async function billsOf(transactionIds: number[], executor: Executor): Promise<Map<number, number>> {
@@ -242,7 +238,7 @@ async function billsOf(transactionIds: number[], executor: Executor): Promise<Ma
 
 /**
  * Mulai antar (Foto 1 ambil barang, LOG-43): PJ = pemotret. Nota cabang penempatan, atau cabang Perbantuan yang berlaku
- * (owner 12 Des 2026). Nota bukan milik pengantar ini bertanda "pengantar beda dengan kasir".
+ * (owner 12 Des 2026). Kasir tidak memilih pengantar (kurir tahap 3): bonus ongkir ke yang memotret Terkirim (Foto 2).
  */
 export async function startSelfTrip(actor: Actor | null, input: { transactionIds: number[]; point?: Point | null }, photo: File | null): Promise<ServiceResult<{ id: number }>> {
   if (!actor) return fail(403, FORBIDDEN);
@@ -275,7 +271,6 @@ export async function startSelfTrip(actor: Actor | null, input: { transactionIds
       await tx.insert(selfTripStops).values(sales.map((s) => ({
         tripId: trip.id, transactionId: Number(s.id), trxNumber: s.trx_number, customerId: s.customer_id != null ? Number(s.customer_id) : null,
         destinationName: destinationOf(s), amountAtStart: Number(s.payable_amount), addedAt: now,
-        courierMismatch: s.courier_employee_id == null || Number(s.courier_employee_id) !== actor.personId,
       })));
       return { ok: true as const, data: { id: trip.id } };
     });
@@ -553,7 +548,7 @@ export async function tripViews(rows: (typeof selfTrips.$inferSelect)[], executo
 }
 
 /**
- * Halaman Antar Sendiri (spec LT1 §15.2): tugas antar (milik saya + nota kurir lain di cabang), perjalanan berjalan,
+ * Halaman Antar Sendiri (spec LT1 §15.2): tugas antar (semua nota kurir cabang, kurir tahap 3), perjalanan berjalan,
  * riwayat 2 hari, tunai yang menunggu diterima laci, perjalanan cabang (Kepala Toko), dan kotak Perbantuan (owner 12 Des
  * 2026). Tugas antar = nota cabang Perbantuan bila sedang membantu; laci & kantor tetap cabang penempatan.
  */
@@ -580,8 +575,7 @@ export async function selfDeliveryScreen(actor: Actor | null) {
   ]);
   const tasks: SelfTask[] = sales.map((s) => ({
     transactionId: Number(s.id), trxNumber: s.trx_number, destination: destinationOf(s), phone: s.customer_phone, address: s.address,
-    amount: Number(s.payable_amount), trxOn: s.trx_on, at: wibClock(new Date(s.created_at)), courier: courierLabel(s),
-    mine: s.courier_employee_id != null && Number(s.courier_employee_id) === actor.personId, tomorrowCount: Number(s.tomorrow_count),
+    amount: Number(s.payable_amount), trxOn: s.trx_on, at: wibClock(new Date(s.created_at)), tomorrowCount: Number(s.tomorrow_count),
   }));
   const [mineViews, cashViews] = await Promise.all([tripViews(mine), tripViews(cashRows)]);
   const running = mineViews.find((t) => t.status === 'RUNNING') ?? null;
@@ -591,7 +585,7 @@ export async function selfDeliveryScreen(actor: Actor | null) {
     helpable: helpable.map((b) => ({ id: b.id, name: b.name })),
     lastStageAt: running ? (await lastStageAt(db, mine.find((t) => t.id === running.id)!)).toISOString() : null,
     startedAtIso: running ? mine.find((t) => t.id === running.id)!.startedAt.toISOString() : null,
-    tasks: { mine: tasks.filter((t) => t.mine), others: tasks.filter((t) => !t.mine) },
+    tasks,
     running, recent: mineViews.filter((t) => t.status !== 'RUNNING'),
     cashWaiting: cashViews.filter((t) => t.employeeId !== actor.personId), cashMine: cashViews.filter((t) => t.employeeId === actor.personId),
     reasons: VISIT_REASONS, gapReasons: GAP_REASONS,

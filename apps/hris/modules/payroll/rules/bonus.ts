@@ -39,7 +39,10 @@ export type PosService = {
   refId: number;
   /** Grooming: DIAMBIL; ongkir: tidak dibatalkan, tidak gratis, ongkir bersih > 0. */
   eligible: boolean;
-  posGroomerId: number;
+  /** Groomer/pengantar pilihan kasir; kosong = ongkir tanpa pengantar kasir (kurir tahap 3, penerima = `deliveredBy`). */
+  posGroomerId: number | null;
+  /** Ongkir tanpa pengantar kasir: karyawan yang memotret Terkirim (Foto 2) di Antar Sendiri; kosong = belum diantar. */
+  deliveredBy?: number | null;
   occurredOn: string | null;
   kasirBranchId: number;
   branchName: string;
@@ -76,7 +79,7 @@ export function birthStatus(kind: BonusKind, recipient: Recipient): BonusStatus 
 }
 
 /** Keadaan yang diinginkan dari data kasir; null = tidak boleh ada baris (batal, belum/bukan karyawan, GM). */
-export type Desired = { employeeId: number; status: BonusStatus; base: number; percent: number; amount: number; occurredOn: string; posGroomerId: number } | null;
+export type Desired = { employeeId: number; status: BonusStatus; base: number; percent: number; amount: number; occurredOn: string; posGroomerId: number | null } | null;
 
 export type LiveEntry = {
   id: number; kind: BonusKind; employeeId: number; status: BonusStatus; amount: number; occurredOn: string; posGroomerId: number | null;

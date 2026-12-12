@@ -39,8 +39,8 @@ type GroomingRow = {
   picked_up_on: string | null; line_total: number; payable_amount: number; lines_total: number; groomer_changed: boolean;
 };
 type DeliveryRow = {
-  id: number; status: string; kasir_branch_id: number; kasir_branch_name: string; trx_number: string; courier_id: number; is_free_shipping: boolean;
-  goods_only: boolean; trx_on: string; line_total: number; payable_amount: number; lines_total: number;
+  id: number; status: string; kasir_branch_id: number; kasir_branch_name: string; trx_number: string; courier_id: number | null; is_free_shipping: boolean;
+  goods_only: boolean; delivered_by: number | null; trx_on: string; line_total: number; payable_amount: number; lines_total: number;
 };
 
 /** Jasa grooming dan ongkir sejak BONUS_FROM, ditambah semua yang sudah punya baris (supaya batal/retur sesudahnya terbaca). */
@@ -54,8 +54,11 @@ export async function readPosServices(): Promise<PosService[]> {
     from hris.pos_grooming_services where picked_up_on >= ${BONUS_FROM}::date or id in ${inList(knownIds('GROOMING'))}`);
   const deliveries = await db.execute<DeliveryRow>(sql`
     select id, status, kasir_branch_id, kasir_branch_name, trx_number, courier_id, is_free_shipping, goods_only, trx_on::text as trx_on,
-      line_total, payable_amount, lines_total
-    from hris.pos_deliveries where trx_on >= ${BONUS_FROM}::date or id in ${inList(knownIds('DELIVERY'))}`);
+      line_total, payable_amount, lines_total,
+      -- Kurir tahap 3: penerima bonus ongkir = yang memotret Terkirim (Foto 2) nota ini di Antar Sendiri.
+      (select x.done_by_employee_id from logistics.self_trip_stops x
+        where x.transaction_id = d.transaction_id and x.status = 'DELIVERED' order by x.done_at desc limit 1) as delivered_by
+    from hris.pos_deliveries d where trx_on >= ${BONUS_FROM}::date or id in ${inList(knownIds('DELIVERY'))}`);
   return [
     ...grooming.map((g): PosService => ({
       kind: 'GROOMING', refId: Number(g.id), eligible: g.status === 'DIAMBIL' && g.picked_up_on != null, posGroomerId: Number(g.groomer_id),
@@ -64,7 +67,8 @@ export async function readPosServices(): Promise<PosService[]> {
       groomerChanged: Boolean(g.groomer_changed),
     })),
     ...deliveries.map((d): PosService => ({
-      kind: 'DELIVERY', refId: Number(d.id), eligible: d.status !== 'DIBATALKAN' && !d.is_free_shipping, posGroomerId: Number(d.courier_id),
+      kind: 'DELIVERY', refId: Number(d.id), eligible: d.status !== 'DIBATALKAN' && !d.is_free_shipping,
+      posGroomerId: d.courier_id == null ? null : Number(d.courier_id), deliveredBy: d.delivered_by == null ? null : Number(d.delivered_by),
       occurredOn: String(d.trx_on), kasirBranchId: Number(d.kasir_branch_id), branchName: String(d.kasir_branch_name), trxNumber: String(d.trx_number),
       serviceName: d.goods_only ? 'Antar barang' : 'Antar-jemput grooming', lineTotal: Number(d.line_total), payableAmount: Number(d.payable_amount),
       linesTotal: Number(d.lines_total), groomerChanged: false,
@@ -106,9 +110,18 @@ async function makeResolver() {
 }
 type Resolver = Awaited<ReturnType<typeof makeResolver>>;
 
-/** Keadaan baris yang diinginkan dari satu jasa POS; `undefined` = penerima belum diketahui (belum dipasangkan). */
+/** Penerima satu jasa POS: pasangan pilihan kasir, atau (ongkir tanpa pengantar kasir) yang mengantar di Antar Sendiri. */
+function recipientOf(s: PosService, links: Map<number, GroomerLink>): { employeeId: number | null; notEmployee: boolean } | undefined {
+  if (s.posGroomerId == null) return s.deliveredBy == null ? undefined : { employeeId: s.deliveredBy, notEmployee: false };
+  return links.get(s.posGroomerId);
+}
+
+/**
+ * Keadaan baris yang diinginkan dari satu jasa POS; `undefined` = penerima belum diketahui (belum dipasangkan, atau
+ * ongkir kurir tahap 3 yang belum Terkirim di Antar Sendiri).
+ */
 async function desiredOf(s: PosService, links: Map<number, GroomerLink>, resolve: Resolver): Promise<Desired | undefined> {
-  const link = links.get(s.posGroomerId);
+  const link = recipientOf(s, links);
   if (!link) return s.eligible ? undefined : null;
   if (!s.eligible || !s.occurredOn || link.notEmployee || link.employeeId == null) return null;
   const recipient = await resolve.recipient(s.kind, link.employeeId, s.occurredOn);
@@ -146,12 +159,13 @@ export async function syncBonuses() {
     .where(and(ne(bonusEntries.status, 'CANCELLED'), ne(bonusEntries.kind, 'TYPED'), ne(bonusEntries.kind, 'MEASURED'), ne(bonusEntries.kind, 'PROMO'), ne(bonusEntries.kind, 'SO_HELP'), sql`coalesce(${bonusEntries.flag}, '') <> 'CORRECTION'`));
   const byKey = new Map(live.map((r) => [r.originKey, r]));
   const changes = await db.select().from(bonusPosChanges);
-  const counts = { created: 0, updated: 0, replaced: 0, cancelled: 0, flagged: 0, unpaired: 0 };
+  const counts = { created: 0, updated: 0, replaced: 0, cancelled: 0, flagged: 0, unpaired: 0, undelivered: 0 };
   for (const s of services) {
     const desired = await desiredOf(s, links, resolve);
     const existing = byKey.get(originKeyOf(s)) ?? null;
     if (desired === undefined) {
-      counts.unpaired += 1;
+      if (s.posGroomerId == null) counts.undelivered += 1;
+      else counts.unpaired += 1;
       continue;
     }
     const entryChanges = existing ? changes.filter((c) => c.entryId === existing.id) : [];
@@ -421,7 +435,8 @@ const nameKey = (name: string) => name.trim().replace(/\s+/g, ' ').toLowerCase()
 async function unpairedSummary(services: PosService[], links: Map<number, GroomerLink>, resolve: Resolver) {
   const map = new Map<number, { posGroomerId: number; grooming: number; delivery: number; estimate: number }>();
   for (const s of services) {
-    if (!s.eligible || !s.occurredOn || links.has(s.posGroomerId)) continue;
+    // Ongkir tanpa pengantar kasir (kurir tahap 3) tidak perlu dipasangkan: penerimanya yang mengantar di Antar Sendiri.
+    if (s.posGroomerId == null || !s.eligible || !s.occurredOn || links.has(s.posGroomerId)) continue;
     const g = map.get(s.posGroomerId) ?? { posGroomerId: s.posGroomerId, grooming: 0, delivery: 0, estimate: 0 };
     if (s.kind === 'GROOMING') g.grooming += 1; else g.delivery += 1;
     g.estimate += amountOf(baseOf(s), await resolve.percent(s.kind, s.occurredOn));

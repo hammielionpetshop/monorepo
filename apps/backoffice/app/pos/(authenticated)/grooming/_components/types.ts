@@ -46,7 +46,6 @@ export interface IntakeLine {
 }
 
 export interface IntakeDelivery {
-  courier: PersonOption
   address: string
   /** Besar ongkir lewat qty: qty × harga satuan ongkir (Rp 1.000). */
   qty: number
@@ -76,7 +75,7 @@ export interface GroomingOrder {
   debtRemaining: number
   isPaid: boolean
   ticketPrintCount: number
-  delivery: { id: number; status: string; address: string; courier: PersonOption; fee: number } | null
+  delivery: { id: number; status: string; address: string; fee: number } | null
 }
 
 const FALLBACK_TIER = 'RETAIL'
@@ -140,7 +139,7 @@ export function buildGroomingCartItems(
       subtotal: new Big(priced.price).times(delivery.qty).round(0).toString(),
       tierPrices: ongkir.tierPrices,
       productKind: ONGKIR_KIND,
-      delivery: { courierId: delivery.courier.id, address: delivery.address.trim(), ...(delivery.free ? { freeShipping: true } : {}) },
+      delivery: { address: delivery.address.trim(), ...(delivery.free ? { freeShipping: true } : {}) },
     }
     if (delivery.free) {
       if (!delivery.freeValue) throw new Error('Nilai gratis ongkir belum termuat — muat ulang halaman')
@@ -179,7 +178,7 @@ export function toTicketData(order: GroomingOrder, storeName: string, isReprint:
     condition: order.condition,
     receivedAt: order.receivedAt,
     isPaid: order.isPaid,
-    delivery: order.delivery ? { courierName: order.delivery.courier.name, address: order.delivery.address } : null,
+    delivery: order.delivery ? { address: order.delivery.address } : null,
     isReprint,
   }
 }
@@ -214,7 +213,7 @@ export interface GroomingHold {
     condition: string
     discount: ManualDiscountEntry | null
   }[]
-  delivery: { courier: PersonOption; address: string; qty: number; free: boolean } | null
+  delivery: { address: string; qty: number; free: boolean } | null
 }
 
 export function holdToTicketData(hold: GroomingHold, storeName: string, isReprint: boolean): GroomingTicketData[] {
@@ -233,7 +232,7 @@ export function holdToTicketData(hold: GroomingHold, storeName: string, isReprin
     receivedAt: hold.heldAt,
     isPaid: false,
     held: true,
-    delivery: hold.delivery ? { courierName: hold.delivery.courier.name, address: hold.delivery.address } : null,
+    delivery: hold.delivery ? { address: hold.delivery.address } : null,
     isReprint,
   }))
 }
@@ -256,7 +255,6 @@ export function buildHoldCartItems(
   })
   const delivery: IntakeDelivery | null = hold.delivery
     ? {
-        courier: hold.delivery.courier,
         address: hold.delivery.address,
         qty: hold.delivery.qty,
         free: hold.delivery.free,

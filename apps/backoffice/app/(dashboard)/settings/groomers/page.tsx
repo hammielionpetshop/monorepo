@@ -23,7 +23,7 @@ export default async function GroomersPage() {
   let freeShippingValue = 0
   let error: string | null = null
   try {
-    ;[data, freeShippingValue] = await Promise.all([listGroomers(), getFreeShippingValue()])
+    ;[data, freeShippingValue] = await Promise.all([listGroomers({ role: 'groomer' }), getFreeShippingValue()])
   } catch (e) {
     console.error('GroomersPage error:', e)
     error = 'Terjadi kesalahan saat mengambil daftar groomer'
@@ -33,11 +33,12 @@ export default async function GroomersPage() {
     <div className="p-6">
       <div className="mb-6">
         <h1 className="text-xl font-semibold text-foreground">
-          Groomer &amp; Pengantar <NewBadge feature="/settings/groomers" />
+          Groomer <NewBadge feature="/settings/groomers" />
         </h1>
         <p className="text-sm text-muted-foreground mt-0.5">
-          Daftar orang yang memandikan (groomer) dan yang mengantar-jemput (pengantar). Satu orang boleh keduanya. Nama
-          di sini yang dipilih kasir, dan menjadi dasar hitungan bonus. Berlaku di cabang mana pun.
+          Daftar orang yang memandikan (groomer). Nama di sini yang dipilih kasir, dan menjadi dasar hitungan bonus
+          grooming. Berlaku di cabang mana pun. Pengantar tidak didaftarkan di sini: siapa pun karyawan cabang boleh
+          mengantar, dan yang benar-benar mengantar dicatat di HRIS (Logistik › Antar Sendiri).
         </p>
       </div>
       {error ? (

@@ -31,7 +31,7 @@ let actor: { userId: number; branchId: number }
 type Line = {
   productId: number; qty?: number; unitPrice: number
   grooming?: { petId: number; groomerId: number; condition: string }
-  delivery?: { courierId: number; address?: string }
+  delivery?: { courierId?: number; address?: string }
 }
 const sale = (lines: Line[], extra: Record<string, unknown> = {}) => {
   const total = lines.reduce((s, l) => s + (l.qty ?? 1) * l.unitPrice, 0)
@@ -91,7 +91,8 @@ describe('Delivery pada nota grooming (DB lokal)', () => {
     const trx = await sale([groom(mochi), groom(oyen), antar(15, ujang, '  Jl. Cikupang  ')])
 
     const d = await deliveryOf(trx.id)
-    expect(d).toMatchObject({ status: 'DIPROSES', courierId: ujang, address: 'Jl. Cikupang', customerId: rina, branchId: toko })
+    // Kurir tahap 3: pengantar tidak dipilih kasir; id dari kasir lama diabaikan.
+    expect(d).toMatchObject({ status: 'DIPROSES', courierId: null, address: 'Jl. Cikupang', customerId: rina, branchId: toko })
 
     const lines = await db.select().from(transactionItems).where(eq(transactionItems.transactionId, trx.id))
     const ongkirLine = lines.find((l) => l.productId === ongkir)!
@@ -105,7 +106,7 @@ describe('Delivery pada nota grooming (DB lokal)', () => {
     const view = await listGroomingOrdersOfTransaction(trx.id, toko)
     expect(view).toHaveLength(2)
     for (const v of view) {
-      expect(v.delivery).toMatchObject({ status: 'DIPROSES', address: 'Jl. Cikupang', fee: 15000, courier: { id: ujang, name: `Ujang GD ${run}` } })
+      expect(v.delivery).toMatchObject({ status: 'DIPROSES', address: 'Jl. Cikupang', fee: 15000 })
     }
   })
 
@@ -132,22 +133,16 @@ describe('Delivery pada nota grooming (DB lokal)', () => {
     expect(last.delivery).toMatchObject({ status: 'SELESAI' })
   })
 
-  it('yang tidak sah membatalkan seluruh nota: pengantar bukan pengantar / nonaktif, alamat kosong di nota grooming, dua baris ongkir, data pengantaran di baris grooming, ongkir tanpa pengantar', async () => {
+  it('yang tidak sah membatalkan seluruh nota: alamat kosong di nota grooming, dua baris ongkir, data pengantaran di baris grooming, ongkir tanpa penanda antar', async () => {
     const before = (await db.select().from(transactions).where(eq(transactions.branchId, toko))).length
-    const off = await createGroomer({ name: `Kurir Off ${run}`, isGroomer: false, isCourier: true }, actor)
-    await updateGroomer(off.id, { isActive: false }, actor)
 
     const kasus: [string, () => Promise<unknown>][] = [
-      ['COURIER_ROLE', () => sale([groom(mochi), antar(15, dedi, 'Jl. A')])],
-      ['COURIER_INACTIVE', () => sale([groom(mochi), antar(15, off.id, 'Jl. A')])],
-      ['COURIER_NOT_FOUND', () => sale([groom(mochi), antar(15, 99999999, 'Jl. A')])],
       ['ADDRESS_REQUIRED', () => sale([groom(mochi), antar(15, ujang, '   ')])],
       ['DELIVERY_DUPLICATE', () => sale([groom(mochi), antar(15, ujang, 'Jl. A'), antar(5, ujang, 'Jl. A')])],
       ['ADDRESS_REQUIRED', () => sale([groom(mochi), { productId: ongkir, qty: 15, unitPrice: 1000, delivery: { courierId: ujang } }])],
       ['DELIVERY_DUPLICATE', () => sale([antar(15, ujang, ''), antar(5, ujang, '')], { customerId: null })],
       ['NOT_DELIVERY_SERVICE', () => sale([{ ...groom(mochi), delivery: { courierId: ujang, address: 'Jl. A' } }])],
       ['COURIER_REQUIRED', () => sale([{ productId: ongkir, qty: 25, unitPrice: 1000 }], { customerId: null })],
-      ['COURIER_ROLE', () => sale([antar(25, dedi, '')], { customerId: null })],
       ['GROOMER_ROLE', () => sale([{ productId: jasa, unitPrice: 50000, grooming: { petId: mochi, groomerId: ujang, condition: 'sehat' } }])],
     ]
     for (const [code, attempt] of kasus) {
@@ -160,7 +155,7 @@ describe('Delivery pada nota grooming (DB lokal)', () => {
 
   it('antar barang dari tab Kasir: cukup pengantar — tanpa pelanggan & alamat, langsung selesai, alamat pelanggan tidak disentuh', async () => {
     const trx = await sale([{ productId: ongkir, qty: 25, unitPrice: 1000, delivery: { courierId: ujang } }], { customerId: null })
-    expect(await deliveryOf(trx.id)).toMatchObject({ courierId: ujang, customerId: null, address: null, status: 'SELESAI' })
+    expect(await deliveryOf(trx.id)).toMatchObject({ courierId: null, customerId: null, address: null, status: 'SELESAI' })
     expect((await deliveryOf(trx.id)).completedAt).not.toBeNull()
 
     // dengan pelanggan: alamat apa pun yang terkirim diabaikan, data pelanggan tidak berubah

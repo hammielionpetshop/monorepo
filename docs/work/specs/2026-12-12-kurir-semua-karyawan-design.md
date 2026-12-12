@@ -60,3 +60,36 @@ Dikerjakan bertahap (urutan disepakati owner 12 Des 2026):
    antar sampai Foto 3; tunai diterima kasir Toko Pusat.
 3. Siapkan Kiriman Toko Pusat: nota Diantar kurir cabang tampil untuk semua karyawan, bisa Mulai siapkan.
 4. Dua HP menekan Mulai siapkan / Mulai antar pada nota yang sama: HP kedua mendapat pesan bernama.
+
+## Tahap 3 — kasir tanpa pilih pengantar, bonus ongkir ke yang mengantar (branch yang sama, rilis bersama Tahap 2)
+
+Keputusan owner 12 Des 2026: kasir tidak memilih pengantar, cukup tulisan "pengantar klaim bonus di HRIS"; bonus ongkir ke
+yang benar-benar mengantar; daftar pengantar dibuang; antar-jemput grooming ikut (bonus ke pengantar pulang).
+
+- Migrasi petshop `0092`: `service_deliveries.courier_id` boleh kosong. Nota baru kosong; nota lama tetap.
+- Migrasi logistics `0032`: view `logistics.bo_courier_deliverers` (transaction_id, employee_id, delivered_at) = tujuan
+  Antar Sendiri berstatus Terkirim dan karyawan yang memotretnya (`done_by_employee_id`, Foto 2). `roles.sql`: bo_app SELECT
+  view itu saja (nama lewat izin kolom `hris.employees` yang sudah ada).
+- Kasir (POS): langkah Pengiriman, layar Bayar, tab Grooming (Terima & Tahan) tanpa pilihan pengantar. Baris ongkir tetap
+  membawa penanda `delivery` (tanpa `courierId`); server mengabaikan `courierId` dari kasir/daftar tunggu lama. Karcis
+  grooming menulis "antar-jemput". Tahanan lama yang menyimpan `courierId` tetap bisa dibuatkan nota.
+- Back Office: Pengaturan › Groomer (dulu Groomer & Pengantar) hanya groomer; Laporan Ongkir & POS › Ongkir mengelompokkan
+  pengantar per `courierKey`: `pos:<id>` (nota lama), `hris:<id>` (yang mengantar), `none` (belum diantar).
+- HRIS bonus (`payroll/server/bonus.ts`): ongkir tanpa `courier_id` → penerima = `done_by_employee_id` tujuan Terkirim
+  terbaru nota itu; belum Terkirim = menunggu (hitungan `undelivered`, tidak masuk "Belum dipasangkan"). Nota lama tetap
+  lewat pasangan. Dipilih Foto 2 (bukan Foto 1) karena sesudah Alihkan PJ yang sampai di pelanggan adalah PJ baru; tanpa
+  Alihkan PJ orangnya sama.
+- HRIS Antar Sendiri: satu daftar tugas (tanpa "Untuk Anda / Nota kurir lain", tanpa nama pengantar kasir), tanda
+  `courier_mismatch` tidak diisi lagi (kolom tetap untuk data lama), Alihkan PJ tidak lagi menandai, peringatan
+  "Pengantar di kasir belum dipasangkan" di layar kantor dihapus.
+
+Tes: HRIS `bonus.integration` (ongkir menunggu Terkirim, Kirim Besok tidak menentukan, bonus ke pemotret Foto 2),
+`self-delivery(-office).integration`; BO `grooming-delivery`, `grooming-report` (pengantar dari view), unit ongkir/karcis/
+langkah Pengiriman.
+
+Uji owner Tahap 3 (staging):
+1. POS Kasir: jual barang + Diantar kurir cabang → tidak ada pilihan pengantar, tertulis "pengantar klaim bonus di HRIS".
+2. POS › Grooming: Delivery tanpa pilihan pengantar; karcis menulis antar-jemput.
+3. HRIS › Antar Sendiri: nota tampil satu daftar; antar sampai Foto 2 Terkirim.
+4. HRIS › Bonus (tarik data): bonus ongkir nota itu atas nama yang memotret Foto 2.
+5. Back Office › Laporan › Ongkir: kolom Pengantar = nama karyawan tadi.
