@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { selfTripEvents, selfTripPayments, selfTrips, selfTripStops, visitReports } from '@petshop/logistics';
 import { db } from '@/lib/db';
-import { can, type Actor, type ServiceResult, type Tx } from '@/modules/access';
+import { can, hasAction, type Actor, type ServiceResult, type Tx } from '@/modules/access';
 import { saveUpload } from '@/modules/files';
 import { notify } from '@/modules/notifications';
 import { settingOn } from '@/modules/settings';
@@ -23,6 +23,8 @@ import { distanceFromPoint, pointsOf } from './store-points';
 // (view logistics.pos_courier_sales); perjalanan, tujuan, dan cara bayar milik HRIS. Bukan trip truk: tanpa ritase/upah.
 
 const RUN = 'logistics.self_delivery.run';
+/** Owner 12 Des 2026: semua karyawan yang bisa absen boleh mengantar nota kurir cabangnya (tanpa hak jabatan khusus). */
+const STAFF = 'attendance.self.check';
 const CASH = 'logistics.self_delivery.cash_receive';
 const VIEW = 'logistics.self_delivery.view';
 const MANAGE = 'logistics.self_delivery.manage';
@@ -50,6 +52,51 @@ export async function homeBranch(actor: Actor): Promise<HomeBranch | null> {
   const [row] = await db.execute<{ id: number; name: string; kasir_branch_id: number | null }>(sql`
     select id, name, kasir_branch_id from hris.branches where id = ${actor.branchId}`);
   return row?.kasir_branch_id != null ? { id: Number(row.id), name: row.name, kasirBranchId: Number(row.kasir_branch_id) } : null;
+}
+
+export type DeliveryBranch = HomeBranch & { help: { since: string } | null };
+
+/**
+ * Cabang tempat pelaku mengantar sekarang (owner 12 Des 2026): cabang Perbantuan yang masih berlaku (hari ini, belum
+ * diakhiri, masih absen Masuk; sama dengan Siapkan Kiriman), atau penempatannya. Tunai nota cabang itu masuk laci cabang itu.
+ */
+export async function deliveryBranch(actor: Actor, now: Date = new Date(), executor: Executor = db): Promise<DeliveryBranch | null> {
+  const [help] = await executor.execute<{ id: number; name: string; kasir_branch_id: number; started_at: Date }>(sql`
+    select b.id, b.name, b.kasir_branch_id, h.started_at from logistics.load_helps h join hris.branches b on b.id = h.branch_id
+    where h.employee_id = ${actor.personId} and h.started_on = ${wibDate(now)}::date and h.ended_at is null and b.kasir_branch_id is not null
+    limit 1`);
+  if (help && await onDuty(actor.personId, now, executor)) {
+    return { id: Number(help.id), name: help.name, kasirBranchId: Number(help.kasir_branch_id), help: { since: wibClock(new Date(help.started_at)) } };
+  }
+  const home = await homeBranch(actor);
+  return home ? { ...home, help: null } : null;
+}
+
+/** Boleh mengantar nota kurir cabang ini: pemegang hak Antar Sendiri, atau karyawan yang bisa absen (owner 12 Des 2026). */
+const mayRun = (actor: Actor, branchId: number) => can(actor, RUN, { branchId }) || hasAction(actor, STAFF);
+
+/**
+ * Cabang yang bisa dibantu (Perbantuan): cabang aktif yang punya kasir dan bukan penempatan sendiri. Dipakai Siapkan
+ * Kiriman dan Antar Sendiri (owner 12 Des 2026: cabang A minta tolong karyawan cabang B mengantar).
+ */
+export async function helpableBranches(actor: Actor, executor: Executor = db): Promise<HomeBranch[]> {
+  const rows = await executor.execute<{ id: number; name: string; kasir_branch_id: number }>(sql`
+    select id, name, kasir_branch_id from hris.branches where active and kasir_branch_id is not null and merged_into_branch_id is null
+      and id <> ${actor.branchId ?? -1} order by name`);
+  return rows.map((r) => ({ id: Number(r.id), name: r.name, kasirBranchId: Number(r.kasir_branch_id) }));
+}
+
+/**
+ * Pesan bila nota baru saja dibawa orang lain (dua orang menekan Mulai antar bersamaan): sebut siapa dan jam Foto 1-nya.
+ * Kunci unik self_trip_stops_live tetap penjaganya.
+ */
+async function takenMessage(transactionIds: number[], executor: Executor = db): Promise<string | null> {
+  const [row] = await executor.execute<{ trx_number: string; employee_id: number; started_at: Date }>(sql`
+    select x.trx_number, t.employee_id, t.started_at from logistics.self_trip_stops x join logistics.self_trips t on t.id = x.trip_id
+    where x.transaction_id in (${ids(transactionIds)}) and ${LIVE_STOP} order by x.id limit 1`);
+  if (!row) return null;
+  const who = (await peopleNames()).get(Number(row.employee_id)) ?? 'orang lain';
+  return `Nota ${row.trx_number} sudah dibawa ${who} (Foto 1 pukul ${wibClock(new Date(row.started_at))}). Muat ulang daftar.`;
 }
 
 /**
@@ -193,11 +240,14 @@ async function billsOf(transactionIds: number[], executor: Executor): Promise<Ma
   return new Map(transactionIds.map((id) => [id, billOf(rows.filter((r) => Number(r.transaction_id) === id).map((r) => Number(r.remaining_amount)))]));
 }
 
-/** Mulai antar (Foto 1 ambil barang, LOG-43): PJ = pemotret. Nota bukan milik pengantar ini bertanda "pengantar beda dengan kasir". */
+/**
+ * Mulai antar (Foto 1 ambil barang, LOG-43): PJ = pemotret. Nota cabang penempatan, atau cabang Perbantuan yang berlaku
+ * (owner 12 Des 2026). Nota bukan milik pengantar ini bertanda "pengantar beda dengan kasir".
+ */
 export async function startSelfTrip(actor: Actor | null, input: { transactionIds: number[]; point?: Point | null }, photo: File | null): Promise<ServiceResult<{ id: number }>> {
   if (!actor) return fail(403, FORBIDDEN);
-  const branch = await homeBranch(actor);
-  if (!branch || !can(actor, RUN, { branchId: branch.id })) return fail(403, 'Anda tidak berhak mengantar sendiri di cabang ini.');
+  const branch = await deliveryBranch(actor);
+  if (!branch || !mayRun(actor, branch.id)) return fail(403, 'Anda tidak berhak mengantar sendiri di cabang ini.');
   const problem = stopsProblem(input.transactionIds);
   if (problem) return fail(400, problem);
   const now = new Date();
@@ -211,7 +261,8 @@ export async function startSelfTrip(actor: Actor | null, input: { transactionIds
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext('logistics.self_trip'))`);
       const sales = await openSales(branch.kasirBranchId, tx, input.transactionIds);
       if (sales.length !== input.transactionIds.length) {
-        return fail(409, 'Ada nota yang sudah dibawa orang lain, dibatalkan di kasir, atau bukan nota kurir cabang ini. Muat ulang daftar.');
+        const taken = await takenMessage(input.transactionIds.filter((id) => !sales.some((s) => Number(s.id) === id)), tx);
+        return fail(409, taken ?? 'Ada nota yang dibatalkan di kasir, atau bukan nota kurir cabang ini. Muat ulang daftar.');
       }
       const today = wibDate(now);
       const [{ n }] = await tx.execute<{ n: number }>(sql`
@@ -229,7 +280,7 @@ export async function startSelfTrip(actor: Actor | null, input: { transactionIds
       return { ok: true as const, data: { id: trip.id } };
     });
   } catch (error) {
-    if (isUniqueViolation(error, 'self_trip_stops_live')) return fail(409, 'Ada nota yang baru saja dibawa orang lain. Muat ulang daftar.');
+    if (isUniqueViolation(error, 'self_trip_stops_live')) return fail(409, (await takenMessage(input.transactionIds)) ?? 'Ada nota yang baru saja dibawa orang lain. Muat ulang daftar.');
     if (isUniqueViolation(error, 'self_trips_one_running')) return fail(409, 'Anda masih punya perjalanan antar yang berjalan.');
     throw error;
   }
@@ -503,19 +554,20 @@ export async function tripViews(rows: (typeof selfTrips.$inferSelect)[], executo
 
 /**
  * Halaman Antar Sendiri (spec LT1 §15.2): tugas antar (milik saya + nota kurir lain di cabang), perjalanan berjalan,
- * riwayat 2 hari, tunai yang menunggu diterima laci, dan perjalanan cabang (Kepala Toko).
+ * riwayat 2 hari, tunai yang menunggu diterima laci, perjalanan cabang (Kepala Toko), dan kotak Perbantuan (owner 12 Des
+ * 2026). Tugas antar = nota cabang Perbantuan bila sedang membantu; laci & kantor tetap cabang penempatan.
  */
 export async function selfDeliveryScreen(actor: Actor | null) {
   if (!actor) return null;
-  const branch = await homeBranch(actor);
-  const canRun = !!branch && can(actor, RUN, { branchId: branch.id });
+  const [branch, work] = await Promise.all([homeBranch(actor), deliveryBranch(actor)]);
+  const canRun = !!work && mayRun(actor, work.id);
   const canCash = !!branch && can(actor, CASH, { branchId: branch.id });
   const canView = can(actor, VIEW, branch ? { branchId: branch.id } : undefined) || can(actor, MANAGE, branch ? { branchId: branch.id } : undefined);
   if (!canRun && !canCash && !canView) return null;
   const now = new Date();
   const today = wibDate(now);
-  const [sales, mine, cashRows, minMinutes, gapLimit, duty, pointAccuracyM] = await Promise.all([
-    canRun && branch ? openSales(branch.kasirBranchId, db) : Promise.resolve([] as SaleRow[]),
+  const [sales, mine, cashRows, minMinutes, gapLimit, duty, pointAccuracyM, helpable] = await Promise.all([
+    canRun && work ? openSales(work.kasirBranchId, db) : Promise.resolve([] as SaleRow[]),
     db.select().from(selfTrips).where(and(eq(selfTrips.employeeId, actor.personId),
       sql`(${selfTrips.status} = 'RUNNING' or ${selfTrips.startedAt} >= ${`${addDays(today, -1)}T00:00:00+07:00`}::timestamptz)`)).orderBy(desc(selfTrips.startedAt)),
     canCash && branch ? db.select().from(selfTrips).where(and(eq(selfTrips.branchId, branch.id), inArray(selfTrips.status, ['DONE', 'CLOSED']),
@@ -524,6 +576,7 @@ export async function selfDeliveryScreen(actor: Actor | null) {
     settingOn<number>('logistics.self_gap_minutes', today).then(Number),
     canRun ? onDuty(actor.personId, now) : Promise.resolve(false),
     settingOn<number>('logistics.point_accuracy_m', today).then(Number),
+    canRun && !actor.fullAccess ? helpableBranches(actor) : Promise.resolve([] as HomeBranch[]),
   ]);
   const tasks: SelfTask[] = sales.map((s) => ({
     transactionId: Number(s.id), trxNumber: s.trx_number, destination: destinationOf(s), phone: s.customer_phone, address: s.address,
@@ -533,7 +586,9 @@ export async function selfDeliveryScreen(actor: Actor | null) {
   const [mineViews, cashViews] = await Promise.all([tripViews(mine), tripViews(cashRows)]);
   const running = mineViews.find((t) => t.status === 'RUNNING') ?? null;
   return {
-    branch: branch?.name ?? null, me: actor.personId, canRun, canCash, canView, onDuty: duty, minMinutes, gapLimit, pointAccuracyM,
+    branch: (canRun ? work?.name : branch?.name) ?? null, me: actor.personId, canRun, canCash, canView, onDuty: duty, minMinutes, gapLimit, pointAccuracyM,
+    help: work?.help && work.id !== branch?.id ? { branchId: work.id, branch: work.name, since: work.help.since } : null,
+    helpable: helpable.map((b) => ({ id: b.id, name: b.name })),
     lastStageAt: running ? (await lastStageAt(db, mine.find((t) => t.id === running.id)!)).toISOString() : null,
     startedAtIso: running ? mine.find((t) => t.id === running.id)!.startedAt.toISOString() : null,
     tasks: { mine: tasks.filter((t) => t.mine), others: tasks.filter((t) => !t.mine) },
@@ -545,9 +600,9 @@ export async function selfDeliveryScreen(actor: Actor | null) {
 
 export type SelfDeliveryScreenData = NonNullable<Awaited<ReturnType<typeof selfDeliveryScreen>>>;
 
-/** Menu Antar Sendiri tampil bagi pemegang salah satu haknya. */
+/** Menu Antar Sendiri tampil bagi pemegang salah satu haknya dan semua karyawan yang bisa absen (owner 12 Des 2026). */
 export function selfDeliveryMenuVisible(actor: Actor | null): boolean {
-  return !!actor && (actor.fullAccess || [RUN, CASH, VIEW, MANAGE].some((a) => actor.grants.has(a)));
+  return !!actor && (actor.fullAccess || [RUN, CASH, VIEW, MANAGE, STAFF].some((a) => actor.grants.has(a)));
 }
 
 /** Jumlah tunai antar sendiri yang menunggu diterima laci cabang pelaku (kartu Beranda). */

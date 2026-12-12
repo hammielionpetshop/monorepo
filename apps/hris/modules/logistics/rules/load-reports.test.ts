@@ -15,14 +15,11 @@ describe('Siapkan Kiriman', () => {
     expect(noteProblem(sale, 1, '2026-12-12')).toContain('bukan nota kasir cabang ini');
   });
 
-  it('nota Diantar kurir cabang hanya untuk pengantar yang dipilih kasir (Tahap 3)', () => {
-    const courier = { ...sale, deliveryMethod: 'BRANCH_COURIER', courierEmployeeId: 7 };
-    expect(noteProblem(courier, 2, '2026-12-12', 7)).toBeNull();
-    expect(noteProblem(courier, 2, '2026-12-12', 8)).toContain('hanya pengantar');
-    expect(noteProblem({ ...courier, courierEmployeeId: null }, 2, '2026-12-12', 7)).toContain('hanya pengantar');
-    // Tutup tanpa foto (Kepala Toko/Gudang/Pemilik): pengantar tidak diperiksa.
-    expect(noteProblem(courier, 2, '2026-12-12', null)).toBeNull();
-    expect(noteProblem({ ...sale, deliveryMethod: 'PICKUP' }, 2, '2026-12-12', 7)).toContain('bukan nota kirim Truk');
+  it('nota Diantar kurir cabang boleh disiapkan seperti nota Truk (owner 12 Des 2026)', () => {
+    const courier = { ...sale, deliveryMethod: 'BRANCH_COURIER' };
+    expect(noteProblem(courier, 2, '2026-12-12')).toBeNull();
+    expect(noteProblem({ ...courier, status: 'VOIDED' }, 2, '2026-12-12')).toContain('dibatalkan');
+    expect(noteProblem({ ...sale, deliveryMethod: 'PICKUP' }, 2, '2026-12-12')).toContain('bukan nota kirim Truk');
   });
 
   it('ringkasan barang siap untuk driver saat Ambil barang', () => {

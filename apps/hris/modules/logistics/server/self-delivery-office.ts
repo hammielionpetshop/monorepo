@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, sql, type SQL } from 'drizzle-orm';
 import { selfTripEvents, selfTripPayments, selfTrips, selfTripStops } from '@petshop/logistics';
 import { db } from '@/lib/db';
 import { can, type Actor, type ServiceResult } from '@/modules/access';
@@ -17,6 +17,20 @@ import { canCorrectSelf } from './self-delivery-money';
 // tanda 23.59, pengantar kasir belum dipasangkan. Semua tindakan tercatat di self_trip_events (tidak dihapus).
 
 const RUN = 'logistics.self_delivery.run';
+/** Owner 12 Des 2026: semua karyawan yang bisa absen boleh mengantar (sama dengan Antar Sendiri). */
+const STAFF = 'attendance.self.check';
+
+/**
+ * Orang yang boleh menjadi PJ antar di cabang (`branch` = kolom/nilai cabang): jabatan berhak antar atau berhak absen, dan
+ * ditempatkan di cabang itu atau sedang Perbantuan di sana hari ini (owner 12 Des 2026). Absen Masuk diperiksa terpisah.
+ */
+const mayDeliverAt = (employee: SQL, branch: SQL) => sql`
+  exists (select 1 from hris.current_placements cp
+    join hris.positions p on p.id = cp.position_id and p.active
+    join hris.position_grants g on g.position_id = p.id and g.action in (${RUN}, ${STAFF})
+    where cp.active and cp.employee_id = ${employee}
+      and (cp.branch_id = ${branch} or exists (select 1 from logistics.load_helps h where h.employee_id = cp.employee_id
+        and h.branch_id = ${branch} and h.ended_at is null and h.started_on = (now() at time zone 'Asia/Jakarta')::date)))`;
 const CASH = 'logistics.self_delivery.cash_receive';
 const VIEW = 'logistics.self_delivery.view';
 const MANAGE = 'logistics.self_delivery.manage';
@@ -72,17 +86,16 @@ export async function selfDeliveryOfficeScreen(actor: Actor | null, filter: { ta
   const order = new Map(tripIds.map((id, i) => [id, i]));
   const trips = (await tripViews(rows)).sort((a, b) => order.get(a.id)! - order.get(b.id)!);
 
-  // Calon PJ pengganti: karyawan cabang itu yang berhak antar, sudah absen masuk, tanpa perjalanan berjalan.
+  // Calon PJ pengganti: karyawan cabang itu (atau Perbantuan di sana) yang boleh antar, sudah absen masuk, tanpa perjalanan berjalan.
   const runningBranches = [...new Set(trips.filter((t) => t.status === 'RUNNING').map((t) => t.branchId))];
   const candidates = new Map<number, OfficeCandidate[]>();
   if (runningBranches.length) {
     const [rows, names] = await Promise.all([
       db.execute<{ employee_id: number; branch_id: number }>(sql`
-        select distinct cp.employee_id, cp.branch_id from hris.current_placements cp
-        join hris.positions p on p.id = cp.position_id and p.active
-        join hris.position_grants g on g.position_id = p.id and g.action = ${RUN}
-        where cp.active and cp.branch_id in (${ids(runningBranches)})
-          and not exists (select 1 from logistics.self_trips r where r.employee_id = cp.employee_id and r.status = 'RUNNING')`),
+        select distinct e.id as employee_id, b.id as branch_id from hris.employees e
+        join hris.branches b on b.id in (${ids(runningBranches)})
+        where ${mayDeliverAt(sql`e.id`, sql`b.id`)}
+          and not exists (select 1 from logistics.self_trips r where r.employee_id = e.id and r.status = 'RUNNING')`),
       peopleNames(),
     ]);
     const now = new Date();
@@ -184,12 +197,8 @@ export async function handoverSelfTrip(actor: Actor | null, tripId: number, toEm
   const [peek] = await db.select().from(selfTrips).where(eq(selfTrips.id, tripId)).limit(1);
   if (!peek) return fail(404, 'Perjalanan antar tidak ditemukan.');
   if (toEmployeeId === peek.employeeId) return fail(400, 'Pilih orang lain sebagai PJ baru.');
-  const [placement] = await db.execute<{ ok: boolean }>(sql`
-    select true as ok from hris.current_placements cp
-    join hris.positions p on p.id = cp.position_id and p.active
-    join hris.position_grants g on g.position_id = p.id and g.action = ${RUN}
-    where cp.active and cp.employee_id = ${toEmployeeId} and cp.branch_id = ${peek.branchId} limit 1`);
-  if (!placement) return fail(400, 'PJ baru harus karyawan cabang ini yang berhak mengantar.');
+  const [placement] = await db.execute<{ ok: boolean }>(sql`select ${mayDeliverAt(sql`${toEmployeeId}`, sql`${peek.branchId}`)} as ok`);
+  if (!placement?.ok) return fail(400, 'PJ baru harus karyawan cabang ini (atau yang sedang Perbantuan di sini).');
   if (!(await onDuty(toEmployeeId, new Date()))) return fail(409, 'PJ baru belum absen masuk atau sudah absen pulang.');
   const [account] = await accountsOf([toEmployeeId]);
   if (!account) return fail(409, 'PJ baru belum punya akun HRIS.');

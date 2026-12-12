@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { Button, buttonClass } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
-import { Field, Input, Select, Textarea } from '@/components/ui/field';
+import { Field, Input, Textarea } from '@/components/ui/field';
 import { NewBadge } from '@/components/ui/new-badge';
 import { Alert, Badge, Card, EmptyState } from '@/components/ui/surface';
 import { useToast } from '@/components/ui/toast';
@@ -15,6 +15,7 @@ import { LOAD_MAX_PHOTOS, LOAD_STATUS_TONES, PREP_TAB_LABELS, type LoadPhotoKind
 import { rupiah } from '../rules/rates';
 import type { CandidateNote, LoadPhotoView, loadReportDetail, prepScreen } from '../server/load-reports';
 import { LiveCamera } from './capture';
+import { HelpCard } from './help-card';
 import { PhotoLink, PhotoPopup } from './photo-popup';
 import { useHoldBack } from './hold-back';
 
@@ -49,42 +50,6 @@ function ReasonDialog({ open, title, note, confirm, danger, busy, onClose, onCon
       </Field>
       <p className="mt-2 text-sm text-ink-muted">{note}</p>
     </Dialog>
-  );
-}
-
-/** Kotak Perbantuan (owner 11 Des 2026): karyawan cabang lain membantu menyiapkan kiriman cabang yang menyala. */
-function HelpCard({ data, send, busy }: { data: Data; send: (body: unknown, done?: string) => Promise<boolean>; busy: boolean }) {
-  const [open, setOpen] = useState(false);
-  const [branchId, setBranchId] = useState<number | null>(null);
-  if (!data.help && !data.helpable.length) return null;
-  return (
-    <Card className="space-y-2">
-      <p className="inline-flex flex-wrap items-center gap-1 font-medium">Perbantuan <NewBadge feature="fitur/perbantuan-siapkan-kiriman" /></p>
-      {data.help ? (
-        <>
-          <p className="text-sm">Anda sedang membantu <b>{data.help.branch}</b> sejak {data.help.since}. Berakhir sendiri saat absen Pulang atau pukul 23.59.</p>
-          <Button variant="secondary" disabled={busy} onClick={() => send({ action: 'help_end' }, 'Perbantuan selesai.')}>Selesai bantu</Button>
-        </>
-      ) : (
-        <>
-          <p className="text-sm text-ink-muted">Membantu menyiapkan kiriman di cabang lain hari ini? Tekan Perbantuan, pilih cabangnya.</p>
-          {!data.onDuty && <p className="text-sm text-ink-muted">Absen Masuk dulu hari ini, baru bisa Perbantuan.</p>}
-          <Button variant="secondary" disabled={busy || !data.onDuty} onClick={() => { setBranchId(null); setOpen(true); }}>Perbantuan</Button>
-        </>
-      )}
-      <Dialog
-        open={open} onClose={() => setOpen(false)} title="Perbantuan: pilih cabang yang dibantu"
-        footer={<><Button variant="secondary" disabled={busy} onClick={() => setOpen(false)}>Batal</Button><Button loading={busy} data-check-required onClick={async () => { if (branchId && await send({ action: 'help_start', branchId }, 'Perbantuan dimulai.')) setOpen(false); }}>OK</Button></>}
-      >
-        <Field id="help-branch" label="Cabang yang dibantu" required>
-          <Select id="help-branch" required value={branchId ?? ''} onChange={(e) => setBranchId(e.target.value ? Number(e.target.value) : null)}>
-            <option value="">Pilih cabang</option>
-            {data.helpable.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-          </Select>
-        </Field>
-        <p className="mt-2 text-sm text-ink-muted">Daftar Siapkan Kiriman cabang itu muncul di HP Anda sampai absen Pulang atau pukul 23.59. Nama Anda tampil dengan keterangan &quot;bantuan dari&quot; cabang Anda. Tanpa persetujuan, tanpa uang.</p>
-      </Dialog>
-    </Card>
   );
 }
 
@@ -178,7 +143,7 @@ export function PrepScreen({ data, filter }: { data: Data; filter: Filter }) {
                         <span className="font-medium">{n.store}</span>
                         {n.courier && (
                           <span className="inline-flex items-center gap-1">
-                            <Badge tone="info">Diantar kurir cabang · {n.courier}</Badge>
+                            <Badge tone="info">Diantar kurir cabang</Badge>
                             <NewBadge feature="fitur/siapkan-kiriman-kurir" />
                           </span>
                         )}
@@ -395,7 +360,7 @@ export function LoadReportDetailScreen({ report }: { report: Detail }) {
           <span className="text-sm text-ink-muted">· {report.branch}</span>
         </p>
         {(report.address || report.phone) && <p className="text-sm text-ink-muted">{[report.address, report.phone].filter(Boolean).join(' · ')}</p>}
-        {report.courier && <p className="text-sm"><Badge tone="info">Diantar kurir cabang · {report.courier}</Badge></p>}
+        {report.courier && <p className="text-sm"><Badge tone="info">Diantar kurir cabang</Badge></p>}
         <p className="text-sm">
           Penanggung jawab: <b>{report.holder}</b>{report.holderHelpFrom && <> (bantuan dari {report.holderHelpFrom})</>}
           {report.holderSince && <span className="text-ink-muted"> · sejak {report.holderSince}</span>}
