@@ -103,3 +103,11 @@ export async function saveKasirAccess(input: KasirAccessInput & {
 }) {
   return callBackoffice<{ userId: number | null; created: boolean }>('POST', '/api/internal/hris/backoffice-access', input);
 }
+
+/**
+ * Nama pengguna kasir ikut nama karyawan sesudah nama diganti di HRIS (foto profil Tahap 3). Pelaku cukup bersesi
+ * HRIS (HR penyetuju belum tentu punya akun kasir); dipanggil hanya sesudah penggantian nama tersimpan.
+ */
+export async function saveKasirName(accountId: number, name: string) {
+  return callBackoffice<{ updated: boolean }>('POST', '/api/internal/hris/backoffice-name', { accountId, name });
+}

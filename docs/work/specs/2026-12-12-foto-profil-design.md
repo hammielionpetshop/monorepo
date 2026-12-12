@@ -21,7 +21,7 @@ Permintaan owner 12 Des 2026. Dikerjakan bertahap, satu tahap per sesi.
 |---|---|---|
 | 1 | Tampilkan foto di Karyawan › halaman orang dan Profil Saya; klik diperbesar; tanpa foto → huruf awal nama | dikoding 12 Des (`feat/hris-foto-profil`), tanpa migrasi |
 | 2 | Ganti foto sendiri (kamera/galeri), langsung berlaku, riwayat foto + HR bisa kembalikan | dikoding 12 Des (`feat/hris-foto-profil`, branch yang sama), tanpa migrasi |
-| 3 | Ganti nama: pastikan pengajuan Ubah data diri jelas dipakai untuk salah ketik; cek nama ikut ke akun kasir | belum |
+| 3 | Ganti nama: pengajuan Ubah data diri diperjelas untuk salah ketik; nama di kasir ikut berganti otomatis | dikoding 12 Des (`feat/hris-foto-profil`, branch yang sama), tanpa migrasi |
 | 4 | Ganti email login lewat pengajuan + ACC HR (menyentuh auth pusat — paling berisiko) | belum |
 
 ## Tahap 1 — rincian
@@ -54,3 +54,21 @@ Permintaan owner 12 Des 2026. Dikerjakan bertahap, satu tahap per sesi.
 3. Masuk sebagai HR/Pemilik › Karyawan › klik nama orang tadi › kartu **Riwayat foto profil**: ada 2 baris (diganti sendiri), foto lama bisa diperbesar.
 4. Klik **Pakai lagi** pada foto lama → konfirmasi → foto orang itu kembali ke foto lama; riwayat bertambah baris "Foto lama dipakai lagi oleh …".
 5. Masuk sebagai staf biasa: kartu Riwayat foto profil tidak ada di halaman orang lain.
+
+## Tahap 3 — rincian (owner 12 Des 2026)
+
+Keputusan owner: nama di kasir **ikut otomatis**; **username login kasir tidak diganti**; dikerjakan di **branch yang sama**, dirilis bersama Tahap 1+2.
+
+Temuan: ganti nama sudah ada lewat pengajuan Ubah data diri (ACC HR) dan HR ubah langsung, tetapi `petshop.users.name` (nama di struk/daftar kasir) hanya disalin saat Akses kasir dibuat/disimpan ulang. Auth pusat tidak menyimpan nama. Tidak ada salinan nama lain di skema HRIS.
+
+- Backoffice: `renameBackofficeUserOfAccount(accountId, name)` (`lib/services/hris-backoffice-access.ts`) mengganti `users.name` pengguna kasir yang bertaut ke akun itu; username/role/cabang tidak disentuh; tanpa tautan → `updated: false`. Pintu `POST /api/internal/hris/backoffice-name` (gerbang `authorizeInternalHrisAccount`: penyetuju HR belum tentu punya akun kasir).
+- HRIS: `saveKasirName` (modul accounts) + `lib/kasir-name-sync.ts` `syncKasirName(employeeId)`. Dipanggil SESUDAH perubahan tersimpan (di luar transaksi): rute pengajuan saat ACC (`appliedNameChange(requestId)`), dan rute karyawan saat HR `update` berisi `name`. Gagal tidak membatalkan perubahan HRIS → kalimat peringatan (pesan ACC / toast merah).
+- Profil Saya › Data identitas: kalimat ajakan untuk nama salah ketik; formulir pengajuan menampilkan catatan bila nama diubah.
+- Sekalian: riwayat foto (Tahap 2) membaca jejak lewat `auditTrail` modul access (pemeriksa batas modul).
+
+### Uji owner (staging) Tahap 3
+
+1. Masuk sebagai karyawan yang punya akses kasir › Profil Saya › Data identitas › **Ajukan perubahan** › ubah Nama → muncul catatan "Nama baru juga dipakai di aplikasi kasir…" › Kirim pengajuan.
+2. Masuk sebagai HR › setujui pengajuan itu → pesan sukses tanpa peringatan.
+3. Buka kasir (Backoffice) staging › Pengaturan › Pengguna: nama orang itu sudah nama baru; username tetap.
+4. HR › Karyawan › klik nama › ubah Nama langsung › simpan → nama di kasir ikut berganti.

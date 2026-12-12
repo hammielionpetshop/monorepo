@@ -163,6 +163,20 @@ export async function setBackofficeAccess(input: BackofficeAccessInput): Promise
   return { ok: true, userId: targetUserId, created: false };
 }
 
+/**
+ * Nama pengguna kasir ikut nama karyawan HRIS sesudah nama diganti (pengajuan Ubah data diri di-ACC HR atau HR
+ * mengubah langsung; foto profil Tahap 3, owner 12 Des 2026). Hanya kolom `name`; username login tetap (keputusan
+ * owner). Akun tanpa tautan kasir → `updated: false`. Aman diulang.
+ */
+export async function renameBackofficeUserOfAccount(accountId: number, name: string): Promise<{ updated: boolean }> {
+  const userId = await findBackofficeUserOfAccount(getAuthSql(), accountId);
+  if (userId == null) return { updated: false };
+  const clean = name.trim().replace(/\s+/g, ' ').slice(0, 100);
+  const changed = await db.update(users).set({ name: clean, updatedAt: new Date() })
+    .where(and(eq(users.id, userId), ne(users.name, clean))).returning({ id: users.id });
+  return { updated: changed.length > 0 };
+}
+
 /** Keadaan akses kasir untuk daftar akun HRIS. Akun tanpa tautan backoffice tidak muncul. */
 export async function getBackofficeAccess(accountIds: number[]): Promise<Record<number, BackofficeAccessView>> {
   const ids = accountIds.filter((id) => Number.isSafeInteger(id) && id > 0);

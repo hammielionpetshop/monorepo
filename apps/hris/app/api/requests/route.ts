@@ -3,6 +3,8 @@ import { z } from 'zod';
 import { checkMutation, currentHrisSession } from '@/lib/auth';
 import { REQUEST_HANDLERS } from '@/lib/request-handlers';
 import { actorForSession } from '@/lib/authz';
+import { syncKasirName } from '@/lib/kasir-name-sync';
+import { appliedNameChange } from '@/modules/employees';
 import { cancelRequest, decideRequest, isRequestTypeKey, revokeRequest, submitRequest } from '@/modules/requests';
 
 export const dynamic = 'force-dynamic';
@@ -62,5 +64,9 @@ export async function POST(req: Request) {
     decision: body.decision, expectedVersion: body.version, reason: body.reason,
     fields: { approvedHours: body.approvedHours, reductionReason: body.reductionReason, choice: body.choice, note: body.note },
   });
-  return result.ok ? NextResponse.json(result.data) : NextResponse.json({ error: result.error }, { status: result.status });
+  if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
+  // Ubah data diri yang mengganti nama: nama di kasir ikut (foto profil Tahap 3). Gagal = peringatan, bukan batal.
+  const renamed = body.decision === 'APPROVE' ? await appliedNameChange(body.id) : null;
+  const warning = renamed == null ? null : await syncKasirName(renamed);
+  return NextResponse.json(warning ? { ...result.data, message: `${result.data.message} ${warning}` } : result.data);
 }

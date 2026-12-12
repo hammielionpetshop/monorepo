@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requireMutationAction } from '@/lib/authz';
+import { syncKasirName } from '@/lib/kasir-name-sync';
 import type { ActionName, ServiceResult } from '@/modules/access';
 import { syncMainSlip } from '@/modules/advances';
 import {
@@ -76,7 +77,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const result = await run();
   // Ganti slip utama kasbon (DRV-140): perubahan jabatan bisa mengganti dasar gaji; dicek juga oleh mesin harian.
   if (result.ok && (body.kind === 'placement' || body.kind === 'cancel_placement' || body.kind === 'promotion')) await syncMainSlip(id).catch(() => 0);
+  // HR mengganti nama langsung: nama di kasir ikut (foto profil Tahap 3). Gagal = peringatan, perubahan HRIS tetap.
+  const kasirWarning = result.ok && body.kind === 'update' && Object.hasOwn(body.fields, 'name') ? await syncKasirName(id) : null;
   return result.ok
-    ? NextResponse.json({ ok: true, ...result.data })
+    ? NextResponse.json({ ok: true, ...result.data, ...(kasirWarning ? { warning: kasirWarning } : {}) })
     : NextResponse.json({ error: result.error }, { status: result.status });
 }
