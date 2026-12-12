@@ -67,13 +67,18 @@ export async function verifyAccessToken(token: string) {
   // Mode central: sesi pusat adalah satu-satunya sumber kebenaran; token legacy ditolak.
   if (isCentralMode()) {
     const { isCentralAccessValid } = await import('@/lib/services/central-session');
-    return (await isCentralAccessValid(payload)) ? payload : null;
+    if (!(await isCentralAccessValid(payload))) return null;
+  } else if (payload.sessionId !== undefined) {
+    // Import dinamis: `lib/auth.ts` ikut terbawa ke bundel Edge lewat middleware, dan impor
+    // statis ke lapisan database akan menyeret driver Postgres ke sana.
+    const { isSessionActive } = await import('@/lib/services/user-session');
+    if (!(await isSessionActive(payload.sessionId))) return null;
   }
 
-  if (payload.sessionId === undefined) return payload;
+  // Kunci absen HRIS (7 hari tidak masuk) ikut mengunci sesi yang sedang berjalan. Pendaratannya
+  // `/api/auth/session-ended`, yang menampilkan alasan kunci di halaman login.
+  const { findCashierLockCached, lockApplies } = await import('@/lib/services/attendance-lock');
+  if (lockApplies(payload.role) && (await findCashierLockCached(payload.userId))) return null;
 
-  // Import dinamis: `lib/auth.ts` ikut terbawa ke bundel Edge lewat middleware, dan impor
-  // statis ke lapisan database akan menyeret driver Postgres ke sana.
-  const { isSessionActive } = await import('@/lib/services/user-session');
-  return (await isSessionActive(payload.sessionId)) ? payload : null;
+  return payload;
 }
