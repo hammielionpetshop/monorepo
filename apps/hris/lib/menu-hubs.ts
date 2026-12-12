@@ -117,7 +117,6 @@ export const PAYROLL_HUBS: MenuHub[] = [
         label: 'Bonus',
         links: [
           { href: '/settings/bonus-types', label: 'Jenis Bonus', action: ['bonus.view', 'settings.manage'] },
-          { href: '/bonuses/pairings', label: 'Pasangkan Groomer', action: ['bonus.view', 'pos_groomer_link.manage'] },
         ],
       },
     ],

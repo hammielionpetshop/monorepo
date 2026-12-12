@@ -113,7 +113,7 @@ export type EmployeeSummary = {
   pendingStatus: { kind: 'DEACTIVATE' | 'REACTIVATE'; effectiveOn: IsoDate } | null;
   hasBankAccount: boolean;
   promotionDueOn: IsoDate | null;
-  permits: { DRIVE: boolean; ASSIST: boolean };
+  permits: { DRIVE: boolean; ASSIST: boolean; GROOM: boolean };
 };
 
 /** Ringkasan per orang pada hari ini. Sebelum mulai bekerja, penempatan awal yang dipakai. */
@@ -156,6 +156,7 @@ export function summarize(bundle: EmployeeBundle, org: OrgLookup, today: IsoDate
     permits: {
       DRIVE: activePermits.some((p) => p.kind === 'DRIVE'),
       ASSIST: activePermits.some((p) => p.kind === 'ASSIST'),
+      GROOM: activePermits.some((p) => p.kind === 'GROOM'),
     },
   };
 }

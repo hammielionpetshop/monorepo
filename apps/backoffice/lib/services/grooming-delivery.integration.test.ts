@@ -2,12 +2,12 @@ import { randomUUID } from 'node:crypto'
 import { beforeAll, describe, expect, it } from 'vitest'
 import {
   db, branches, unitsOfMeasure, products, productStocks, stockShortfalls, roles, users, shifts, paymentMethods, customers,
-  transactions, transactionItems, serviceDeliveries, auditLogs, returns, eq, and,
+  transactions, transactionItems, serviceDeliveries, auditLogs, returns, groomers, eq, and, sql,
 } from '../db'
 import { TransactionService } from './transaction-service'
 import { performVoid } from './void-service'
 import { ReturService } from './retur-service'
-import { GroomingMasterError, createGroomer, createPet, listGroomers, updateGroomer } from './grooming-master-service'
+import { createGroomer, createPet, listGroomers } from './grooming-master-service'
 import { GroomingOrderError, listGroomingOrdersOfTransaction, markGroomingPickedUp } from './grooming-order-service'
 
 // Jasa grooming J3a2: delivery antar-jemput. Ongkir = jasa (Rp 1.000 × qty), satu per nota,
@@ -69,20 +69,28 @@ beforeAll(async () => {
   oyen = (await createPet({ name: `Oyen GD ${run}`, species: 'Domestik', color: 'oranye', ageMonths: 8, customerId: rina }, actor)).id
 })
 
-describe('Groomer & pengantar satu daftar (DB lokal)', () => {
-  it('bawaan = groomer; bisa pengantar saja atau keduanya; tanpa tugas ditolak; daftar bisa disaring per tugas', async () => {
-    const dua = await createGroomer({ name: `Dua Tugas ${run}`, isGroomer: true, isCourier: true }, actor)
-    await expect(createGroomer({ name: `Tanpa Tugas ${run}`, isGroomer: false, isCourier: false }, actor)).rejects.toMatchObject({ code: 'ROLE_REQUIRED' })
-    await expect(updateGroomer(dedi, { isGroomer: false }, actor)).rejects.toBeInstanceOf(GroomingMasterError)
+describe('Groomer dari Izin Groomer HRIS (kurir tahap 4, DB lokal)', () => {
+  it('pilihan kasir = karyawan ber-Izin Groomer; nama lama tanpa karyawan tidak ikut; izin dicabut → nonaktif', async () => {
+    const [branch] = await db.execute<{ id: number }>(sql`insert into hris.branches (name, latitude, longitude) values (${`Cab GD ${run}`}, -6.2, 106.8) returning id`)
+    const [position] = await db.execute<{ id: number }>(sql`select id from hris.positions order by id limit 1`)
+    const [emp] = await db.execute<{ id: number }>(sql`insert into hris.employees (code, name, joined_on, bank_name, bank_account_number)
+      values (hris.next_employee_code(), ${`Rahmat GD ${run}`}, '2026-01-01', 'BCA', '1') returning id`)
+    await db.execute(sql`insert into hris.placements (employee_id, kind, branch_id, position_id, work_status, effective_from)
+      values (${emp.id}, 'INITIAL', ${branch.id}, ${position.id}, 'EMPLOYEE', '2026-01-01')`)
+    const [permit] = await db.execute<{ id: number }>(sql`insert into hris.field_permits (employee_id, kind, granted_by_account_id)
+      values (${emp.id}, 'GROOM', 1) returning id`)
 
-    const groomerIds = (await listGroomers({ activeOnly: true, role: 'groomer' })).map((g) => g.id)
-    const courierIds = (await listGroomers({ activeOnly: true, role: 'courier' })).map((g) => g.id)
-    expect(groomerIds).toContain(dedi)
-    expect(groomerIds).toContain(dua.id)
-    expect(groomerIds).not.toContain(ujang)
-    expect(courierIds).toContain(ujang)
-    expect(courierIds).toContain(dua.id)
-    expect(courierIds).not.toContain(dedi)
+    const list = await listGroomers({ activeOnly: true, role: 'groomer' })
+    const mine = list.find((g) => g.name === `Rahmat GD ${run}`)
+    expect(mine).toBeDefined()
+    expect(list.map((g) => g.id)).not.toContain(dedi) // nama lama tanpa karyawan HRIS
+    // Dua kali baca tidak membuat baris ganda.
+    expect((await listGroomers({ activeOnly: true, role: 'groomer' })).filter((g) => g.name === `Rahmat GD ${run}`)).toHaveLength(1)
+
+    await db.execute(sql`update hris.field_permits set revoked_at = now(), revoked_by_account_id = 1, revoke_reason = 'Uji' where id = ${permit.id}`)
+    expect((await listGroomers({ activeOnly: true, role: 'groomer' })).map((g) => g.id)).not.toContain(mine!.id)
+    const [row] = await db.select().from(groomers).where(eq(groomers.id, mine!.id))
+    expect(row).toMatchObject({ isActive: false, employeeId: Number(emp.id) })
   })
 })
 

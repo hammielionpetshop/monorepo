@@ -78,9 +78,18 @@ export async function readPosServices(): Promise<PosService[]> {
 
 type GroomerLink = { employeeId: number | null; notEmployee: boolean };
 
+/**
+ * Penerima per nama groomer kasir: sejak kurir tahap 4 langsung `groomers.employee_id` (karyawan ber-Izin Groomer);
+ * pasangan lama (Pasangkan, sudah dibuang) tetap dibaca untuk nama yang belum punya employee_id.
+ */
 async function activeGroomerLinks(executor: typeof db | Tx = db): Promise<Map<number, GroomerLink>> {
-  const rows = await executor.select().from(posGroomerLinks).where(isNull(posGroomerLinks.releasedAt));
-  return new Map(rows.map((r) => [r.posGroomerId, { employeeId: r.employeeId, notEmployee: r.notEmployee }]));
+  const [rows, direct] = await Promise.all([
+    executor.select().from(posGroomerLinks).where(isNull(posGroomerLinks.releasedAt)),
+    executor.execute<{ id: number; employee_id: number }>(sql`select id, employee_id from hris.pos_groomers where employee_id is not null`),
+  ]);
+  const map = new Map<number, GroomerLink>(rows.map((r) => [r.posGroomerId, { employeeId: r.employeeId, notEmployee: r.notEmployee }]));
+  for (const g of direct) map.set(Number(g.id), { employeeId: Number(g.employee_id), notEmployee: false });
+  return map;
 }
 
 // ---- Hak penerima dan nominal (pintu tulis recordBonus) ----
@@ -377,61 +386,12 @@ export async function decidePosChange(actor: Actor | null, changeId: number, acc
   });
 }
 
-// ---- Pasangkan Groomer & Pengantar (PRD 04 §3.3) ----
+// ---- Groomer lama tanpa data karyawan ----
 
-export async function linkGroomer(
-  actor: Actor | null, input: { posGroomerId: number; employeeId: number | null; notEmployee: boolean; note: unknown }, announce: ChangeAnnounce,
-): Promise<ServiceResult<object>> {
-  if (!hasAction(actor, 'pos_groomer_link.manage')) return fail(403, 'Hanya Pemilik atau GM yang memasangkan groomer.');
-  const [pos] = await db.execute<{ id: number; name: string }>(sql`select id, name from hris.pos_groomers where id = ${input.posGroomerId}`);
-  if (!pos) return fail(404, 'Nama groomer kasir tidak ditemukan.');
-  let note: string | null = null;
-  if (input.notEmployee) {
-    const checked = await checkReason(input.note, 'Keterangan');
-    if (!checked.ok) return fail(400, checked.error);
-    note = checked.reason;
-  } else {
-    if (input.employeeId == null) return fail(400, 'Pilih karyawannya.');
-    const [person] = await db.select({ id: employees.id }).from(employees).where(eq(employees.id, input.employeeId));
-    if (!person) return fail(404, 'Karyawan tidak ditemukan.');
-  }
-  try {
-    await db.transaction(async (tx) => {
-      const [row] = await tx.insert(posGroomerLinks).values({
-        posGroomerId: input.posGroomerId, employeeId: input.notEmployee ? null : input.employeeId, notEmployee: input.notEmployee, note, createdByAccountId: actor!.accountId,
-      }).returning({ id: posGroomerLinks.id });
-      await recordAudit(tx, { actorAccountId: actor!.accountId, entity: 'pos_groomer_link', entityId: row.id, action: 'pos_groomer_link.create', before: null, after: { ...input, note } });
-      const target = input.notEmployee ? 'bukan karyawan HRIS' : await personName(tx, input.employeeId!);
-      await announce(tx, actor!.accountId, { what: `memasangkan groomer kasir "${pos.name}" ke ${target}`, link: '/bonuses/pairings', entity: 'pos_groomer_link', entityId: row.id });
-    });
-  } catch (error) {
-    const cause = (error as { cause?: { code?: string } })?.cause ?? (error as { code?: string });
-    if ((cause as { code?: string })?.code === '23505') return fail(409, 'Nama ini sudah dipasangkan. Lepas dulu pasangannya.');
-    throw error;
-  }
-  await syncBonuses();
-  return { ok: true, data: {} };
-}
-
-export async function unlinkGroomer(actor: Actor | null, posGroomerId: number, reasonInput: unknown, announce: ChangeAnnounce): Promise<ServiceResult<object>> {
-  if (!hasAction(actor, 'pos_groomer_link.manage')) return fail(403, 'Hanya Pemilik atau GM yang melepas pasangan groomer.');
-  const reason = await checkReason(reasonInput, 'Alasan melepas');
-  if (!reason.ok) return fail(400, reason.error);
-  const result = await db.transaction(async (tx) => {
-    const done = await tx.update(posGroomerLinks).set({ releasedAt: new Date(), releasedByAccountId: actor!.accountId, releaseReason: reason.reason })
-      .where(and(eq(posGroomerLinks.posGroomerId, posGroomerId), isNull(posGroomerLinks.releasedAt))).returning({ id: posGroomerLinks.id });
-    if (!done.length) return fail(404, 'Pasangan tidak ditemukan.');
-    await recordAudit(tx, { actorAccountId: actor!.accountId, entity: 'pos_groomer_link', entityId: done[0].id, action: 'pos_groomer_link.release', before: { posGroomerId }, after: null, reason: reason.reason });
-    await announce(tx, actor!.accountId, { what: 'melepas pasangan groomer kasir', link: '/bonuses/pairings', entity: 'pos_groomer_link', entityId: done[0].id });
-    return { ok: true as const, data: {} };
-  });
-  if (result.ok) await syncBonuses();
-  return result;
-}
-
-const nameKey = (name: string) => name.trim().replace(/\s+/g, ' ').toLowerCase();
-
-/** Jasa yang menunggu karena groomer/pengantarnya belum dipasangkan (bonus tidak hilang). */
+/**
+ * Jasa yang menunggu karena groomer/pengantar kasirnya belum punya data karyawan (nama lama sebelum kurir tahap 4, tanpa
+ * Pasangkan). Bonus tidak hilang; tercatat bila namanya kelak terhubung ke karyawan.
+ */
 async function unpairedSummary(services: PosService[], links: Map<number, GroomerLink>, resolve: Resolver) {
   const map = new Map<number, { posGroomerId: number; grooming: number; delivery: number; estimate: number }>();
   for (const s of services) {
@@ -443,33 +403,6 @@ async function unpairedSummary(services: PosService[], links: Map<number, Groome
     map.set(s.posGroomerId, g);
   }
   return map;
-}
-
-export async function groomerLinksScreen(actor: Actor | null) {
-  if (!hasAction(actor, 'bonus.view') && !hasAction(actor, 'pos_groomer_link.manage')) return null;
-  const [groomers, links, people, services, resolve] = await Promise.all([
-    db.execute<{ id: number; name: string; active: boolean; is_groomer: boolean; is_courier: boolean }>(sql`select id, name, active, is_groomer, is_courier from hris.pos_groomers order by name`),
-    db.select().from(posGroomerLinks).where(isNull(posGroomerLinks.releasedAt)),
-    db.select({ id: employees.id, name: employees.name }).from(employees).orderBy(asc(employees.name)),
-    readPosServices(),
-    makeResolver(),
-  ]);
-  const active = new Map(links.map((l) => [l.posGroomerId, l]));
-  const waiting = await unpairedSummary(services, new Map([...active].map(([k, v]) => [k, { employeeId: v.employeeId, notEmployee: v.notEmployee }])), resolve);
-  const byName = new Map(people.map((p) => [nameKey(p.name), p]));
-  const rows = groomers.map((g) => {
-    const link = active.get(Number(g.id));
-    const suggestion = !link ? byName.get(nameKey(String(g.name))) ?? null : null;
-    return {
-      posGroomerId: Number(g.id), name: String(g.name), active: Boolean(g.active),
-      roles: [g.is_groomer ? 'memandikan' : null, g.is_courier ? 'mengantar' : null].filter(Boolean).join(', ') || '-',
-      linkedTo: link?.employeeId ? people.find((p) => p.id === link.employeeId) ?? null : null,
-      notEmployee: link?.notEmployee ? link.note : null,
-      waiting: waiting.get(Number(g.id)) ?? null,
-      suggestion,
-    };
-  });
-  return { rows, people, canManage: hasAction(actor, 'pos_groomer_link.manage') };
 }
 
 // ---- Layar Persetujuan Bonus (GAJ-L20) ----

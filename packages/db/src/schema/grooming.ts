@@ -19,6 +19,9 @@ export const groomers = petshop.table('groomers', {
   // Satu daftar nama untuk dua peran (migrasi 0040): yang memandikan dan/atau yang mengantar-jemput.
   isGroomer: boolean('is_groomer').default(true).notNull(),
   isCourier: boolean('is_courier').default(false).notNull(),
+  // Karyawan HRIS ber-Izin Groomer (kurir tahap 4, migrasi 0093). Baris dibuat/diperbarui dari HRIS (lihat
+  // syncGroomersFromHris); baris lama tanpa karyawan tetap untuk riwayat tetapi tidak tampil di pilihan kasir.
+  employeeId: integer('employee_id'),
   createdById: integer('created_by_id').references(() => users.id),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),

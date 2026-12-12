@@ -78,6 +78,7 @@ export const NEW_FEATURES: Record<string, string> = {
   'fitur/ganti-groomer': '2026-10-12', // tombol Ganti groomer di Riwayat Grooming
   'fitur/piutang-grooming': '2026-10-12', // tanda Grooming di Laporan Piutang
   'fitur/nilai-gratis-ongkir': '2026-10-12', // Pengaturan nilai gratis ongkir (ongkir standar) di Groomer & Pengantar
+  'fitur/groomer-dari-hris': '2026-12-12', // kurir tahap 4: daftar groomer kasir dari Izin Groomer HRIS (samakan dengan tanggal rilis produksi)
   'fitur/kurir-klaim-di-hris': '2026-12-12', // kurir tahap 3: kasir tidak memilih pengantar, pengantar klaim bonus di HRIS (samakan dengan tanggal rilis produksi)
   'fitur/antar-barang-pengantar': '2026-10-12', // pilih pengantar saat ada ongkir di layar bayar + laporan antar barang
   'fitur/diskon-per-barang': '2026-10-13', // tombol Diskon per barang di keranjang kasir

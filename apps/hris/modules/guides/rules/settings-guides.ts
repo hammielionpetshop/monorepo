@@ -338,6 +338,7 @@ export const SETTINGS_GUIDES: Record<string, SettingsGuide> = {
     ],
     mistakes: [
       'Penerima bonus grooming / ongkir diatur di "Pengaturan Jabatan".',
+      'Mencari menu Pasangkan Groomer. Tidak ada lagi: groomer yang dipilih kasir adalah karyawan ber-Izin Groomer (HRIS › Data Karyawan › buka karyawannya › Izin tugas lapangan › Groomer › Beri izin), dan bonus grooming langsung ke karyawan itu. Bonus ongkir untuk karyawan yang memotret Terkirim (Foto 2) di Logistik › Antar Sendiri. Baru (12 Des 2026).',
       'Jadwal perubahan persen bisa dibatalkan sebelum berlaku.',
       PERIOD_NOTE,
     ],

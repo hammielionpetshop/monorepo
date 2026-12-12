@@ -254,7 +254,7 @@ export default function GroomingClient(props: Props) {
           </div>
         ) : groomers.length === 0 ? (
           <div className="rounded-lg border border-dashed border-border px-4 py-8 text-center text-sm text-muted-foreground">
-            Belum ada groomer terdaftar. Minta Owner/GM menambahkannya di Back Office → Pengaturan → Groomer.
+            Belum ada groomer. Minta HR/Owner memberi Izin Groomer di HRIS › Data Karyawan.
           </div>
         ) : (
           <IntakePanel

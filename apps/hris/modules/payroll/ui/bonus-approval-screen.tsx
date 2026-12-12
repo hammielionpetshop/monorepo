@@ -70,7 +70,7 @@ export function BonusApprovalScreen(props: {
     ...(props.promo ? [['promo', 'Promo', props.promo.count] as [Tab, string, number]] : []),
     ['free', 'Bonus Bebas', free.filter((e) => e.status === 'PENDING').length],
     ['changes', 'Perubahan dari kasir', changes.length],
-    ['held', 'Ditahan', held.length], ['unpaired', 'Belum dipasangkan', unpaired.length],
+    ['held', 'Ditahan', held.length], ['unpaired', 'Tanpa karyawan', unpaired.length],
   ];
   const shownDelivery = onlyFlagged ? delivery.filter((d) => d.flag) : delivery;
 
@@ -210,18 +210,21 @@ export function BonusApprovalScreen(props: {
 
       {tab === 'unpaired' && (
         <div className="space-y-3">
-          <Alert tone="info">Nama groomer atau pengantar di kasir yang belum dipasangkan ke karyawan. Bonusnya menunggu dan tidak hilang; begitu dipasangkan, bonusnya tercatat.</Alert>
+          <Alert tone="info">
+            Nama groomer atau pengantar lama di kasir yang tidak terhubung ke karyawan HRIS. Bonusnya menunggu dan tidak hilang. Groomer
+            sekarang dipilih kasir dari karyawan ber-Izin Groomer (Data Karyawan › Izin tugas lapangan), dan bonus ongkir untuk yang
+            memotret Terkirim di Antar Sendiri, jadi daftar ini tidak bertambah untuk nota baru.
+          </Alert>
           <DataList
             rows={unpaired}
             rowKey={(u) => String(u.posGroomerId)}
-            empty="Semua nama di kasir sudah dipasangkan."
+            empty="Semua nama di kasir sudah terhubung ke karyawan."
             columns={[
               { key: 'name', header: 'Nama di kasir', primary: true, render: (u) => u.name },
               { key: 'count', header: 'Menunggu', render: (u) => `${u.grooming} grooming · ${u.delivery} ongkir` },
               { key: 'est', header: 'Perkiraan bonus', render: (u) => <span className="tabular-nums">{rupiah(u.estimate)}</span> },
             ]}
           />
-          <Link className={buttonClass({ size: 'sm' })} href="/bonuses/pairings">Pasangkan Groomer & Pengantar</Link>
         </div>
       )}
 

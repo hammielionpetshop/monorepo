@@ -108,21 +108,27 @@ describe.skipIf(!ADMIN_URL)('L4d-1: Buku Bonus grooming dan ongkir', () => {
     await admin?.end();
   });
 
-  const link = async (posGroomerId: number, employeeId: number | null, notEmployee = false) =>
-    bonus.linkGroomer(await actorOf(ids.owner), { posGroomerId, employeeId, notEmployee, note: notEmployee ? 'Pekerja lepas akhir pekan' : null }, noAnnounce);
+  // Kurir tahap 4: nama groomer kasir terhubung langsung ke karyawan (groomers.employee_id, dari Izin Groomer HRIS).
+  // "Bukan karyawan" hanya ada pada pasangan lama (Pasangkan), dibuat langsung di tabelnya.
+  const link = async (posGroomerId: number, employeeId: number | null, notEmployee = false) => {
+    if (notEmployee) {
+      await sql`insert into hris.pos_groomer_links (pos_groomer_id, employee_id, not_employee, note, created_by_account_id)
+        values (${posGroomerId}, null, true, 'Pekerja lepas akhir pekan', 1)`;
+    } else {
+      await sql`update petshop.groomers set employee_id = ${employeeId} where id = ${posGroomerId}`;
+    }
+    await bonus.syncBonuses();
+  };
 
-  it('hanya Pemilik/GM memasangkan; bonus yang belum dipasangkan menunggu dan tidak hilang', async () => {
+  it('nama groomer tanpa karyawan menunggu dan tidak hilang; begitu terhubung ke karyawan, bonusnya tercatat', async () => {
     await grooming(pos.rina, 85_000);
     expect((await bonus.syncBonuses()).unpaired).toBe(1);
     expect(await entries()).toHaveLength(0);
-    const hr = await bonus.linkGroomer(await actorOf(ids.hr), { posGroomerId: pos.rina, employeeId: ids.rina, notEmployee: false, note: null }, noAnnounce);
-    expect(hr).toMatchObject({ ok: false, status: 403 });
-    expect(await link(pos.rina, ids.rina)).toMatchObject({ ok: true });
+    await link(pos.rina, ids.rina);
     const rows = await entries();
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ employee_id: ids.rina, status: 'PENDING', amount: 8500, percent: 10 });
     expect(new Date(rows[0].period_start).toISOString().slice(0, 10)).toBe(PERIOD);
-    expect(await link(pos.rina, ids.sari)).toMatchObject({ ok: false, status: 409 });
   });
 
   it('nominal sama dengan laporan kasir; penerima di luar jabatan Ditahan; ongkir Disahkan; GM, gratis ongkir, dan bukan karyawan tanpa baris', async () => {
@@ -134,7 +140,7 @@ describe.skipIf(!ADMIN_URL)('L4d-1: Buku Bonus grooming dan ongkir', () => {
     await delivery(pos.gm, 15_000);
     await grooming(pos.lepas, 90_000);
     for (const [g, e] of [[pos.budi, ids.budi], [pos.dodi, ids.dodi], [pos.gm, ids.gm], [pos.sari, ids.sari], [pos.owner, ids.owner]] as const) await link(g, e);
-    expect(await link(pos.lepas, null, true)).toMatchObject({ ok: true });
+    await link(pos.lepas, null, true);
     const grooms = await entries('GROOMING');
     expect(grooms.map((r) => [r.employee_id, r.amount, r.status])).toEqual([[ids.rina, 8500, 'PENDING'], [ids.rina, 5400, 'PENDING'], [ids.budi, 7000, 'HELD']]);
     const deliveries = await entries('DELIVERY');

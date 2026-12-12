@@ -232,6 +232,13 @@
       "when": 1797300000000,
       "tag": "0032_bo_courier_deliverers",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1797400000000,
+      "tag": "0033_groom_permit_kind",
+      "breakpoints": true
     }
   ]
 }

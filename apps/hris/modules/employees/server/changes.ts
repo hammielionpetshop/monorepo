@@ -204,10 +204,10 @@ export async function reactivateEmployee(actor: Actor | null, id: number, input:
   return afterStatusChange(actor!, id, saved.data.id, input.startDate, keepsHrisAccess);
 }
 
-/** Izin tugas lapangan (KAR-L24, KAR-64): beri atau cabut (cabut wajib alasan). */
+/** Izin tugas lapangan (KAR-L24, KAR-64) dan Izin Groomer (kurir tahap 4): beri atau cabut (cabut wajib alasan). */
 export async function setFieldPermit(actor: Actor | null, id: number,
-  input: { kind: 'DRIVE' | 'ASSIST'; granted: boolean; reason?: string }): Promise<ServiceResult<{ id: number }>> {
-  if (input.kind !== 'DRIVE' && input.kind !== 'ASSIST') return fail(400, 'Jenis izin tidak valid.');
+  input: { kind: 'DRIVE' | 'ASSIST' | 'GROOM'; granted: boolean; reason?: string }): Promise<ServiceResult<{ id: number }>> {
+  if (input.kind !== 'DRIVE' && input.kind !== 'ASSIST' && input.kind !== 'GROOM') return fail(400, 'Jenis izin tidak valid.');
   const reason = input.granted ? null : await cleanReason(input.reason, 'Alasan mencabut');
   if (isFail(reason)) return reason;
   return db.transaction(async (tx) => {

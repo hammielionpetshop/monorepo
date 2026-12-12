@@ -5,3 +5,7 @@
 
 ### Removed
 - Daftar pengantar di Pengaturan › Groomer & Pengantar (menu sekarang bernama "Groomer", hanya untuk groomer).
+
+### Changed
+- Kasir › Grooming: pilihan groomer diambil dari HRIS (karyawan ber-Izin Groomer, dari cabang mana pun), tidak lagi dari daftar di Back Office. Nama lama tanpa data karyawan tidak tampil lagi sebagai pilihan; riwayat grooming lama tetap utuh.
+- Pengaturan › Groomer: hanya menampilkan daftar groomer dari HRIS (nama + cabang) dan pengaturan gratis ongkir; menambah/mengubah groomer dilakukan di HRIS › Data Karyawan.

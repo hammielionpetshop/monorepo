@@ -93,3 +93,35 @@ Uji owner Tahap 3 (staging):
 3. HRIS › Antar Sendiri: nota tampil satu daftar; antar sampai Foto 2 Terkirim.
 4. HRIS › Bonus (tarik data): bonus ongkir nota itu atas nama yang memotret Foto 2.
 5. Back Office › Laporan › Ongkir: kolom Pengantar = nama karyawan tadi.
+
+## Tahap 4 — Izin Groomer di HRIS, daftar groomer kasir dari HRIS, buang Pasangkan (branch yang sama, rilis bersama)
+
+Keputusan owner 12 Des 2026: groomer diatur di HRIS seperti izin menyetir/kenek; kasir memilih dari karyawan ber-izin,
+cabang mana pun; menu Pasangkan dibuang; groomer yang sekarang otomatis dapat izin; Elan Suherlan diabaikan (tidak
+diurus khusus).
+
+- Enum `hris.field_permit_kind` + `GROOM`. Ditambah di migrasi logistics `0033` (aliran logistics di-commit sebelum hris
+  pada `pnpm db:migrate`; nilai enum baru tidak boleh dipakai di transaksi yang sama). Di DB baru hris `0097` menambahnya.
+- Migrasi petshop `0093`: `groomers.employee_id` (unik bila terisi).
+- Migrasi hris `0097`: view `hris.bo_groomers` (karyawan aktif ber-Izin Groomer: employee_id, nama, cabang);
+  `hris.pos_groomers` + kolom `employee_id`; isi otomatis: pasangan aktif (Pasangkan) groomer kasir aktif → Izin Groomer
+  (diberikan atas nama akun yang dulu memasangkan) dan `groomers.employee_id`. `roles.sql`: bo_app SELECT `hris.bo_groomers`.
+- Back Office: `listGroomers({role:'groomer'})` menyamakan dulu `petshop.groomers` dengan HRIS (satu baris per karyawan,
+  nama ikut HRIS; izin dicabut/berhenti → nonaktif; kunci advisory, jejak `GROOMER_SYNC_HRIS`), lalu hanya baris ber-
+  `employee_id`. `groomer_id` riwayat tetap. POST/PATCH `/api/bo/groomers` → 410 + petunjuk ke HRIS. Pengaturan › Groomer =
+  daftar baca-saja dari HRIS + gratis ongkir.
+- HRIS: Data Karyawan › Izin tugas lapangan › Groomer (Beri izin/Cabut beralasan), tanda "Groomer" di daftar. Bonus:
+  penerima per nama kasir = `groomers.employee_id`, lalu pasangan lama. Halaman/API Pasangkan dibuang (`linkGroomer`,
+  `unlinkGroomer`, `/bonuses/pairings`); tab Persetujuan Bonus "Tanpa karyawan" tinggal untuk nama lama.
+- Panduan: Jenis Bonus (HRIS) diberi catatan letak Izin Groomer. Antar Sendiri belum punya Panduan (ditawarkan).
+
+Tes: HRIS `bonus.integration` (nama terhubung lewat `employee_id`); BO `grooming-delivery.integration` (pilihan kasir dari
+Izin Groomer, tanpa ganda, izin dicabut → nonaktif); isi otomatis 0097 dicoba pada data tiruan (izin + employee_id, ulang
+tidak ganda); migrasi DB baru dan DB lama lolos.
+
+Uji owner Tahap 4 (staging):
+1. HRIS › Data Karyawan › buka Rahmat (groomer sekarang) → Izin tugas lapangan: Groomer sudah "sejak …".
+2. Beri Izin Groomer ke karyawan lain (cabang lain boleh) → POS › Grooming: namanya muncul sebagai pilihan groomer.
+3. Cabut izinnya (isi alasan) → nama hilang dari pilihan kasir; riwayat groomingnya tetap.
+4. Back Office › Pengaturan › Groomer: daftar sama dengan HRIS; tidak ada tombol tambah.
+5. HRIS › Pengaturan › Bonus: menu Pasangkan Groomer sudah tidak ada.

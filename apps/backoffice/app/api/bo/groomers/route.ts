@@ -1,15 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { z } from 'zod'
-import { getAuth, requirePermission } from '@/lib/authz'
-import { createGroomer, listGroomers } from '@/lib/services/grooming-master-service'
-import { groomerNameSchema, groomingMasterErrorResponse, parseJsonBody } from '@/lib/grooming-master-http'
+import { getAuth } from '@/lib/authz'
+import { listGroomers } from '@/lib/services/grooming-master-service'
+import { GROOMER_FROM_HRIS_MESSAGE, groomingMasterErrorResponse } from '@/lib/grooming-master-http'
 
 export const dynamic = 'force-dynamic'
 
-const createSchema = z.object({ name: groomerNameSchema, isGroomer: z.boolean().optional(), isCourier: z.boolean().optional() })
-
 // Daftar groomer dibaca siapa pun yang login (kasir memilihnya saat menerima kucing);
-// `?active=1` hanya yang aktif; `?role=groomer|courier` hanya yang bertugas itu.
+// `?active=1` hanya yang aktif; `?role=groomer` = karyawan HRIS ber-Izin Groomer (kurir tahap 4).
 export async function GET(req: NextRequest) {
   try {
     const payload = await getAuth()
@@ -24,15 +21,7 @@ export async function GET(req: NextRequest) {
   }
 }
 
-export async function POST(req: NextRequest) {
-  try {
-    const gate = await requirePermission('grooming.groomer.manage')
-    if (gate instanceof NextResponse) return gate
-    const data = await parseJsonBody(req, createSchema)
-    if (data instanceof NextResponse) return data
-    const created = await createGroomer(data, { userId: gate.userId, branchId: gate.branchId })
-    return NextResponse.json(created, { status: 201 })
-  } catch (error) {
-    return groomingMasterErrorResponse(error, 'POST /api/bo/groomers')
-  }
+// Tambah groomer di Back Office dibuang (kurir tahap 4): groomer = karyawan HRIS ber-Izin Groomer.
+export async function POST() {
+  return NextResponse.json({ error: GROOMER_FROM_HRIS_MESSAGE }, { status: 410 })
 }

@@ -22,6 +22,7 @@ export const NEW_FEATURES: Record<string, string> = {
   'fitur/siap-barang-trip-saya': '2026-12-11', // status barang siap di Trip Saya saat Ambil barang
   // Kurir = semua karyawan cabang Tahap 2 (owner 12 Des 2026; tanggal = tayang staging, diganti tanggal rilis produksi)
   'fitur/perbantuan-antar-sendiri': '2026-12-12', // kotak Perbantuan di Antar Sendiri: antar nota kurir cabang lain
+  'fitur/izin-groomer': '2026-12-12', // kurir tahap 4: Izin Groomer di Data Karyawan; kasir memilih groomer dari karyawan ber-izin
   'fitur/kurir-bonus-foto': '2026-12-12', // kurir tahap 3: nota kurir satu daftar, bonus ongkir ke yang memotret Terkirim (Foto 2)
   // Logistik tahap 5: menu Logistik kantor 20 jadi 8, lima bertab (owner 9 Des 2026; tanggal = tayang staging)
   '/logistics/pengiriman': '2026-12-09',
@@ -179,7 +180,6 @@ export const NEW_FEATURES: Record<string, string> = {
   // L4d-1 Buku Bonus grooming dan ongkir (tayang staging 2026-11-03)
   '/bonuses/approvals': '2026-12-02',
   '/bonuses/ledger': '2026-12-02',
-  '/bonuses/pairings': '2026-12-02',
   '/settings/bonus-types': '2026-12-02',
   'fitur/tab-bonus': '2026-12-02', // tab Bonus di Gaji Seseorang
   'fitur/kartu-bonus': '2026-12-02', // kartu bonus grooming dan ongkir di Aturan Potongan
