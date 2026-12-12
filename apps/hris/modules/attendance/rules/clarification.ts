@@ -256,6 +256,30 @@ export function streakHits(days: readonly StreakDay[], threshold: number): Strea
   return hits;
 }
 
+/**
+ * Hari-hari untuk memeriksa pengajuan izin/sakit terhadap hari kerja ke-n tidak masuk (kunci absen, owner 12 Des 2026).
+ * Hari pengajuan = COUNT. Hari lain: Masuk → BREAK; izin/sakit tanpa surat (menunggu atau disetujui) → COUNT, tidak masuk
+ * lain → BREAK; hari lampau tanpa isi: alpha → COUNT, selain itu SKIP; hari ini/sesudahnya tanpa isi: libur → SKIP,
+ * selain itu dianggap hadir (BREAK).
+ */
+export function draftStreakDays(input: {
+  from: IsoDate; to: IsoDate; today: IsoDate; draft: ReadonlySet<IsoDate>; present: ReadonlySet<IsoDate>;
+  absences: ReadonlyMap<IsoDate, string>; alphas: ReadonlySet<IsoDate>; isOff: (date: IsoDate) => boolean;
+}): StreakDay[] {
+  const days: StreakDay[] = [];
+  for (let date = input.from; date <= input.to; date = addDays(date, 1)) {
+    const absence = input.absences.get(date);
+    if (input.draft.has(date)) days.push({ date, mark: 'COUNT', cause: 'Pengajuan ini' });
+    else if (input.present.has(date)) days.push({ date, mark: 'BREAK', cause: null });
+    else if (absence) {
+      const counts = absence === 'SICK' || absence === 'PERMIT' || absence === 'PERMIT_SUDDEN';
+      days.push({ date, mark: counts ? 'COUNT' : 'BREAK', cause: counts ? 'Izin/sakit' : null });
+    } else if (date < input.today) days.push({ date, mark: input.alphas.has(date) ? 'COUNT' : 'SKIP', cause: input.alphas.has(date) ? 'Alpha' : null });
+    else days.push({ date, mark: input.isOff(date) ? 'SKIP' : 'BREAK', cause: null });
+  }
+  return days;
+}
+
 // ---- Jam yang masuk akal (KEH-18, 111) ----
 
 /** Jam masuk paling awal sekian menit sebelum jam masuk shift (sama dengan pembukaan tombol Masuk). */

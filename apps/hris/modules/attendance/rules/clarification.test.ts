@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { wibInstant } from './attendance';
 import {
   causesFor, daysLeft, durationText, earlyLeaveShortfall, eventTitle, deadlineAfter, detectEvents, earliestInProblem, forgotKindOf, forgotSequence, isContiguous, lastDayOf,
-  lateSubmitAllowed, returnProblem, seriesAllowed, streakHits, urgencyOf, type DayFacts,
+  lateSubmitAllowed, returnProblem, seriesAllowed, streakHits, draftStreakDays, urgencyOf, type DayFacts,
 } from './clarification';
 import { dayStatus, summarizeDays } from './review';
 
@@ -143,5 +143,47 @@ describe('pulang cepat per jam (owner 4 Des 2026)', () => {
     expect(durationText(120)).toBe('2 jam');
     expect(eventTitle('EARLY_LEAVE', 130)).toBe('Pulang cepat 2 jam 10 menit');
     expect(eventTitle('LATE', 130)).toBe('Telat 130 menit');
+  });
+});
+
+describe('draftStreakDays — hari kerja ke-7 tidak masuk (kunci absen, owner 12 Des 2026)', () => {
+  const base = {
+    from: '2026-12-01', today: '2026-12-08', present: new Set<string>(), absences: new Map<string, string>(),
+    alphas: new Set(['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06']),
+    isOff: () => false,
+  };
+
+  it('izin di hari ke-7 sesudah 6 alpha → kena', () => {
+    const draft = new Set(['2026-12-07']);
+    const hit = streakHits(draftStreakDays({ ...base, to: '2026-12-07', today: '2026-12-07', draft }), 7);
+    expect(hit.map((row) => row.flaggedDate)).toEqual(['2026-12-07']);
+  });
+
+  it('libur di tengah dilewati, hari ke-7 tetap kena', () => {
+    const draft = new Set(['2026-12-09']);
+    const days = draftStreakDays({ ...base, to: '2026-12-09', draft, isOff: (date) => date === '2026-12-08' });
+    expect(streakHits(days, 7).map((row) => row.flaggedDate)).toEqual(['2026-12-09']);
+  });
+
+  it('hari ini belum Masuk dianggap hadir: pengajuan besok tidak kena', () => {
+    const draft = new Set(['2026-12-09']);
+    const days = draftStreakDays({ ...base, to: '2026-12-09', draft });
+    expect(streakHits(days, 7)).toEqual([]);
+  });
+
+  it('sempat Masuk atau sakit dengan surat memutus hitungan', () => {
+    const draft = new Set(['2026-12-07']);
+    const present = draftStreakDays({ ...base, to: '2026-12-07', today: '2026-12-07', draft, present: new Set(['2026-12-04']) });
+    expect(streakHits(present, 7)).toEqual([]);
+    const letter = draftStreakDays({ ...base, to: '2026-12-07', today: '2026-12-07', draft, absences: new Map([['2026-12-05', 'SICK_LETTER']]) });
+    expect(streakHits(letter, 7)).toEqual([]);
+  });
+
+  it('izin menunggu keputusan ikut dihitung', () => {
+    const draft = new Set(['2026-12-07']);
+    const alphas = new Set(['2026-12-01', '2026-12-02', '2026-12-03']);
+    const absences = new Map([['2026-12-04', 'PERMIT'], ['2026-12-05', 'PERMIT'], ['2026-12-06', 'SICK']]);
+    const days = draftStreakDays({ ...base, alphas, absences, to: '2026-12-07', today: '2026-12-04', draft });
+    expect(streakHits(days, 7).map((row) => row.flaggedDate)).toEqual(['2026-12-07']);
   });
 });

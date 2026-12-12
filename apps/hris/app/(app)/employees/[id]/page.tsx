@@ -4,7 +4,7 @@ import { NewBadge } from '@/components/ui/new-badge';
 import { getRequestActor } from '@/lib/authz';
 import { EmployeeAccountCard, getEmployeeAccountPanel } from '@/modules/accounts';
 import { NoAccess, hasAction } from '@/modules/access';
-import { LeaveScreen, leaveScreen } from '@/modules/attendance';
+import { AttendanceLockCard, LeaveScreen, attendanceLockView, leaveScreen } from '@/modules/attendance';
 import { EmployeeDetailScreen, PhotoHistoryCard, getEmployeeDetail, photoHistory } from '@/modules/employees';
 import { salaryPersonScreen } from '@/modules/payroll';
 
@@ -27,8 +27,11 @@ export default async function EmployeePage({ params }: { params: Promise<{ id: s
     ? await salaryPersonScreen(actor, Number(id)) : null;
   // Riwayat foto profil (Tahap 2 foto profil): hanya untuk yang berhak mengubah data orang ini.
   const photos = detail.person ? await photoHistory(actor, Number(id)) : null;
+  // Kunci absen 7 hari tidak masuk (owner 12 Des 2026): terlihat oleh yang membuka halaman ini, dibuka Pemilik/GM.
+  const lock = detail.person && actor && actor.personId !== Number(id) ? await attendanceLockView(actor, Number(id)) : null;
   const slot = (
     <>
+      {lock && <AttendanceLockCard employeeId={Number(id)} lock={lock} />}
       {salary && (
         <section className="space-y-2 rounded-card border border-line bg-surface p-4">
           <h2 className="flex items-center gap-2 font-semibold">Gaji <NewBadge feature="fitur/gaji-di-halaman-orang" /></h2>
@@ -49,5 +52,5 @@ export default async function EmployeePage({ params }: { params: Promise<{ id: s
       )}
     </>
   );
-  return <EmployeeDetailScreen detail={detail} accountSlot={panel || leave?.tracked || salary || photos ? slot : null} />;
+  return <EmployeeDetailScreen detail={detail} accountSlot={lock || panel || leave?.tracked || salary || photos ? slot : null} />;
 }

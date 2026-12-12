@@ -70,3 +70,5 @@ export { TeamClarificationScreen } from './ui/team-clarification-screen';
 export { HabitScreen } from './ui/habit-screen';
 export { dayStatusesOf, payFacts, slipHoldFacts, type SlipHoldFacts, type PayFacts, type PayForgot, type PayDayCard, type ForgotKind } from './server/pay-facts';
 export { DAY_STATUS_LABELS, type DayStatus } from './rules/review';
+export { lockView as attendanceLockView, openLock as openAttendanceLock } from './server/attendance-lock';
+export { AttendanceLockCard } from './ui/attendance-lock-card';

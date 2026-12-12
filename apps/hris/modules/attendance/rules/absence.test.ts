@@ -6,7 +6,7 @@ import {
 import { dayStatus, summarizeDays } from './review';
 
 const RULES: AbsenceRules = {
-  annualQuota: 10, annualNoticeDays: 7, permitNoticeDays: 2, lateSubmitDays: 3, sickNoLetterMaxDays: 2, bereavementDays: 2, letterGraceDays: 3,
+  annualQuota: 10, annualNoticeDays: 7, permitNoticeDays: 2, lateSubmitDays: 3, sickNoLetterMaxDays: 2, bereavementDays: 2, letterGraceDays: 3, requestMaxWorkdays: 3,
 };
 
 describe('L3f aturan izin, sakit, dan cuti', () => {
