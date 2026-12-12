@@ -175,7 +175,7 @@ export function ProfileScreen({ profile, identity }: { profile: OwnProfile; iden
           <p className="mt-2 text-xs text-ink-muted">
             {identity.pendingId
               ? 'Ada perubahan yang menunggu HR. Data di atas tetap dipakai sampai disetujui.'
-              : 'Perubahan data identitas diajukan ke HR dan berlaku setelah disetujui.'}
+              : 'Nama salah ketik, tanggal lahir, jenis kelamin, atau rekening keliru? Klik Ajukan perubahan — berlaku setelah disetujui HR. Nama baru ikut dipakai di aplikasi kasir.'}
           </p>
         </Card>
 

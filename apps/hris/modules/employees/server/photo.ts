@@ -1,8 +1,7 @@
-import { and, desc, eq, inArray, sql } from 'drizzle-orm';
-import { auditEvents } from '@petshop/hris-db/schema/access';
+import { eq, sql } from 'drizzle-orm';
 import { employees } from '@petshop/hris-db/schema/employees';
 import { db } from '@/lib/db';
-import { can, recordAudit, type Actor, type ServiceResult } from '@/modules/access';
+import { auditTrail, can, recordAudit, type Actor, type ServiceResult } from '@/modules/access';
 import { isFileId, saveUpload } from '@/modules/files';
 import { lockEmployee } from './data';
 import { loadTarget } from './employees';
@@ -51,12 +50,11 @@ export async function changeOwnPhoto(actor: Actor | null, file: File | null): Pr
 type PhotoEvent = { action: PhotoAction; actorAccountId: number | null; before: string | null; after: string | null; at: Date };
 
 async function photoEvents(id: number): Promise<PhotoEvent[]> {
-  const rows = await db.select().from(auditEvents)
-    .where(and(eq(auditEvents.entity, 'employee'), eq(auditEvents.entityId, id), inArray(auditEvents.action, [...PHOTO_ACTIONS])))
-    .orderBy(desc(auditEvents.id));
+  // Lewat pintu modul access (batas modul): jejak entitas karyawan, terbaru dulu, disaring aksi foto.
+  const rows = (await auditTrail('employee', [id])).filter((row) => (PHOTO_ACTIONS as readonly string[]).includes(row.action));
   return rows.map((row) => ({
     action: row.action as PhotoAction, actorAccountId: row.actorAccountId,
-    before: photoIdOf(row.before), after: photoIdOf(row.after), at: row.createdAt,
+    before: photoIdOf(row.before), after: photoIdOf(row.after), at: new Date(row.at),
   }));
 }
 

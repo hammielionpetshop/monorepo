@@ -120,3 +120,12 @@ export async function ownIdentityValues(actor: Actor | null): Promise<Record<Ide
   const [row] = await db.select().from(employees).where(eq(employees.id, actor.personId));
   return row ? (pick(row, [...IDENTITY_FIELDS]) as Record<IdentityField, string | null>) : null;
 }
+
+/**
+ * Karyawan yang namanya baru saja diganti oleh pengajuan ini (sudah diterapkan), atau null bila pengajuan ini bukan
+ * Ubah data diri yang mengganti nama. Dipakai app/ untuk mengikutkan nama di kasir (foto profil Tahap 3).
+ */
+export async function appliedNameChange(requestId: number): Promise<number | null> {
+  const change = await load(db, requestId);
+  return change?.appliedAt && Object.hasOwn(change.after, 'name') ? change.employeeId : null;
+}

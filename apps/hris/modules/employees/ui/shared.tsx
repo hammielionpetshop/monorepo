@@ -27,6 +27,8 @@ export function useMutation(path: string) {
       return false;
     }
     toast(success, 'ok');
+    // Peringatan sampingan (mis. nama di kasir belum ikut berganti): perubahan sudah tersimpan, tetap diberitahukan.
+    if (typeof result.data?.warning === 'string') toast(result.data.warning, 'danger');
     router.refresh();
     return true;
   }

@@ -111,6 +111,9 @@ export function IdentityChangeForm({ current, prefill, resubmittedFromId }: {
             />
           </Field>
         )}
+        {changed.includes('name') && (
+          <Alert tone="info">Nama baru juga dipakai di aplikasi kasir (struk dan daftar kasir) setelah disetujui HR. Username dan email login tidak berubah.</Alert>
+        )}
         <p className="text-sm text-ink-muted">
           {changed.length ? `${changed.length} data akan diubah.` : 'Ubah isian yang perlu diganti.'} Data lama tetap dipakai sampai HR menyetujui.
         </p>
