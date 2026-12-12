@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { Alert, EmptyState, PageHeader } from '@/components/ui/surface';
 import { requirePageAnyAction } from '@/lib/authz';
+import { NewBadge } from '@/components/ui/new-badge';
 import { NoAccess } from '@/modules/access';
 import { AttendanceScreen, EndOfDayPanel, LateReasonCard, attendanceScreen, endOfDayScreen, lateTodayScreen, qrStatus } from '@/modules/attendance';
 
@@ -18,6 +19,15 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
       <>
         <PageHeader title="Absen" />
         <EmptyState title="Jabatan Anda tidak absen di cabang.">Tidak ada yang perlu dilakukan di sini.</EmptyState>
+      </>
+    );
+  }
+  // Kunci absen 7 hari tidak masuk (owner 12 Des 2026): tombol absen tidak tampil sampai dibuka Pemilik/GM.
+  if (data.lockNote) {
+    return (
+      <>
+        <PageHeader title="Absen" />
+        <Alert tone="danger"><span className="inline-flex items-center gap-2">Absen dikunci <NewBadge feature="fitur/kunci-absen" /></span><br />{data.lockNote}</Alert>
       </>
     );
   }

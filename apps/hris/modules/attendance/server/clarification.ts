@@ -22,6 +22,7 @@ import { daysBetween } from '../rules/days-off';
 import { absenceDateClash, absenceDayStatuses, absenceRules, absenceDaysOf, createClarificationAbsence, longDate, releaseAbsenceDays, shortDate, sickRunExceeded, subjectOn } from './absence';
 import { buildBranchWeek, loadShifts, rosterOn, type Executor, type RosterPerson } from './read';
 import { overtimeCorrectionProblem } from './overtime';
+import { createLock } from './attendance-lock';
 import { correctionIsLatest, loadDayInfos, writeClarificationCorrection, type DayInfo } from './review';
 
 type Fail = { ok: false; status: 400 | 403 | 404 | 409; error: string; hint?: 'SWITCH_TO_LETTER' };
@@ -1268,9 +1269,11 @@ async function clarificationDaily(now: Date) {
           const inserted = await tx.insert(absenceStreakFlags).values({ employeeId: person.employeeId, ...hit }).onConflictDoNothing().returning({ id: absenceStreakFlags.id });
           if (!inserted.length) return;
           result.streaks += 1;
+          // Kunci absen lahir bersama tanda baru (owner 12 Des 2026); tanda lama tidak mengunci.
+          await createLock(tx, { employeeId: person.employeeId, flagId: inserted[0].id, startDate: hit.startDate });
           await notify(tx, recipients.filter((id) => id), {
             kind: 'attendance.clarification', title: `${person.name} tidak masuk ${threshold} hari kerja berturut-turut`,
-            body: `Sejak ${shortDate(hit.startDate)}: ${[...new Set(hit.causes)].join(', ')}. Tidak ada penonaktifan otomatis.`, link: '/attendance/clarifications?tab=streak',
+            body: `Sejak ${shortDate(hit.startDate)}: ${[...new Set(hit.causes)].join(', ')}. Absen dan akun kasirnya dikunci sementara; dibuka Pemilik atau GM dari Data Karyawan.`, link: `/employees/${person.employeeId}`,
           }, null);
         });
       }
