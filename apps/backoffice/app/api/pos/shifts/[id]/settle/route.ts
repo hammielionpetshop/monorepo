@@ -4,6 +4,10 @@ import { verifyAccessToken } from '@/lib/auth';
 import { db, shifts, shiftCashierBreakdown, shiftCashierSessions, transactions, transactionPayments, paymentMethods, shiftExpenses, expenseCategories, users, voidRequests, eq, and, ne, inArray } from '@/lib/db';
 import { getShiftDebtCash } from '@/lib/services/shift-debt-cash';
 import { getShiftDayRecap } from '@/lib/services/shift-day-recap';
+import { groomingSettleContext, listUnfinishedGrooming } from '@/lib/services/settle-grooming-check';
+import {
+  checkExplanations, explanationNotes, problemMessage, type ExplanationProblem, type GroomingExplanation, type UnfinishedGroomingItem,
+} from '@/lib/services/settle-grooming-check-rules';
 import { recordedLineDiscountByTransaction, shiftDiscountOf } from '@/lib/services/line-discount-service';
 import { ShiftBreakdownSummary, ShiftCashierBreakdown as IShiftCashierBreakdown, ShiftNonCashPayment, ShiftExpenseDetail } from '@petshop/shared';
 
@@ -12,6 +16,22 @@ import { ShiftBreakdownSummary, ShiftCashierBreakdown as IShiftCashierBreakdown,
  * Membawa daftar notanya supaya pesan di layar bisa menyebut yang mana — tanpa itu kasir
  * hanya tahu ia ditolak, bukan apa yang harus dikejar.
  */
+/** Settlement ditahan karena masih ada grooming belum selesai yang belum dijelaskan kasir. */
+class UnfinishedGroomingError extends Error {
+  constructor(public readonly problem: ExplanationProblem, public readonly closing: string | null) {
+    super('UNFINISHED_GROOMING');
+    this.name = 'UnfinishedGroomingError';
+  }
+}
+
+function parseExplanations(raw: unknown): GroomingExplanation[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((e): e is Record<string, unknown> => !!e && typeof e === 'object')
+    .filter((e) => typeof e.key === 'string' && (e.choice === 'DITERUSKAN' || e.choice === 'LAINNYA'))
+    .map((e) => ({ key: e.key as string, choice: e.choice as GroomingExplanation['choice'], note: typeof e.note === 'string' ? e.note : null }));
+}
+
 class PendingApprovalError extends Error {
   constructor(public readonly pending: { trxNumber: string; kind: string }[]) {
     super('PENDING_APPROVAL_EXISTS');
@@ -41,6 +61,11 @@ export async function POST(
     if (!Number.isFinite(realCashNum) || realCashNum < 0) {
       return NextResponse.json({ error: 'Jumlah kas fisik tidak valid' }, { status: 400 });
     }
+
+    const groomingExplanations = parseExplanations(body.groomingExplanations);
+    // Jam tutup dibaca dari HRIS DI LUAR transaksi: kegagalan baca tidak boleh membatalkan settle.
+    const shiftBranch = await db.query.shifts.findFirst({ where: eq(shifts.id, shiftId), columns: { branchId: true } });
+    const groomingContext = shiftBranch ? await groomingSettleContext(shiftBranch.branchId) : null;
 
     const summary = await db.transaction(async (trx) => {
       // 1. Fetch Shift
@@ -75,6 +100,19 @@ export async function POST(
       if (pending.length > 0) {
         throw new PendingApprovalError(pending);
       }
+
+      // Grooming belum selesai di cabang ini (keputusan owner 12 Des 2026): shift tidak bisa ditutup
+      // sampai tiap grooming diselesaikan di menu Grooming atau dijelaskan kasir. "Diteruskan ke shift
+      // berikutnya" hanya sebelum (jam tutup toko − 1 jam). Lihat settle-grooming-check-rules.ts.
+      const unfinished: UnfinishedGroomingItem[] = await listUnfinishedGrooming(shiftData.branchId, trx);
+      const groomingProblem = checkExplanations(unfinished, groomingExplanations, groomingContext?.canForward ?? false);
+      if (groomingProblem) {
+        throw new UnfinishedGroomingError(groomingProblem, groomingContext?.closing ?? null);
+      }
+      const groomingNotes = explanationNotes(unfinished, groomingExplanations);
+      const finalNotes = [typeof settlementNotes === 'string' ? settlementNotes.trim() : '', groomingNotes ?? '']
+        .filter(Boolean)
+        .join('\n\n') || null;
 
       // 2. Stop all active cashier sessions
       await trx
@@ -221,7 +259,7 @@ export async function POST(
           totalClosingCashReal: Math.round(realCashNum),
           totalClosingCashExpected: Math.round(totalExpectedCash),
           totalVariance: Math.round(totalVariance),
-          settlementNotes,
+          settlementNotes: finalNotes,
         })
         .where(eq(shifts.id, shiftId))
         .returning();
@@ -298,6 +336,16 @@ export async function POST(
   } catch (error: any) {
     if (error?.message === 'SHIFT_NOT_OPEN') {
       return NextResponse.json({ error: 'Shift tidak ditemukan atau sudah ditutup' }, { status: 404 });
+    }
+    if (error instanceof UnfinishedGroomingError) {
+      return NextResponse.json(
+        {
+          error: problemMessage(error.problem, error.closing),
+          unfinishedGrooming: error.problem.items,
+          groomingProblem: error.problem.code,
+        },
+        { status: 409 },
+      );
     }
     if (error instanceof PendingApprovalError) {
       const daftar = error.pending

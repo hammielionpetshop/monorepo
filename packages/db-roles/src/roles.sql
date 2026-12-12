@@ -125,6 +125,13 @@ BEGIN
   IF to_regclass('hris.short_handover_settlements') IS NOT NULL THEN
     EXECUTE format('GRANT SELECT (source, payment_id, voided_at) ON hris.short_handover_settlements TO %I', prefix || 'bo_app');
   END IF;
+  -- Blokir settle grooming (2026-12-12): jam tutup toko = jam pulang shift terakhir cabang di HRIS. bo_app hanya
+  -- membaca kolom jadwal (cabang, urutan, jam pulang, masa berlaku), tanpa nama/alasan/pembuat.
+  IF to_regclass('hris.work_shift_versions') IS NOT NULL THEN
+    EXECUTE format('GRANT SELECT (id, kasir_branch_id, merged_into_branch_id, active) ON hris.branches TO %I', prefix || 'bo_app');
+    EXECUTE format('GRANT SELECT (id, branch_id, position, active) ON hris.work_shifts TO %I', prefix || 'bo_app');
+    EXECUTE format('GRANT SELECT (shift_id, end_time, effective_from, effective_until, cancelled_at) ON hris.work_shift_versions TO %I', prefix || 'bo_app');
+  END IF;
 
   FOREACH role_name IN ARRAY ARRAY['bo_app', 'order_app', 'hris_app', 'finance_app'] LOOP
     EXECUTE format('GRANT CONNECT ON DATABASE %I TO %I', current_database(), prefix || role_name);
