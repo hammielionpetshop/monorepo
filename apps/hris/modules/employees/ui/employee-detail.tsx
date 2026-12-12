@@ -17,7 +17,8 @@ import { ActiveBadge, HoldButton, LongDate, StepLabel, WorkStatusBadge, useMutat
 
 const REASON_LABELS = { RESIGNED: 'Berhenti', DISMISSED: 'Diberhentikan', OTHER: 'Lainnya' } as const;
 const NOTICE_LABELS = { WITH_NOTICE: 'Dengan pemberitahuan sebulan', WITHOUT_NOTICE: 'Tanpa pemberitahuan sebulan' } as const;
-const PERMIT_LABELS = { DRIVE: 'Boleh menyetir', ASSIST: 'Boleh ikut sebagai kenek' } as const;
+const PERMIT_LABELS = { DRIVE: 'Boleh menyetir', ASSIST: 'Boleh ikut sebagai kenek', GROOM: 'Groomer (boleh memandikan, dipilih kasir)' } as const;
+type PermitKind = keyof typeof PERMIT_LABELS;
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -481,18 +482,18 @@ function StatusCard({ detail, path, canChange }: { detail: EmployeeDetail; path:
 // ---------- Izin tugas lapangan ----------
 
 /** Tanda jabatan "Tugas lapangan otomatis" (KAR-L31) menutup izin ini tanpa izin per orang. */
-function autoCovers(duty: string, kind: 'DRIVE' | 'ASSIST'): boolean {
+function autoCovers(duty: string, kind: PermitKind): boolean {
   return duty === 'BOTH' || duty === kind;
 }
 
 function PermitCard({ detail, path }: { detail: EmployeeDetail; path: string }) {
-  const [revoking, setRevoking] = useState<'DRIVE' | 'ASSIST' | null>(null);
+  const [revoking, setRevoking] = useState<PermitKind | null>(null);
   const [reason, setReason] = useState('');
   const { busy, error, setError, send } = useMutation(path);
   const canChange = detail.rights.permits && !detail.isSelf && detail.summary.activeToday;
-  const active = (kind: 'DRIVE' | 'ASSIST') => detail.permits.find((p) => p.kind === kind && !p.revokedAt);
+  const active = (kind: PermitKind) => detail.permits.find((p) => p.kind === kind && !p.revokedAt);
 
-  async function grant(kind: 'DRIVE' | 'ASSIST') {
+  async function grant(kind: PermitKind) {
     setError(null);
     await send({ kind: 'permit', permit: kind, granted: true }, `${PERMIT_LABELS[kind]} diberikan.`);
   }
@@ -505,12 +506,12 @@ function PermitCard({ detail, path }: { detail: EmployeeDetail; path: string }) 
     <Card>
       <h2 className="mb-2 flex items-center gap-2 font-semibold">Izin tugas lapangan <NewBadge feature="fitur/tugas-lapangan-otomatis" /></h2>
       <ul className="divide-y divide-line text-sm">
-        {(['DRIVE', 'ASSIST'] as const).map((kind) => {
+        {(['DRIVE', 'ASSIST', 'GROOM'] as const).map((kind) => {
           const permit = active(kind);
           return (
             <li key={kind} className="flex flex-wrap items-center justify-between gap-2 py-2">
               <span>
-                <span className="font-medium">{PERMIT_LABELS[kind]}</span>{' '}
+                <span className="font-medium">{PERMIT_LABELS[kind]}</span>{kind === 'GROOM' && <> <NewBadge feature="fitur/izin-groomer" /></>}{' '}
                 {permit ? <span className="text-ink-muted">· sejak <LongDate value={permit.grantedAt} /></span> : <span className="text-ink-muted">· belum diberi</span>}
                 {autoCovers(detail.autoFieldDuty, kind) && <> <Badge tone="ok">Otomatis (jabatan {detail.summary.positionName})</Badge></>}
               </span>

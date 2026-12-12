@@ -43,7 +43,7 @@ export interface GroomingTicketData {
   /** Grooming Ditahan: karcis dicetak sebelum nota ada. */
   held?: boolean
   /** Delivery antar-jemput; null = diambil sendiri. */
-  delivery: { courierName: string; address: string } | null
+  delivery: { address: string } | null
   isReprint: boolean
 }
 
@@ -79,7 +79,7 @@ export function groomingTicketLines(data: GroomingTicketData, copy: GroomingTick
     lines.push(...field('Kondisi', data.condition))
   }
   if (data.delivery) {
-    lines.push(...field('Delivery', `diantar ${data.delivery.courierName}`))
+    lines.push(...field('Delivery', 'antar-jemput'))
     lines.push(...field('Alamat', data.delivery.address))
   }
   return lines.map(toPrintableAscii)

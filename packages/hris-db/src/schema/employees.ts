@@ -15,7 +15,7 @@ export const placementKind = hrisSchema.enum('placement_kind', ['INITIAL', 'BRAN
 export const employmentEventKind = hrisSchema.enum('employment_event_kind', ['DEACTIVATE', 'REACTIVATE']);
 export const deactivationReason = hrisSchema.enum('deactivation_reason', ['RESIGNED', 'DISMISSED', 'OTHER']);
 export const resignationNotice = hrisSchema.enum('resignation_notice', ['WITH_NOTICE', 'WITHOUT_NOTICE']);
-export const fieldPermitKind = hrisSchema.enum('field_permit_kind', ['DRIVE', 'ASSIST']);
+export const fieldPermitKind = hrisSchema.enum('field_permit_kind', ['DRIVE', 'ASSIST', 'GROOM']);
 export const trainingDecision = hrisSchema.enum('training_decision', ['APPROVE', 'DEFER']);
 
 // id = local_user_id tautan HRIS di auth.account_links.

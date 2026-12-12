@@ -8,7 +8,7 @@ export const dynamic = 'force-dynamic';
 
 // Antar sendiri (spec LT1 §15.2): nota kasir "Diantar kurir cabang" diantar karyawan cabang dengan tiga foto.
 export default async function SelfDeliveryPage() {
-  const actor = await requirePageAnyAction(['logistics.self_delivery.run', 'logistics.self_delivery.cash_receive', 'logistics.self_delivery.view']);
+  const actor = await requirePageAnyAction(['logistics.self_delivery.run', 'logistics.self_delivery.cash_receive', 'logistics.self_delivery.view', 'attendance.self.check']);
   if (!actor) return <NoAccess />;
   const data = await selfDeliveryScreen(actor);
   if (!data) return <NoAccess />;

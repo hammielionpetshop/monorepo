@@ -687,6 +687,13 @@
       "when": 1797200000000,
       "tag": "0097_attendance_locks",
       "breakpoints": true
+    },
+    {
+      "idx": 98,
+      "version": "7",
+      "when": 1797400000000,
+      "tag": "0098_groomer_permit",
+      "breakpoints": true
     }
   ]
 }

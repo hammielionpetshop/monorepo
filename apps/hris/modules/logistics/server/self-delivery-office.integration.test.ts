@@ -141,7 +141,7 @@ describe.skipIf(!ADMIN_URL)('LT3c: Antar sendiri kantor', () => {
     expect((await lg.decideSelfStop(kt, Number(b.id), 'RESEND', null)).ok).toBe(true);
     expect(await lg.decideSelfStop(kt, Number(b.id), 'RESEND', null)).toMatchObject({ ok: false, status: 409 });
     const tasks = await lg.selfDeliveryScreen(await actorOf(ids.pramu));
-    expect(tasks!.tasks.mine.concat(tasks!.tasks.others).find((t) => t.trxNumber === 'TRX-B')).toMatchObject({ tomorrowCount: 1 });
+    expect(tasks!.tasks.find((t) => t.trxNumber === 'TRX-B')).toMatchObject({ tomorrowCount: 1 });
     // TRX-A masih Belum di perjalanan ini.
     expect(a.status).toBe('OPEN');
   });
@@ -157,8 +157,9 @@ describe.skipIf(!ADMIN_URL)('LT3c: Antar sendiri kantor', () => {
     expect((await lg.handoverSelfTrip(kt, tripId, ids.pramu, 'Kasir sakit')).ok).toBe(true);
     const [trip] = await sql`select employee_id from logistics.self_trips where id = ${tripId}`;
     expect(Number(trip.employee_id)).toBe(ids.pramu);
+    // Kurir tahap 3: tanda "pengantar beda dengan kasir" tidak dipakai lagi.
     const [a] = await stopsOf(tripId);
-    expect(a.courier_mismatch).toBe(true);
+    expect(a.courier_mismatch).toBe(false);
     expect(await lg.runningSelfTripNumber(ids.kasir)).toBeNull();
     vi.setSystemTime(at('09:20'));
     expect(await lg.selfStopOutcome(await actorOf(ids.kasir), tripId, Number(a.id), { outcome: 'DELIVERED', payment: { method: 'CASH' } }, jpeg(), null))
@@ -190,7 +191,7 @@ describe.skipIf(!ADMIN_URL)('LT3c: Antar sendiri kantor', () => {
     expect((await lg.selfDeliveryOfficeScreen(kt, { tab: 'CASH', branchId: null }))!.trips.map((t) => t.id)).toEqual([tripId]);
     expect((await lg.receiveSelfCash(kt, tripId)).ok).toBe(true);
     const tasks = await lg.selfDeliveryScreen(kasir);
-    expect(tasks!.tasks.mine.map((t) => t.trxNumber)).toContain('TRX-B');
+    expect(tasks!.tasks.map((t) => t.trxNumber)).toContain('TRX-B');
     // Ditutup kantor = foto tidak lengkap: tanda ⚠ bonus tetap.
     const [delivery] = await sql`select d.id from petshop.service_deliveries d join petshop.transactions t on t.id = d.transaction_id where t.trx_number = 'TRX-A'`;
     expect([...(await lg.selfDeliveryPhotoGaps([Number(delivery.id)], at('00:30', '2026-11-08')))]).toEqual([Number(delivery.id)]);

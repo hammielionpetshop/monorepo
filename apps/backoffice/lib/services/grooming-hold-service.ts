@@ -27,7 +27,8 @@ export interface HoldLineData {
 }
 
 export interface HoldDeliveryData {
-  courierId: number
+  /** Hanya tahanan lama (sebelum kurir tahap 3); tahanan baru tanpa pengantar. Tidak dipakai lagi. */
+  courierId?: number | null
   address: string
   qty: number
   free: boolean
@@ -63,7 +64,7 @@ export interface GroomingHoldView {
     condition: string
     discount: ManualDiscountEntry | null
   }[]
-  delivery: { courier: { id: number; name: string }; address: string; qty: number; free: boolean } | null
+  delivery: { address: string; qty: number; free: boolean } | null
 }
 
 // ── Pemeriksaan isi tahanan (aturan yang sama dengan nota grooming) ──────────────────────────
@@ -121,13 +122,7 @@ async function validateHoldInTx(tx: Tx, input: CreateHoldInput): Promise<{ lines
     if (!Number.isInteger(input.delivery.qty) || input.delivery.qty <= 0) {
       throw new GroomingOrderError('FREE_SHIPPING_MISMATCH', 'Qty ongkos kirim harus angka bulat lebih dari 0')
     }
-    const [courier] = await tx
-      .select({ id: groomers.id, name: groomers.name, isActive: groomers.isActive, isCourier: groomers.isCourier })
-      .from(groomers).where(eq(groomers.id, input.delivery.courierId)).limit(1)
-    if (!courier) throw new GroomingOrderError('COURIER_NOT_FOUND', 'Pengantar tidak ditemukan')
-    if (!courier.isActive) throw new GroomingOrderError('COURIER_INACTIVE', `Pengantar ${courier.name} sudah dinonaktifkan`)
-    if (!courier.isCourier) throw new GroomingOrderError('COURIER_ROLE', `${courier.name} tidak terdaftar sebagai pengantar`)
-    delivery = { courierId: courier.id, address: address.slice(0, DELIVERY_ADDRESS_MAX), qty: input.delivery.qty, free: input.delivery.free === true }
+    delivery = { address: address.slice(0, DELIVERY_ADDRESS_MAX), qty: input.delivery.qty, free: input.delivery.free === true }
   }
   return { lines, delivery }
 }
@@ -139,10 +134,9 @@ type HoldRow = typeof groomingHolds.$inferSelect
 async function toViews(executor: Tx | typeof db, rows: HoldRow[]): Promise<GroomingHoldView[]> {
   if (rows.length === 0) return []
   const allLines = rows.flatMap((r) => r.lines as HoldLineData[])
-  const deliveries = rows.map((r) => r.delivery as HoldDeliveryData | null).filter((d): d is HoldDeliveryData => d != null)
   const petIds = [...new Set(allLines.map((l) => l.petId))]
   const productIds = [...new Set(allLines.map((l) => l.productId))]
-  const personIds = [...new Set([...allLines.map((l) => l.groomerId), ...deliveries.map((d) => d.courierId)])]
+  const personIds = [...new Set(allLines.map((l) => l.groomerId))]
   const customerIds = [...new Set(rows.map((r) => r.customerId))]
 
   const [petRows, productRows, personRows, ownerRows] = await Promise.all([
@@ -183,7 +177,7 @@ async function toViews(executor: Tx | typeof db, rows: HoldRow[]): Promise<Groom
         }
       }),
       delivery: delivery
-        ? { courier: { id: delivery.courierId, name: personMap.get(delivery.courierId) ?? '-' }, address: delivery.address, qty: delivery.qty, free: delivery.free }
+        ? { address: delivery.address, qty: delivery.qty, free: delivery.free }
         : null,
     }
   })
@@ -295,7 +289,7 @@ export async function cancelGroomingHold(id: number, reason: string, actor: Acto
 interface NotaItem {
   productId: number | string
   grooming?: { petId: number; groomerId: number; condition: string; holdId?: number | null } | null
-  delivery?: { courierId: number } | null
+  delivery?: object | null
 }
 
 export interface LockedHold {
@@ -306,7 +300,7 @@ export interface LockedHold {
 
 /**
  * Bila baris grooming nota membawa `holdId`: kunci tahanannya dan pastikan isi nota = isi karcis
- * (kucing, jasa, groomer, kondisi, urutan, pengantar). Dua kasir yang menekan Buat Nota bersamaan
+ * (kucing, jasa, groomer, kondisi, urutan, ada/tidaknya delivery). Dua kasir yang menekan Buat Nota bersamaan
  * menjadi berurutan karena FOR UPDATE; yang kedua mendapati status bukan DITAHAN lalu ditolak.
  */
 export async function lockGroomingHoldForNotaInTx(
@@ -334,7 +328,7 @@ export async function lockGroomingHoldForNotaInTx(
   })
   const holdDelivery = hold.delivery as HoldDeliveryData | null
   const deliveryItem = params.items.find((i) => i.delivery != null)
-  const sameDelivery = holdDelivery ? deliveryItem?.delivery?.courierId === holdDelivery.courierId : !deliveryItem
+  const sameDelivery = holdDelivery ? deliveryItem != null : !deliveryItem
   if (!sameLines || !sameDelivery) {
     throw new GroomingOrderError('HOLD_MISMATCH', 'Isi nota berbeda dengan karcis tahanan. Muat ulang daftar lalu tekan Buat Nota lagi.')
   }

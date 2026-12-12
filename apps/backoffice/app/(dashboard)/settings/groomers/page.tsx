@@ -1,7 +1,6 @@
 import { getAuth, hasPermission } from '@/lib/authz'
-import { listGroomers, type GroomerRow } from '@/lib/services/grooming-master-service'
+import { listHrisGroomers, type HrisGroomer } from '@/lib/services/grooming-master-service'
 import { NewBadge } from '@/components/ui/new-badge'
-import GroomerClient from './_components/groomer-client'
 import FreeShippingSetting from './_components/free-shipping-setting'
 import { getFreeShippingValue } from '@/lib/ongkir-server'
 
@@ -19,25 +18,27 @@ export default async function GroomersPage() {
     )
   }
 
-  let data: GroomerRow[] = []
+  let data: HrisGroomer[] = []
   let freeShippingValue = 0
   let error: string | null = null
   try {
-    ;[data, freeShippingValue] = await Promise.all([listGroomers(), getFreeShippingValue()])
+    ;[data, freeShippingValue] = await Promise.all([listHrisGroomers(), getFreeShippingValue()])
   } catch (e) {
     console.error('GroomersPage error:', e)
-    error = 'Terjadi kesalahan saat mengambil daftar groomer'
+    error = 'Terjadi kesalahan saat mengambil daftar groomer dari HRIS'
   }
 
   return (
     <div className="p-6">
       <div className="mb-6">
         <h1 className="text-xl font-semibold text-foreground">
-          Groomer &amp; Pengantar <NewBadge feature="/settings/groomers" />
+          Groomer <NewBadge feature="fitur/groomer-dari-hris" />
         </h1>
         <p className="text-sm text-muted-foreground mt-0.5">
-          Daftar orang yang memandikan (groomer) dan yang mengantar-jemput (pengantar). Satu orang boleh keduanya. Nama
-          di sini yang dipilih kasir, dan menjadi dasar hitungan bonus. Berlaku di cabang mana pun.
+          Groomer yang bisa dipilih kasir = karyawan yang punya <b>Izin Groomer</b> di HRIS, dari cabang mana pun. Menambah atau
+          mencabut groomer: HRIS › Data Karyawan › buka karyawannya › Izin tugas lapangan › Groomer. Bonus grooming langsung
+          tertuju ke karyawan itu. Pengantar tidak didaftarkan: siapa pun karyawan cabang boleh mengantar, dan yang
+          benar-benar mengantar dicatat di HRIS (Logistik › Antar Sendiri).
         </p>
       </div>
       {error ? (
@@ -45,7 +46,31 @@ export default async function GroomersPage() {
       ) : (
         <>
           <FreeShippingSetting initialValue={freeShippingValue} />
-          <GroomerClient groomers={data} />
+          <div className="overflow-hidden rounded-lg border border-border bg-card">
+            <table className="w-full text-sm">
+              <thead className="bg-muted/50 text-left text-xs uppercase text-muted-foreground">
+                <tr>
+                  <th className="px-4 py-2 font-medium">Nama (HRIS)</th>
+                  <th className="px-4 py-2 font-medium">Cabang</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.length === 0 && (
+                  <tr>
+                    <td colSpan={2} className="px-4 py-6 text-center text-muted-foreground">
+                      Belum ada karyawan ber-Izin Groomer. Beri izinnya di HRIS › Data Karyawan.
+                    </td>
+                  </tr>
+                )}
+                {data.map((g) => (
+                  <tr key={g.employeeId} className="border-t border-border">
+                    <td className="px-4 py-2 font-medium text-foreground">{g.name}</td>
+                    <td className="px-4 py-2 text-muted-foreground">{g.branchName ?? '-'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </>
       )}
     </div>

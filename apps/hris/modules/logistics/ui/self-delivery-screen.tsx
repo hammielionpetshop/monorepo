@@ -22,6 +22,7 @@ import { LiveCamera, photoForm, readLocation } from './capture';
 import { PaymentCorrectForm, PromiseField, defaultPromise } from './payment-correct';
 import { ReportForm } from './report-form';
 import { RestoredPhotos, useHoldBack } from './hold-back';
+import { HelpCard } from './help-card';
 import { PhotoLink } from './photo-popup';
 
 const API = '/api/logistics/self-delivery';
@@ -43,9 +44,27 @@ function Photo({ blob, alt }: { blob: Blob; alt: string }) {
 /** Halaman Antar Sendiri (spec LT1 §15.2): satu layar satu tugas, seperti Trip Saya. */
 export function SelfDeliveryScreen({ data }: { data: SelfDeliveryScreenData }) {
   const router = useRouter();
+  const toast = useToast();
   const [step, setStep] = useState<Step>(null);
+  const [helpBusy, setHelpBusy] = useState(false);
+  const [helpError, setHelpError] = useState<string | null>(null);
   const [picked, setPicked] = useState<number[]>([]);
   const done = (saved: boolean) => { setStep(null); if (saved) { setPicked([]); router.refresh(); } };
+  // Perbantuan (owner 12 Des 2026): tombol yang sama dengan Siapkan Kiriman, satu Perbantuan untuk keduanya.
+  async function sendHelp(body: unknown, message?: string) {
+    setHelpBusy(true);
+    setHelpError(null);
+    const sent = await postJson('/api/logistics/load-reports', body);
+    setHelpBusy(false);
+    if (!sent.ok) {
+      setHelpError(sent.error ?? 'Gagal menyimpan.');
+      return false;
+    }
+    if (message) toast(message, 'ok');
+    setPicked([]);
+    router.refresh();
+    return true;
+  }
   const trip = data.running;
   // Tombol Kembali HP selama langkah terbuka: tanya dulu; foto tetap tersimpan di HP (Siapkan Kiriman Tahap 2).
   const holdBack = useHoldBack(step !== null, () => setStep(null));
@@ -78,7 +97,7 @@ export function SelfDeliveryScreen({ data }: { data: SelfDeliveryScreenData }) {
     );
   }
 
-  const all = [...data.tasks.mine, ...data.tasks.others];
+  const all = data.tasks;
   const toggle = (id: number) => setPicked((list) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]));
   const wait = data.lastStageAt ? new Date(new Date(data.lastStageAt).getTime() + data.minMinutes * 60_000) : null;
 
@@ -138,15 +157,22 @@ export function SelfDeliveryScreen({ data }: { data: SelfDeliveryScreenData }) {
       )}
 
       {data.canRun && !trip && (
+        <>
+          {helpError && <Alert tone="danger">{helpError}</Alert>}
+          <HelpCard data={data} send={sendHelp} busy={helpBusy} feature="fitur/perbantuan-antar-sendiri" />
+        </>
+      )}
+
+      {data.canRun && !trip && (
         <Card className="space-y-3">
-          <h2 className="font-semibold">Nota kurir yang perlu diantar{data.branch ? ` · ${data.branch}` : ''}</h2>
+          <h2 className="font-semibold">Nota kurir yang perlu diantar{data.branch ? ` · ${data.branch}` : ''}{data.help ? ' (Perbantuan)' : ''}</h2>
+          {data.help && <p className="text-sm text-ink-muted">Tunai dari nota {data.help.branch} diserahkan ke laci {data.help.branch} saat Foto 3.</p>}
           {!data.onDuty && <Alert tone="warn">Absen masuk dulu. Mulai antar hanya bisa sesudah absen masuk dan sebelum absen pulang.</Alert>}
           {!all.length ? <EmptyState title="Tidak ada nota kurir yang menunggu diantar." /> : (
             <div data-required-scope className="space-y-3">
               <div data-required data-filled={picked.length > 0 ? 'true' : 'false'} data-required-message="Pilih nota yang akan diantar." className="space-y-3">
-              <TaskList title="Untuk Anda" tasks={data.tasks.mine} picked={picked} toggle={toggle} />
-              <TaskList title="Nota kurir lain di cabang ini" hint="Pengantar di kasir orang lain atau belum dipasangkan. Bila Anda yang mengantar, nota ditandai pengantar beda dengan kasir; bonus ongkir tetap mengikuti kasir."
-                tasks={data.tasks.others} picked={picked} toggle={toggle} />
+              <TaskList tasks={all} picked={picked} toggle={toggle}
+                hint="Siapa pun karyawan cabang boleh mengantar. Bonus ongkir untuk yang memotret Terkirim (Foto 2) di rumah pelanggan." />
               </div>
               <Button block className="min-h-12" disabled={!data.onDuty || picked.length > SELF_MAX_STOPS} data-check-required
                 onClick={() => setStep({ kind: 'start', tasks: all.filter((t) => picked.includes(t.transactionId)) })}>
@@ -223,12 +249,11 @@ function StopHead({ stop }: { stop: SelfStopView }) {
   );
 }
 
-function TaskList({ title, hint, tasks, picked, toggle }: { title: string; hint?: string; tasks: SelfTask[]; picked: number[]; toggle: (id: number) => void }) {
+function TaskList({ hint, tasks, picked, toggle }: { hint?: string; tasks: SelfTask[]; picked: number[]; toggle: (id: number) => void }) {
   if (!tasks.length) return null;
   return (
     <div className="space-y-2">
-      <p className="text-sm font-medium">{title}</p>
-      {hint && <p className="text-xs text-ink-muted">{hint}</p>}
+      {hint && <p className="text-xs text-ink-muted">{hint} <NewBadge feature="fitur/kurir-bonus-foto" /></p>}
       <ul className="space-y-1">
         {tasks.map((t) => (
           <li key={t.transactionId}>
@@ -237,7 +262,7 @@ function TaskList({ title, hint, tasks, picked, toggle }: { title: string; hint?
               <span className="min-w-0 flex-1 text-sm">
                 <span className="font-medium">{t.destination}</span>
                 <span className="block text-xs text-ink-muted tabular-nums">
-                  {t.trxNumber} · {t.trxOn} {t.at} · {rupiah(t.amount)} · kasir: {t.courier}{t.tomorrowCount ? ` · pernah Kirim Besok ×${t.tomorrowCount}` : ''}
+                  {t.trxNumber} · {t.trxOn} {t.at} · {rupiah(t.amount)}{t.tomorrowCount ? ` · pernah Kirim Besok ×${t.tomorrowCount}` : ''}
                 </span>
                 {t.address && <span className="block text-xs text-ink-muted">{t.address}</span>}
               </span>

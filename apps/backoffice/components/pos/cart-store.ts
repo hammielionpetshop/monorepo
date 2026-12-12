@@ -38,15 +38,16 @@ export interface CartItem {
   // Dipakai untuk ganti tier harga secara massal tanpa fetch ulang.
   tierPrices: Record<string, string>
   // Jenis produk (products.product_kind). Layar bayar memakainya untuk mengenali baris ongkir
-  // yang wajib memilih pengantar. Kosong pada daftar tunggu lama.
+  // (penanda antar kurir cabang). Kosong pada daftar tunggu lama.
   productKind?: string
   // Ongkir gratis pada nota yang dicetak ulang dari riwayat (lihat lib/ongkir.ts ongkirCartFields).
   ongkirFree?: boolean
   // Baris jasa dari tab Grooming (diteruskan apa adanya ke server oleh layar bayar):
-  // kucing, groomer & kondisi; atau pengantar & alamat pada baris ongkir delivery.
+  // kucing, groomer & kondisi; atau penanda antar & alamat pada baris ongkir delivery.
   // `holdId` = baris dari Grooming Ditahan yang sedang dibuatkan nota (server menutup tahanannya).
   grooming?: { petId: number; groomerId: number; condition: string; holdId?: number }
-  delivery?: { courierId: number; address?: string; freeShipping?: boolean }
+  // `courierId` hanya ada di daftar tunggu lama (sebelum kurir tahap 3); server mengabaikannya.
+  delivery?: { courierId?: number; address?: string; freeShipping?: boolean }
   // Baris hadiah gratis (beli X gratis Y, P4d) yang DITAMBAHKAN otomatis oleh mesin promo — bukan
   // barang yang diketik kasir. Tidak pernah disimpan di keranjang (useCartStore): dibentuk ulang
   // dari isi keranjang + promo tiap render, jadi kasir tidak bisa menghapusnya dan daftar tunggu

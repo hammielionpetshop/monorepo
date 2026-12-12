@@ -18,8 +18,12 @@ export const NEW_FEATURES: Record<string, string> = {
   'fitur/perbantuan-siapkan-kiriman': '2026-12-11', // tombol Perbantuan di Siapkan Kiriman
   // Siapkan Kiriman Tahap 3 (owner 11 Des 2026)
   'fitur/beranda-siapkan-kiriman': '2026-12-11', // kartu Beranda nota belum disiapkan / kiriman yang sedang Anda siapkan
-  'fitur/siapkan-kiriman-kurir': '2026-12-11', // nota Diantar kurir cabang di Siapkan Kiriman, hanya untuk pengantarnya
+  'fitur/siapkan-kiriman-kurir': '2026-12-11', // nota Diantar kurir cabang di Siapkan Kiriman (owner 12 Des 2026: semua karyawan cabang)
   'fitur/siap-barang-trip-saya': '2026-12-11', // status barang siap di Trip Saya saat Ambil barang
+  // Kurir = semua karyawan cabang Tahap 2 (owner 12 Des 2026; tanggal = tayang staging, diganti tanggal rilis produksi)
+  'fitur/perbantuan-antar-sendiri': '2026-12-12', // kotak Perbantuan di Antar Sendiri: antar nota kurir cabang lain
+  'fitur/izin-groomer': '2026-12-12', // kurir tahap 4: Izin Groomer di Data Karyawan; kasir memilih groomer dari karyawan ber-izin
+  'fitur/kurir-bonus-foto': '2026-12-12', // kurir tahap 3: nota kurir satu daftar, bonus ongkir ke yang memotret Terkirim (Foto 2)
   // Logistik tahap 5: menu Logistik kantor 20 jadi 8, lima bertab (owner 9 Des 2026; tanggal = tayang staging)
   '/logistics/pengiriman': '2026-12-09',
   '/logistics/antar-cabang': '2026-12-11', // Siapkan Kiriman Tahap 1: menu samping jadi "Pengiriman Toko"
@@ -176,7 +180,6 @@ export const NEW_FEATURES: Record<string, string> = {
   // L4d-1 Buku Bonus grooming dan ongkir (tayang staging 2026-11-03)
   '/bonuses/approvals': '2026-12-02',
   '/bonuses/ledger': '2026-12-02',
-  '/bonuses/pairings': '2026-12-02',
   '/settings/bonus-types': '2026-12-02',
   'fitur/tab-bonus': '2026-12-02', // tab Bonus di Gaji Seseorang
   'fitur/kartu-bonus': '2026-12-02', // kartu bonus grooming dan ongkir di Aturan Potongan

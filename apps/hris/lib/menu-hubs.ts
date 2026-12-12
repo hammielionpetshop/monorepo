@@ -117,7 +117,6 @@ export const PAYROLL_HUBS: MenuHub[] = [
         label: 'Bonus',
         links: [
           { href: '/settings/bonus-types', label: 'Jenis Bonus', action: ['bonus.view', 'settings.manage'] },
-          { href: '/bonuses/pairings', label: 'Pasangkan Groomer', action: ['bonus.view', 'pos_groomer_link.manage'] },
         ],
       },
     ],
@@ -464,7 +463,7 @@ export const LOGISTICS_HUBS: MenuHub[] = [
     tabs: [
       // Semua karyawan yang bisa absen melihat tab ini (owner 11 Des 2026: penempatan cabang + tombol Perbantuan dari cabang lain).
       { label: 'Siapkan Kiriman', links: [{ href: '/logistics/load-reports', label: 'Siapkan Kiriman', action: ['logistics.load_report.create', 'logistics.load_report.view', 'logistics.load_report.close', 'attendance.self.check'] }] },
-      { label: 'Antar Sendiri', links: [{ href: '/logistics/self-delivery', label: 'Antar Sendiri', action: ['logistics.self_delivery.run', 'logistics.self_delivery.cash_receive', 'logistics.self_delivery.view'] }] },
+      { label: 'Antar Sendiri', links: [{ href: '/logistics/self-delivery', label: 'Antar Sendiri', action: ['logistics.self_delivery.run', 'logistics.self_delivery.cash_receive', 'logistics.self_delivery.view', 'attendance.self.check'] }] },
       { label: 'Antar Sendiri · Kantor', links: [{ href: '/logistics/self-delivery/office', label: 'Antar Sendiri · Kantor', action: ['logistics.self_delivery.view', 'logistics.self_delivery.manage'] }] },
     ],
     settings: [],

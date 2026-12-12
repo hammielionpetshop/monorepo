@@ -41,17 +41,17 @@ describe('karcis grooming', () => {
 
   it('bayar saat ambil dan delivery tercetak jelas', () => {
     const text = groomingTicketLines(
-      ticket({ isPaid: false, delivery: { courierName: 'Ujang', address: 'Jl. Cikupang no. 12, depan masjid' } }),
+      ticket({ isPaid: false, delivery: { address: 'Jl. Cikupang no. 12, depan masjid' } }),
       'KONSUMEN',
     ).join('\n')
     expect(text).toContain('BELUM BAYAR')
-    expect(text).toContain('diantar Ujang')
+    expect(text).toContain('antar-jemput')
     expect(text).toContain('Jl. Cikupang no. 12')
   })
 
   it('tidak ada baris yang melebihi lebar kertas', () => {
     for (const copy of ['KONSUMEN', 'GROOMER'] as const) {
-      for (const line of groomingTicketLines(ticket({ delivery: { courierName: 'Ujang', address: 'Jl. '.repeat(40) } }), copy)) {
+      for (const line of groomingTicketLines(ticket({ delivery: { address: 'Jl. '.repeat(40) } }), copy)) {
         expect(line.length).toBeLessThanOrEqual(THERMAL_COLUMNS)
       }
     }

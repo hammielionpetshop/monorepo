@@ -306,7 +306,7 @@ export default function OrderListPanel({ view, paymentMethods, hasOpenShift, can
                   </div>
                   {h.delivery && (
                     <div className="text-xs text-muted-foreground">
-                      Delivery: {h.delivery.courier.name} · {h.delivery.address}{h.delivery.free ? ' · gratis ongkir' : ''}
+                      Delivery: {h.delivery.address}{h.delivery.free ? ' · gratis ongkir' : ''}
                     </div>
                   )}
                   {expandedId === -h.id && (
@@ -401,7 +401,7 @@ export default function OrderListPanel({ view, paymentMethods, hasOpenShift, can
                 </div>
                 {o.delivery && (
                   <div className="text-xs text-muted-foreground">
-                    Delivery: {o.delivery.courier.name} · {o.delivery.address} · ongkir {o.delivery.fee > 0 ? formatRp(o.delivery.fee) : 'gratis'}
+                    Delivery: {o.delivery.address} · ongkir {o.delivery.fee > 0 ? formatRp(o.delivery.fee) : 'gratis'}
                   </div>
                 )}
                 {expandedId === o.id && (

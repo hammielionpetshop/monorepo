@@ -24,7 +24,6 @@ interface Props {
   /** Nilai gratis ongkir dari Pengaturan (null = belum termuat). */
   freeShippingValue: number | null
   groomers: PersonOption[]
-  couriers: PersonOption[]
   paymentMethods: BootstrapPaymentMethod[]
   /** null = belum ada shift yang bisa dipakai: hanya Tahan yang aktif (tanpa uang). */
   shiftId: number | null
@@ -47,7 +46,7 @@ const titleClass = 'mb-3 text-sm font-semibold uppercase tracking-wide text-mute
 const emptyPetForm = { name: '', species: '', color: '', ageYears: '', ageMonths: '' }
 
 export default function IntakePanel(props: Props) {
-  const { services, ongkir, groomers, couriers } = props
+  const { services, ongkir, groomers } = props
   const router = useRouter()
 
   // ── Pemilik
@@ -74,7 +73,6 @@ export default function IntakePanel(props: Props) {
   const [lines, setLines] = useState<IntakeLine[]>([])
   const [deliveryOn, setDeliveryOn] = useState(false)
   const [address, setAddress] = useState('')
-  const [courierId, setCourierId] = useState('')
   const [ongkirQty, setOngkirQty] = useState('')
   const [freeDelivery, setFreeDelivery] = useState(false)
 
@@ -152,7 +150,6 @@ export default function IntakePanel(props: Props) {
     setLines([])
     setDeliveryOn(false)
     setAddress('')
-    setCourierId('')
     setOngkirQty('')
     setFreeDelivery(false)
     setError(null)
@@ -247,14 +244,12 @@ export default function IntakePanel(props: Props) {
     if (lines.length === 0) return fail('Belum ada kucing di daftar')
     let delivery = null
     if (deliveryOn) {
-      const courier = couriers.find((c) => String(c.id) === courierId)
       const qty = Number(effectiveOngkirQty)
       if (!ongkir) return fail('Produk ongkos kirim belum tersedia di cabang ini — hubungi Owner')
       if (freeDelivery && freeQty == null) return fail('Nilai gratis ongkir tidak cocok dengan harga ongkir — hubungi Owner')
       if (!address.trim()) return fail('Alamat delivery wajib diisi')
-      if (!courier) return fail('Pilih pengantar-jemputnya')
       if (!Number.isInteger(qty) || qty <= 0) return fail('Isi qty ongkos kirim (angka bulat lebih dari 0)')
-      delivery = { courier, address: address.trim(), qty, free: freeDelivery, freeValue: props.freeShippingValue ?? undefined }
+      delivery = { address: address.trim(), qty, free: freeDelivery, freeValue: props.freeShippingValue ?? undefined }
     }
     try {
       return buildGroomingCartItems(lines, tier, delivery, ongkir)
@@ -283,7 +278,7 @@ export default function IntakePanel(props: Props) {
             ...(l.discount ? { discount: l.discount } : {}),
           })),
           delivery: deliveryOn
-            ? { courierId: Number(courierId), address: address.trim(), qty: Number(effectiveOngkirQty), free: freeDelivery }
+            ? { address: address.trim(), qty: Number(effectiveOngkirQty), free: freeDelivery }
             : null,
         }),
       })
@@ -648,18 +643,10 @@ export default function IntakePanel(props: Props) {
                   Tersimpan di data pelanggan. Boleh dilengkapi kapan saja (mis. tambah nomor rumah).
                 </p>
               </div>
-              <div>
-                <label className="mb-1 block text-sm font-medium">Pengantar-jemput *</label>
-                <select className={inputClass} value={courierId} required data-required-message="Pilih pengantar-jemputnya." onChange={(e) => setCourierId(e.target.value)}>
-                  <option value="">-- Pilih pengantar --</option>
-                  {couriers.map((c) => (
-                    <option key={c.id} value={c.id}>{c.name}</option>
-                  ))}
-                </select>
-                {couriers.length === 0 && (
-                  <p className="mt-1 text-xs text-amber-700">Belum ada pengantar terdaftar. Minta Owner/GM menambahkannya di Pengaturan → Groomer &amp; Pengantar.</p>
-                )}
-              </div>
+              <p className="text-xs text-muted-foreground sm:col-span-2">
+                Pengantar-jemput tidak dipilih di kasir: siapa pun karyawan cabang boleh mengantar. <b>Pengantar klaim bonus di
+                HRIS</b> (Logistik › Antar Sendiri, saat mengantar kucing pulang). <NewBadge feature="fitur/kurir-klaim-di-hris" />
+              </p>
               <div>
                 <label className="mb-1 block text-sm font-medium">Ongkos kirim (qty × {formatRp(ongkirUnit)}) *</label>
                 <div className="flex items-center gap-2">

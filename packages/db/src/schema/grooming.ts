@@ -19,6 +19,9 @@ export const groomers = petshop.table('groomers', {
   // Satu daftar nama untuk dua peran (migrasi 0040): yang memandikan dan/atau yang mengantar-jemput.
   isGroomer: boolean('is_groomer').default(true).notNull(),
   isCourier: boolean('is_courier').default(false).notNull(),
+  // Karyawan HRIS ber-Izin Groomer (kurir tahap 4, migrasi 0093). Baris dibuat/diperbarui dari HRIS (lihat
+  // syncGroomersFromHris); baris lama tanpa karyawan tetap untuk riwayat tetapi tidak tampil di pilihan kasir.
+  employeeId: integer('employee_id'),
   createdById: integer('created_by_id').references(() => users.id),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
@@ -134,7 +137,9 @@ export const serviceDeliveries = petshop.table('service_deliveries', {
   transactionId: integer('transaction_id').references(() => transactions.id).notNull(),
   transactionItemId: integer('transaction_item_id').references(() => transactionItems.id).notNull(),
   customerId: integer('customer_id').references(() => customers.id),
-  courierId: integer('courier_id').references(() => groomers.id).notNull(),
+  // Pengantar pilihan kasir (nota lama). Sejak kurir tahap 3 (migrasi 0092) kosong: yang mengantar dicatat HRIS
+  // (Antar Sendiri, view logistics.bo_courier_deliverers).
+  courierId: integer('courier_id').references(() => groomers.id),
   // Alamat delivery grooming (disalin juga ke data pelanggan). Kosong = antar barang.
   address: text('address'),
   // Gratis ongkir (migrasi 0042): baris ongkir dipotong penuh (pelanggan tidak bayar), tanpa bonus.

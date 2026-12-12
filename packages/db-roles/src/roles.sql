@@ -113,9 +113,19 @@ BEGIN
     EXECUTE format('GRANT USAGE ON SCHEMA logistics TO %I', prefix || 'bo_app');
     EXECUTE format('GRANT SELECT ON logistics.bo_driver_money TO %I', prefix || 'bo_app');
   END IF;
+  -- Kurir tahap 3 (logistics 0032): siapa yang benar-benar mengantar nota kurir cabang, untuk laporan ongkir kasir.
+  IF to_regclass('logistics.bo_courier_deliverers') IS NOT NULL THEN
+    EXECUTE format('GRANT USAGE ON SCHEMA logistics TO %I', prefix || 'bo_app');
+    EXECUTE format('GRANT SELECT ON logistics.bo_courier_deliverers TO %I', prefix || 'bo_app');
+  END IF;
   IF to_regclass('hris.employees') IS NOT NULL THEN
     EXECUTE format('GRANT USAGE ON SCHEMA hris TO %I', prefix || 'bo_app');
     EXECUTE format('GRANT SELECT (id, name) ON hris.employees TO %I', prefix || 'bo_app');
+  END IF;
+  -- Kurir tahap 4 (hris groomer_permit): daftar groomer kasir = karyawan ber-Izin Groomer (nama + cabang saja).
+  IF to_regclass('hris.bo_groomers') IS NOT NULL THEN
+    EXECUTE format('GRANT USAGE ON SCHEMA hris TO %I', prefix || 'bo_app');
+    EXECUTE format('GRANT SELECT ON hris.bo_groomers TO %I', prefix || 'bo_app');
   END IF;
   -- Uang Driver tahap 4: Batalkan penerimaan ditolak bila kurang serahnya sudah ditindaklanjuti di HRIS. bo_app hanya
   -- membaca kolom penanda (sumber, cara bayar, status), tanpa nominal / nama / alasan.
