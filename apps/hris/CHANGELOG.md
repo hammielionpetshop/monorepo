@@ -5,6 +5,11 @@ Semua perubahan HRIS yang sudah dirilis ke produksi. Ditulis otomatis oleh
 Perubahan yang sudah tayang di staging tetapi belum dirilis tampil di halaman **Apa yang baru**
 sebagai "Sedang diuji".
 
+## [1.34.0] - 2026-12-12
+
+### Added
+- Absen: di hari libur sendiri ada tombol **Saya tetap masuk hari ini**. Karyawan mengisi alasan, lalu absen Masuk seperti biasa tanpa menunggu atasan. Libur hari itu hangus, masuk hari itu dihitung **Kompensasi libur** di slip, tidak dihitung telat atau pulang cepat, dan kepala cabang serta HR diberi tahu beserta alasannya.
+
 ## [1.33.0] - 2026-12-12
 
 ### Added

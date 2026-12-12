@@ -27,9 +27,11 @@ export async function POST(req: Request) {
   const swapReason = form?.get('swapReason');
   // Pulang cepat (owner 4 Des 2026, Tahap 2): alasan wajib; sesudah Pulang tercatat langsung jadi penjelasan untuk HR.
   const earlyReason = form?.get('earlyReason');
+  const dayOffReason = form?.get('dayOffReason');
   const result = await submitAttendance(actor, {
     attemptId, kind, photo: photo instanceof File ? photo : null, swapShiftId, swapReason: typeof swapReason === 'string' ? swapReason : null,
     earlyReason: typeof earlyReason === 'string' ? earlyReason : null,
+    dayOffReason: typeof dayOffReason === 'string' ? dayOffReason : null,
   });
   if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
   const { earlyLeave, ...data } = result.data;

@@ -42,7 +42,8 @@ export const SEED_PAGES: SeedPage[] = [
       { type: 'bullets', items: [
         'Tombol yang tampil hanya yang berlaku saat itu: Masuk, Istirahat, Selesai Istirahat, atau Pulang.',
         'Tombol Masuk baru muncul paling cepat 2 jam sebelum jam masuk shift Anda.',
-        'Pada hari libur Anda atau hari cabang tutup, tombol Masuk tidak aktif. Kalau Anda diminta masuk, permintaannya harus dibuat kepala cabang atau HR dulu.',
+        'Pada hari cabang tutup, tombol Masuk tidak aktif.',
+        'Pada hari libur Anda, tombol Masuk tidak aktif. Kalau ternyata Anda tetap masuk, tekan "Saya tetap masuk hari ini", isi alasannya, lalu absen Masuk seperti biasa. Libur hari itu hangus dan masuk hari itu dihitung Kompensasi libur di slip. Kalau kepala cabang atau HR yang meminta Anda masuk, lihat bagian "Diminta masuk di hari libur" di halaman Memilih libur dan tukar libur.',
         'Scan QR cabang lain: sistem bertanya "sedang perbantuan atau salah scan?". Pilih salah scan untuk membatalkan.',
         'Selesai Istirahat dan Pulang harus memakai QR cabang tempat Anda Masuk hari itu.',
         'Absen pulang paling cepat 15 menit sesudah masuk. Pulang sampai pukul 04.00 masih dihitung hari kerja sebelumnya.',
@@ -157,6 +158,8 @@ export const SEED_PAGES: SeedPage[] = [
       ] },
       { type: 'heading', text: 'Diminta masuk di hari libur' },
       { type: 'paragraph', text: 'Kalau kepala cabang atau HR meminta Anda masuk di hari libur, permintaannya muncul di Pilih Libur. Tekan "Siap masuk". Kalau tidak bisa, hubungi yang meminta. Sesudah Anda benar-benar masuk, pilih libur pengganti paling lambat 14 hari sesudahnya.' },
+      { type: 'heading', text: 'Masuk di hari libur tanpa diminta' },
+      { type: 'paragraph', text: 'Kalau Anda sendiri ingin masuk di hari libur Anda, buka Absen lalu tekan "Saya tetap masuk hari ini" dan isi alasannya. Absen Masuk langsung bisa dipakai, tanpa menunggu atasan. Libur hari itu hangus (tidak bisa dipindah), masuk hari itu dihitung Kompensasi libur di slip gaji, dan tidak dihitung telat atau pulang cepat. Kepala cabang dan HR menerima alasan Anda.' },
       NUMBERS_NOTE,
     ],
   },
