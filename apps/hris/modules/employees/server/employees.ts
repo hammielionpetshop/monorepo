@@ -116,6 +116,8 @@ export async function getEmployeeDetail(actor: Actor | null, id: number) {
     person,
     // Foto profil (owner 12 Des 2026): hanya untuk yang berhak lihat profil orang ini (diri sendiri, atasan, HR).
     hasPhoto: showFull && Boolean(bundle.employee.photoFileId),
+    // Penanda versi foto supaya browser memuat ulang sesudah foto diganti (Tahap 2).
+    photoVersion: showFull ? bundle.employee.photoFileId?.slice(0, 8) ?? null : null,
     rights,
     org,
     placements: showFull ? bundle.placements.map((p) => ({
@@ -166,6 +168,7 @@ export async function getOwnProfile(actor: Actor | null) {
     person: { ...pickPerson(bundle.employee), bankAccountNumber: maskAccountNumber(bundle.employee.bankAccountNumber) },
     canEditContact: can(actor, 'contact.update_own', { personId: actor.personId }),
     hasPhoto: Boolean(bundle.employee.photoFileId),
+    photoVersion: bundle.employee.photoFileId?.slice(0, 8) ?? null,
     placements: bundle.placements.filter((p) => !p.cancelledAt).map((p) => ({
       id: p.id, kind: p.kind, effectiveFrom: p.effectiveFrom, branchName: branchName(p.branchId),
       positionName: positionName(p.positionId), workStatus: p.workStatus,

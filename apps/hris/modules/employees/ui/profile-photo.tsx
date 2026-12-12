@@ -6,10 +6,12 @@ import { useEffect, useRef, useState } from 'react';
  * Foto profil karyawan (owner 12 Des 2026): bulat kecil di kepala halaman, klik → jendela foto besar.
  * Tanpa foto (mis. karyawan dari sistem lama) → huruf awal nama. Tutup lewat ×, klik di luar foto, atau Esc.
  */
-export function ProfilePhoto({ employeeId, name, hasPhoto }: { employeeId: number; name: string; hasPhoto: boolean }) {
+export function ProfilePhoto({ employeeId, name, hasPhoto, version }: { employeeId: number; name: string; hasPhoto: boolean; version?: string | null }) {
   const [open, setOpen] = useState(false);
-  const [broken, setBroken] = useState(false);
-  const src = `/api/employees/${employeeId}/photo`;
+  const src = `/api/employees/${employeeId}/photo${version ? `?k=${version}` : ''}`;
+  // Foto yang gagal dimuat dicatat per alamat: sesudah foto diganti (versi baru) dicoba lagi.
+  const [brokenSrc, setBrokenSrc] = useState<string | null>(null);
+  const broken = brokenSrc === src;
   const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map((word) => word[0]?.toUpperCase()).join('') || '?';
   const box = 'flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-full border border-line bg-canvas sm:h-20 sm:w-20';
 
@@ -24,14 +26,14 @@ export function ProfilePhoto({ employeeId, name, hasPhoto }: { employeeId: numbe
     <>
       <button type="button" onClick={() => setOpen(true)} aria-label={`Perbesar foto ${name}`} className={`${box} cursor-zoom-in`}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={src} alt={`Foto ${name}`} onError={() => setBroken(true)} className="h-full w-full object-cover" />
+        <img src={src} alt={`Foto ${name}`} onError={() => setBrokenSrc(src)} className="h-full w-full object-cover" />
       </button>
       {open && <PhotoDialog src={src} alt={`Foto ${name}`} onClose={() => setOpen(false)} />}
     </>
   );
 }
 
-function PhotoDialog({ src, alt, onClose }: { src: string; alt: string; onClose: () => void }) {
+export function PhotoDialog({ src, alt, onClose }: { src: string; alt: string; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const el = ref.current;
