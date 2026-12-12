@@ -38,6 +38,7 @@ pengambil = sudah dipetakan, belum dikerjakan.
 
 | Branch | Siapa | Domain | Path utama | Mulai |
 |---|---|---|---|---|
+| fix/hris-akses-pendapatan-saya | Claude (owner) | HRIS Gaji Saya: halaman Pendapatan/Kasbon/Slip/Keberatan sendiri menolak jabatan berhak diri sendiri (penjaga tanpa target); tanpa migrasi | `apps/hris/app/(app)/earnings/**`, `apps/hris/app/(app)/advances/**`, `apps/hris/app/(app)/deduction-objections/submit/**`, `apps/hris/changelog.d/**` | 2026-12-12 |
 | fix/hris-lapor-barang-nota | Claude (owner) | HRIS Logistik: barang dari nota muncul di langkah "Ada masalah" saat Terkirim + kotak cari + saran nama dari daftar produk untuk barang di luar nota; tanpa migrasi | `apps/hris/modules/logistics/server/trip-notes.ts`, `apps/hris/modules/logistics/server/note-items.ts`, `apps/hris/modules/logistics/ui/report-form.tsx`, `apps/hris/modules/logistics/index.ts`, `apps/hris/modules/logistics/rules/report-items*.ts`, `apps/hris/app/api/logistics/products/**`, `apps/hris/modules/guides/rules/settings-guides.ts`, `apps/hris/changelog.d/**` | 2026-12-12 |
 
 
