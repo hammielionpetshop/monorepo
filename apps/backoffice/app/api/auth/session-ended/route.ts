@@ -1,4 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
+import { verifyAccessTokenSignatureOnly } from '@/lib/auth';
+import { findCashierLock, lockApplies } from '@/lib/services/attendance-lock';
 
 /**
  * Pendaratan bagi sesi yang sudah dicabut: bersihkan cookie, lalu antar ke login dengan
@@ -20,7 +22,12 @@ import { NextResponse, type NextRequest } from 'next/server';
  */
 export async function GET(req: NextRequest) {
   const isPos = req.nextUrl.searchParams.get('from') === 'pos';
-  const location = `${isPos ? '/pos/login' : '/login'}?reason=taken_over`;
+  // Sesi ditolak karena kunci absen HRIS (7 hari tidak masuk), bukan direbut perangkat lain.
+  const token = req.cookies.get('accessToken')?.value;
+  const payload = token ? await verifyAccessTokenSignatureOnly(token) : null;
+  const lock = payload && lockApplies(payload.role) ? await findCashierLock(payload.userId) : null;
+  const reason = lock ? `attendance_locked&since=${encodeURIComponent(lock.startDate)}` : 'taken_over';
+  const location = `${isPos ? '/pos/login' : '/login'}?reason=${reason}`;
 
   const response = new NextResponse(null, { status: 307, headers: { Location: location } });
   response.cookies.delete('accessToken');

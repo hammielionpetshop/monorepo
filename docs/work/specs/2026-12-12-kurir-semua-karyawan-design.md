@@ -125,3 +125,11 @@ Uji owner Tahap 4 (staging):
 3. Cabut izinnya (isi alasan) → nama hilang dari pilihan kasir; riwayat groomingnya tetap.
 4. Back Office › Pengaturan › Groomer: daftar sama dengan HRIS; tidak ada tombol tambah.
 5. HRIS › Pengaturan › Bonus: menu Pasangkan Groomer sudah tidak ada.
+
+## Rilis
+
+Backoffice 1.107.166 + HRIS 1.36.0, branch `release/kurir-semua-karyawan` (main ca86072e + Tahap 1 89b24334 + Tahap 2–4
+a0d20173), 2026-12-12. Tayang staging ff6f6374. Owner 2026-12-12: "lanjut rilis di sini saja" — dirilis tanpa uji staging
+atas perintah owner. Migrasi hris Izin Groomer di main `0097_groomer_permit` (`when` 1797150000000); di staging `0098`
+(sesudah `0097_attendance_locks`). Rilis kunci absen nanti: nomori ulang `attendance_locks` ke `0098`, `when` tetap
+1797200000000 (lebih besar, jadi dijalankan migrator produksi).

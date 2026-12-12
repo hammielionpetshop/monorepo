@@ -2,10 +2,27 @@
 
 import { Suspense } from 'react'
 import { useSearchParams } from 'next/navigation'
-import { Clock, MonitorSmartphone } from 'lucide-react'
+import { Clock, Lock, MonitorSmartphone } from 'lucide-react'
+import { cashierLockText } from '@/lib/attendance-lock-text'
 
 function Notice() {
-  const reason = useSearchParams().get('reason')
+  const params = useSearchParams()
+  const reason = params.get('reason')
+
+  if (reason === 'attendance_locked') {
+    const since = params.get('since')
+    return (
+      <div className="mb-4 flex items-start gap-2.5 rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
+        <Lock className="mt-0.5 h-4 w-4 flex-shrink-0" />
+        <div>
+          <p className="font-semibold">Akun kasir dikunci sementara</p>
+          <p className="mt-0.5 text-xs opacity-90">
+            {cashierLockText(since && /^\d{4}-\d{2}-\d{2}$/.test(since) ? since : null)}
+          </p>
+        </div>
+      </div>
+    )
+  }
 
   if (reason === 'idle') {
     return (
