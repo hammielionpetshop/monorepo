@@ -1,18 +1,21 @@
 #!/usr/bin/env node
 /**
- * Merge lokal berurutan ke `staging` atau `dev_hris`. TIDAK pernah push.
+ * Merge lokal berurutan ke `staging`. TIDAK pernah push.
  *
  *   node scripts/merge-local.mjs <target> <sumber...>
- *   node scripts/merge-local.mjs staging dev_hris docs/release-x-claim
+ *   node scripts/merge-local.mjs staging docs/claim-x feat/x
  *
- * Aturan yang ditegakkan: target hanya `staging` atau `dev_hris`; worktree target harus
+ * Aturan yang ditegakkan: target hanya `staging` (`dev_hris` pensiun 2026-12-08); branch `feat/`/`fix/`
+ * harus sudah tercantum di papan klaim `origin/staging` (klaim sebelum kode, AGENTS.md); worktree target harus
  * bersih; target lokal tidak boleh diverge dari origin (bila hanya tertinggal, di-fast-forward);
  * merge memakai --no-ff; berhenti di konflik dan menyebut berkasnya, tanpa menyelesaikannya.
  * Push dilakukan manual sesudah seluruh batch dan pemeriksaannya selesai.
  */
 import { spawnSync } from 'node:child_process'
 
-const ALLOWED_TARGETS = ['staging', 'dev_hris']
+const ALLOWED_TARGETS = ['staging']
+/** Branch pekerjaan yang wajib sudah diklaim di `origin/staging` sebelum digabung. */
+const CLAIMED_PREFIXES = ['feat/', 'fix/']
 
 function git(args, cwd) {
   const result = spawnSync('git', args, { cwd, encoding: 'utf8' })
@@ -32,6 +35,13 @@ if (!ALLOWED_TARGETS.includes(target)) {
 
 if (!git(['fetch', '--quiet', 'origin']).ok) {
   fail('fetch gagal; tidak melanjutkan dengan remote-tracking yang mungkin usang')
+}
+
+// Klaim harus sudah terbit di origin/staging (bukan hanya di branch koordinasi yang ikut batch ini).
+const claims = git(['show', 'origin/staging:docs/agents/claims.md']).out
+const unclaimed = sources.filter((source) => CLAIMED_PREFIXES.some((prefix) => source.startsWith(prefix)) && !claims.includes(`| ${source} |`))
+if (unclaimed.length) {
+  fail(`belum diklaim di origin/staging: ${unclaimed.join(', ')}. Publikasikan klaim lewat docs/claim-<work> dan push dulu (AGENTS.md, Klaim).`)
 }
 
 const blocks = git(['worktree', 'list', '--porcelain']).out.split(/\r?\n\r?\n/)
