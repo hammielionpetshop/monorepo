@@ -114,6 +114,8 @@ export async function getEmployeeDetail(actor: Actor | null, id: number) {
     isSelf,
     summary,
     person,
+    // Foto profil (owner 12 Des 2026): hanya untuk yang berhak lihat profil orang ini (diri sendiri, atasan, HR).
+    hasPhoto: showFull && Boolean(bundle.employee.photoFileId),
     rights,
     org,
     placements: showFull ? bundle.placements.map((p) => ({
@@ -163,6 +165,7 @@ export async function getOwnProfile(actor: Actor | null) {
     summary,
     person: { ...pickPerson(bundle.employee), bankAccountNumber: maskAccountNumber(bundle.employee.bankAccountNumber) },
     canEditContact: can(actor, 'contact.update_own', { personId: actor.personId }),
+    hasPhoto: Boolean(bundle.employee.photoFileId),
     placements: bundle.placements.filter((p) => !p.cancelledAt).map((p) => ({
       id: p.id, kind: p.kind, effectiveFrom: p.effectiveFrom, branchName: branchName(p.branchId),
       positionName: positionName(p.positionId), workStatus: p.workStatus,
@@ -274,6 +277,19 @@ export async function loadTarget(id: number) {
   const bundle = await loadBundle(db, id);
   if (!bundle) return null;
   return targetOf(summarize(bundle, await getOrgLookup()));
+}
+
+/**
+ * Foto profil orang (owner 12 Des 2026): diri sendiri, atau yang berhak `profile.view` atas orang itu
+ * (atasan/HR sesuai lingkupnya). Selain itu null → route menjawab 404.
+ */
+export async function employeePhotoFileId(actor: Actor | null, id: number): Promise<string | null> {
+  if (!actor) return null;
+  const [row] = await db.select({ photoFileId: employees.photoFileId }).from(employees).where(eq(employees.id, id));
+  if (!row?.photoFileId) return null;
+  const target = await loadTarget(id);
+  if (!target || !can(actor, 'profile.view', target)) return null;
+  return row.photoFileId;
 }
 
 /** Data ringkas orang untuk modul lain (mis. Akun & Tautan): tanpa data pribadi selain email kerja. */
