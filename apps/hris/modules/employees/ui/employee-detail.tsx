@@ -38,7 +38,7 @@ export function EmployeeDetailScreen({ detail, accountSlot }: { detail: Employee
       <Card>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex items-center gap-3">
-            {detail.person && <ProfilePhoto employeeId={summary.id} name={summary.name} hasPhoto={detail.hasPhoto} />}
+            {detail.person && <ProfilePhoto employeeId={summary.id} name={summary.name} hasPhoto={detail.hasPhoto} version={detail.photoVersion} />}
             <div>
               <h1 className="flex items-center gap-2 text-xl font-semibold sm:text-2xl">
                 {summary.name}
