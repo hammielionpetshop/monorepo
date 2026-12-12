@@ -19,6 +19,8 @@ interface ShiftDashboardClientProps {
   cashierId: number
   /** Permintaan void/koreksi yang menahan penutupan shift ini. */
   pendingApprovals?: { trxNumber: string; kind: string }[]
+  /** Grooming belum selesai di toko ini — wajib diselesaikan atau dijelaskan saat tutup shift. */
+  unfinishedGroomingCount?: number
 }
 
 const formatCurrency = (value: number) =>
@@ -44,6 +46,7 @@ export default function ShiftDashboardClient({
   shift,
   cashierId,
   pendingApprovals = [],
+  unfinishedGroomingCount = 0,
 }: ShiftDashboardClientProps) {
   const router = useRouter()
   const [expenseOpen, setExpenseOpen] = useState(false)
@@ -83,6 +86,19 @@ export default function ShiftDashboardClient({
           <p className="mt-1.5 text-xs opacity-90">
             Minta atasan menyetujui atau menolaknya sebelum jam tutup.
           </p>
+        </div>
+      )}
+
+      {unfinishedGroomingCount > 0 && (
+        <div className="mb-4 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-900 dark:text-amber-200">
+          <p className="font-semibold">{unfinishedGroomingCount} grooming belum selesai di toko ini</p>
+          <p className="mt-1 text-xs opacity-90">
+            Saat tutup shift, tiap grooming harus sudah selesai (kucing diambil, nota dibuat, atau dibatalkan)
+            atau diberi penjelasan. &quot;Diteruskan ke shift berikutnya&quot; hanya bisa sampai 1 jam sebelum toko tutup.
+          </p>
+          <Link href="/pos/grooming" className="mt-1.5 inline-block text-xs font-medium underline">
+            Buka menu Grooming
+          </Link>
         </div>
       )}
 

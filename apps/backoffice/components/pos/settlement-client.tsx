@@ -8,6 +8,10 @@ import SettlementPrint from './settlement-print'
 import type { ReceiptStoreInfo } from '@/lib/receipt-info'
 import { printSettlement } from '@/lib/print-settlement'
 import { warmUpQz } from '@/lib/print-receipt'
+import {
+  EXPLANATION_NOTE_MAX, EXPLANATION_NOTE_MIN, KIND_LABEL,
+  type ExplanationChoice, type UnfinishedGroomingItem,
+} from '@/lib/services/settle-grooming-check-rules'
 
 interface SettlementClientProps {
   shiftId: number
@@ -26,6 +30,15 @@ interface SettlementClientProps {
 
 type Step = 'BREAKDOWN' | 'INPUT' | 'VERIFY' | 'CONFIRM'
 
+interface GroomingCheck {
+  items: UnfinishedGroomingItem[]
+  closing: string | null
+  estafetDeadline: string | null
+  canForward: boolean
+}
+
+type ExplanationDraft = { choice: ExplanationChoice | null; note: string }
+
 export default function SettlementClient({ shiftId, shiftNumber, cashierId, branchName, storeInfo, cashierName, openingCash, handoverAction, drawerName = null }: SettlementClientProps) {
   const router = useRouter()
   const [step, setStep] = useState<Step>('BREAKDOWN')
@@ -39,18 +52,30 @@ export default function SettlementClient({ shiftId, shiftNumber, cashierId, bran
   const [isLoading, setIsLoading] = useState(true)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [error, setError] = useState('')
+  // Grooming belum selesai di toko ini: tiap hal wajib dijelaskan sebelum shift bisa ditutup.
+  const [groomingCheck, setGroomingCheck] = useState<GroomingCheck | null>(null)
+  const [explanations, setExplanations] = useState<Record<string, ExplanationDraft>>({})
 
   const fetchBreakdown = useCallback(async () => {
     setIsLoading(true)
     setError('')
     try {
-      const res = await fetch(`/api/pos/shifts/${shiftId}/breakdown`)
+      const [res, groomingRes] = await Promise.all([
+        fetch(`/api/pos/shifts/${shiftId}/breakdown`),
+        fetch(`/api/pos/shifts/${shiftId}/grooming-check`),
+      ])
       if (!res.ok) {
         const data = await res.json().catch(() => ({}))
         setError((data as { error?: string }).error ?? 'Gagal memuat data shift')
         return
       }
+      if (!groomingRes.ok) {
+        const data = await groomingRes.json().catch(() => ({}))
+        setError((data as { error?: string }).error ?? 'Gagal memeriksa grooming yang belum selesai')
+        return
+      }
       const data: ShiftBreakdownSummary = await res.json()
+      setGroomingCheck(await groomingRes.json())
       setSummary(data)
     } catch {
       setError('Terjadi kesalahan jaringan. Coba lagi.')
@@ -149,11 +174,17 @@ export default function SettlementClient({ shiftId, shiftNumber, cashierId, bran
           realCash,
           settlementNotes: settlementNotes.trim() || undefined,
           closedById: cashierId,
+          groomingExplanations: Object.entries(explanations)
+            .filter(([, e]) => e.choice != null)
+            .map(([key, e]) => ({ key, choice: e.choice, note: e.choice === 'LAINNYA' ? e.note.trim() : null })),
         }),
       })
       if (!res.ok) {
-        const data = await res.json().catch(() => ({}))
-        setError((data as { error?: string }).error ?? 'Gagal menutup shift')
+        const data = (await res.json().catch(() => ({}))) as { error?: string; unfinishedGrooming?: unknown }
+        setError(data.error ?? 'Gagal menutup shift')
+        // Daftar grooming berubah sejak layar dibuka (mis. ada kucing baru diterima): kembali ke
+        // langkah 1; tombol "Coba Lagi" di sana memuat ulang daftarnya.
+        if (data.unfinishedGrooming) setStep('BREAKDOWN')
         return
       }
       const result: ShiftBreakdownSummary = await res.json()
@@ -347,7 +378,96 @@ export default function SettlementClient({ shiftId, shiftNumber, cashierId, bran
 
         {/* Step BREAKDOWN */}
         {!isLoading && !error && summary && step === 'BREAKDOWN' && (
-          <>
+          <div className="space-y-4" data-required-scope>
+            {groomingCheck && groomingCheck.items.length > 0 && (
+              <div className="bg-amber-500/10 border border-amber-500/40 rounded-xl p-4 space-y-3">
+                <div className="space-y-1">
+                  <p className="text-sm font-semibold text-amber-900 dark:text-amber-200">
+                    {groomingCheck.items.length} grooming belum selesai di toko ini
+                  </p>
+                  <p className="text-xs text-amber-900/90 dark:text-amber-200/90">
+                    Shift baru bisa ditutup bila tiap grooming di bawah sudah diselesaikan di menu Grooming
+                    (kucing diambil, nota dibuat, atau dibatalkan) atau diberi penjelasan di sini.
+                  </p>
+                  <p className="text-xs text-amber-900/90 dark:text-amber-200/90">
+                    {groomingCheck.closing
+                      ? groomingCheck.canForward
+                        ? `Toko tutup jam ${groomingCheck.closing}. "Diteruskan ke shift berikutnya" boleh dipilih sampai sebelum jam ${groomingCheck.estafetDeadline}.`
+                        : `Toko tutup jam ${groomingCheck.closing}. Mulai jam ${groomingCheck.estafetDeadline} tidak ada shift berikutnya — selesaikan atau tulis alasan.`
+                      : 'Jadwal shift toko ini belum ada di HRIS, jadi tidak ada shift berikutnya — selesaikan atau tulis alasan.'}
+                  </p>
+                </div>
+                {groomingCheck.items.map((item) => {
+                  const draft = explanations[item.key] ?? { choice: null, note: '' }
+                  const setDraft = (next: ExplanationDraft) =>
+                    setExplanations((prev) => ({ ...prev, [item.key]: next }))
+                  return (
+                    <div key={item.key} className="bg-card border border-border rounded-lg p-3 space-y-2">
+                      <div>
+                        <p className="text-xs text-muted-foreground">{KIND_LABEL[item.kind]} · sejak {item.since}</p>
+                        <p className="text-sm font-semibold text-foreground">
+                          <span className="font-mono">{item.reference}</span>
+                          {item.pets ? ` — ${item.pets}` : ''}
+                        </p>
+                        {item.customerName && (
+                          <p className="text-xs text-muted-foreground">Pelanggan: {item.customerName}</p>
+                        )}
+                      </div>
+                      <div
+                        className="flex flex-wrap gap-2"
+                        data-required
+                        data-filled={draft.choice ? 'true' : 'false'}
+                        data-required-message="Pilih penjelasan untuk grooming ini."
+                      >
+                        {groomingCheck.canForward && (
+                          <button
+                            type="button"
+                            onClick={() => setDraft({ ...draft, choice: 'DITERUSKAN' })}
+                            className={`min-h-[40px] px-3 rounded-lg border text-xs font-medium ${
+                              draft.choice === 'DITERUSKAN'
+                                ? 'bg-primary text-primary-foreground border-primary'
+                                : 'bg-background border-border text-foreground'
+                            }`}
+                          >
+                            Diteruskan ke shift berikutnya
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setDraft({ ...draft, choice: 'LAINNYA' })}
+                          className={`min-h-[40px] px-3 rounded-lg border text-xs font-medium ${
+                            draft.choice === 'LAINNYA'
+                              ? 'bg-primary text-primary-foreground border-primary'
+                              : 'bg-background border-border text-foreground'
+                          }`}
+                        >
+                          Alasan lain (tulis)
+                        </button>
+                      </div>
+                      {draft.choice === 'LAINNYA' && (
+                        <textarea
+                          required
+                          minLength={EXPLANATION_NOTE_MIN}
+                          maxLength={EXPLANATION_NOTE_MAX}
+                          value={draft.note}
+                          onChange={(e) => setDraft({ ...draft, note: e.target.value })}
+                          rows={2}
+                          placeholder="Contoh: kucing menginap, pemilik jemput besok pagi"
+                          className="w-full px-3 py-2 bg-background border border-border rounded-lg text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                        />
+                      )}
+                    </div>
+                  )
+                })}
+                <a
+                  href="/pos/grooming"
+                  className="block text-center text-xs font-medium text-primary underline"
+                >
+                  Buka menu Grooming untuk menyelesaikan
+                </a>
+              </div>
+            )}
+
             <div className="bg-card border border-border rounded-xl p-4 space-y-1">
               <p className="text-sm font-semibold text-foreground">Hitung Uang Fisik Dulu</p>
               <p className="text-xs text-muted-foreground">
@@ -387,11 +507,12 @@ export default function SettlementClient({ shiftId, shiftNumber, cashierId, bran
                 setError('')
                 setStep('INPUT')
               }}
+              data-check-required
               className="w-full min-h-[48px] bg-primary text-primary-foreground font-semibold rounded-xl hover:opacity-90 transition-opacity"
             >
               Lanjut Input Uang Fisik →
             </button>
-          </>
+          </div>
         )}
 
         {/* Step INPUT */}
