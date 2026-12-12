@@ -1,5 +1,5 @@
 import { PageHeader } from '@/components/ui/surface';
-import { requirePageAction } from '@/lib/authz';
+import { getRequestActor, requirePageAction } from '@/lib/authz';
 import { REQUEST_HANDLERS } from '@/lib/request-handlers';
 import { NoAccess } from '@/modules/access';
 import { AdvanceForm, advanceFormScreen } from '@/modules/advances';
@@ -9,7 +9,9 @@ export const dynamic = 'force-dynamic';
 
 // DRV-L24 Ajukan Kasbon (3 langkah). ?ulang=<id pengajuan ditolak> = Ajukan ulang (PRI-37 butir 5).
 export default async function AdvanceFormPage({ searchParams }: { searchParams: Promise<{ ulang?: string }> }) {
-  const actor = await requirePageAction('profile.view');
+  // Data milik sendiri: target = diri sendiri, supaya hak "Lihat profil" lingkup diri sendiri lolos.
+  const { actor: me } = await getRequestActor();
+  const actor = await requirePageAction('profile.view', { personId: me?.personId });
   if (!actor) return <NoAccess />;
   const q = await searchParams;
   const data = await advanceFormScreen(actor, 'self');
