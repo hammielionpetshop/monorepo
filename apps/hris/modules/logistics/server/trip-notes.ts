@@ -448,7 +448,9 @@ export async function tripNotesView(tripId: number, executor: Executor = db): Pr
   const loads = await prepStates(links.filter((l) => l.note.kind === 'SALE').map((l) => ({ transactionId: l.note.docId, originBranchId: l.note.originBranchId })));
   const customerIds = [...new Set(visits.map((v) => v.customerId).filter((id): id is number => id != null))];
   const storeVisitIds = visits.filter((v) => v.customerId != null).map((v) => v.id);
-  const reportable = new Set(visits.filter((v) => v.customerId != null && v.status === 'DELIVERED').map((v) => v.id));
+  // Isi nota untuk pilih barang laporan masalah: sesudah Terkirim, dan juga selagi terbuka untuk langkah "Ada masalah?" di
+  // alur Terkirim (laporannya dikirim tepat sesudah Terkirim tersimpan; owner 2026-12-12).
+  const reportable = new Set(visits.filter((v) => v.customerId != null && (v.status === 'DELIVERED' || v.status === 'OPEN')).map((v) => v.id));
   const reportLinks = links.filter((l) => reportable.has(l.visitId));
   const [contacts, names, points, radius, bills, money, noteItems] = await Promise.all([
     customerIds.length ? executor.execute<{ id: number; phone: string | null; address: string | null; delivery_note: string | null }>(sql`

@@ -135,6 +135,18 @@ describe.skipIf(!ADMIN_URL)('LT1b-3: uang dan laporan di toko', () => {
   const deliver = async (destination: string, payment: { method?: string; partialAmount?: number; promiseDate?: string } | null, proof: File | null = null) =>
     lg.processVisit(await actorOf(ids.driver), tripId, (await visitOf(destination)).id, { outcome: 'DELIVERED', point: GUDANG, payment }, jpeg(), proof);
 
+  it('Ada masalah? di alur Terkirim: isi nota sudah tersedia selagi kunjungan terbuka; saran barang di luar nota dari daftar produk', async () => {
+    const maju = await visitOf('Toko Maju');
+    expect(maju.status).toBe('OPEN');
+    expect(maju.items.map((i) => [i.name, i.quantity, i.unit, i.noteNumber])).toEqual([['Royal Canin 2 kg', 3, 'sak', 'TRX-C'], ['Whiskas 1 kg', 2, 'sak', 'TRX-C']]);
+    const kenek = await actorOf(ids.kenek);
+    expect(await lg.suggestReportProducts(null, 'royal')).toMatchObject({ ok: false, status: 403 });
+    expect(await lg.suggestReportProducts(kenek, 'r')).toEqual({ ok: true, data: [] });
+    const found = await lg.suggestReportProducts(kenek, 'ROYAL');
+    expect(found.ok && found.data.map((p) => [p.name, p.unit])).toEqual([['Royal Canin 2 kg', 'sak']]);
+    expect(await lg.suggestReportProducts(kenek, '100%')).toEqual({ ok: true, data: [] });
+  });
+
   it('tagihan = sisa piutang kasir; Lunas transfer wajib bukti; salah isi tidak meninggalkan Terkirim setengah jadi', async () => {
     expect(await visitOf('Toko Sinar')).toMatchObject({ bill: 150000, payment: null });
     expect(await visitOf('Toko Lunas')).toMatchObject({ bill: 0 });

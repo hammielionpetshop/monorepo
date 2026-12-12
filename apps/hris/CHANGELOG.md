@@ -5,6 +5,14 @@ Semua perubahan HRIS yang sudah dirilis ke produksi. Ditulis otomatis oleh
 Perubahan yang sudah tayang di staging tetapi belum dirilis tampil di halaman **Apa yang baru**
 sebagai "Sedang diuji".
 
+## [1.35.0] - 2026-12-12
+
+### Added
+- Laporan masalah driver dan Antar Sendiri: kotak **Cari barang di nota** untuk nota yang panjang, dan saran nama dari daftar produk kasir untuk **barang tidak ada di nota** (ketik 2 huruf, tekan satuannya; nama dan satuan terisi sendiri). Panduan Trip Saya ikut diperbarui.
+
+### Fixed
+- **Trip Saya › Terkirim › Ada masalah?**: daftar barang dari nota toko sekarang muncul di langkah ini (sebelumnya hanya kotak ketik kosong). Barang dipilih dengan tombol + / −, namanya persis sama dengan nota, dikelompokkan per nomor nota.
+
 ## [1.34.1] - 2026-12-12
 
 ### Fixed
