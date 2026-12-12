@@ -3,7 +3,7 @@ import { EmptyState } from '@/components/ui/surface';
 import { getRequestActor } from '@/lib/authz';
 import { can } from '@/modules/access';
 import { OwnDevicesCard, getOwnDevices } from '@/modules/accounts';
-import { ProfileScreen, getOwnProfile } from '@/modules/employees';
+import { ProfileScreen, getOwnProfile, ownLoginEmail } from '@/modules/employees';
 import { REQUEST_TYPES, openRequestFor } from '@/modules/requests';
 
 export const dynamic = 'force-dynamic';
@@ -16,9 +16,10 @@ export default async function ProfilePage() {
   if (!profile || !actor) {
     return <EmptyState title="Data karyawan belum tersedia">Akun ini belum tertaut ke data karyawan aktif. Hubungi HR.</EmptyState>;
   }
-  const [devices, pendingId] = await Promise.all([
+  const [devices, pendingId, loginEmail] = await Promise.all([
     getOwnDevices(actor, session.sessionId),
     openRequestFor(actor.personId, 'identity_change'),
+    ownLoginEmail(actor),
   ]);
   const identity = {
     // Mantan karyawan: Profil hanya dilihat (spec L4g §3.7).
@@ -27,7 +28,7 @@ export default async function ProfilePage() {
   };
   return (
     <div className="space-y-4">
-      <ProfileScreen profile={profile} identity={identity} />
+      <ProfileScreen profile={profile} identity={identity} loginEmail={loginEmail} />
       {devices && !actor.limited && <OwnDevicesCard devices={devices} />}
     </div>
   );

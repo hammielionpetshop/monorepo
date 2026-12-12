@@ -5,7 +5,7 @@ import { getRequestActor } from '@/lib/authz';
 import { EmployeeAccountCard, getEmployeeAccountPanel } from '@/modules/accounts';
 import { NoAccess, hasAction } from '@/modules/access';
 import { LeaveScreen, leaveScreen } from '@/modules/attendance';
-import { EmployeeDetailScreen, getEmployeeDetail } from '@/modules/employees';
+import { EmployeeDetailScreen, PhotoHistoryCard, getEmployeeDetail, photoHistory } from '@/modules/employees';
 import { salaryPersonScreen } from '@/modules/payroll';
 
 export const dynamic = 'force-dynamic';
@@ -25,6 +25,8 @@ export default async function EmployeePage({ params }: { params: Promise<{ id: s
   // L4a: kartu Gaji untuk yang berhak melihat gaji orang ini (orang bertanda hanya untuk Pemilik/GM).
   const salary = detail.person && (hasAction(actor, 'salary.view') || hasAction(actor, 'salary.change'))
     ? await salaryPersonScreen(actor, Number(id)) : null;
+  // Riwayat foto profil (Tahap 2 foto profil): hanya untuk yang berhak mengubah data orang ini.
+  const photos = detail.person ? await photoHistory(actor, Number(id)) : null;
   const slot = (
     <>
       {salary && (
@@ -38,6 +40,7 @@ export default async function EmployeePage({ params }: { params: Promise<{ id: s
         </section>
       )}
       {panel && <EmployeeAccountCard panel={panel} />}
+      {photos && <PhotoHistoryCard employeeId={Number(id)} entries={photos} />}
       {leave?.tracked && (
         <section className="space-y-2">
           <h2 className="flex items-center gap-2 font-semibold">Sisa cuti <NewBadge feature="fitur/sisa-cuti-orang" /></h2>
@@ -46,5 +49,5 @@ export default async function EmployeePage({ params }: { params: Promise<{ id: s
       )}
     </>
   );
-  return <EmployeeDetailScreen detail={detail} accountSlot={panel || leave?.tracked || salary ? slot : null} />;
+  return <EmployeeDetailScreen detail={detail} accountSlot={panel || leave?.tracked || salary || photos ? slot : null} />;
 }

@@ -211,6 +211,43 @@ describe.skipIf(!ADMIN_URL)('L2f-1: Mesin Pengajuan', () => {
     expect(await decide(ids.hr, id, 'REJECT', REASON)).toMatchObject({ ok: true });
   });
 
+  it('ganti email login (foto profil Tahap 4): dicek format & bentrok; disetujui → akun pusat berganti, email lama tidak berlaku', async () => {
+    Object.assign(process.env, {
+      AUTH_COOKIE_ENV: 'local', AUTH_CSRF_SECRET: 'rahasia-tes-yang-cukup-panjang-untuk-csrf', AUTH_TRUSTED_ORIGINS: 'http://localhost',
+    });
+    const [emp] = await sql`insert into hris.employees (code, name, joined_on) values (hris.next_employee_code(), 'Eko Saleh', '2026-01-01') returning id`;
+    const eko = Number(emp.id);
+    const [pos] = await sql`select id from hris.positions where name = 'Kasir'`;
+    const [branch] = await sql`select id from hris.branches limit 1`;
+    await sql`insert into hris.placements (employee_id, kind, branch_id, position_id, work_status, effective_from)
+      values (${eko}, 'INITIAL', ${branch.id}, ${pos.id}, 'EMPLOYEE', '2026-01-01')`;
+    await sql`insert into auth.accounts (id, login_email) values (${eko + 1000}, 'ekosalh@hammielion.com'),
+      (${ids.hr + 1000}, null), (99001, 'ekosaleh@hammielion.com') on conflict (id) do nothing`;
+    await sql`insert into auth.account_links (account_id, app_code, local_user_id) values (${eko + 1000}, 'hris', ${eko})`;
+    const actor = await actorOf(eko);
+    const submit = (loginEmail: string) => engine.submitRequest(actor, 'identity_change', handlers.identity_change, { fields: { loginEmail }, attachmentIds: [] });
+
+    expect(await submit('Eko.Saleh')).toMatchObject({ ok: false, status: 400 });
+    expect(await submit('ekosaleh')).toMatchObject({ ok: false, status: 409 });
+    expect(await submit('ekosalh')).toMatchObject({ ok: false, status: 400 });
+    const sent = await submit('ekosaleh2');
+    expect(sent).toMatchObject({ ok: true });
+    const id = (sent as { data: { id: number } }).data.id;
+    const [waiting] = await sql`select login_email from auth.accounts where id = ${eko + 1000}`;
+    expect(waiting.login_email).toBe('ekosalh@hammielion.com');
+    expect(JSON.stringify(await handlers.identity_change.describe(id, false))).toContain('ekosaleh2@hammielion.com');
+
+    expect(await decide(ids.hr, id, 'APPROVE')).toMatchObject({ ok: true });
+    const [account] = await sql`select login_email from auth.accounts where id = ${eko + 1000}`;
+    expect(account.login_email).toBe('ekosaleh2@hammielion.com');
+    const events = await sql`select action, metadata from auth.audit_events where account_id = ${eko + 1000}`;
+    expect(events).toMatchObject([{ action: 'LOGIN_EMAIL_CHANGED', metadata: { before: 'ekosalh@hammielion.com', after: 'ekosaleh2@hammielion.com' } }]);
+    const [same] = await sql`select name from hris.employees where id = ${eko}`;
+    expect(same.name).toBe('Eko Saleh');
+    const { getAuthSql } = await import('@/lib/auth');
+    await getAuthSql().end();
+  });
+
   it('ganti rekening wajib lampiran; lampiran orang lain ditolak; lampiran hanya terbuka bagi yang berhak; rekening disamarkan', async () => {
     const actor = await actorOf(ids.kasir);
     const fields = { bankAccountNumber: '9876543210' };

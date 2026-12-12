@@ -2,10 +2,11 @@
 export { todayWib, type IsoDate } from './rules/dates';
 export { WORK_STATUSES, CHANGE_KINDS, activeOn, placementOn, type ChangeKind, type EmploymentEventRecord, type PlacementRecord, type WorkStatus } from './rules/history';
 export {
-  checkRecoveryFacts, createEmployee, getEmployeeBasic, getEmployeeDetail, getOwnProfile, listEmployeeBasics, listEmployees, listPeopleForModules, loadTarget,
+  checkRecoveryFacts, createEmployee, employeePhotoFileId, getEmployeeBasic, getEmployeeDetail, getOwnProfile, listEmployeeBasics, listEmployees, listPeopleForModules, loadTarget,
   updateOwnContact, updatePerson, type CreateEmployeeInput, type EmployeeBasic, type EmployeeDetail, type EmployeeFilter, type EmployeeListing, type OwnProfile,
   type PersonForModules,
 } from './server/employees';
+export { changeOwnPhoto, oldPhotoFileId, photoHistory, restorePhoto, type PhotoHistoryEntry } from './server/photo';
 export {
   cancelPlacement, decidePromotion, deactivateEmployee, listPromotionQueue, moveBranchFromRequest, reactivateEmployee, recordPlacement,
   setFieldPermit, type DeactivateInput, type PlacementInput, type PromotionApproved, type PromotionInput, type StatusResult,
@@ -17,7 +18,8 @@ export { EmployeeDetailScreen } from './ui/employee-detail';
 export { NewEmployeeForm } from './ui/new-employee-form';
 export { PromotionScreen } from './ui/promotion-screen';
 export { ProfileScreen } from './ui/profile-screen';
-export { identityChangeHandler, ownIdentityValues } from './server/identity-change';
+export { PhotoHistoryCard } from './ui/photo-history-card';
+export { appliedNameChange, identityChangeHandler, ownIdentityValues, ownLoginEmail } from './server/identity-change';
 export { IDENTITY_FIELDS, IDENTITY_LABELS, GENDER_LABELS, type IdentityField } from './rules/fields';
 export { IdentityChangeForm } from './ui/identity-change-form';
 export { bankAccountsOf, placementHistory, type BankAccount } from './server/data';

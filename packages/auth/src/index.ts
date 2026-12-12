@@ -18,7 +18,7 @@ export {
 } from './recovery';
 export type { RecoveryAccount, RecoveryGate } from './recovery';
 export {
-  accountsWithoutLoginEmail, approveLoginEmail, getLoginPolicy, legacyLoginDisabled, legacyLoginExemptAccounts, loginIdentities, loginIdentity,
+  accountsWithoutLoginEmail, approveLoginEmail, changeLoginEmail, getLoginPolicy, legacyLoginDisabled, legacyLoginExemptAccounts, loginIdentities, loginIdentity,
   setLegacyLoginDisabled, takenLoginIdentities,
   createRegistrantAccount, hashRegistrationPassword,
 } from './login-email';

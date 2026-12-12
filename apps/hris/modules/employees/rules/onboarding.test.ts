@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  changedFromApplicant, firstMissingField, formatPersonName, loginEmailLocalPart, positionForApplicant, proposeLoginEmail,
+  changedFromApplicant, cleanLoginEmailInput, firstMissingField, formatPersonName, loginEmailLocalPart, positionForApplicant, proposeLoginEmail,
 } from './onboarding';
 
 // Nama di tes ini karangan (repo publik).
@@ -86,5 +86,18 @@ describe('pelamar Diterima → formulir data karyawan', () => {
     expect(positionForApplicant(positions, 'Kasir')?.id).toBe(7);
     expect(positionForApplicant(positions, 'helper gudang')?.id).toBe(8);
     expect(positionForApplicant(positions, 'Pramuniaga')).toBeNull();
+  });
+});
+
+describe('email login yang diketik karyawan (ganti email login)', () => {
+  it('bagian depan atau alamat lengkap jadi alamat lengkap huruf kecil', () => {
+    expect(cleanLoginEmailInput('budisantoso')).toBe('budisantoso@hammielion.com');
+    expect(cleanLoginEmailInput('  BudiSantoso2 ')).toBe('budisantoso2@hammielion.com');
+    expect(cleanLoginEmailInput('budisantoso@hammielion.com')).toBe('budisantoso@hammielion.com');
+  });
+  it('menolak titik, spasi, angka di tengah, domain lain, dan terlalu pendek', () => {
+    for (const bad of ['budi.santoso', 'budi santoso', 'bu2di', 'budi@gmail.com', 'b', '', '2budi', null]) {
+      expect(cleanLoginEmailInput(bad)).toBeNull();
+    }
   });
 });

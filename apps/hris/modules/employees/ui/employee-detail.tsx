@@ -12,6 +12,7 @@ import {
   CHANGE_KINDS, PLACEMENT_KIND_LABELS, WORK_STATUSES, WORK_STATUS_LABELS, type ChangeKind, type WorkStatus,
 } from '../rules/history';
 import type { EmployeeDetail } from '../server/employees';
+import { ProfilePhoto } from './profile-photo';
 import { ActiveBadge, HoldButton, LongDate, StepLabel, WorkStatusBadge, useMutation } from './shared';
 
 const REASON_LABELS = { RESIGNED: 'Berhenti', DISMISSED: 'Diberhentikan', OTHER: 'Lainnya' } as const;
@@ -36,9 +37,15 @@ export function EmployeeDetailScreen({ detail, accountSlot }: { detail: Employee
     <div className="space-y-4">
       <Card>
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h1 className="text-xl font-semibold sm:text-2xl">{summary.name}</h1>
-            <p className="text-sm text-ink-muted">{summary.code} · {summary.positionName} · {summary.branchName}</p>
+          <div className="flex items-center gap-3">
+            {detail.person && <ProfilePhoto employeeId={summary.id} name={summary.name} hasPhoto={detail.hasPhoto} version={detail.photoVersion} />}
+            <div>
+              <h1 className="flex items-center gap-2 text-xl font-semibold sm:text-2xl">
+                {summary.name}
+                {detail.person && <NewBadge feature="fitur/foto-profil" />}
+              </h1>
+              <p className="text-sm text-ink-muted">{summary.code} · {summary.positionName} · {summary.branchName}</p>
+            </div>
           </div>
           <div className="flex flex-wrap gap-1">
             <WorkStatusBadge status={summary.workStatus} />
