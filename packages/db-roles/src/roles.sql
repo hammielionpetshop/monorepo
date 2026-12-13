@@ -142,6 +142,13 @@ BEGIN
     EXECUTE format('GRANT SELECT (id, branch_id, position, active) ON hris.work_shifts TO %I', prefix || 'bo_app');
     EXECUTE format('GRANT SELECT (shift_id, end_time, effective_from, effective_until, cancelled_at) ON hris.work_shift_versions TO %I', prefix || 'bo_app');
   END IF;
+  -- Kunci absen 7 hari tidak masuk tahap 2 (2026-12-12): login & sesi kasir ditolak selama absen HRIS dikunci. bo_app hanya
+  -- membaca penanda kunci (siapa, sejak kapan) dan ada-tidaknya pembukaan, tanpa catatan/pembuka.
+  IF to_regclass('hris.attendance_locks') IS NOT NULL THEN
+    EXECUTE format('GRANT USAGE ON SCHEMA hris TO %I', prefix || 'bo_app');
+    EXECUTE format('GRANT SELECT (id, employee_id, start_date) ON hris.attendance_locks TO %I', prefix || 'bo_app');
+    EXECUTE format('GRANT SELECT (lock_id) ON hris.attendance_lock_openings TO %I', prefix || 'bo_app');
+  END IF;
 
   FOREACH role_name IN ARRAY ARRAY['bo_app', 'order_app', 'hris_app', 'finance_app'] LOOP
     EXECUTE format('GRANT CONNECT ON DATABASE %I TO %I', current_database(), prefix || role_name);
