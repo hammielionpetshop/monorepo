@@ -680,6 +680,16 @@ export const SETTINGS = {
     affectsMoney: false, mustAnnounce: true, exemptible: false,
     viewAction: 'attendance.location.view', editAction: 'attendance.radius.update', review: 'OWNER_DIRECT',
   },
+  'attendance.absence_request_max_workdays': {
+    label: 'Izin dan sakit paling lama per pengajuan',
+    module: 'attendance',
+    explain: 'Izin dan sakit (dengan atau tanpa surat) paling lama sekian hari kerja dalam satu pengajuan; lebih dari itu diajukan lagi. Cuti tahunan dan izin duka tidak ikut batas ini.',
+    type: { kind: 'integer', min: 1, max: 31 },
+    unit: 'hari kerja',
+    targets: ['ALL'],
+    affectsMoney: false, mustAnnounce: true, exemptible: false,
+    viewAction: 'attendance.location.view', editAction: 'attendance.radius.update', review: 'OWNER_DIRECT',
+  },
   'attendance.bereavement_days': {
     label: 'Izin duka',
     module: 'attendance',
@@ -733,7 +743,7 @@ export const SETTINGS = {
   'attendance.absence_streak_days': {
     label: 'Tanda tidak masuk berturut-turut',
     module: 'attendance',
-    explain: 'HR, Pemilik, dan GM diberi tanda bila seseorang sakit tanpa surat, izin, atau alpha sekian hari kerja berturut-turut. Tidak ada penonaktifan otomatis.',
+    explain: 'HR, Pemilik, dan GM diberi tanda bila seseorang sakit tanpa surat, izin, atau alpha sekian hari kerja berturut-turut. Sejak 12 Des 2026 absen dan akun kasirnya ikut dikunci sampai dibuka Pemilik atau GM dari Data Karyawan; di hari kerja ke-sekian itu izin dan sakit tidak bisa diajukan.',
     type: { kind: 'integer', min: 2, max: 30 },
     unit: 'hari kerja',
     targets: ['ALL'],

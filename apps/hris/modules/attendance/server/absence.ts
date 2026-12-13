@@ -53,12 +53,12 @@ function rangeText(start: IsoDate, end: IsoDate): string {
 
 export async function absenceRules(on: IsoDate, executor: Executor = db): Promise<AbsenceRules> {
   const read = (key: Parameters<typeof settingOn>[0]) => settingOn<number>(key, on, {}, executor).then(Number);
-  const [annualQuota, annualNoticeDays, permitNoticeDays, lateSubmitDays, sickNoLetterMaxDays, bereavementDays, letterGraceDays] = await Promise.all([
+  const [annualQuota, annualNoticeDays, permitNoticeDays, lateSubmitDays, sickNoLetterMaxDays, bereavementDays, letterGraceDays, requestMaxWorkdays] = await Promise.all([
     read('attendance.leave_annual_quota'), read('attendance.leave_annual_notice_days'), read('attendance.leave_permit_notice_days'),
     read('attendance.leave_late_submit_days'), read('attendance.sick_no_letter_max_days'), read('attendance.bereavement_days'),
-    read('attendance.doctor_letter_grace_days'),
+    read('attendance.doctor_letter_grace_days'), read('attendance.absence_request_max_workdays'),
   ]);
-  return { annualQuota, annualNoticeDays, permitNoticeDays, lateSubmitDays, sickNoLetterMaxDays, bereavementDays, letterGraceDays };
+  return { annualQuota, annualNoticeDays, permitNoticeDays, lateSubmitDays, sickNoLetterMaxDays, bereavementDays, letterGraceDays, requestMaxWorkdays };
 }
 
 // ---- Orang yang diajukan ----
@@ -214,6 +214,17 @@ export async function planAbsence(subject: Subject, draft: AbsenceDraft, today: 
     return fail(409, `Tanggal ${clash.map((row) => shortDate(row.workDate)).join(', ')} sudah berisi pengajuan izin, sakit, atau cuti (PJ-${clash[0].requestId}). Batalkan dulu atau pilih tanggal lain.`);
   }
 
+  // Izin dan sakit paling lama 3 hari kerja per pengajuan; hari kerja ke-7 tidak masuk ditolak (owner 12 Des 2026).
+  if (draft.kind === 'PERMIT' || draft.kind === 'SICK' || draft.kind === 'SICK_LETTER') {
+    if (workdays.length > rules.requestMaxWorkdays) {
+      return fail(409, `${ABSENCE_KIND_LABELS[draft.kind]} paling lama ${rules.requestMaxWorkdays} hari kerja per pengajuan; pilihan ini ${workdays.length} hari kerja. Ajukan dulu sampai ${shortDate(workdays[rules.requestMaxWorkdays - 1])}, lalu ajukan lagi bila perlu diperpanjang.`);
+    }
+    const { seventhDayProblem } = await import('./attendance-lock');
+    const aroundOff = await offDates(subject, today, endDate, executor);
+    const problem = await seventhDayProblem(subject.employeeId, workdays, (date) => aroundOff.has(date), today, executor);
+    if (problem) return fail(409, problem);
+  }
+
   if (draft.kind === 'SICK') {
     const from = addDays(draft.startDate, -MAX_RANGE_DAYS);
     const to = addDays(endDate, MAX_RANGE_DAYS);
@@ -277,6 +288,10 @@ async function resolveSubject(actor: Actor, employeeIdInput: unknown, today: Iso
   if (problem) return fail(onBehalf ? 409 : 403, problem);
   if (onBehalf && !can(actor, 'absence.submit_for', targetOf(subject!))) return fail(403, FORBIDDEN);
   if (!onBehalf && !can(actor, 'attendance.self.check', { personId: actor.personId })) return fail(403, FORBIDDEN);
+  // Terkunci 7 hari tidak masuk: tidak bisa mengajukan sampai dibuka Pemilik/GM (owner 12 Des 2026).
+  const { activeLock, lockText, lockedOnBehalfText } = await import('./attendance-lock');
+  const lock = await activeLock(subject!.employeeId, executor);
+  if (lock) return fail(409, onBehalf ? lockedOnBehalfText(subject!.name) : lockText(lock));
   return { ok: true, subject: subject!, onBehalf };
 }
 
@@ -310,7 +325,12 @@ export async function absenceFormScreen(actor: Actor | null, input: { employeeId
   }
   const subjectId = input.onBehalf ? (people.some((person) => person.id === input.employeeId) ? input.employeeId : null) : actor.personId;
   const subject = subjectId != null ? await subjectOn(subjectId, today) : null;
-  const problem = subjectId != null ? eligibilityProblem(subject) : null;
+  let problem = subjectId != null ? eligibilityProblem(subject) : null;
+  if (!problem && subject) {
+    const { activeLock, lockText, lockedOnBehalfText } = await import('./attendance-lock');
+    const lock = await activeLock(subject.employeeId);
+    if (lock) problem = input.onBehalf ? lockedOnBehalfText(subject.name) : lockText(lock);
+  }
   if (!input.onBehalf && (problem || !can(actor, 'attendance.self.check', { personId: actor.personId }))) {
     return { allowed: false as const, problem: problem ?? FORBIDDEN };
   }
