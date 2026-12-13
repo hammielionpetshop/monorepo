@@ -42,6 +42,8 @@ export type AbsenceRules = {
   sickNoLetterMaxDays: number;
   bereavementDays: number;
   letterGraceDays: number;
+  /** Izin dan sakit paling lama sekian hari kerja per pengajuan (owner 12 Des 2026). */
+  requestMaxWorkdays: number;
 };
 
 export function isAbsenceKind(value: unknown): value is AbsenceKind {
@@ -67,13 +69,13 @@ export function workdaysIn(start: IsoDate, end: IsoDate, isOff: (date: IsoDate) 
 export function deadlineLabel(kind: AbsenceKind, rules: AbsenceRules): string {
   switch (kind) {
     case 'PERMIT':
-      return `Paling lambat H-${rules.permitNoticeDays}. Kurang dari itu dicatat izin mendadak (sampai ${rules.lateSubmitDays} hari sesudah hari pertama).`;
+      return `Paling lama ${rules.requestMaxWorkdays} hari kerja per pengajuan. Paling lambat H-${rules.permitNoticeDays}. Kurang dari itu dicatat izin mendadak (sampai ${rules.lateSubmitDays} hari sesudah hari pertama).`;
     case 'ANNUAL_LEAVE':
       return `Paling lambat H-${rules.annualNoticeDays}. Sisa cuti langsung terpesan.`;
     case 'SICK':
-      return `Paling lama ${rules.sickNoLetterMaxDays} hari kerja. Diajukan paling lambat ${rules.lateSubmitDays} hari sesudah hari pertama.`;
+      return `Paling lama ${Math.min(rules.sickNoLetterMaxDays, rules.requestMaxWorkdays)} hari kerja. Diajukan paling lambat ${rules.lateSubmitDays} hari sesudah hari pertama.`;
     case 'SICK_LETTER':
-      return `Surat boleh menyusul, paling lambat ${rules.letterGraceDays} hari sesudah selesai istirahat. Diajukan paling lambat ${rules.lateSubmitDays} hari sesudah hari pertama.`;
+      return `Paling lama ${rules.requestMaxWorkdays} hari kerja per pengajuan. Surat boleh menyusul, paling lambat ${rules.letterGraceDays} hari sesudah selesai istirahat. Diajukan paling lambat ${rules.lateSubmitDays} hari sesudah hari pertama.`;
     case 'BEREAVEMENT':
       return `Ayah, ibu, suami, istri, atau anak: ${rules.bereavementDays} hari kerja dibayar. Diajukan paling lambat ${rules.lateSubmitDays} hari sesudah hari pertama.`;
   }

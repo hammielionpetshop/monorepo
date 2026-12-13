@@ -1,4 +1,5 @@
 import { and, desc, eq, inArray, isNull, lte, gte, or, sql } from 'drizzle-orm';
+import { attendanceLockProblem } from './attendance-lock';
 import {
   attendanceAttempts, attendanceDays, attendancePhotoPurges, attendancePhotoViews, attendanceRecords, branchAssists, branchClosures, branchQrCodes,
   dayOffPicks, dayOffWorkRequests, replacementDaysOff,
@@ -226,7 +227,7 @@ export async function attendanceScreen(actor: Actor, now: Date = new Date()) {
     hours = own.hours;
     ownShiftId = own.shiftId;
   }
-  const [breakRequired, closed, point, earliestInMinutes, minOutMinutes, gate, absenceNote] = await Promise.all([
+  const [breakRequired, closed, point, earliestInMinutes, minOutMinutes, gate, absenceNote, lockNote] = await Promise.all([
     settingOn<string>('position.break_required', workDate, { positionId: day?.positionId ?? person.positionId }),
     branchClosedOn(branchId, workDate),
     branchPoint(branchId),
@@ -234,6 +235,7 @@ export async function attendanceScreen(actor: Actor, now: Date = new Date()) {
     settingOn<number>('attendance.min_out_minutes', workDate),
     dayOffGate(person.employeeId, workDate),
     absenceToday(person.employeeId, workDate),
+    attendanceLockProblem(person.employeeId, Boolean(day)),
   ]);
   let state = screenState({
     now, workDate, times, hours, breakRequired: yes(breakRequired), closed, hasPoint: Boolean(point), earliestInMinutes, minOutMinutes,
@@ -274,7 +276,8 @@ export async function attendanceScreen(actor: Actor, now: Date = new Date()) {
     aloneNoBreak: day?.aloneNoBreak ?? false,
     requestedToWork: gate.dayOff && gate.requestId != null,
     absenceNote,
-    swap,
+    lockNote,
+    swap: lockNote ? null : swap,
   };
 }
 
@@ -300,6 +303,8 @@ export async function scanQr(actor: Actor, input: { code: string; kind: Attendan
   const { workDate, day } = await activeWorkDay(actor.personId, now);
   const person = await qrPerson(actor, workDate);
   if (!person) return fail(403, FORBIDDEN);
+  const locked = await attendanceLockProblem(person.employeeId, Boolean(day));
+  if (locked) return fail(409, locked);
   const base = { employeeId: person.employeeId, kind: input.kind };
   const qr = await findQr(input.code);
   if (!qr) {
@@ -406,6 +411,8 @@ export async function checkLocation(actor: Actor, input: LocateInput, now: Date 
   const { workDate, day } = await activeWorkDay(actor.personId, now);
   const person = await qrPerson(actor, workDate);
   if (!person) return fail(403, FORBIDDEN);
+  const locked = await attendanceLockProblem(person.employeeId, Boolean(day));
+  if (locked) return fail(409, locked);
   const qr = await findQr(input.code);
   if (!qr || qr.deadAt) return fail(400, qr ? QR_DEAD : QR_UNKNOWN);
   const targetBranch = input.kind === 'IN' ? qr.branchId : day?.branchId ?? (input.kind === 'OUT' ? person.branchId : undefined);
@@ -477,6 +484,8 @@ export async function findBranch(actor: Actor, input: Point & { kind: Attendance
   const { workDate, day } = await activeWorkDay(actor.personId, now);
   const person = await qrPerson(actor, workDate);
   if (!person) return fail(403, FORBIDDEN);
+  const locked = await attendanceLockProblem(person.employeeId, Boolean(day));
+  if (locked) return fail(409, locked);
   if (input.kind !== 'IN') {
     if (!day && input.kind !== 'OUT') return fail(409, NO_IN_TEXT);
     const branchId = day?.branchId ?? person.branchId;
@@ -517,6 +526,8 @@ export async function checkLocationAtBranch(actor: Actor, input: LocateBranchInp
   const { workDate, day } = await activeWorkDay(actor.personId, now);
   const person = await qrPerson(actor, workDate);
   if (!person) return fail(403, FORBIDDEN);
+  const locked = await attendanceLockProblem(person.employeeId, Boolean(day));
+  if (locked) return fail(409, locked);
   if (await qrRequired(input.branchId, workDate)) return fail(409, 'Cabang ini wajib pindai QR. Ulangi dari awal.');
   if (input.kind !== 'IN') {
     if (!day && input.kind !== 'OUT') return fail(409, NO_IN_TEXT);
@@ -612,6 +623,8 @@ export async function submitAttendance(actor: Actor, input: SubmitInput, now: Da
     const existing = (await dayTimes(day.id))[input.kind];
     if (existing) return { ok: true, data: { message: successText(input.kind, wibClock(existing.recordedAt), await branchName(existing.branchId)), recordId: existing.id } };
   }
+  const locked = await attendanceLockProblem(person.employeeId, Boolean(day));
+  if (locked) return fail(409, locked);
   if (!locationFresh(attempt.createdAt, now)) return fail(409, 'Pemeriksaan lokasi sudah lama. Ulangi dari awal.');
   if (attempt.qrCodeId != null) {
     const [qr] = await db.select().from(branchQrCodes).where(eq(branchQrCodes.id, attempt.qrCodeId)).limit(1);

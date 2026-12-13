@@ -911,6 +911,38 @@ export const absenceStreakSeen = hrisSchema.table(
   ],
 );
 
+// Kunci absen 7 hari tidak masuk (owner 12 Des 2026, migrasi 0097). Lahir bersama tanda; hanya tambah.
+export const attendanceLocks = hrisSchema.table(
+  'attendance_locks',
+  {
+    id: serial('id').primaryKey(),
+    employeeId: integer('employee_id').notNull().references(() => employees.id),
+    flagId: integer('flag_id').notNull().references(() => absenceStreakFlags.id),
+    startDate: date('start_date', { mode: 'string' }).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('attendance_locks_flag_unique').on(t.flagId),
+    index('attendance_locks_employee_idx').on(t.employeeId),
+  ],
+);
+
+// Pembukaan kunci oleh Pemilik/GM dari Data Karyawan, catatan wajib. Satu pembukaan per kunci.
+export const attendanceLockOpenings = hrisSchema.table(
+  'attendance_lock_openings',
+  {
+    id: serial('id').primaryKey(),
+    lockId: integer('lock_id').notNull().references(() => attendanceLocks.id),
+    note: text('note').notNull(),
+    byAccountId: integer('by_account_id').notNull(),
+    at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('attendance_lock_openings_lock_unique').on(t.lockId),
+    check('attendance_lock_openings_note_not_blank', sql`btrim(${t.note}) <> ''`),
+  ],
+);
+
 // L3h Lembur (spec 2026-11-02-hris-l3h-overtime-design). Status klaim milik Mesin Pengajuan (`hris.requests`);
 // tabel di bawah hanya isi khasnya. Tidak ada yang dihapus (PRI-02). Nominal milik Gaji (GAJ-12).
 export const overtimeChoice = hrisSchema.enum('overtime_choice', ['UNANSWERED', 'LATER', 'NOT_OVERTIME', 'CLAIMED']);

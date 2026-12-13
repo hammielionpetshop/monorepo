@@ -14,6 +14,7 @@ import {
 } from '@/lib/central-auth';
 import { findAccountIdForUser, findUserIdForSession } from '@/lib/services/central-session';
 import { assemblePayload, loadAccessContext } from '@/lib/services/access-payload';
+import { cashierLockText, findCashierLock, forgetCashierLock, lockApplies } from '@/lib/services/attendance-lock';
 import { createLoginResponse } from './session-response';
 
 const userColumns = {
@@ -128,6 +129,15 @@ export async function centralLogin(req: Request, input: LoginInput): Promise<Res
   }
 
   const context = await loadAccessContext(user);
+  // Kunci absen HRIS: sesi pusat yang baru saja dibuat ditutup lagi, tulisan kunci ditampilkan.
+  if (lockApplies(context.roleName)) {
+    const lock = await findCashierLock(user.id);
+    if (lock) {
+      await logoutSession(sqlClient, token);
+      return NextResponse.json({ error: cashierLockText(lock.startDate) }, { status: 403 });
+    }
+    forgetCashierLock(user.id);
+  }
   const payload = assemblePayload(
     { ...user, mustChangeCredentials: mustChangePassword },
     context,

@@ -8,6 +8,7 @@ import { startSession } from '@/lib/services/user-session';
 import { describeDevice } from '@/lib/device-label';
 import { isCentralMode } from '@/lib/central-cookie-name';
 import { assemblePayload, loadAccessContext } from '@/lib/services/access-payload';
+import { cashierLockText, findCashierLock, forgetCashierLock, lockApplies } from '@/lib/services/attendance-lock';
 
 export async function POST(req: Request) {
   try {
@@ -111,6 +112,14 @@ export async function POST(req: Request) {
     }
 
     const context = await loadAccessContext(user);
+
+    // Kunci absen HRIS: diperiksa sesudah kredensial benar (orang lain tidak bisa memancing
+    // tulisan ini) dan SEBELUM sesi baru dibuat, supaya sesi lain tidak ikut dicabut.
+    if (lockApplies(context.roleName)) {
+      const lock = await findCashierLock(user.id);
+      if (lock) return NextResponse.json({ error: cashierLockText(lock.startDate) }, { status: 403 });
+      forgetCashierLock(user.id);
+    }
 
     // Mencabut sesi lama sekaligus, kecuali untuk role yang boleh multi-perangkat
     // (lihat `MULTI_SESSION_ROLES`). Diletakkan SETELAH kredensial terverifikasi — percobaan
