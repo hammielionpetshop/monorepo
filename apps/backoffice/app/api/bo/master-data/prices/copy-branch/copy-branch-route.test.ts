@@ -2,13 +2,14 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { NextRequest } from 'next/server'
 
 // ── Hoisted shared state ─────────────────────────────────────────────────────
-const { mockSelectResults, selectCallIdx, mockExecuteResult, mockCookiesGet, mockVerify } = vi.hoisted(() => {
+const { mockSelectResults, selectCallIdx, mockExecuteResult, mockCookiesGet, mockVerify, mockCopyAll } = vi.hoisted(() => {
   const mockSelectResults: unknown[][] = []
   const selectCallIdx = { value: 0 }
   const mockExecuteResult = { value: [{ total: '5' }] as unknown }
   const mockCookiesGet = vi.fn()
   const mockVerify = vi.fn()
-  return { mockSelectResults, selectCallIdx, mockExecuteResult, mockCookiesGet, mockVerify }
+  const mockCopyAll = vi.fn().mockResolvedValue({ copied: 7 })
+  return { mockSelectResults, selectCallIdx, mockExecuteResult, mockCookiesGet, mockVerify, mockCopyAll }
 })
 
 // ── Module mocks ─────────────────────────────────────────────────────────────
@@ -41,6 +42,11 @@ vi.mock('@/lib/db', () => ({
   },
   branches: { id: 'branches.id' },
   eq: vi.fn().mockReturnValue('eq'),
+}))
+
+vi.mock('@/lib/services/price-copy-service', () => ({
+  copyAllBranchPrices: mockCopyAll,
+  PriceCopyError: class extends Error {},
 }))
 
 import { POST } from './route'
@@ -233,47 +239,23 @@ describe('POST /api/bo/master-data/prices/copy-branch — preview & copy', () =>
 
   // includeCost default false: tanpa centang, modal TIDAK ikut tersalin — kalau
   // ikut, harga modal cabang tujuan ketimpa diam-diam oleh harga cabang sumber.
-  it('menyalin harga jual saja saat includeCost tidak dikirim', async () => {
+  it('meneruskan modal tidak ikut, nama cabang sumber, dan pelaku untuk riwayat', async () => {
     setAuth('OWNER')
-    mockSelectResults.push([{ id: 1 }])
+    mockSelectResults.push([{ id: 1, name: 'Cabang A' }])
     mockSelectResults.push([{ id: 2 }])
-    mockExecuteResult.value = [{ rowCount: 42 }, { rowCount: 10 }]
-    const res = await POST(makeReq(validBody))
+    const res = await POST(makeReq({ ...validBody, markupPercent: -20 }))
     expect(res.status).toBe(200)
-    const body = await res.json()
-    expect(body).toHaveProperty('copied', 42)
-    expect(body).not.toHaveProperty('total')
+    expect(await res.json()).toEqual({ copied: 7 })
+    expect(mockCopyAll).toHaveBeenCalledWith({
+      sourceBranchId: 1, sourceBranchName: 'Cabang A', targetBranchId: 2, markupPercent: -20, includeCost: false, userId: 1,
+    })
   })
 
-  it('mengembalikan jumlah total harga jual dan modal saat includeCost dinyalakan', async () => {
-    setAuth('OWNER')
-    mockSelectResults.push([{ id: 1 }])
-    mockSelectResults.push([{ id: 2 }])
-    mockExecuteResult.value = [{ rowCount: 42 }, { rowCount: 10 }]
-    const res = await POST(makeReq({ ...validBody, includeCost: true }))
-    expect(res.status).toBe(200)
-    const body = await res.json()
-    expect(body).toHaveProperty('copied', 52)
-    expect(body).not.toHaveProperty('total')
-  })
-
-  it('OWNER bisa copy dengan markup positif', async () => {
-    setAuth('OWNER')
-    mockSelectResults.push([{ id: 1 }])
-    mockSelectResults.push([{ id: 2 }])
-    mockExecuteResult.value = [{ rowCount: 10 }, { rowCount: 0 }]
-    const res = await POST(makeReq({ sourceBranchId: 1, targetBranchId: 2, markupPercent: 10 }))
-    expect(res.status).toBe(200)
-    expect((await res.json()).copied).toBe(10)
-  })
-
-  it('GM bisa copy dengan markup negatif (diskon)', async () => {
+  it('meneruskan includeCost saat dicentang', async () => {
     setAuth('GM')
-    mockSelectResults.push([{ id: 1 }])
+    mockSelectResults.push([{ id: 1, name: 'Cabang A' }])
     mockSelectResults.push([{ id: 2 }])
-    mockExecuteResult.value = [{ rowCount: 8 }, { rowCount: 0 }]
-    const res = await POST(makeReq({ sourceBranchId: 1, targetBranchId: 2, markupPercent: -20 }))
-    expect(res.status).toBe(200)
-    expect((await res.json()).copied).toBe(8)
+    await POST(makeReq({ ...validBody, includeCost: true }))
+    expect(mockCopyAll).toHaveBeenCalledWith(expect.objectContaining({ includeCost: true }))
   })
 })

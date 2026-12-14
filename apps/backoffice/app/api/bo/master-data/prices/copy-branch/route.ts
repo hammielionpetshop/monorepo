@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { sql } from 'drizzle-orm'
 import { requirePermission } from '@/lib/authz'
 import { db, branches, eq } from '@/lib/db'
+import { copyAllBranchPrices, PriceCopyError } from '@/lib/services/price-copy-service'
 
 export const dynamic = 'force-dynamic'
 
@@ -38,7 +39,7 @@ export async function POST(req: NextRequest) {
     const { sourceBranchId, targetBranchId, markupPercent, includeCost } = parsed.data
 
     const [source, target] = await Promise.all([
-      db.select({ id: branches.id }).from(branches).where(eq(branches.id, sourceBranchId)).limit(1),
+      db.select({ id: branches.id, name: branches.name }).from(branches).where(eq(branches.id, sourceBranchId)).limit(1),
       db.select({ id: branches.id }).from(branches).where(eq(branches.id, targetBranchId)).limit(1),
     ])
     if (source.length === 0) return NextResponse.json({ error: 'Cabang sumber tidak ditemukan' }, { status: 404 })
@@ -57,43 +58,11 @@ export async function POST(req: NextRequest) {
       })
     }
 
-    // Salin harga dengan markup: ROUND(price * (1 + markup / 100))
-    const multiplier = 1 + markupPercent / 100
-    const [priceResult, costResult] = await Promise.all([
-      db.execute(sql`
-        INSERT INTO petshop.product_prices (product_id, branch_id, uom_id, tier_type, price)
-        SELECT
-          product_id,
-          ${targetBranchId},
-          uom_id,
-          tier_type,
-          GREATEST(0, ROUND(price * ${multiplier}))::integer
-        FROM petshop.product_prices
-        WHERE branch_id = ${sourceBranchId}
-        ON CONFLICT ON CONSTRAINT product_prices_unique_tier
-        DO UPDATE SET price = EXCLUDED.price
-      `),
-      includeCost
-        ? db.execute(sql`
-            INSERT INTO petshop.product_uom_costs (product_id, branch_id, uom_id, cost_price)
-            SELECT
-              product_id,
-              ${targetBranchId},
-              uom_id,
-              cost_price
-            FROM petshop.product_uom_costs
-            WHERE branch_id = ${sourceBranchId}
-            ON CONFLICT ON CONSTRAINT product_uom_costs_unique_product_branch_uom
-            DO UPDATE SET cost_price = EXCLUDED.cost_price
-          `)
-        : Promise.resolve(null),
-    ])
-
-    const priceCount = (priceResult as unknown as { rowCount: number }).rowCount ?? 0
-    const costCount = costResult ? (costResult as unknown as { rowCount: number }).rowCount ?? 0 : 0
-
-    return NextResponse.json({ copied: priceCount + costCount })
+    return NextResponse.json(await copyAllBranchPrices({
+      sourceBranchId, sourceBranchName: source[0].name, targetBranchId, markupPercent, includeCost, userId: gate.userId,
+    }))
   } catch (error) {
+    if (error instanceof PriceCopyError) return NextResponse.json({ error: error.message }, { status: error.status })
     console.error('POST /api/bo/master-data/prices/copy-branch error:', error)
     return NextResponse.json({ error: 'Terjadi kesalahan saat menyalin harga' }, { status: 500 })
   }
