@@ -21,7 +21,7 @@ klaimnya mengikuti integrasi aturan ke `staging`, tanpa update langsung ke `main
 
 | Aliran | Pemegang |
 |---|---|
-| `petshop` | `feat/bo-uang-driver-batal-nota` |
+| `petshop` | — |
 | `auth` | — |
 | `logistics` | — |
 | `hris` | — |
@@ -38,7 +38,6 @@ pengambil = sudah dipetakan, belum dikerjakan.
 
 | Branch | Siapa | Domain | Path utama | Mulai |
 |---|---|---|---|---|
-| feat/bo-uang-driver-batal-nota | Claude (sesi owner) | Setoran › Uang Driver: batalkan satu nota/toko dari penerimaan tunai | `apps/backoffice/lib/services/driver-money*`, `apps/backoffice/app/(dashboard)/deposits/_components/driver-money-*`, `apps/backoffice/app/api/bo/deposits/driver-money/`, `apps/backoffice/app/(dashboard)/audit-log/_components/audit-actions.ts`, `apps/backoffice/lib/new-features.ts`, `packages/db/src/schema/deposits.ts`, migrasi petshop `0095` | 2026-12-14 |
 | feat/bo-salin-harga-cabang | Claude (sesi owner) | Manajemen Harga: salin harga jual satu produk ke cabang lain + riwayat untuk Salin Harga dari Cabang Lain; tanpa migrasi | `apps/backoffice/app/(dashboard)/master-data/prices/`, `apps/backoffice/app/api/bo/master-data/prices/{copy-branch,copy-to-branches}/`, `apps/backoffice/lib/services/price-service.ts`, satu baris tambahan di `apps/backoffice/lib/new-features.ts` | 2026-12-14 |
 
 
@@ -49,6 +48,8 @@ Deposit Pelanggan Tahap 4b (`feat/deposit-pelanggan-pakai`: deposit dipakai otom
 Deposit Pelanggan Tahap 4c (`feat/deposit-pelanggan-kembali`: tombol Kembalikan Deposit Owner/GM — tunai dari laci atau non-tunai, boleh sebagian, alasan wajib — dan Batalkan pengembalian; uang keluar ikut laci, verifikasi non-tunai, dashboard, Finance; migrasi petshop `0084`) terintegrasi ke staging (2026-12-05), menunggu uji owner; klaim dan kunci `petshop` dilepas. Rilis produksi bersama Tahap 2–4b (migrasi 0078–0084).
 
 ## Riwayat — bukan aturan development
+
+Uang Driver batal per nota (`feat/bo-uang-driver-batal-nota`: Batalkan nota ini per toko di penerimaan tunai, nota lain pindah ke penerimaan pengganti; migrasi petshop `0095`) terintegrasi ke staging (2026-12-14), menunggu uji owner; klaim dan kunci `petshop` dilepas.
 
 Bensin mobil Dibayar dari (`feat/hris-fuel-paid-from`: Dibayar dari + Tanggal bayar di Logistik › Bensin & Mobil, saldo Finance berkurang, kategori Bensin Arus Kas ditutup, Buku Panduan Bensin & Mobil; migrasi logistics `0036` + petshop `0094`; juga menyentuh `apps/finance/lib/links.ts`, `packages/hris-db/test-stubs/petshop-pos.sql`, `apps/hris/modules/logistics/server/driver-trip.integration.test.ts`) terintegrasi ke staging (2026-12-14), menunggu uji owner; klaim dan kunci `petshop` + `logistics` dilepas.
 
