@@ -16,6 +16,8 @@ export const NEW_FEATURES: Record<string, string> = {
   // Siapkan Kiriman Tahap 1 (owner 11 Des 2026; tanggal = tayang staging, diganti tanggal rilis produksi)
   'fitur/status-siapkan-kiriman': '2026-12-11', // status Belum disiapkan / Sedang disiapkan / Sudah siap di Surat Jalan + rincian trip
   'fitur/perbantuan-siapkan-kiriman': '2026-12-11', // tombol Perbantuan di Siapkan Kiriman
+  // Alur internal Tahap 1 (owner 14 Des 2026; tanggal = tayang staging, diganti tanggal rilis produksi)
+  'fitur/siapkan-kiriman-internal': '2026-12-14', // pesanan internal lewat truk masuk Siapkan Kiriman
   // Siapkan Kiriman Tahap 3 (owner 11 Des 2026)
   'fitur/beranda-siapkan-kiriman': '2026-12-11', // kartu Beranda nota belum disiapkan / kiriman yang sedang Anda siapkan
   'fitur/siapkan-kiriman-kurir': '2026-12-11', // nota Diantar kurir cabang di Siapkan Kiriman (owner 12 Des 2026: semua karyawan cabang)
@@ -358,7 +360,7 @@ export const NEW_FEATURES: Record<string, string> = {
   'fitur/trip-saya-upah': '2026-12-10', // Perbaikan Logistik Tahap 6: Rupiah upah per trip + total minggu di Trip Saya
   'fitur/tambah-nota-berjalan': '2026-12-10', // Tambah surat jalan yang lupa ke trip yang sudah berangkat
   'fitur/logistik-jalan-keluar': '2026-12-10', // Perbaikan Logistik Tahap 7: mode uji coba + Jalan keluar driver
-  'fitur/kunci-absen': '2026-12-12', // Kunci absen 7 hari tidak masuk + Buka kunci di Data Karyawan + batas izin/sakit 3 hari kerja
+  'fitur/kunci-absen': '2026-12-13', // Kunci absen 7 hari tidak masuk + Buka kunci di Data Karyawan + batas izin/sakit 3 hari kerja
   'fitur/tujuan-berikutnya': '2026-12-10', // Logistik Tahap B: Menuju ke sini (tujuan berikutnya) di Trip Saya, terlihat kantor
 };
 

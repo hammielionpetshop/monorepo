@@ -19,7 +19,7 @@ berturut-turut (`attendance.absence_streak_days` = 7 hari kerja) hanya memberi t
 
 ## Tahap 1 — HRIS (`feat/hris-kunci-absen-7-hari`)
 
-- Migrasi hris `0097_attendance_locks`: `hris.attendance_locks` (lahir bersama tanda, satu per tanda) dan
+- Migrasi hris `0098_attendance_locks` (di staging sempat bernomor 0097): `hris.attendance_locks` (lahir bersama tanda, satu per tanda) dan
   `hris.attendance_lock_openings` (pembukaan, catatan wajib, satu per kunci). Keduanya hanya tambah (trigger tolak ubah/hapus).
   Tidak ada isian mundur → tanda lama tidak mengunci (butir 8). Isi awal pengaturan baru
   `attendance.absence_request_max_workdays` = 3.
