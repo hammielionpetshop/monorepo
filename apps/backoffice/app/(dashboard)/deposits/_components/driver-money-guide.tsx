@@ -95,9 +95,19 @@ function Example({ f, n }: { f: string; n: number }) {
       <Spot {...s('received')} as="div" className="rounded-lg border border-border bg-card p-2 text-xs">
         <div className="mb-1 font-semibold">Sudah diterima — 30 hari terakhir (1)</div>
         <div className="flex flex-wrap items-start justify-between gap-2">
-          <div><b>UD-261211-01</b> <span className="rounded border border-border px-1 text-[10px] text-muted-foreground">Tunai</span> · TR-261211-1 · Driver Contoh<br />TRX-001 · Toko Contoh A · Gudang · {rp(1_500_000)}<br />TRX-002 · Toko Contoh A · Gudang · {rp(250_000)} <span className="text-amber-700">· sampai {rp(200_000)}</span></div>
-          <div className="text-right"><b>{rp(1_700_000)}</b><br /><span className="text-amber-700">kurang serah {rp(50_000)}</span></div>
-          <Spot {...s('cancel')} className="px-1 text-red-600 underline">Batalkan</Spot>
+          <div><b>UD-261210-01</b> <span className="rounded border border-border px-1 text-[10px] text-muted-foreground">Tunai</span><br />TR-261210-1 · Driver Contoh</div>
+          <div className="min-w-[260px] flex-1">
+            <div className="flex items-start justify-between gap-2 border-b border-dashed border-border py-1">
+              <span>TRX-005 · Toko Contoh D · Gudang · {rp(600_000)}</span>
+              <Spot {...s('cancelNote')} className="shrink-0 px-1 text-red-600 underline">Batalkan nota ini</Spot>
+            </div>
+            <div className="flex items-start justify-between gap-2 py-1">
+              <span>TRX-006 · Toko Contoh E · Gudang · {rp(300_000)}<br />TRX-007 · Toko Contoh E · Gudang · {rp(100_000)} <span className="text-amber-700">· sampai {rp(50_000)}</span></span>
+              <span className="shrink-0 px-1 text-red-600 underline">Batalkan 2 nota ini</span>
+            </div>
+          </div>
+          <div className="text-right"><b>{rp(950_000)}</b><br /><span className="text-amber-700">kurang serah {rp(50_000)}</span></div>
+          <Spot {...s('cancel')} className="px-1 text-red-600 underline">Batalkan semua</Spot>
         </div>
       </Spot>
       <Spot {...s('links')} as="div" className="rounded-md border border-border bg-card p-2 text-xs">
@@ -172,7 +182,7 @@ const STEPS: GuideStep[] = [
     title: 'Terima tunai (Finance)',
     body: (
       <>
-        <p>Bila trip sudah Selesai dan semua notanya cocok, muncul <strong>Tunai siap diterima</strong> dan tombol <strong>Terima tunai</strong>. Satu kali Terima = semua tunai trip itu (semua toko).</p>
+        <p>Bila trip sudah Selesai dan semua notanya cocok, muncul <strong>Tunai siap diterima</strong> dan tombol <strong>Terima tunai</strong>. Satu kali Terima = semua tunai trip itu yang belum diterima (semua toko). Bila sebagian toko sudah diterima, nomor UD-nya disebut di baris itu dan yang diterima tinggal sisanya.</p>
         <p>Hitung dulu uang yang diserahkan driver, baru tekan tombolnya.</p>
       </>
     ),
@@ -262,15 +272,33 @@ const STEPS: GuideStep[] = [
   {
     focus: 'received',
     title: 'Sudah diterima',
-    body: <p>Daftar penerimaan 30 hari terakhir: nomor <strong>UD-…</strong> bertanda <strong>Tunai</strong> atau <strong>Transfer</strong>, trip, pembawa uang, nota yang lunas, uang yang sampai per nota, Tempat Uang tujuan (transfer: metode/rekening), siapa yang menerima. Kurang serah ditulis kuning. Transfer yang masuk kurang dari catatan driver ditulis &quot;sisa tetap piutang toko&quot;. Penerimaan yang dibatalkan tetap tampil dicoret beserta alasannya.</p>,
+    body: <p>Daftar penerimaan 30 hari terakhir: nomor <strong>UD-…</strong> bertanda <strong>Tunai</strong> atau <strong>Transfer</strong>, trip, pembawa uang, nota yang lunas, uang yang sampai per nota, Tempat Uang tujuan (transfer: metode/rekening), siapa yang menerima. Kurang serah ditulis kuning. Transfer yang masuk kurang dari catatan driver ditulis &quot;sisa tetap piutang toko&quot;. Penerimaan yang dibatalkan tetap tampil dicoret beserta alasannya; bila hanya satu nota yang dibatalkan, tertulis juga nomor penggantinya.</p>,
+  },
+  {
+    focus: 'cancelNote',
+    title: 'Salah satu nota saja: Batalkan nota ini (Owner/GM)',
+    body: (
+      <>
+        <p><strong>Baru (14 Des 2026):</strong> dulu satu nota salah berarti semua nota trip itu ikut dibatalkan, sekarang cukup nota yang salah.</p>
+        <ol className="ml-5 list-decimal">
+          <li>Di <Menu>Back Office › Shift › Setoran › tab Uang Driver</Menu>, cari notanya di <strong>Sudah diterima</strong>.</li>
+          <li><strong>Owner/GM</strong> menekan <strong>Batalkan nota ini</strong> di sebelah nota itu.</li>
+          <li>Tulis alasan, lalu tekan <strong>Batalkan nota ini</strong>.</li>
+          <li>Bila catatan driver yang salah, betulkan cara bayarnya di Logistik.</li>
+          <li>Trip muncul lagi di <strong>Belum diterima</strong> dengan nota itu saja. <strong>Finance</strong> menekan <strong>Terima tunai</strong> lagi.</li>
+        </ol>
+        <p>Nota toko lain <strong>tetap lunas</strong>. Nomor UD lama dicoret, lalu nota lain pindah ke nomor UD baru dengan tanggal, Tempat Uang, dan kurang serah yang sama. Saldo Tempat Uang hanya berkurang sebesar uang nota yang dibatalkan.</p>
+        <p>Bila satu toko membayar beberapa nota sekaligus, tombolnya tertulis <strong>Batalkan 2 nota ini</strong>: nota-nota itu batal bersama, karena driver mencatatnya sebagai satu pembayaran.</p>
+      </>
+    ),
   },
   {
     focus: 'cancel',
-    title: 'Batalkan penerimaan (Owner/GM)',
+    title: 'Batalkan semua (Owner/GM)',
     body: (
       <>
-        <p>Bila salah hitung atau salah Tempat Uang, <strong>Owner/GM</strong> menekan <strong>Batalkan</strong> dan mengisi alasan. Pelunasan nota dibatalkan (piutang terbuka lagi), uang dibalik dari Tempat Uang, pelunasan otomatis utang antar cabang ikut dibalik, dan trip kembali ke Belum diterima untuk diterima ulang dengan angka benar.</p>
-        <p>Penerimaan tunai yang kurang serahnya <strong>sudah ditindaklanjuti di HRIS</strong> (Potongan Lain menunggu/berjalan, ganti tunai, atau tidak dipotong) tidak bisa dibatalkan. Batalkan atau tolak tindak lanjut itu dulu di HRIS, baru tekan Batalkan di sini.</p>
+        <p>Bila yang salah seluruh penerimaan, misalnya salah Tempat Uang, <strong>Owner/GM</strong> menekan <strong>Batalkan semua</strong> (tertulis <strong>Batalkan</strong> bila isinya hanya satu toko) dan mengisi alasan. Pelunasan nota dibatalkan (piutang terbuka lagi), uang dibalik dari Tempat Uang, pelunasan otomatis utang antar cabang ikut dibalik, dan trip kembali ke Belum diterima untuk diterima ulang dengan angka benar.</p>
+        <p>Penerimaan tunai yang kurang serahnya <strong>sudah ditindaklanjuti di HRIS</strong> (Potongan Lain menunggu/berjalan, ganti tunai, atau tidak dipotong) tidak bisa dibatalkan. Batalkan atau tolak tindak lanjut itu dulu di HRIS, baru tekan Batalkan di sini. Untuk <strong>Batalkan nota ini</strong>, yang diperiksa hanya kurang serah toko itu.</p>
         <p>Selama penerimaan masih berlaku, cara bayar toko itu juga tidak bisa dikoreksi di Logistik HRIS.</p>
         <p>Untuk <strong>transfer</strong>: pelunasan nota dibatalkan dan transfernya keluar dari antrean Non-tunai. Bila baris Non-tunai itu sudah dicek, baris itu bertanda angka berubah — periksa lagi di tab Non-tunai.</p>
         <p>Tidak ada data yang dihapus; semua tercatat di Log Aktivitas.</p>
@@ -282,7 +310,7 @@ const STEPS: GuideStep[] = [
     title: 'Kaitannya ke menu lain',
     body: (
       <ul className="ml-5 list-disc">
-        <li>Data dicatat driver di <Menu>Logistik › Trip Saya</Menu> dan pengantar di <Menu>Logistik › Antar Sendiri</Menu>. Bila cara bayar salah, dikoreksi di sana (bukan di Back Office); bila uangnya sudah diterima, batalkan penerimaannya dulu.</li>
+        <li>Data dicatat driver di <Menu>Logistik › Trip Saya</Menu> dan pengantar di <Menu>Logistik › Antar Sendiri</Menu>. Bila cara bayar salah, dikoreksi di sana (bukan di Back Office); bila uangnya sudah diterima, tekan Batalkan nota ini dulu.</li>
         <li>Sesudah Terima: piutang nota lunas (Laporan › Piutang dan Riwayat Pelunasan, pelunasan bertanda &quot;Uang Driver UD-…&quot;), uang masuk saldo Tempat Uang di Finance, dan seperti setoran cabang pemilik nota uangnya otomatis membayar utang antar cabang. Setoran vs Untung ikut mencatat kurang serah.</li>
         <li>Transfer yang diterima di sini masuk antrean <Menu>Setoran › Non-tunai</Menu> dan Dana Belum Cair sampai dicek rekeningnya.</li>
         <li>Di HRIS, <Menu>Logistik › Laporan</Menu> membaca penerimaan di tab ini untuk kolom Sudah diterima Finance / Belum diterima Finance.</li>
