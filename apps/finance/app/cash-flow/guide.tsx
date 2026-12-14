@@ -141,6 +141,7 @@ const STEPS: GuideStep[] = [
         <li><strong>Bayar supplier</strong>: <Menu>Back Office › Pembelian › Hutang Supplier</Menu>, menurut isian &quot;Dibayar dari&quot;.</li>
         <li><strong>Arus Kas keluar — kategori</strong>: <Menu>Keuangan › Pendapatan &amp; Pengeluaran</Menu> dan pembayaran <Menu>Keuangan › Biaya Rutin</Menu>.</li>
         <li><strong>Gaji, Kasbon, Bongkaran</strong>: pembayaran di HRIS. <strong>Sewa mobil</strong>: Logistik di HRIS.</li>
+        <li><strong>Bensin mobil</strong>: <Menu>Logistik › Mobil › Bensin &amp; Mobil</Menu>, menurut isian &quot;Dibayar dari&quot;. <strong>Baru (14 Des 2026)</strong>: dulu bensin mobil diketik di Pendapatan &amp; Pengeluaran, sekarang cukup sekali di Logistik.</li>
         <li>Beli barang dengan uang laci kasir (Pengeluaran Shift) tidak muncul di sini — uangnya keluar dari laci sebelum disetor.</li>
       </ul>
     ),

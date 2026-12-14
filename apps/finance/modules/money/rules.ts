@@ -27,6 +27,7 @@ export type LineKind =
   | 'ADVANCE' // kasbon diserahkan
   | 'UNLOADING' // bayar bongkaran
   | 'VEHICLE_RENTAL' // sewa mobil
+  | 'FUEL' // bensin mobil (Logistik)
   | 'TRANSFER_IN' // pindah dana masuk
   | 'TRANSFER_OUT'; // pindah dana keluar
 
@@ -43,12 +44,13 @@ export const KIND_LABELS: Record<LineKind, string> = {
   ADVANCE: 'Kasbon',
   UNLOADING: 'Bongkaran',
   VEHICLE_RENTAL: 'Sewa mobil',
+  FUEL: 'Bensin mobil',
   TRANSFER_IN: 'Pindah dana masuk',
   TRANSFER_OUT: 'Pindah dana keluar',
 };
 
 export const IN_KINDS: LineKind[] = ['CASH_DEPOSIT', 'NONCASH', 'DRIVER_MONEY', 'CASHFLOW_IN', 'ADVANCE_REPAY', 'UNLOADING_REFUND'];
-export const OUT_KINDS: LineKind[] = ['SUPPLIER', 'CASHFLOW_OUT', 'PAYROLL', 'ADVANCE', 'UNLOADING', 'VEHICLE_RENTAL'];
+export const OUT_KINDS: LineKind[] = ['SUPPLIER', 'CASHFLOW_OUT', 'PAYROLL', 'ADVANCE', 'UNLOADING', 'VEHICLE_RENTAL', 'FUEL'];
 export const TRANSFER_KINDS: LineKind[] = ['TRANSFER_IN', 'TRANSFER_OUT'];
 
 /**

@@ -343,7 +343,7 @@ export const NEW_FEATURES: Record<string, string> = {
   'fitur/bonus-terukur-resmi': '2026-12-02', // F4-4b Persetujuan Bonus › tab Bonus Terukur + Rapor › Hasil Penilaian
   '/meeting-notes': '2026-12-02', // F4-6 Saya › Catatan Rapat
   '/meeting-notes/office': '2026-12-02', // F4-6 Kantor › Catatan Rapat (tulis, terbit, versi, tarik, tindak lanjut)
-  'fitur/bensin-nominal': '2026-12-02', // Finance isi nominal + foto struk bensin, Catat bensin tanpa permintaan, Ubah / Batal
+  'fitur/bensin-dibayar-dari': '2026-12-14', // Bensin: Dibayar dari + Tanggal bayar, otomatis mengurangi saldo di Finance
   '/payroll/settle': '2026-12-08', // Penggajian tahap 2: Pelunasan Gaji (bayar gaji penuh sampai tanggal)
   '/payroll/weekly-pay': '2026-12-06', // Gaji 2 jenis tahap 2: bayar uang mingguan staf tiap Selasa
   '/payroll/weekly-rates': '2026-12-06', // Gaji 2 jenis tahap 1: isian gaji total + tarif harian uang mingguan di satu layar

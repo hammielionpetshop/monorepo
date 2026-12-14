@@ -34,5 +34,7 @@ export function originLink(kind: LineKind): { href: string; label: string } | nu
       return hris('/payroll/unloading', 'Bongkaran (HRIS)');
     case 'VEHICLE_RENTAL':
       return hris('/logistics/vehicle-rental', 'Sewa Mobil (Logistik)');
+    case 'FUEL':
+      return hris('/logistics/fuel', 'Bensin & Mobil (Logistik)');
   }
 }

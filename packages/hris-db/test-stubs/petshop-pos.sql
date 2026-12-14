@@ -77,6 +77,8 @@ CREATE TABLE IF NOT EXISTS petshop.money_places (
   account_number varchar(50), account_holder varchar(100), held_by varchar(10) NOT NULL DEFAULT 'FINANCE', holder_note varchar(100),
   is_active boolean NOT NULL DEFAULT true, sort_order integer NOT NULL DEFAULT 0
 );
+-- Bensin "Dibayar dari" (migrasi logistics 0036): bulan yang sudah dikunci di Finance.
+CREATE TABLE IF NOT EXISTS petshop.month_closings (id serial PRIMARY KEY, month date NOT NULL UNIQUE);
 -- F4-3a (migrasi hris 0069): retur dan retur internal untuk view hris.pos_branch_daily_sales.
 CREATE TABLE IF NOT EXISTS petshop.return_items (
   id serial PRIMARY KEY, return_id uuid NOT NULL, transaction_item_id integer, qty integer NOT NULL DEFAULT 1, refund_amount integer NOT NULL

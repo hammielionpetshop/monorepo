@@ -25,6 +25,14 @@ async function canRead(sql: Sql, name: string): Promise<boolean> {
   return Boolean(row?.ok);
 }
 
+/** Bensin menyebut Tempat Uang sejak migrasi logistics 0036; sebelum itu semua bensin belum masuk saldo. */
+async function fuelHasPlace(sql: Sql): Promise<boolean> {
+  const [row] = await sql<{ ok: boolean }[]>`
+    select exists (select 1 from information_schema.columns
+      where table_schema = 'logistics' and table_name = 'fuel_expenses' and column_name = 'money_place_id') as ok`;
+  return Boolean(row?.ok);
+}
+
 /** Tempat Uang Tunai/Rekening + saldo awal berlaku (null = belum diisi). */
 export async function loadPlaces(sql: Sql): Promise<Place[]> {
   // Tabel saldo awal datang dari Back Office (F2-6a-1); DB yang belum memilikinya dianggap belum diisi.
@@ -190,9 +198,10 @@ async function hrisLines(sql: Sql, to: string): Promise<LineRow[]> {
       and r.money_date between ${START_DATE}::date and ${to}::date`;
 }
 
-/** Baris Logistik: bayar sewa mobil (F2-5b). */
+/** Baris Logistik: bayar sewa mobil (F2-5b) dan bensin mobil. */
 async function logisticsLines(sql: Sql, to: string): Promise<LineRow[]> {
   if (!(await hasTable(sql, 'logistics.vehicle_rental_payments'))) return [];
+  const withFuel = await fuelHasPlace(sql);
   return sql<LineRow[]>`
     select v.money_place_id as place_id, to_char(v.occurred_on, 'YYYY-MM-DD') as date, -v.amount as amount,
       'VEHICLE_RENTAL' as kind, null as grp,
@@ -201,7 +210,13 @@ async function logisticsLines(sql: Sql, to: string): Promise<LineRow[]> {
       'LOGISTIK' as source, 'vr:' || v.id as ref
     from logistics.vehicle_rental_payments v
     left join logistics.vehicles veh on veh.id = v.vehicle_id
-    where v.cancelled_at is null and v.occurred_on between ${START_DATE}::date and ${to}::date`;
+    where v.cancelled_at is null and v.occurred_on between ${START_DATE}::date and ${to}::date
+
+    ${withFuel ? sql`union all
+    select f.money_place_id, to_char(f.filled_on, 'YYYY-MM-DD'), -f.amount, 'FUEL', null,
+      'Bensin ' || f.vehicle_name || ' ' || f.vehicle_plate, 'LOGISTIK', 'ff:' || f.id
+    from logistics.fuel_expenses f
+    where f.money_place_id is not null and f.filled_on between ${START_DATE}::date and ${to}::date` : sql``}`;
 }
 
 /** Semua baris uang Tempat Uang Tunai/Rekening, START_DATE s.d. `to`. */
@@ -231,8 +246,8 @@ export async function loadUnplaced(sql: Sql, to: string): Promise<Unplaced[]> {
   if (await hasTable(sql, 'logistics.fuel_expenses')) {
     const [fuel] = await sql<{ count: number; amount: number }[]>`
       select count(*)::int as count, coalesce(sum(amount), 0)::bigint as amount from logistics.fuel_expenses
-      where filled_on between ${START_DATE}::date and ${to}::date`;
-    result.push({ key: 'FUEL', label: 'Bensin Logistik (belum punya Tempat Uang)', count: Number(fuel.count), amount: Number(fuel.amount) });
+      where filled_on between ${START_DATE}::date and ${to}::date ${(await fuelHasPlace(sql)) ? sql`and money_place_id is null` : sql``}`;
+    result.push({ key: 'FUEL', label: 'Bensin Logistik tanpa "Dibayar dari"', count: Number(fuel.count), amount: Number(fuel.amount) });
   }
   return result;
 }

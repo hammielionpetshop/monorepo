@@ -253,6 +253,13 @@
       "when": 1797500001000,
       "tag": "0035_transfer_follows_driver",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1797500002000,
+      "tag": "0036_fuel_paid_from",
+      "breakpoints": true
     }
   ]
 }
