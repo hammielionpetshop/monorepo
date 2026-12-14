@@ -3,7 +3,7 @@ import { deliveryNoteEvents, deliveryNotes, tripPhotos, tripPickups, trips, trip
 import { db } from '@/lib/db';
 import { can, type Actor, type ServiceResult, type Tx } from '@/modules/access';
 import { settingOn } from '@/modules/settings';
-import { ageDays, backofficeLink, compareQueue, type NoteKind } from '../rules/delivery-notes';
+import { TRANSFER_QUEUE_STATUSES, ageDays, backofficeLink, compareQueue, type NoteKind } from '../rules/delivery-notes';
 import { reasonProblem, wibDate, type IsoDate } from '../rules/trip';
 import {
   MAX_NOTES_PER_TRIP, PICKUP_LABELS, VISIT_LABELS, VISIT_TONES, kasirChange, kasirChangeKey, noteKey, parseNoteKey, pickupOrigins, planVisits,
@@ -45,7 +45,7 @@ type SaleRow = {
 };
 type TransferRow = {
   id: number; ibt_number: string; source_branch_id: number; source_branch_name: string; destination_branch_id: number;
-  destination_branch_name: string; status: string; created_on: string;
+  destination_branch_name: string; flow_status: string; created_on: string;
 };
 
 function fromSale(s: SaleRow): LiveNote {
@@ -59,8 +59,8 @@ function fromSale(s: SaleRow): LiveNote {
 
 function fromTransfer(t: TransferRow): LiveNote {
   return {
-    key: noteKey('TRANSFER', Number(t.id)), kind: 'TRANSFER', docId: Number(t.id), number: t.ibt_number, on: t.created_on, kasirStatus: t.status,
-    waiting: t.status === 'IN_TRANSIT', originBranchId: Number(t.source_branch_id), origin: t.source_branch_name, customerId: null,
+    key: noteKey('TRANSFER', Number(t.id)), kind: 'TRANSFER', docId: Number(t.id), number: t.ibt_number, on: t.created_on, kasirStatus: t.flow_status,
+    waiting: TRANSFER_QUEUE_STATUSES.includes(t.flow_status), originBranchId: Number(t.source_branch_id), origin: t.source_branch_name, customerId: null,
     destinationBranchId: Number(t.destination_branch_id), destination: t.destination_branch_name, amount: null, revision: null, routeId: null,
   };
 }
@@ -70,7 +70,7 @@ const SALE_COLUMNS = sql`s.id, s.trx_number, s.branch_id, s.branch_name, s.custo
 const SALE_FROM = sql`logistics.pos_truck_sales s left join logistics.pos_customers c on c.id = s.customer_id
   left join logistics.stores st on st.customer_id = s.customer_id`;
 const TRANSFER_COLUMNS = sql`t.id, t.ibt_number, t.source_branch_id, t.source_branch_name, t.destination_branch_id, t.destination_branch_name,
-  t.status, t.created_on::text as created_on`;
+  t.flow_status, t.created_on::text as created_on`;
 
 /** Dokumen kasir untuk kunci-kunci ini (apa pun statusnya). */
 export async function liveNotesFor(keys: NoteKey[], executor: Executor = db): Promise<Map<NoteKey, LiveNote>> {
@@ -97,7 +97,7 @@ export async function waitingNotes(limit = 300): Promise<LiveNote[]> {
       order by s.trx_on, s.trx_number limit ${limit}`),
     db.execute<TransferRow>(sql`select ${TRANSFER_COLUMNS} from logistics.pos_truck_transfers t
       left join logistics.delivery_notes dn on dn.kind = 'TRANSFER' and dn.doc_id = t.id
-      where t.created_on >= ${from}::date and t.status = 'IN_TRANSIT' and coalesce(dn.status, 'WAITING') = 'WAITING' and not ${preLiveSql(goLiveOn, sql`t.created_on`)}
+      where t.created_on >= ${from}::date and t.flow_status in ('READY', 'IN_TRANSIT') and coalesce(dn.status, 'WAITING') = 'WAITING' and not ${preLiveSql(goLiveOn, sql`t.created_on`)}
       order by t.created_on, t.ibt_number limit ${limit}`),
   ]);
   return [...sales.map(fromSale), ...transfers.map(fromTransfer)].sort(compareQueue);

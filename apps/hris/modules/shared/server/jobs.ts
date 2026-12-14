@@ -50,10 +50,11 @@ export const jobs = new Map<string, () => Promise<Record<string, unknown>>>([
   // 12.05 WIB: trip menggantung diberitahukan sekali, isi foto awak lewat masa simpan dibuang (spec L6 §6).
   ['logistics-daily', async () => (await import('@/modules/logistics')).runLogisticsDaily()],
   // Tiap 10 menit: nota yang sudah di trip berubah / dibatalkan di kasir diberitahukan sekali per keadaan (spec LT1 §14.3),
-  // lalu "Perlu dicatat di kasir" dicentang sendiri bila catatan kasirnya sudah ada (Logistik Tahap 3a).
+  // lalu "Perlu dicatat di kasir" dicentang sendiri bila catatan kasirnya sudah ada (Logistik Tahap 3a). PO Internal yang sudah
+  // dibawa truk tetapi belum Dalam perjalanan di kasir dikabarkan lagi (alur internal tahap 2).
   ['logistics-kasir-check', async () => {
     const logistics = await import('@/modules/logistics');
-    return { trips: await logistics.runKasirCheck(), records: await logistics.runKasirRecordCheck() };
+    return { departures: await logistics.reportDepartures(), trips: await logistics.runKasirCheck(), records: await logistics.runKasirRecordCheck() };
   }],
   // 04.40 WIB: nilai upah ritase yang terlewat, penilaian ulang status hari 14 hari ke belakang, pemeriksa (spec L7 §6).
   ['trip-wage-daily', async () => (await import('@/modules/payroll')).runTripWageDaily()],

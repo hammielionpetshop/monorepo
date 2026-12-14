@@ -158,6 +158,10 @@ export function InternalTransferDetailClient({
   // Sudah dipilih di Bulk Sale/kasir = hanya ditampilkan, tidak ditanya lagi.
   const [shipMethod, setShipMethod] = useState<TransferDeliveryChoice | null>(null)
   const shipAsksMethod = deliveryRequired && transfer.deliveryMethod == null
+  // Sudah jadi nota + truk Gudang: status berubah sendiri saat driver mengambil; dari sini hanya bila driver lupa, beralasan.
+  const [manualReason, setManualReason] = useState('')
+  const waitsForDriver =
+    transfer.convertedTransactionId != null && transfer.deliveryMethod === 'TRUCK' && ['APPROVED', 'PREPARING'].includes(transfer.status)
   const [changingDelivery, setChangingDelivery] = useState(false)
   const [loading, setLoading] = useState<string | null>(null)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
@@ -361,6 +365,7 @@ export function InternalTransferDetailClient({
           items: transfer.items.map((i) => ({ itemId: i.id, qty: shipQty[i.id] ?? 0 })),
           ...(pin ? { ownerPin: pin } : {}),
           deliveryMethod: shipAsksMethod ? shipMethod : null,
+          ...(waitsForDriver ? { reason: manualReason.trim() } : {}),
         }),
       })
       const data = await res.json()
@@ -373,7 +378,9 @@ export function InternalTransferDetailClient({
         throw new Error(data.error || 'Terjadi kesalahan')
       }
       setSuccessMsg(
-        pin
+        data.awaitingDriver
+          ? 'Cara kirim disimpan. Status berubah jadi Dalam Pengiriman saat driver mengambil barang'
+          : pin
           ? 'Barang ditandai dikirim (stok kurang — diotorisasi PIN Owner)'
           : 'Barang berhasil ditandai dikirim'
       )
@@ -1093,6 +1100,14 @@ export function InternalTransferDetailClient({
         />
       )}
 
+      {waitsForDriver && (
+        <div className="bg-blue-50 border border-blue-200 rounded-lg px-4 py-3 text-sm text-blue-800 print:hidden">
+          <strong>Menunggu driver.</strong> Pesanan ini dikirim truk Gudang. Statusnya berubah sendiri jadi Dalam Pengiriman saat
+          driver menekan Ambil barang (atau saat trip Berangkat untuk barang dari Gudang). Bila driver lupa, tandai dikirim dari
+          sini dan tulis alasannya. <NewBadge feature="fitur/po-internal-ikut-driver" />
+        </div>
+      )}
+
       {transfer.status === 'PREPARING' && showShipForm && (
         <div className="bg-card border border-orange-200 rounded-lg p-6 print:hidden">
           <h2 className="font-medium text-foreground mb-1">Konfirmasi Qty Pengiriman</h2>
@@ -1212,6 +1227,24 @@ export function InternalTransferDetailClient({
               <ChosenTransferDelivery method={transfer.deliveryMethod} />
             </div>
           )}
+          {waitsForDriver && (
+            <div className="mb-3 max-w-md" id="ship-manual-box">
+              <label htmlFor="ship-manual-reason" className="mb-1 block text-sm font-medium text-foreground">
+                Alasan (driver lupa menekan Ambil barang) <span className="text-red-600">*</span>
+              </label>
+              <textarea
+                id="ship-manual-reason"
+                required
+                minLength={5}
+                maxLength={500}
+                rows={2}
+                value={manualReason}
+                onChange={(e) => setManualReason(e.target.value)}
+                placeholder="Contoh: HP driver mati, barang dibawa pukul 10.15"
+                className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm"
+              />
+            </div>
+          )}
           {shipAsksMethod && (
             <div className="mb-3 max-w-md" id="ship-delivery-box">
               <div data-required data-filled={shipMethod ? 'true' : 'false'} data-required-message="Pilih cara kirim dulu.">
@@ -1222,7 +1255,7 @@ export function InternalTransferDetailClient({
           <div className="flex gap-3">
             <button
               onClick={handleShipClick}
-              data-check-required={shipAsksMethod ? '#ship-delivery-box' : undefined}
+              data-check-required={waitsForDriver ? '#ship-manual-box' : shipAsksMethod ? '#ship-delivery-box' : undefined}
               disabled={loading !== null}
               className={`px-4 py-2 text-white text-sm font-medium rounded-md disabled:opacity-50 transition-colors ${
                 shortageNeedsAuth ? 'bg-red-600 hover:bg-red-700' : 'bg-orange-600 hover:bg-orange-700'

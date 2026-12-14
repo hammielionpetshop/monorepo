@@ -30,6 +30,7 @@ import { StockService, InsufficientStockError } from '@/lib/services/stock-servi
 import { syncCostFromInbound } from '@/lib/services/cost-sync-service'
 import { resolveBulkSaleQtyByItem, allocateIbtShortage, loadSaleLinesForRetur, loadUomRatios, type IbtShortage } from '@/lib/services/ibt-bulk-sale-match'
 import { ReturService } from '@/lib/services/retur-service'
+import { MANUAL_SHIP_REASON_MIN, WAITING_DRIVER_MESSAGE, saveTruckChoice } from '@/lib/services/internal-transfer-ship'
 import { applyInternalCredit, lockInternalCreditPair } from '@/lib/services/internal-credit-service'
 import {
   assertVoidable,
@@ -245,6 +246,17 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
           { status: 403 }
         )
       }
+    }
+
+    // Sudah jadi nota + truk Gudang: status mengikuti driver (alur internal tahap 2). Tanpa alasan hanya mencatat cara
+    // kirimnya; dengan alasan = driver lupa, diubah manual dan tercatat di Audit Log.
+    const manualTruckShip = action === 'ship' && transfer.convertedTransactionId != null && shipDeliveryMethod === 'TRUCK'
+    if (manualTruckShip && reason.length < MANUAL_SHIP_REASON_MIN) {
+      if (reason) return NextResponse.json({ error: `Alasan wajib diisi, minimal ${MANUAL_SHIP_REASON_MIN} huruf.` }, { status: 400 })
+      if (transfer.deliveryMethod != null) return NextResponse.json({ error: WAITING_DRIVER_MESSAGE }, { status: 409 })
+      const saved = await saveTruckChoice(transferId)
+      if (!saved) throw new Error('STATUS_SUDAH_BERUBAH')
+      return NextResponse.json({ ...saved, awaitingDriver: true })
     }
 
     // === Bypass stok kurang saat pengiriman — wajib PIN Owner cabang pengirim ===
@@ -587,6 +599,17 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
         .returning()
 
       if (!updated) throw new Error('STATUS_SUDAH_BERUBAH')
+
+      if (manualTruckShip) {
+        await tx.insert(auditLogs).values({
+          branchId: transfer.sourceBranchId,
+          userId: payload.userId,
+          action: 'IBT_SHIPPED_MANUAL',
+          tableName: 'inter_branch_transfers',
+          recordId: String(transferId),
+          newData: JSON.stringify({ ibtNumber: transfer.ibtNumber, fromStatus: transfer.status, reason }),
+        })
+      }
 
       if (action === 'cancel') {
         await tx.insert(auditLogs).values({

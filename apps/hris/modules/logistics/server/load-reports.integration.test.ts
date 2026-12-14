@@ -340,7 +340,7 @@ describe.skipIf(!ADMIN_URL)('Siapkan Kiriman', () => {
       await transferSale('INT-TERIMA', { status: 'FULLY_RECEIVED' });
       const rows = (await waiting()).filter((n) => n.internal);
       expect(rows.map((n) => [n.trxNumber, n.internal])).toEqual([
-        ['TRX-INT-A', { number: 'IBT-INT-A', shipped: false }], ['TRX-INT-B', { number: 'IBT-INT-B', shipped: true }],
+        ['TRX-INT-A', { number: 'IBT-INT-A' }], ['TRX-INT-B', { number: 'IBT-INT-B' }],
       ]);
       expect((await waiting()).filter((n) => !n.internal).every((n) => n.internal === null)).toBe(true);
     });
@@ -374,6 +374,13 @@ describe.skipIf(!ADMIN_URL)('Siapkan Kiriman', () => {
       expect(await shown('TRX-INT-SAMPAI')).toBe(true);
       await deliveryNote('TRANSFER', ibt, 'DELIVERED');
       expect(await shown('TRX-INT-SAMPAI')).toBe(false);
+    });
+
+    it('pesanan yang diproses ulang sesudah dimuat: nota barunya masuk daftar lagi', async () => {
+      const { ibt } = await transferSale('INT-ULANG');
+      const note = await deliveryNote('TRANSFER', ibt, 'ON_TRIP');
+      await sql`insert into logistics.delivery_note_events (note_id, kind, at) values (${note}, 'LOADED', '2026-12-01T00:00:00Z')`;
+      expect(await shown('TRX-INT-ULANG')).toBe(true);
     });
 
     it('nota dari cabang garasi keluar saat trip Berangkat, bukan saat masih Draft', async () => {

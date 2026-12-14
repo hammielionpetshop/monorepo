@@ -613,7 +613,9 @@ export default function CheckoutModal({
       setShipError(TRANSFER_CHOICE_MESSAGE)
       return
     }
-    if (!confirm('Kirim PO Internal ini sekarang? Statusnya berubah menjadi "Dalam Pengiriman" dan tidak bisa dibatalkan dari kasir.')) return
+    // Truk Gudang: hanya mencatat cara kirim; Dalam Pengiriman datang dari driver (alur internal tahap 2).
+    const byTruck = shipNeedsMethod && shipMethod === 'TRUCK'
+    if (!byTruck && !confirm('Kirim PO Internal ini sekarang? Statusnya berubah menjadi "Dalam Pengiriman" dan tidak bisa dibatalkan dari kasir.')) return
     setShipState('busy')
     setShipError('')
     try {
@@ -769,7 +771,9 @@ export default function CheckoutModal({
                 </button>
                 {shipState === 'done' ? (
                   <p className="mb-3 rounded-xl border border-green-500/30 bg-green-500/10 px-3 py-2.5 text-sm font-medium text-green-700 dark:text-green-400">
-                    ✓ PO Internal dikirim — sudah muncul di Transfer Masuk cabang tujuan.
+                    {shipNeedsMethod && shipMethod === 'TRUCK'
+                      ? '✓ Dikirim truk Gudang. Siapkan barangnya; status berubah jadi Dalam Pengiriman saat driver mengambil.'
+                      : '✓ PO Internal dikirim — sudah muncul di Transfer Masuk cabang tujuan.'}
                   </p>
                 ) : (
                   <>
@@ -790,7 +794,7 @@ export default function CheckoutModal({
                       disabled={shipState === 'busy'}
                       className="w-full min-h-[48px] mb-1 rounded-xl bg-blue-600 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50 active:scale-[0.98] transition-all"
                     >
-                      {shipState === 'busy' ? 'Mengirim...' : '🚚 Kirim Sekarang'}
+                      {shipState === 'busy' ? 'Menyimpan...' : shipNeedsMethod && shipMethod === 'TRUCK' ? '🚚 Simpan, tunggu driver' : '🚚 Kirim Sekarang'}
                     </button>
                     <p className="mb-3 text-xs text-muted-foreground">
                       {shipError || 'Belum dikirim? Bisa juga nanti dari PO Internal → Menunggu Pengiriman.'}

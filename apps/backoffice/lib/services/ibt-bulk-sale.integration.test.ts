@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { NextRequest } from 'next/server'
-import { db, branches, unitsOfMeasure, products, productUomConversions, productUomCosts, productCostSyncs, productStocks, productStockBatches, stockShortfalls, roles, users, shifts, paymentMethods, transactions, transactionItems, transactionPayments, auditLogs, interBranchTransfers, interBranchTransferItems, interBranchPayables, returns, returnItems, eq, and, inArray } from '../db'
+import { db, branches, unitsOfMeasure, products, productUomConversions, productUomCosts, productCostSyncs, productStocks, productStockBatches, stockShortfalls, roles, users, shifts, paymentMethods, transactions, transactionItems, transactionPayments, auditLogs, interBranchTransfers, interBranchTransferItems, interBranchPayables, returns, returnItems, eq, and, inArray, sql } from '../db'
 import { StockService } from './stock-service'
 import { TransactionService } from './transaction-service'
+import { shipDepartedTransfers } from './internal-transfer-ship'
 vi.mock('@/lib/authz', () => ({ requirePermission: async () => ({ userId, branchId, branchScope: 'ALL' }), getAuth: async () => ({ userId, branchId, branchScope: 'ALL' }), hasPermission: () => true }))
 import { PATCH as transferStatus } from '../../app/api/bo/internal-transfers/[id]/status/route'
 
@@ -150,7 +151,7 @@ describe('PO Internal → Bulk Sale → kirim → terima: piutang = nota (kanban
     )
 
     expect((await patch(ibt.id, { action: 'prepare' })).status).toBe(200)
-    const shipRes = await patch(ibt.id, { action: 'ship', deliveryMethod: 'TRUCK', items: afterSale.map((i) => ({ itemId: i.id, qty: 0 })) })
+    const shipRes = await patch(ibt.id, { action: 'ship', deliveryMethod: 'PICKUP', items: afterSale.map((i) => ({ itemId: i.id, qty: 0 })) })
     expect(shipRes.status).toBe(200)
     const shipped = await itemsOf(ibt.id)
     const receiveRes = await patch(ibt.id, { action: 'receive', items: shipped.map((i) => ({ itemId: i.id, qty: i.qtyShipped })) })
@@ -224,7 +225,7 @@ describe('Batalkan & Proses Ulang PO Internal saat Disiapkan (kanban #42)', () =
     await bulkSale(ibt.id, [{ productId: p.id, uomId: pcs, qty: 2, unitPrice: 1000 }])
     await patch(ibt.id, { action: 'prepare' })
     const rows = await itemsOf(ibt.id)
-    expect((await patch(ibt.id, { action: 'ship', deliveryMethod: 'TRUCK', items: rows.map((i) => ({ itemId: i.id, qty: 0 })) })).status).toBe(200)
+    expect((await patch(ibt.id, { action: 'ship', deliveryMethod: 'PICKUP', items: rows.map((i) => ({ itemId: i.id, qty: 0 })) })).status).toBe(200)
     expect((await patch(ibt.id, { action: 'cancel', reason: 'telat' })).status).toBe(409)
   })
 })
@@ -238,7 +239,7 @@ describe('Selisih terima kembali ke stok pengirim (kanban #56)', () => {
 
     await patch(ibt.id, { action: 'prepare' })
     const rows = await itemsOf(ibt.id)
-    expect((await patch(ibt.id, { action: 'ship', deliveryMethod: 'TRUCK', items: rows.map((i) => ({ itemId: i.id, qty: 0 })) })).status).toBe(200)
+    expect((await patch(ibt.id, { action: 'ship', deliveryMethod: 'PICKUP', items: rows.map((i) => ({ itemId: i.id, qty: 0 })) })).status).toBe(200)
     const shipped = await itemsOf(ibt.id)
     const res = await patch(ibt.id, { action: 'receive', items: shipped.map((i) => ({ itemId: i.id, qty: 1, notes: 'kurang dari sana nya' })) })
     expect(res.status).toBe(200)
@@ -262,7 +263,7 @@ describe('Selisih terima kembali ke stok pengirim (kanban #56)', () => {
     expect((await patch(ibt.id, { action: 'approve' })).status).toBe(200)
     expect((await patch(ibt.id, { action: 'prepare' })).status).toBe(200)
     const rows = await itemsOf(ibt.id)
-    expect((await patch(ibt.id, { action: 'ship', deliveryMethod: 'TRUCK', items: rows.map((i) => ({ itemId: i.id, qty: 4 })) })).status).toBe(200)
+    expect((await patch(ibt.id, { action: 'ship', deliveryMethod: 'PICKUP', items: rows.map((i) => ({ itemId: i.id, qty: 4 })) })).status).toBe(200)
     expect(await stockPcs(p.id, branchId)).toBe(96)
 
     const res = await patch(ibt.id, { action: 'receive', items: rows.map((i) => ({ itemId: i.id, qty: 3, notes: 'kurang 1' })) })
@@ -277,10 +278,51 @@ describe('Selisih terima kembali ke stok pengirim (kanban #56)', () => {
     const trx = await bulkSale(ibt.id, [{ productId: p.id, uomId: pcs, qty: 2, unitPrice: 1000 }])
     await patch(ibt.id, { action: 'prepare' })
     const rows = await itemsOf(ibt.id)
-    await patch(ibt.id, { action: 'ship', deliveryMethod: 'TRUCK', items: rows.map((i) => ({ itemId: i.id, qty: 0 })) })
+    await patch(ibt.id, { action: 'ship', deliveryMethod: 'PICKUP', items: rows.map((i) => ({ itemId: i.id, qty: 0 })) })
     const shipped = await itemsOf(ibt.id)
     expect((await patch(ibt.id, { action: 'receive', items: shipped.map((i) => ({ itemId: i.id, qty: i.qtyShipped })) })).status).toBe(200)
     expect(await db.select().from(returns).where(eq(returns.transactionId, trx.id))).toHaveLength(0)
     expect(await stockPcs(p.id, branchId)).toBe(98)
+  })
+})
+
+describe('alur internal tahap 2: Dalam perjalanan dari driver', () => {
+  const statusOf = async (id: number) => (await db.select().from(interBranchTransfers).where(eq(interBranchTransfers.id, id)))[0].status
+  const truckIbt = async () => {
+    const p = await product('Truk', 50)
+    const ibt = await newIbt([{ productId: p.id, uomId: pcs, qty: 5 }])
+    await bulkSale(ibt.id, [{ productId: p.id, uomId: pcs, qty: 5, unitPrice: 2000 }])
+    await db.update(interBranchTransfers).set({ deliveryMethod: 'TRUCK' }).where(eq(interBranchTransfers.id, ibt.id))
+    const [note] = await db.execute<{ id: number }>(sql`insert into logistics.delivery_notes (kind, doc_id, number, origin_branch_id, destination_branch_id, status)
+      values ('TRANSFER', ${ibt.id}, ${ibt.ibtNumber}, ${branchId}, ${destinationBranchId}, 'ON_TRIP') returning id`)
+    return { ibt, product: p, noteId: Number(note.id) }
+  }
+
+  it('tanpa catatan dibawa tidak berubah; sesudah Ambil barang berubah sekali, stok tidak dipotong lagi', async () => {
+    const { ibt, product: p, noteId } = await truckIbt()
+    expect(await shipDepartedTransfers([ibt.id])).toEqual([])
+    expect(await statusOf(ibt.id)).toBe('APPROVED')
+    await db.execute(sql`insert into logistics.delivery_note_events (note_id, kind, by_employee_id) values (${noteId}, 'LOADED', 7)`)
+    const before = await stockPcs(p.id, branchId)
+    expect(await shipDepartedTransfers([ibt.id, ibt.id])).toEqual([ibt.id])
+    expect(await shipDepartedTransfers([ibt.id])).toEqual([])
+    expect(await statusOf(ibt.id)).toBe('IN_TRANSIT')
+    expect((await itemsOf(ibt.id)).map((i) => i.qtyShipped)).toEqual([5])
+    expect(await stockPcs(p.id, branchId)).toBe(before)
+    const audits = await db.select().from(auditLogs).where(and(eq(auditLogs.recordId, String(ibt.id)), eq(auditLogs.action, 'IBT_SHIPPED_BY_DRIVER')))
+    expect(audits).toHaveLength(1)
+    expect(JSON.parse(audits[0].newData!)).toMatchObject({ employeeId: 7, fromStatus: 'APPROVED' })
+  })
+
+  it('Back Office: truk tanpa alasan ditolak, dengan alasan tercatat', async () => {
+    const { ibt } = await truckIbt()
+    const items = (await itemsOf(ibt.id)).map((i) => ({ itemId: i.id, qty: 5 }))
+    expect((await patch(ibt.id, { action: 'prepare' })).status).toBe(200)
+    expect((await patch(ibt.id, { action: 'ship', items })).status).toBe(409)
+    expect(await statusOf(ibt.id)).toBe('PREPARING')
+    expect((await patch(ibt.id, { action: 'ship', items, reason: 'HP driver mati' })).status).toBe(200)
+    expect(await statusOf(ibt.id)).toBe('IN_TRANSIT')
+    const audits = await db.select().from(auditLogs).where(and(eq(auditLogs.recordId, String(ibt.id)), eq(auditLogs.action, 'IBT_SHIPPED_MANUAL')))
+    expect(audits).toHaveLength(1)
   })
 })

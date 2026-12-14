@@ -122,6 +122,7 @@ export function DeliveryNotesScreen({ tab, tabs, rows, truncated, from, today, h
                 {r.paid === 'PAID' && <Badge tone="ok">Sudah dibayar di muka</Badge>}
                 {r.paid === 'PAID_LATE' && <Badge tone="warn">Lunas, belum dikirim?</Badge>}
                 {r.event?.kind === 'OUTSIDE_DELIVERED' && tab === 'DELIVERED' && <Badge tone="info">Di luar sistem</Badge>}
+                {r.kasirLate && <Badge tone="warn">Status di kasir menyusul</Badge>}
                 <LoadPhotoBadge load={r.load} />
               </span>
             ),

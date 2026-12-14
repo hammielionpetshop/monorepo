@@ -61,12 +61,12 @@ export const MAX_NOTES_PER_TRIP = 150;
 
 export type KasirChange = { kind: 'cancelled'; pending: boolean } | { kind: 'changed'; from: number; to: number } | null;
 
-/** Nota berubah / dibatalkan di kasir sesudah masuk trip (spec LT1 §3.3). PO Internal hanya bisa batal. */
+/** Nota berubah / dibatalkan di kasir sesudah masuk trip (spec LT1 §3.3). PO Internal hanya bisa batal; NOT_READY = notanya dibatalkan. */
 export function kasirChange(
   atTrip: { amount: number | null; revision: number | null },
   live: { amount: number | null; revision: number | null; status: string },
 ): KasirChange {
-  if (live.status === 'VOIDED' || live.status === 'CANCELLED') return { kind: 'cancelled', pending: false };
+  if (live.status === 'VOIDED' || live.status === 'CANCELLED' || live.status === 'NOT_READY') return { kind: 'cancelled', pending: false };
   if (live.status === 'PENDING_VOID') return { kind: 'cancelled', pending: true };
   if (atTrip.amount != null && live.amount != null && atTrip.amount !== live.amount) return { kind: 'changed', from: atTrip.amount, to: live.amount };
   if (atTrip.revision != null && live.revision != null && atTrip.revision !== live.revision && atTrip.amount != null && live.amount != null) {

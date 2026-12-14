@@ -8,6 +8,7 @@ import { formatWIB } from '@petshop/shared'
 import { useShortcutLock } from './shortcut-lock'
 import { ChosenTransferDelivery, TransferDeliveryPicker, usePosDeliveryRequired } from '@/components/delivery/delivery-method-picker'
 import { TRANSFER_CHOICE_MESSAGE, type TransferDeliveryChoice } from '@/lib/delivery-method'
+import { NewBadge } from '@/components/ui/new-badge'
 
 interface PoListRow {
   id: number
@@ -34,6 +35,8 @@ interface PoDetail {
   requestedByName: string | null
   convertedTransactionId: number | null
   deliveryMethod: string | null
+  /** Kepala Toko / GM / Owner: boleh menandai dibawa bila driver lupa. */
+  canShipManual: boolean
   notes: string | null
   items: PoDetailItem[]
 }
@@ -77,6 +80,10 @@ export default function InternalPoDrawer({ hasActiveCart, onClose, onImported, o
   const shipChosen = detail?.deliveryMethod ?? null
   const shipNeedsMethod = shipDeliveryRequired !== false && shipChosen == null
   const [shipMethod, setShipMethod] = useState<TransferDeliveryChoice | null>(null)
+  // Truk Gudang: status berubah sendiri saat driver mengambil barang; dari kasir hanya bila driver lupa, beralasan.
+  const waitsForDriver = shipChosen === 'TRUCK'
+  const [manualOpen, setManualOpen] = useState(false)
+  const [manualReason, setManualReason] = useState('')
 
   const fetchList = useCallback(async () => {
     setLoading(true)
@@ -105,6 +112,9 @@ export default function InternalPoDrawer({ hasActiveCart, onClose, onImported, o
     setError('')
     setView('detail')
     setDetail(null)
+    setManualOpen(false)
+    setManualReason('')
+    setShipMethod(null)
     try {
       const res = await fetch(`/api/pos/internal-po/${id}`)
       if (!res.ok) {
@@ -200,7 +210,9 @@ export default function InternalPoDrawer({ hasActiveCart, onClose, onImported, o
     }
     if (
       !confirm(
-        `Konfirmasi pengiriman PO Internal ${detail.ibtNumber}? Status akan berubah menjadi "Dalam Pengiriman".`,
+        shipMethod === 'TRUCK' && !waitsForDriver
+          ? `Simpan PO Internal ${detail.ibtNumber} sebagai Dikirim truk Gudang? Statusnya berubah sendiri saat driver mengambil barang.`
+          : `Konfirmasi pengiriman PO Internal ${detail.ibtNumber}? Status akan berubah menjadi "Dalam Pengiriman".`,
       )
     ) {
       return
@@ -211,7 +223,7 @@ export default function InternalPoDrawer({ hasActiveCart, onClose, onImported, o
       const res = await fetch(`/api/pos/internal-po/${detail.id}/ship`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ deliveryMethod: shipNeedsMethod ? shipMethod : null }),
+        body: JSON.stringify({ deliveryMethod: shipNeedsMethod ? shipMethod : null, manualReason: waitsForDriver ? manualReason.trim() : null }),
       })
       if (!res.ok) {
         const d = await res.json().catch(() => ({}))
@@ -448,8 +460,47 @@ export default function InternalPoDrawer({ hasActiveCart, onClose, onImported, o
                   <TransferDeliveryPicker value={shipMethod} onChange={setShipMethod} />
                 </div>
               )}
+              {detail.convertedTransactionId && waitsForDriver && (
+                <div className="px-4 pt-3 space-y-2" id="po-manual-ship">
+                  <p className="rounded-xl border border-blue-300/50 bg-blue-500/10 px-3 py-2 text-sm text-foreground">
+                    <strong>Menunggu driver.</strong> Siapkan barangnya. Status berubah sendiri jadi Dalam Pengiriman saat driver
+                    menekan Ambil barang. <NewBadge feature="fitur/po-internal-ikut-driver" />
+                  </p>
+                  {manualOpen && (
+                    <label className="block text-sm font-medium text-foreground">
+                      Alasan <span className="text-destructive">*</span>
+                      <textarea
+                        required
+                        minLength={5}
+                        maxLength={500}
+                        rows={2}
+                        value={manualReason}
+                        onChange={(e) => setManualReason(e.target.value)}
+                        placeholder="Contoh: HP driver mati, barang dibawa pukul 10.15"
+                        className="mt-1 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm"
+                      />
+                    </label>
+                  )}
+                </div>
+              )}
               <div className="border-t border-border p-4 flex gap-2">
-                {detail.convertedTransactionId ? (
+                {detail.convertedTransactionId && waitsForDriver ? (
+                  detail.canShipManual ? (
+                    <button
+                      type="button"
+                      onClick={() => { if (manualOpen) void handleConfirmShip(); else setManualOpen(true) }}
+                      data-check-required={manualOpen ? '#po-manual-ship' : undefined}
+                      disabled={busy}
+                      className="flex-1 min-h-[48px] rounded-xl border border-border text-sm font-semibold text-foreground hover:bg-accent disabled:opacity-40"
+                    >
+                      {manualOpen ? 'Tandai sudah dibawa' : 'Barang sudah dibawa, driver lupa'}
+                    </button>
+                  ) : (
+                    <p className="text-xs text-muted-foreground">
+                      Barang sudah dibawa tetapi status belum berubah? Minta Kepala Toko, GM, atau Owner membuka PO ini.
+                    </p>
+                  )
+                ) : detail.convertedTransactionId ? (
                   <button
                     type="button"
                     onClick={handleConfirmShip}
@@ -457,7 +508,7 @@ export default function InternalPoDrawer({ hasActiveCart, onClose, onImported, o
                     disabled={busy}
                     className="flex-1 min-h-[48px] rounded-xl bg-primary text-primary-foreground text-sm font-bold hover:opacity-90 disabled:opacity-40 active:scale-[0.98] transition-all"
                   >
-                    Konfirmasi Pengiriman
+                    {shipNeedsMethod && shipMethod === 'TRUCK' ? 'Simpan, tunggu driver' : 'Konfirmasi Pengiriman'}
                   </button>
                 ) : (
                   <>

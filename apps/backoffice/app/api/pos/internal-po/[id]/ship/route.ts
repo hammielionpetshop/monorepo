@@ -3,11 +3,11 @@ import { NextResponse } from 'next/server'
 
 import { verifyAccessToken } from '@/lib/auth'
 import { hasPermission } from '@/lib/authz'
-import { db, interBranchTransfers, interBranchTransferItems, eq, and } from '@/lib/db'
+import { db, interBranchTransfers, eq } from '@/lib/db'
 import { getPosBranchId } from '@/lib/pos-branch'
 import { DeliveryMethodError, resolveShipDeliveryMethod } from '@/lib/delivery-method'
 import { getDeliverySettings } from '@/lib/delivery-method-server'
-import { resolveBulkSaleQtyByItem } from '@/lib/services/ibt-bulk-sale-match'
+import { MANUAL_SHIP_REASON_MIN, WAITING_DRIVER_MESSAGE, saveTruckChoice, shipConvertedTransferInTx } from '@/lib/services/internal-transfer-ship'
 
 export const dynamic = 'force-dynamic'
 
@@ -22,6 +22,8 @@ export const dynamic = 'force-dynamic'
  * dicocokkan lewat base UOM) — sama seperti perilaku ship untuk IBT terkonversi di
  * `PATCH /api/bo/internal-transfers/[id]/status`. Tidak memotong stok gudang: sudah
  * dipotong FIFO oleh transaksi Bulk Sale itu sendiri (mitigasi dobel-potong R1/G5).
+ *
+ * Dikirim truk Gudang tidak menjadi Dalam perjalanan dari sini; lihat lib/services/internal-transfer-ship.
  */
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -77,7 +79,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 
     // Cara kirim yang sudah dipilih di Bulk Sale/kasir dipakai; belum ada = wajib dipilih saat Kirim
     // (Ambil sendiri / Dikirim truk Gudang) — lib/delivery-method.
-    const body = (await req.json().catch(() => ({}))) as { deliveryMethod?: string | null }
+    const body = (await req.json().catch(() => ({}))) as { deliveryMethod?: string | null; manualReason?: string | null }
     let deliveryMethod: string | null
     try {
       deliveryMethod = resolveShipDeliveryMethod(transfer.deliveryMethod, body?.deliveryMethod ?? null, (await getDeliverySettings()).required)
@@ -85,43 +87,30 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
       if (error instanceof DeliveryMethodError) return NextResponse.json({ error: error.message }, { status: error.status })
       throw error
     }
-    const updated = await db.transaction(async (tx) => {
-      // Fail-fast: verifikasi status belum berubah sebelum mulai proses.
-      const [locked] = await tx
-        .select({ id: interBranchTransfers.id })
-        .from(interBranchTransfers)
-        .where(and(eq(interBranchTransfers.id, transferId), eq(interBranchTransfers.status, 'APPROVED')))
-        .for('update').limit(1)
-      if (!locked) throw new Error('STATUS_SUDAH_BERUBAH')
 
-      const items = await tx
-        .select({
-          id: interBranchTransferItems.id,
-          productId: interBranchTransferItems.productId,
-          uomId: interBranchTransferItems.uomId,
-          qtyRequested: interBranchTransferItems.qtyRequested,
-        })
-        .from(interBranchTransferItems)
-        .where(eq(interBranchTransferItems.transferId, transferId))
-
-      const qtyByItem = await resolveBulkSaleQtyByItem(tx, transfer.convertedTransactionId as number, items)
-
-      for (const item of items) {
-        await tx
-          .update(interBranchTransferItems)
-          .set({ qtyShipped: qtyByItem.get(item.id) ?? 0 })
-          .where(eq(interBranchTransferItems.id, item.id))
+    // Truk Gudang: status mengikuti barangnya (alur internal tahap 2). Kasir hanya mencatat pilihannya; Dalam perjalanan
+    // datang dari driver. Tanpa kabar driver hanya lewat jalan manual beralasan (Kepala Toko / GM / Owner).
+    const isTruck = deliveryMethod === 'TRUCK'
+    const manualReason = typeof body?.manualReason === 'string' ? body.manualReason.trim() : ''
+    if (isTruck && !manualReason) {
+      if (transfer.deliveryMethod != null) return NextResponse.json({ error: WAITING_DRIVER_MESSAGE }, { status: 409 })
+      const saved = await saveTruckChoice(transferId)
+      if (!saved) throw new Error('STATUS_SUDAH_BERUBAH')
+      return NextResponse.json({ ...saved, awaitingDriver: true })
+    }
+    if (isTruck) {
+      if (!hasPermission(payload, 'internal_transfer.approve')) {
+        return NextResponse.json({ error: 'Hanya Kepala Toko, GM, atau Owner yang bisa mengubahnya tanpa driver.' }, { status: 403 })
       }
-
-      const [result] = await tx
-        .update(interBranchTransfers)
-        .set({ status: 'IN_TRANSIT', deliveryMethod, updatedAt: new Date() })
-        .where(and(eq(interBranchTransfers.id, transferId), eq(interBranchTransfers.status, 'APPROVED')))
-        .returning({ id: interBranchTransfers.id, status: interBranchTransfers.status })
-
-      if (!result) throw new Error('STATUS_SUDAH_BERUBAH')
-      return result
-    })
+      if (manualReason.length < MANUAL_SHIP_REASON_MIN || manualReason.length > 500) {
+        return NextResponse.json({ error: `Alasan wajib diisi, ${MANUAL_SHIP_REASON_MIN} sampai 500 huruf.` }, { status: 400 })
+      }
+    }
+    const updated = await db.transaction((tx) => shipConvertedTransferInTx(
+      tx, transferId, deliveryMethod,
+      isTruck ? { action: 'IBT_SHIPPED_MANUAL', userId: payload.userId, data: { reason: manualReason } } : null,
+    ))
+    if (!updated) throw new Error('STATUS_SUDAH_BERUBAH')
 
     return NextResponse.json(updated)
   } catch (error) {
