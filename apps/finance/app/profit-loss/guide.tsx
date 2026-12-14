@@ -165,6 +165,7 @@ const STEPS: GuideStep[] = [
           <li>Kategori biaya (listrik, sewa, dll.): <Menu>Back Office › Keuangan › Pendapatan &amp; Pengeluaran</Menu> dan <Menu>Keuangan › Biaya Rutin</Menu>, ditambah <Menu>Keuangan › Pengeluaran Shift</Menu> yang kategorinya sudah dipasangkan.</li>
           <li>Gaji: slip gaji yang sudah <strong>ditutup</strong> di HRIS (slip bulanan periode 26 bulan lalu s.d. 25).</li>
           <li>Bongkaran: laporan bongkaran di HRIS. Bensin &amp; sewa mobil: Logistik di HRIS.</li>
+          <li><strong>Baru (14 Des 2026)</strong>: bensin mobil hanya dicatat di Logistik. Bulan Desember 2026 bisa tampil dua baris Bensin: satu dari Pendapatan &amp; Pengeluaran (catatan lama), satu dari Logistik. Keduanya dijumlahkan dan bukan dobel.</li>
           <li>Penyusutan aset: harga aset dibagi umur pakainya, dicicil per bulan (<Menu>Keuangan › Aset</Menu>). Bukan uang keluar bulan ini.</li>
           <li>Piutang diputihkan: sisa piutang pelanggan yang diputihkan Owner/GM bulan ini (<Menu>Back Office › Laporan Piutang</Menu> › buka pelanggan). Pembatalan pemutihan atau retur atas nota yang diputihkan mengurangi baris ini di bulan kejadiannya. Bukan uang keluar.</li>
         </ul>

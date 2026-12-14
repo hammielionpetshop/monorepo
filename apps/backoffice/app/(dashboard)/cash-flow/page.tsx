@@ -67,7 +67,7 @@ export default async function CashFlowPage() {
         <h1 className="text-xl font-semibold text-foreground">Pendapatan & Pengeluaran</h1>
         <p className="text-sm text-muted-foreground mt-0.5">
           {canRecord
-            ? 'Satu tempat mencatat uang masuk dan keluar (listrik, air, perbaikan, dll.) untuk semua cabang. Gaji, bensin, dan bayar supplier dicatat di menunya masing-masing.'
+            ? 'Satu tempat mencatat uang masuk dan keluar (listrik, air, perbaikan, dll.) untuk semua cabang. Gaji, bayar supplier, dan bensin mobil (Logistik › Mobil › Bensin & Mobil) dicatat di menunya masing-masing; jangan dicatat lagi di sini.'
             : `Catatan arus kas cabang ${payload.branchName}. Pencatatan dilakukan Owner, GM, atau Finance.`}
         </p>
       </div>

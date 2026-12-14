@@ -1203,6 +1203,8 @@ export const fuelFills = logisticsSchema.table(
     noRequestReason: text('no_request_reason'),
     /** Cabang HRIS yang dibebani (cabang garasi Logistik saat dicatat). */
     chargeBranchId: integer('charge_branch_id'),
+    /** Dibayar dari (Tempat Uang Back Office). Kosong hanya pada catatan sebelum migrasi 0036. */
+    moneyPlaceId: integer('money_place_id'),
     correctionOfId: integer('correction_of_id'),
     correctionReason: text('correction_reason'),
     recordedByAccountId: integer('recorded_by_account_id').notNull(),

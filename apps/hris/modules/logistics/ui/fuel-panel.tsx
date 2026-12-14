@@ -19,6 +19,7 @@ import { PhotoLink } from './photo-popup';
 
 type Option = { id: number; label: string; lastDriverId: number | null };
 type Driver = { id: number; name: string };
+type Place = { id: number; label: string };
 type Period = { from: string; to: string; total: number; count: number; noRequest: number };
 
 type Mode =
@@ -31,15 +32,19 @@ const STATE = { CURRENT: null, REPLACED: 'Diganti', VOIDED: 'Dibatalkan' } as co
 
 /**
  * Bensin (spec LT1 §17.1 butir 1–4): permintaan driver → Finance isi nominal + foto struk; Catat bensin tanpa permintaan
- * (driver lupa minta); Ubah / Batal beralasan. Angka yang berlaku menjadi sumber uang keluar untuk modul Keuangan nanti.
+ * (driver lupa minta); Ubah / Batal beralasan. Angka yang berlaku menjadi biaya di Laba Rugi dan mengurangi Tempat Uang
+ * yang dipilih di Dibayar dari (Finance).
  */
-export function FuelPanel({ requests, canRecord, vehicles, drivers, fills, period }: {
+export function FuelPanel({ requests, canRecord, vehicles, drivers, fills, period, places, today, earliestPaidOn }: {
   requests: FollowupRow[]; canRecord: boolean; vehicles: Option[]; drivers: Driver[]; fills: FuelFillRow[]; period: Period;
+  places: Place[]; today: string; earliestPaidOn: string | null;
 }) {
   const router = useRouter();
   const toast = useToast();
   const [mode, setMode] = useState<Mode | null>(null);
   const [amount, setAmount] = useState('');
+  const [paidOn, setPaidOn] = useState('');
+  const [placeId, setPlaceId] = useState('');
   const [photo, setPhoto] = useState<File | null>(null);
   const [vehicleId, setVehicleId] = useState('');
   const [driverId, setDriverId] = useState('');
@@ -56,10 +61,14 @@ export function FuelPanel({ requests, canRecord, vehicles, drivers, fills, perio
     setReasonCode('FORGOT');
     if (next.kind === 'correct') {
       setAmount(String(next.fill.amount));
+      setPaidOn(next.fill.on);
+      setPlaceId(next.fill.moneyPlaceId == null ? '' : String(next.fill.moneyPlaceId));
       setVehicleId(String(next.fill.vehicleId));
       setDriverId(String(next.fill.driverId));
     } else {
       setAmount('');
+      setPaidOn(today);
+      setPlaceId('');
       setVehicleId('');
       setDriverId('');
     }
@@ -76,7 +85,11 @@ export function FuelPanel({ requests, canRecord, vehicles, drivers, fills, perio
     const form = new FormData();
     form.append('action', mode.kind);
     const digits = amount.replace(/\D/g, '');
-    if (mode.kind !== 'void') form.append('amount', digits);
+    if (mode.kind !== 'void') {
+      form.append('amount', digits);
+      form.append('paidOn', paidOn);
+      form.append('moneyPlaceId', placeId);
+    }
     if (mode.kind === 'fill') form.append('requestId', String(mode.request.id));
     if (mode.kind === 'correct' || mode.kind === 'void') form.append('fillId', String(mode.fill.id));
     if (mode.kind === 'record' || mode.kind === 'correct') {
@@ -99,6 +112,10 @@ export function FuelPanel({ requests, canRecord, vehicles, drivers, fills, perio
     router.refresh();
   }
 
+  // Tempat Uang catatan lama yang sudah nonaktif tetap bisa dipertahankan saat Ubah.
+  const oldPlace = mode?.kind === 'correct' && mode.fill.moneyPlaceId != null && !places.some((p) => p.id === mode.fill.moneyPlaceId)
+    ? { id: mode.fill.moneyPlaceId, label: `${mode.fill.moneyPlace} (nonaktif)` } : null;
+  const minPaidOn = !earliestPaidOn ? undefined : mode?.kind === 'correct' && mode.fill.on < earliestPaidOn ? mode.fill.on : earliestPaidOn;
   const fromRequest = mode?.kind === 'correct' && mode.fill.withRequest;
   const title = !mode ? '' : mode.kind === 'fill' ? `Isi bensin: ${mode.request.vehicle}` : mode.kind === 'record' ? 'Catat bensin (tanpa permintaan)'
     : mode.kind === 'correct' ? `Ubah bensin: ${mode.fill.vehicle}` : `Batalkan bensin: ${mode.fill.vehicle}`;
@@ -107,11 +124,12 @@ export function FuelPanel({ requests, canRecord, vehicles, drivers, fills, perio
     <div className="space-y-4">
       <Card className="space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-semibold">Perlu isi bensin <span className="tabular-nums text-ink-muted">{requests.length}</span> <NewBadge feature="fitur/bensin-nominal" /></h2>
+          <h2 className="font-semibold">Perlu isi bensin <span className="tabular-nums text-ink-muted">{requests.length}</span> <NewBadge feature="fitur/bensin-dibayar-dari" /></h2>
           {canRecord && <Button size="sm" variant="secondary" onClick={() => open({ kind: 'record' })}>Catat bensin (tanpa permintaan)</Button>}
         </div>
         <p className="text-sm text-ink-muted">
-          Dari Laporan Pulang driver. Finance mengisi nominal sesuai struk dan foto struknya. Angka ini menjadi sumber uang keluar bensin untuk modul Keuangan nanti.
+          Dari Laporan Pulang driver. Finance mengisi nominal sesuai struk, dibayar dari uang mana, dan foto struknya. Catatan ini otomatis menjadi biaya
+          di Untung / Rugi dan mengurangi saldo uang itu, jadi tidak perlu dicatat lagi di Back Office.
         </p>
         {!requests.length ? <EmptyState title="Tidak ada permintaan bensin" /> : (
           <ul className="space-y-2">
@@ -137,12 +155,16 @@ export function FuelPanel({ requests, canRecord, vehicles, drivers, fills, perio
         <DataList
           rows={fills} rowKey={(r) => String(r.id)} empty="Belum ada catatan bensin."
           columns={[
-            { key: 'on', header: 'Tanggal', primary: true, render: (r) => <span className={r.state !== 'CURRENT' ? 'text-ink-muted line-through' : ''}>{r.on} {r.at}</span> },
+            { key: 'on', header: 'Tanggal', primary: true, render: (r) => <span className={r.state !== 'CURRENT' ? 'text-ink-muted line-through' : ''}>{r.on}</span> },
             { key: 'vehicle', header: 'Mobil', render: (r) => r.vehicle },
             { key: 'driver', header: 'Driver', render: (r) => r.driver },
             {
               key: 'amount', header: 'Nominal',
               render: (r) => <span className="tabular-nums">{rupiah(r.amount)}{r.estimate ? <span className="text-ink-muted"> (perkiraan {rupiah(r.estimate)})</span> : null}</span>,
+            },
+            {
+              key: 'place', header: 'Dibayar dari',
+              render: (r) => r.moneyPlace ?? <Badge tone="warn">Belum diisi</Badge>,
             },
             {
               key: 'source', header: 'Asal',
@@ -156,7 +178,7 @@ export function FuelPanel({ requests, canRecord, vehicles, drivers, fills, perio
                 <span className="text-sm">
                   {STATE[r.state] && <Badge tone={r.state === 'VOIDED' ? 'danger' : 'info'}>{STATE[r.state]}</Badge>}{' '}
                   {r.voidReason ?? (r.correctionReason ? `Ubah: ${r.correctionReason}` : '')}
-                  <span className="block text-ink-muted">oleh {r.recordedBy}</span>
+                  <span className="block text-ink-muted">oleh {r.recordedBy}, dicatat {r.recordedAt}</span>
                 </span>
               ),
             },
@@ -203,10 +225,20 @@ export function FuelPanel({ requests, canRecord, vehicles, drivers, fills, perio
           {mode && mode.kind !== 'void' && (
             <>
               <Field id="fuel-amount" label="Nominal sesuai struk (Rp)" required>
-                <Input id="fuel-amount" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="Contoh: 300000" required />
+                <Input id="fuel-amount" required inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="Contoh: 300000" />
               </Field>
-              <Field id="fuel-photo" label={mode.kind === 'correct' ? 'Foto struk baru (kosongkan bila tidak diganti)' : 'Foto struk'} required={mode.kind !== 'correct'}>
-                <input id="fuel-photo" type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setPhoto(e.target.files?.[0] ?? null)} className="block w-full text-sm" required={mode.kind !== 'correct'} />
+              <Field id="fuel-date" label="Tanggal bayar" required hint={earliestPaidOn ? 'Paling jauh 7 hari ke belakang.' : undefined}>
+                <Input id="fuel-date" type="date" required min={minPaidOn} max={today} value={paidOn} onChange={(e) => setPaidOn(e.target.value)} />
+              </Field>
+              <Field id="fuel-place" label="Dibayar dari" required hint="Saldo tempat uang ini otomatis berkurang di Finance. Laci kasir tidak bisa dipilih.">
+                <Select id="fuel-place" required value={placeId} onChange={(e) => setPlaceId(e.target.value)}>
+                  <option value="">Pilih Tempat Uang</option>
+                  {oldPlace && <option value={oldPlace.id}>{oldPlace.label}</option>}
+                  {places.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+                </Select>
+              </Field>
+              <Field id="fuel-photo" required={mode.kind !== 'correct'} label={mode.kind === 'correct' ? 'Foto struk baru (kosongkan bila tidak diganti)' : 'Foto struk'}>
+                <input id="fuel-photo" type="file" required={mode.kind !== 'correct'} accept="image/jpeg,image/png,image/webp" onChange={(e) => setPhoto(e.target.files?.[0] ?? null)} className="block w-full text-sm" />
               </Field>
             </>
           )}
@@ -218,13 +250,13 @@ export function FuelPanel({ requests, canRecord, vehicles, drivers, fills, perio
                     <input type="radio" name="fuel-reason" checked={reasonCode === code} onChange={() => setReasonCode(code)} required /> {NO_REQUEST_REASONS[code]}
                   </label>
                 ))}
-                {reasonCode === 'OTHER' && <Textarea id="fuel-reason" value={reasonText} onChange={(e) => setReasonText(e.target.value)} maxLength={300} required minLength={5} />}
+                {reasonCode === 'OTHER' && <Textarea id="fuel-reason" required minLength={5} value={reasonText} onChange={(e) => setReasonText(e.target.value)} maxLength={300} />}
               </div>
             </Field>
           )}
           {(mode?.kind === 'correct' || mode?.kind === 'void') && (
             <Field id="fuel-change-reason" label={mode.kind === 'void' ? 'Alasan batal' : 'Alasan ubah'} required hint="Paling sedikit 5 huruf. Catatan lama tetap tersimpan di riwayat.">
-              <Textarea id="fuel-change-reason" value={reasonText} onChange={(e) => setReasonText(e.target.value)} maxLength={500} required minLength={5} />
+              <Textarea id="fuel-change-reason" required minLength={5} value={reasonText} onChange={(e) => setReasonText(e.target.value)} maxLength={500} />
             </Field>
           )}
         </div>

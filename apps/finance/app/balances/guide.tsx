@@ -157,7 +157,8 @@ const STEPS: GuideStep[] = [
         <ul className="ml-5 list-disc">
           <li>bayar supplier yang memilih tempat ini di &quot;Dibayar dari&quot; — <Menu>Back Office › Pembelian › Hutang Supplier</Menu></li>
           <li>uang keluar lain termasuk Biaya Rutin — <Menu>Back Office › Keuangan › Pendapatan &amp; Pengeluaran</Menu></li>
-          <li>gaji, kasbon, bongkaran — <Menu>HRIS</Menu>; sewa mobil — <Menu>Logistik</Menu></li>
+          <li>gaji, kasbon, bongkaran — <Menu>HRIS</Menu>; sewa mobil dan bensin mobil — <Menu>Logistik</Menu></li>
+          <li><strong>Baru (14 Des 2026)</strong>: dulu bensin dari Logistik tidak mengurangi saldo, sekarang mengurangi tempat uang yang dipilih Finance di &quot;Dibayar dari&quot; (<Menu>Logistik › Mobil › Bensin &amp; Mobil</Menu>).</li>
         </ul>
       </>
     ),
@@ -208,8 +209,8 @@ const STEPS: GuideStep[] = [
     title: 'Belum jelas masuk ke uang mana',
     body: (
       <>
-        <p>Catatan uang sejak 5 Des yang <strong>tidak menyebut Tempat Uang</strong> (mis. bayar supplier tanpa &quot;Dibayar dari&quot;), jadi tidak ikut saldo mana pun. Klik <strong>lihat →</strong> untuk membuka layar asalnya.</p>
-        <p>Perlu diketahui: gaji, kasbon, bongkaran, dan sewa mobil baru ikut saldo bila sudah dicatat dibayar di HRIS/Logistik. Bulan yang belum dikunci (Kunci Bulan) masih bisa berubah bila ada pembatalan.</p>
+        <p>Catatan uang sejak 5 Des yang <strong>tidak menyebut Tempat Uang</strong> (mis. bayar supplier atau bensin lama tanpa &quot;Dibayar dari&quot;), jadi tidak ikut saldo mana pun. Klik <strong>lihat →</strong> untuk membuka layar asalnya.</p>
+        <p>Perlu diketahui: gaji, kasbon, bongkaran, sewa mobil, dan bensin mobil baru ikut saldo bila sudah dicatat dibayar di HRIS/Logistik. Bulan yang belum dikunci (Kunci Bulan) masih bisa berubah bila ada pembatalan.</p>
       </>
     ),
   },

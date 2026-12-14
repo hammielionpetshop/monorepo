@@ -5,6 +5,20 @@ Semua perubahan HRIS yang sudah dirilis ke produksi. Ditulis otomatis oleh
 Perubahan yang sudah tayang di staging tetapi belum dirilis tampil di halaman **Apa yang baru**
 sebagai "Sedang diuji".
 
+## [1.38.0] - 2026-12-14
+
+### Added
+- **Pesanan internal masuk Siapkan Kiriman**: PO Internal yang dikirim truk (misalnya Toko Pusat ke Toko Raja) otomatis muncul di Belum disiapkan begitu kasir cabang pengirim membuat notanya, bertanda "Pesanan internal" dengan nomor PO-nya. Status siapnya juga terlihat di Surat Jalan dan Trip Saya.
+
+### Changed
+- **Status pesanan internal mengikuti driver**: PO Internal yang dikirim truk masuk Surat Jalan dan bisa dimasukkan ke trip begitu notanya jadi, tanpa menunggu kasir menekan Kirim. Statusnya di kasir berubah menjadi Dalam Pengiriman saat driver menyelesaikan Ambil barang, atau saat trip Berangkat untuk barang dari Gudang. Toko tujuan tetap menghitung dan menekan Terima.
+- Bila kabar ke kasir gagal, driver tetap bisa lanjut. Surat Jalan memberi tanda "Status di kasir menyusul" dan sistem mencoba lagi sendiri.
+- Panduan Siapkan Kiriman dan Trip Saya diperbarui.
+
+### Fixed
+- **Nota yang sudah dibawa atau terkirim tidak lagi tertinggal di Belum disiapkan**: nota keluar sendiri sesudah driver menyelesaikan Ambil barang, sesudah trip Berangkat untuk barang dari Gudang, atau sesudah toko tujuan menerima pesanan internal. Kartu pengingat di Beranda ikut berkurang.
+- Panduan Siapkan Kiriman diperbarui: pesanan internal, kapan nota keluar dari daftar, dan bila driver lupa menekan Ambil barang.
+
 ## [1.37.0] - 2026-12-13
 
 ### Added
