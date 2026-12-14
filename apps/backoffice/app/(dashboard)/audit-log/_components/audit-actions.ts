@@ -13,6 +13,8 @@ export const AUDIT_ACTION_GROUPS: { group: string; actions: ActionOption[] }[] =
       { value: 'VOID_REQUEST_AUTO_REJECTED', label: 'Permintaan void ditolak otomatis' },
       { value: 'IBT_CANCELLED', label: 'PO Internal dibatalkan' },
       { value: 'IBT_REPROCESS', label: 'PO Internal diproses ulang' },
+      { value: 'IBT_SHIPPED_BY_DRIVER', label: 'PO Internal dibawa driver (otomatis)' },
+      { value: 'IBT_SHIPPED_MANUAL', label: 'PO Internal dikirim manual (driver lupa)' },
     ],
   },
   {

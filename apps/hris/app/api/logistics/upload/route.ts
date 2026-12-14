@@ -1,8 +1,8 @@
-import { NextResponse } from 'next/server';
+import { NextResponse, after } from 'next/server';
 import { checkMutation, currentHrisSession } from '@/lib/auth';
 import { actorForSession } from '@/lib/authz';
 import {
-  addVisitReport, arriveTrip, processReturnPickup, unreadBlock, closeByOffice, correctPayment, departTrip, finishPickup, finishShopping, headHome, processVisit, proposeFromVisit, receiveGoods, sendEndReport,
+  addVisitReport, arriveTrip, processReturnPickup, unreadBlock, closeByOffice, correctPayment, departTrip, finishPickup, finishShopping, headHome, processVisit, proposeFromVisit, receiveGoods, reportDepartures, sendEndReport,
 } from '@/modules/logistics';
 import { valueTripWagesAfter } from '@/lib/trip-wage-sync';
 
@@ -134,6 +134,8 @@ export async function POST(req: Request) {
     if (action === 'office_close') return closeByOffice(actor, tripId, String(form.get('reason') ?? '').slice(0, 500), photo);
     return { ok: false as const, status: 400 as const, error: 'Data tidak valid.' };
   })();
+  // Barang PO Internal ikut dibawa: kasir dikabari sesudah jawaban terkirim, supaya HP driver tidak menunggu.
+  if (result.ok && (action === 'pickup_done' || action === 'depart')) after(() => reportDepartures(tripId));
   // Upah ritase dinilai sesudah trip Selesai (spec L7 §3.2).
   if (result.ok && actor && (action === 'office_close' || action === 'arrive')) await valueTripWagesAfter({ tripId }, actor.accountId);
   return result.ok ? NextResponse.json({ ok: true, ...(result.data ?? {}) }) : NextResponse.json({ error: result.error }, { status: result.status });

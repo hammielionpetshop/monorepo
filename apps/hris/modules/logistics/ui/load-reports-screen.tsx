@@ -157,7 +157,6 @@ export function PrepScreen({ data, filter }: { data: Data; filter: Filter }) {
                       {n.internal && (
                         <p className="text-sm text-ink-muted">
                           PO Internal {n.internal.number}
-                          {!n.internal.shipped && <> · kasir belum menekan Kirim, jadi belum masuk Surat Jalan</>}
                         </p>
                       )}
                       <p className="text-sm text-ink-muted">{n.trxNumber} · {n.trxOn} {n.at} · <span className="tabular-nums">{rupiah(n.amount)}</span></p>

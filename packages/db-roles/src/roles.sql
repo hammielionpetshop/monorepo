@@ -118,6 +118,11 @@ BEGIN
     EXECUTE format('GRANT USAGE ON SCHEMA logistics TO %I', prefix || 'bo_app');
     EXECUTE format('GRANT SELECT ON logistics.bo_courier_deliverers TO %I', prefix || 'bo_app');
   END IF;
+  -- Alur internal tahap 2 (logistics 0035): bukti PO Internal sudah dibawa truk, sebelum statusnya jadi Dalam perjalanan.
+  IF to_regclass('logistics.bo_transfer_departures') IS NOT NULL THEN
+    EXECUTE format('GRANT USAGE ON SCHEMA logistics TO %I', prefix || 'bo_app');
+    EXECUTE format('GRANT SELECT ON logistics.bo_transfer_departures TO %I', prefix || 'bo_app');
+  END IF;
   IF to_regclass('hris.employees') IS NOT NULL THEN
     EXECUTE format('GRANT USAGE ON SCHEMA hris TO %I', prefix || 'bo_app');
     EXECUTE format('GRANT SELECT (id, name) ON hris.employees TO %I', prefix || 'bo_app');

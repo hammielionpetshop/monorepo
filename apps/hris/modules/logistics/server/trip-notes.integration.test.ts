@@ -7,7 +7,12 @@ import { withHeading } from './heading-test-helpers';
 import type { Actor } from '@/modules/access';
 
 // LT1b-1 surat jalan di trip (spec LT1 §3.3–3.5, §13) pada DB sintetis dengan stub kasir. Jalan bila ROLES_TEST_ADMIN_URL diisi.
+const gate = vi.hoisted(() => ({ ok: true, calls: [] as { path: string; body: { transferIds: number[] } }[] }));
 vi.mock('@/modules/accounts', () => ({
+  callBackofficeService: async (path: string, body: { transferIds: number[] }) => {
+    gate.calls.push({ path, body });
+    return gate.ok ? { ok: true, data: { shipped: body.transferIds } } : { ok: false, error: 'mati' };
+  },
   activeHrisAccounts: async (ids: number[]) => new Map(ids.map((id) => [id, id + 1000])),
 }));
 
@@ -236,6 +241,71 @@ describe.skipIf(!ADMIN_URL)('LT1b-1: surat jalan masuk trip', () => {
     expect(visits.filter((v) => v.status === 'TOMORROW').map((v) => v.destination).sort()).toEqual(['Toko Depan', 'Toko Sinar']);
     const waiting = (await lg.deliveryNotesScreen(await actorOf(ids.kg), { tab: 'WAITING', originId: null, routeId: null, q: '' }))!;
     expect(waiting.rows.map((r) => [r.number, r.tomorrowCount])).toEqual([['IBT-A', 1], ['TRX-A', 1], ['TRX-C', 0]]);
+  });
+
+  describe('alur internal tahap 2: PO Internal mengikuti driver', () => {
+    const T = (id: number) => `T${id}`;
+    /** PO Internal yang sudah jadi nota, belum Dalam perjalanan. */
+    const ready = async (number: string, source: number) => {
+      const [ibt] = await sql`insert into petshop.inter_branch_transfers (ibt_number, source_branch_id, destination_branch_id, status, delivery_method, created_at)
+        values (${number}, ${source}, 3, 'APPROVED', 'TRUCK', '2026-11-06 01:00:00'::text::timestamp) returning id`;
+      const [trx] = await sql`insert into petshop.transactions (trx_number, payable_amount, created_at, branch_id, customer_id, status, revision, source_ibt_id)
+        values (${`TRX-${number}`}, 90000, '2026-11-06 01:00:00'::text::timestamp, ${source}, ${pos.maju}, 'COMPLETED', 1, ${ibt.id}) returning id`;
+      await sql`update petshop.inter_branch_transfers set converted_transaction_id = ${trx.id} where id = ${ibt.id}`;
+      return { ibt: Number(ibt.id), trx: Number(trx.id) };
+    };
+    const pending = async () => (await import('./transfer-departures')).pendingDepartures();
+
+    it('masuk Surat Jalan sejak notanya jadi; dikabarkan saat Berangkat (Gudang) / Ambil barang (toko), diulang bila kasir mati', async () => {
+      const kg = await actorOf(ids.kg);
+      const gudang = await ready('IBT-GDG', 1);
+      const toko = await ready('IBT-TOKO', 2);
+      const [bare] = await sql`insert into petshop.inter_branch_transfers (ibt_number, source_branch_id, destination_branch_id, status, delivery_method, created_at)
+        values ('IBT-TANPA-NOTA', 2, 3, 'APPROVED', 'TRUCK', '2026-11-06 01:00:00'::text::timestamp) returning id`;
+      const waiting = (await lg.deliveryNotesScreen(kg, { tab: 'WAITING', originId: null, routeId: null, q: 'IBT-' }))!.rows.map((r) => r.number);
+      expect(waiting).toEqual(expect.arrayContaining(['IBT-GDG', 'IBT-TOKO']));
+      expect(waiting).not.toContain('IBT-TANPA-NOTA');
+      expect(await lg.createTrip(kg, { ...base(), noteKeys: [T(Number(bare.id))] })).toMatchObject({ ok: false, error: expect.stringContaining('IBT-TANPA-NOTA') });
+
+      const made = await lg.createTrip(kg, { ...base(), noteKeys: [T(gudang.ibt), T(toko.ibt)] });
+      const id = made.ok ? made.data.id : 0;
+      expect((await lg.markReady(kg, id)).ok).toBe(true);
+      expect(await pending()).toEqual([]);
+      at('18:00');
+      expect((await lg.departTrip(await actorOf(ids.driver), id, jpeg(), null)).ok).toBe(true);
+      // Barang Gudang sudah di mobil; barang toko belum diambil.
+      expect(await pending()).toEqual([gudang.ibt]);
+
+      gate.ok = false;
+      expect(await lg.reportDepartures(id)).toEqual({ pending: 1, shipped: 0 });
+      const late = (await lg.deliveryNotesScreen(kg, { tab: 'ON_TRIP', originId: null, routeId: null, q: 'IBT-' }))!.rows;
+      expect(late.map((r) => [r.number, r.kasirLate]).sort()).toEqual([['IBT-GDG', true], ['IBT-TOKO', false]]);
+      gate.ok = true;
+      expect(await lg.reportDepartures()).toEqual({ pending: 0, shipped: 1 });
+      expect(gate.calls.at(-1)).toEqual({ path: '/api/internal/hris/transfer-departed', body: { transferIds: [gudang.ibt] } });
+      await sql`update petshop.inter_branch_transfers set status = 'IN_TRANSIT' where id = ${gudang.ibt}`;
+      expect(await pending()).toEqual([]);
+
+      const pickup = (await lg.tripDetailScreen(kg, id))!.delivery.pickups.find((p) => p.status === 'OPEN')!;
+      expect((await lg.finishPickup(await actorOf(ids.driver), id, pickup.id, jpeg())).ok).toBe(true);
+      expect(await pending()).toEqual([toko.ibt]);
+
+      // Nota dibatalkan sesudah dimuat: tidak dikabarkan, ditandai batal di trip; nota baru tidak mewarisi Ambil barang yang lama.
+      await sql`update petshop.transactions set status = 'VOIDED' where id = ${toko.trx}`;
+      await sql`update petshop.inter_branch_transfers set status = 'PENDING_APPROVAL', converted_transaction_id = null where id = ${toko.ibt}`;
+      expect(await pending()).toEqual([]);
+      const note = (await lg.tripDetailScreen(kg, id))!.delivery.visits.flatMap((v) => v.notes).find((n) => n.number === 'IBT-TOKO')!;
+      expect(note.change).toEqual({ kind: 'cancelled', pending: false });
+      const [again] = await sql`insert into petshop.transactions (trx_number, payable_amount, created_at, branch_id, customer_id, status, revision, source_ibt_id)
+        values ('TRX-ULANG', 90000, '2026-11-06 12:00:00'::text::timestamp, 2, ${pos.maju}, 'COMPLETED', 1, ${toko.ibt}) returning id`;
+      await sql`update petshop.inter_branch_transfers set status = 'APPROVED', converted_transaction_id = ${again.id} where id = ${toko.ibt}`;
+      expect(await pending()).toEqual([]);
+
+      // Bereskan untuk tes berikutnya.
+      await sql`update petshop.inter_branch_transfers set status = 'FULLY_RECEIVED' where id in (${gudang.ibt}, ${toko.ibt})`;
+      expect((await lg.headHome(await actorOf(ids.driver), id, jpeg(), 'Selesai uji alur internal')).ok).toBe(true);
+      expect((await lg.arriveTrip(await actorOf(ids.driver), id, GUDANG, jpeg())).ok).toBe(true);
+    });
   });
 
   it('batal trip Draft: semua surat jalannya kembali Menunggu; tabel baru tidak bisa dihapus', async () => {

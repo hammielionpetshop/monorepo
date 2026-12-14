@@ -4,8 +4,8 @@ import { db } from '@/lib/db';
 import { can, type Actor, type ServiceResult } from '@/modules/access';
 import { settingOn } from '@/modules/settings';
 import {
-  GO_LIVE_TABS, HRIS_TAB_STATUS, NEWEST_FIRST, QUEUE_LABELS, QUEUE_STATUSES, ageDays, backofficeLink, cleanStoreNote, compareQueue, paidFlag, queueOf,
-  saleQueueStatus, type NoteKind, type PayState, type QueueStatus,
+  GO_LIVE_TABS, HRIS_TAB_STATUS, NEWEST_FIRST, QUEUE_LABELS, QUEUE_STATUSES, TRANSFER_QUEUE_STATUSES, ageDays, backofficeLink, cleanStoreNote, compareQueue,
+  paidFlag, queueOf, saleQueueStatus, type NoteKind, type PayState, type QueueStatus,
 } from '../rules/delivery-notes';
 import { reopenOpen } from '../rules/driver-trip';
 import { wibClock, wibDate, type IsoDate } from '../rules/trip';
@@ -31,8 +31,9 @@ const SALE_STATUSES: Record<QueueStatus, string[]> = {
   CANCELLED: ['VOIDED', 'PENDING_VOID'], DROPPED: ['COMPLETED'],
 };
 const TRANSFER_STATUSES: Record<QueueStatus, string[]> = {
-  TO_CHECK: ['IN_TRANSIT'], PRE_LIVE: [], WAITING: ['IN_TRANSIT'], ON_TRIP: ['IN_TRANSIT'], NEEDS_DECISION: ['IN_TRANSIT'], DELIVERED: ['IN_TRANSIT'],
-  RECEIVED: ['PARTIALLY_RECEIVED', 'FULLY_RECEIVED'], CANCELLED: ['CANCELLED'], DROPPED: ['IN_TRANSIT'],
+  TO_CHECK: TRANSFER_QUEUE_STATUSES, PRE_LIVE: [], WAITING: TRANSFER_QUEUE_STATUSES, ON_TRIP: TRANSFER_QUEUE_STATUSES,
+  NEEDS_DECISION: TRANSFER_QUEUE_STATUSES, DELIVERED: TRANSFER_QUEUE_STATUSES,
+  RECEIVED: ['PARTIALLY_RECEIVED', 'FULLY_RECEIVED'], CANCELLED: ['CANCELLED'], DROPPED: TRANSFER_QUEUE_STATUSES,
 };
 const inList = (values: string[]) => (values.length ? sql.join(values.map((v) => sql`${v}`), sql`, `) : sql`null`);
 /** Status HRIS per tab: Menunggu = belum pernah disentuh atau kembali menunggu; tab HRIS lain = status surat jalannya. */
@@ -76,6 +77,8 @@ export type NoteRow = {
   canReopen: boolean;
   /** Foto Laporan Muat nota cabang ber-Laporan Muat (butir C); PO Internal dibaca dari notanya; null = cabang tanpa Laporan Muat. */
   load: PrepState | null;
+  /** PO Internal sudah dibawa truk, tetapi kasir belum tercatat Dalam perjalanan (dicoba lagi otomatis tiap 10 menit). */
+  kasirLate: boolean;
   /** Sesudah mulai pakai (spec LT1 §12.4): nota lunas di kasir, atau lunas tapi lama belum terkirim. */
   paid: 'PAID' | 'PAID_LATE' | null;
   /** Bisa dikembalikan dari tanda masa peralihan (Sudah dikirim di luar sistem / Belum dikirim). */
@@ -133,16 +136,17 @@ export async function deliveryNotesScreen(actor: Actor | null, filter: NotesFilt
         and ${cutoverFilter(filter.tab, salePre, PAY_STATE)} and ${saleWhere}
       order by s.trx_on ${order}, s.trx_number ${order} limit ${LIST_LIMIT}`),
     db.execute<{
-      id: number; ibt_number: string; source_branch_id: number; source_branch_name: string; destination_branch_name: string; status: string; created_on: string;
+      id: number; ibt_number: string; source_branch_id: number; source_branch_name: string; destination_branch_name: string; flow_status: string; created_on: string; kasir_late: boolean;
       hris_status: string | null; tomorrow_count: number | null; trip_id: number | null; trip_number: string | null; pre: boolean;
     } & EventColumns>(sql`
-      select p.id, p.ibt_number, p.source_branch_id, p.source_branch_name, p.destination_branch_name, p.status, p.created_on::text as created_on,
+      select p.id, p.ibt_number, p.source_branch_id, p.source_branch_name, p.destination_branch_name, p.flow_status, p.created_on::text as created_on,
+        exists (select 1 from logistics.bo_transfer_departures x where x.transfer_id = p.id) as kasir_late,
         dn.status as hris_status, dn.tomorrow_count, tr.id as trip_id, tr.number as trip_number, ${EVENT_COLUMNS}, ${transferPre} as pre
       from logistics.pos_truck_transfers p
       left join logistics.delivery_notes dn on dn.kind = 'TRANSFER' and dn.doc_id = p.id
       ${onTrip}
       ${lastEvent}
-      where p.created_on >= ${from}::date and p.status in (${inList(TRANSFER_STATUSES[filter.tab])}) and ${hrisFilter(filter.tab)}
+      where p.created_on >= ${from}::date and p.flow_status in (${inList(TRANSFER_STATUSES[filter.tab])}) and ${hrisFilter(filter.tab)}
         and ${cutoverFilter(filter.tab, transferPre, null)} and ${transferWhere}
       order by p.created_on ${order}, p.ibt_number ${order} limit ${LIST_LIMIT}`),
     db.execute<{ kind: NoteKind; status: string; hris_status: string | null; pre: boolean; pay: PayState; n: number }>(sql`
@@ -151,7 +155,7 @@ export async function deliveryNotesScreen(actor: Actor | null, filter: NotesFilt
         ${payJoin}
         where s.trx_on >= ${from}::date group by 1, 2, 3, 4, 5
       union all
-      select 'TRANSFER' as kind, p.status, dn.status as hris_status, ${transferPre} as pre, 'NONE' as pay, count(*)::int as n from logistics.pos_truck_transfers p
+      select 'TRANSFER' as kind, p.flow_status, dn.status as hris_status, ${transferPre} as pre, 'NONE' as pay, count(*)::int as n from logistics.pos_truck_transfers p
         left join logistics.delivery_notes dn on dn.kind = 'TRANSFER' and dn.doc_id = p.id
         where p.created_on >= ${from}::date group by 1, 2, 3, 4, 5`),
     db.execute<{ id: number; name: string }>(sql`
@@ -193,17 +197,17 @@ export async function deliveryNotesScreen(actor: Actor | null, filter: NotesFilt
         destination: s.customer_name ?? 'Pelanggan tidak ditemukan', customerId: s.customer_id == null ? null : Number(s.customer_id),
         routeId, route: routeId ? routeName.get(routeId) ?? null : null, amount: Number(s.payable_amount), revised: Number(s.revision) > 1,
         link: backofficeLink(base, 'SALE', { number: s.trx_number, id: Number(s.id) }), trip: tripOf(s), tomorrowCount: Number(s.tomorrow_count ?? 0),
-        ...eventOf(s, queue.status), load: null, paid: live ? paidFlag(s.pay, age, goLive.paidLateDays) : null,
+        ...eventOf(s, queue.status), load: null, kasirLate: false, paid: live ? paidFlag(s.pay, age, goLive.paidLateDays) : null,
       };
     }),
     ...transfers.map((t): NoteRow => {
-      const status = queueOf('TRANSFER', t.status, t.hris_status, { preLive: !!t.pre, checked: false, pay: 'NONE' })?.status ?? filter.tab;
+      const status = queueOf('TRANSFER', t.flow_status, t.hris_status, { preLive: !!t.pre, checked: false, pay: 'NONE' })?.status ?? filter.tab;
       return {
         key: `T${t.id}`, kind: 'TRANSFER', id: Number(t.id), number: t.ibt_number, on: t.created_on, age: ageDays(t.created_on, today),
         status, pendingVoid: false, originId: Number(t.source_branch_id), origin: t.source_branch_name,
         destination: t.destination_branch_name, customerId: null, routeId: null, route: null, amount: null, revised: false,
         link: backofficeLink(base, 'TRANSFER', { number: t.ibt_number, id: Number(t.id) }), trip: tripOf(t), tomorrowCount: Number(t.tomorrow_count ?? 0),
-        ...eventOf(t, status), load: null, paid: null,
+        ...eventOf(t, status), load: null, kasirLate: !!t.kasir_late, paid: null,
       };
     }),
   ];

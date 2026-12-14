@@ -242,7 +242,7 @@ async function pendingRows(noteId: number | null, executor: Executor = db) {
     left join logistics.delivery_note_events le on le.id = si.last_id
     left join logistics.trips lt on lt.id = le.trip_id
     where si.times > 0 and dn.status in ('WAITING', 'ON_TRIP')
-      and ((dn.kind = 'SALE' and s.status = 'COMPLETED') or (dn.kind = 'TRANSFER' and p.status = 'IN_TRANSIT'))
+      and ((dn.kind = 'SALE' and s.status = 'COMPLETED') or (dn.kind = 'TRANSFER' and p.flow_status in ('READY', 'IN_TRANSIT')))
       ${noteId != null ? sql`and dn.id = ${noteId}` : sql``}
     order by si.first_at`);
 }

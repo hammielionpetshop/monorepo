@@ -42,9 +42,30 @@ Keputusan owner 14 Des 2026. Dua tahap, satu tahap satu rilis.
 5. Nota lama yang sudah Terkirim tidak lagi ada di daftar.
 6. Baca Panduan Siapkan Kiriman.
 
-## Tahap 2 — status PO mengikuti driver (belum dikerjakan)
+## Tahap 2 — status PO mengikuti driver (branch `feat/internal-order-driver-status`)
 
-- Surat Jalan dan trip menerima PO Internal yang notanya sudah jadi, sebelum Dalam perjalanan.
-- Ambil barang (atau Berangkat untuk Gudang) mengubah PO menjadi Dalam perjalanan lewat pintu internal Back Office, memakai logika Kirim yang sudah ada (`qty_shipped` dari nota). HRIS tetap tidak menulis ke kasir.
-- Kondisi yang wajib ditangani: driver lupa atau HP mati (Kepala Toko/Kepala Gudang mengubah manual dengan alasan); pintu Back Office gagal (dicoba ulang, driver tidak tertahan); nota dibatalkan sesudah dimuat; Kirim Besok/Gagal; toko menerima sebelum driver menekan Terkirim; Ambil sendiri tetap lewat tombol Kirim kasir; PO yang sedang berjalan saat rilis selesai dengan cara lama.
-- Stok dan utang tidak berubah waktunya: pengirim berkurang saat nota dibuat, penerima bertambah saat Terima.
+Berlaku hanya untuk PO Internal yang sudah jadi nota dan cara kirimnya truk Gudang. Stok dan utang tidak berubah waktunya: pengirim berkurang saat nota dibuat, penerima bertambah saat Terima.
+
+**Alur**
+- `logistics.pos_truck_transfers.flow_status` = `READY` sejak notanya jadi; Surat Jalan dan trip menerimanya sebelum Dalam perjalanan. Belum ada nota = `NOT_READY`, tidak bisa masuk trip.
+- `logistics.bo_transfer_departures` berisi PO yang barangnya sudah dibawa tetapi belum Dalam perjalanan: Ambil barang selesai, atau trip Berangkat untuk asal yang tidak punya langkah Ambil barang (Gudang). Hanya kejadian sesudah nota yang sekarang dibuat yang dihitung.
+- Sesudah Ambil barang, Berangkat, atau kantor menambah nota ke trip berjalan, HRIS memanggil `POST /api/internal/hris/transfer-departed`. Back Office memeriksa sendiri ke view itu, lalu memakai logika Kirim yang sama (`qty_shipped` dari nota). HRIS tidak menulis ke kasir.
+
+**Kondisi tak terduga**
+- Pintu Back Office gagal: langkah driver tetap tersimpan; pekerjaan `logistics-kasir-check` mencoba lagi tiap 10 menit; Surat Jalan bertanda "Status di kasir menyusul".
+- Driver lupa atau HP mati: POS Kasir › PO Internal › "Barang sudah dibawa, driver lupa" (izin `internal_transfer.approve`: Kepala Toko, GM, Owner) atau Back Office › PO Internal › Kirim, keduanya wajib alasan 5 huruf dan tercatat `IBT_SHIPPED_MANUAL`. Dari driver tercatat `IBT_SHIPPED_BY_DRIVER`.
+- Nota dibatalkan sesudah dimuat: trip menandai batal; nota baru tidak mewarisi Ambil barang yang lama.
+- Kirim Besok/Gagal: status tetap Dalam perjalanan karena barang sudah keluar dari cabang pengirim; surat jalannya mengikuti alur tertunda yang sudah ada.
+- Toko menekan Terima sebelum driver menekan Terkirim: Terima tetap berlaku; surat jalan menjadi Diterima.
+- Ambil sendiri tetap lewat tombol Kirim kasir. PO yang sudah Dalam perjalanan saat rilis selesai dengan cara lama; PO truk yang notanya sudah jadi tetapi belum dikirim mengikuti driver.
+
+**Panduan yang diubah**: Siapkan Kiriman (langkah kasir menekan Kirim diganti status mengikuti driver, Terima, dan driver lupa) dan Trip Saya (Ambil barang/Berangkat mengubah status PO).
+
+**Uji owner**
+1. Buat PO Internal ke Toko Pusat, proses jadi nota, pilih Dikirim truk Gudang. PO langsung ada di Surat Jalan; statusnya belum Dalam Pengiriman.
+2. Masukkan ke trip, Berangkat, lalu selesaikan Ambil barang di HP driver. Status PO menjadi Dalam Pengiriman.
+3. Ulangi dengan asal Gudang: status berubah saat Berangkat.
+4. Driver lupa: login Kepala Toko, POS Kasir › PO Internal, tandai sudah dibawa dengan alasan; cek Audit Log. Login kasir biasa: tombolnya tidak ada.
+5. Ambil sendiri: tombol Konfirmasi Pengiriman tetap bekerja seperti dulu.
+6. Toko tujuan menghitung dan menekan Terima; stok bertambah saat itu.
+7. Baca Panduan Siapkan Kiriman dan Trip Saya.

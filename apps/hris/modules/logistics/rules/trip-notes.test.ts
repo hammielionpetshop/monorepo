@@ -42,6 +42,8 @@ describe('berubah di kasir sesudah masuk trip', () => {
     expect(kasirChange({ amount: 100, revision: 1 }, { amount: 100, revision: 2, status: 'COMPLETED' })).toEqual({ kind: 'changed', from: 100, to: 100 });
     expect(kasirChange({ amount: 100, revision: 1 }, { amount: 100, revision: 1, status: 'COMPLETED' })).toBeNull();
     expect(kasirChange({ amount: null, revision: null }, { amount: null, revision: null, status: 'IN_TRANSIT' })).toBeNull();
+    expect(kasirChange({ amount: null, revision: null }, { amount: null, revision: null, status: 'READY' })).toBeNull();
+    expect(kasirChange({ amount: null, revision: null }, { amount: null, revision: null, status: 'NOT_READY' })).toEqual({ kind: 'cancelled', pending: false });
     expect(kasirChange({ amount: null, revision: null }, { amount: null, revision: null, status: 'CANCELLED' })).toEqual({ kind: 'cancelled', pending: false });
   });
 });

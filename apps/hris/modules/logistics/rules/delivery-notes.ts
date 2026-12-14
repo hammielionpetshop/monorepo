@@ -27,9 +27,14 @@ export function saleQueueStatus(status: string): { status: QueueStatus; pendingV
   return { status: 'WAITING', pendingVoid: false };
 }
 
-/** PO Internal truk: dalam perjalanan = menunggu; sudah diterima cabang tujuan; batal. Status lain tidak masuk antrean. */
+/**
+ * PO Internal truk (`flow_status` view pos_truck_transfers, migrasi 0035). READY = notanya sudah jadi, barang masih di cabang
+ * pengirim; IN_TRANSIT = sudah dibawa. Keduanya masuk antrean; tab-nya ditentukan status HRIS. NOT_READY tidak masuk antrean.
+ */
+export const TRANSFER_QUEUE_STATUSES = ['READY', 'IN_TRANSIT'];
+
 export function transferQueueStatus(status: string): QueueStatus | null {
-  if (status === 'IN_TRANSIT') return 'WAITING';
+  if (TRANSFER_QUEUE_STATUSES.includes(status)) return 'WAITING';
   if (status === 'PARTIALLY_RECEIVED' || status === 'FULLY_RECEIVED') return 'RECEIVED';
   if (status === 'CANCELLED') return 'CANCELLED';
   return null;

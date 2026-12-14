@@ -8,13 +8,13 @@ describe('aturan Surat Jalan LT1a', () => {
     expect(saleQueueStatus('PENDING_VOID')).toEqual({ status: 'CANCELLED', pendingVoid: true });
   });
 
-  it('status PO Internal truk dari kasir; yang belum dikirim tidak masuk', () => {
+  it('status PO Internal truk dari kasir; nota sudah jadi = menunggu, belum ada nota tidak masuk', () => {
+    expect(transferQueueStatus('READY')).toBe('WAITING');
     expect(transferQueueStatus('IN_TRANSIT')).toBe('WAITING');
     expect(transferQueueStatus('PARTIALLY_RECEIVED')).toBe('RECEIVED');
     expect(transferQueueStatus('FULLY_RECEIVED')).toBe('RECEIVED');
     expect(transferQueueStatus('CANCELLED')).toBe('CANCELLED');
-    expect(transferQueueStatus('APPROVED')).toBeNull();
-    expect(transferQueueStatus('DRAFT')).toBeNull();
+    expect(transferQueueStatus('NOT_READY')).toBeNull();
   });
 
   it('tab dari status kasir + HRIS (LT1b-2a): batal kasir dan diterima cabang menang', () => {
@@ -26,7 +26,8 @@ describe('aturan Surat Jalan LT1a', () => {
     expect(queueOf('SALE', 'VOIDED', 'DELIVERED')).toEqual({ status: 'CANCELLED', pendingVoid: false });
     expect(queueOf('TRANSFER', 'FULLY_RECEIVED', 'DELIVERED')?.status).toBe('RECEIVED');
     expect(queueOf('TRANSFER', 'IN_TRANSIT', 'DELIVERED')?.status).toBe('DELIVERED');
-    expect(queueOf('TRANSFER', 'APPROVED', null)).toBeNull();
+    expect(queueOf('TRANSFER', 'READY', 'ON_TRIP')?.status).toBe('ON_TRIP');
+    expect(queueOf('TRANSFER', 'NOT_READY', 'ON_TRIP')).toBeNull();
   });
 
   it('umur hari kalender, tidak negatif', () => {

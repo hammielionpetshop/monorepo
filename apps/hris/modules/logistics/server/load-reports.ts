@@ -120,8 +120,8 @@ export type CandidateNote = {
   courier: boolean;
   /** Pelaku boleh Mulai siapkan nota ini: karyawan cabangnya (penempatan/Perbantuan), Truk maupun kurir cabang. */
   canStart: boolean;
-  /** Nota pesanan cabang lain: nomor PO Internal dan apakah kasir sudah menekan Kirim (syarat masuk Surat Jalan). */
-  internal: { number: string; shipped: boolean } | null;
+  /** Nota pesanan cabang lain: nomor PO Internal-nya. */
+  internal: { number: string } | null;
 };
 
 /** Nota yang ikut daftar: Truk (`truck`) dan/atau kurir cabang (`courier`); `canStart` = pelaku karyawan cabang itu. */
@@ -134,7 +134,7 @@ const scopeSql = (scope: WaitingScope) => sql`(
 /**
  * Barang nota `s` sudah tidak di tempat asalnya, jadi tidak perlu disiapkan lagi (owner 14 Des 2026). Status surat jalan
  * ON_TRIP saja tidak cukup karena sudah terpasang sejak trip masih Draft. Yang dihitung:
- * - awak selesai Ambil barang (LOADED), atau nota asal Gudang di trip yang sudah Berangkat (Gudang tanpa langkah ambil);
+ * - awak selesai Ambil barang (LOADED) sesudah nota ini dibuat (pesanan yang diproses ulang punya nota baru), atau nota asal Gudang di trip yang sudah Berangkat (Gudang tanpa langkah ambil);
  * - surat jalan sudah Terkirim / Perlu keputusan / Batal kirim;
  * - PO Internal sudah diterima toko atau dibatalkan, walau awak lupa menekan tombol;
  * - nota kurir cabang sedang dibawa atau sudah Terkirim di Antar Sendiri.
@@ -145,8 +145,8 @@ const goneSql = sql`(
   or exists (
     select 1 from logistics.delivery_notes dn
     where ((dn.kind = 'SALE' and dn.doc_id = s.id) or (dn.kind = 'TRANSFER' and dn.doc_id = s.transfer_id))
-      and (dn.status in ('DELIVERED', 'NEEDS_DECISION', 'DROPPED')
-        or exists (select 1 from logistics.delivery_note_events e where e.note_id = dn.id and e.kind = 'LOADED')
+      and (dn.status in ('DELIVERED', 'NEEDS_DECISION', 'CANCELLED')
+        or exists (select 1 from logistics.delivery_note_events e where e.note_id = dn.id and e.kind = 'LOADED' and e.at >= s.created_at)
         or (dn.origin_branch_id = (select g.kasir_branch_id from logistics.config c join hris.branches g on g.id = c.garage_branch_id where c.id = 1)
           and exists (
             select 1 from logistics.trip_visit_notes l join logistics.trip_visits v on v.id = l.visit_id join logistics.trips t on t.id = v.trip_id
@@ -157,10 +157,10 @@ async function waitingNotes(kasirBranchId: number, from: IsoDate, scope: Waiting
   const q = likeOf(filter.q);
   const rows = await db.execute<{
     id: number; trx_number: string; customer_id: number; name: string; payable_amount: number; trx_on: string; created_at: Date;
-    delivery_method: string | null; transfer_number: string | null; transfer_status: string | null;
+    delivery_method: string | null; transfer_number: string | null;
   }>(sql`
     select s.id, s.trx_number, s.customer_id, c.name, s.payable_amount, s.trx_on::text as trx_on, s.created_at, s.delivery_method,
-      s.transfer_number, s.transfer_status
+      s.transfer_number
     from logistics.pos_branch_sales s
     join logistics.pos_customers c on c.id = s.customer_id
     where s.branch_id = ${kasirBranchId} and s.trx_on >= ${from}::date and s.status not in ('VOIDED', 'PENDING_VOID')
@@ -173,7 +173,7 @@ async function waitingNotes(kasirBranchId: number, from: IsoDate, scope: Waiting
   return rows.map((r): CandidateNote => ({
     transactionId: Number(r.id), trxNumber: r.trx_number, customerId: Number(r.customer_id), store: r.name, amount: Number(r.payable_amount),
     trxOn: r.trx_on, at: wibClock(new Date(r.created_at)), courier: r.delivery_method === COURIER_DELIVERY_METHOD, canStart: scope.canStart,
-    internal: r.transfer_number ? { number: r.transfer_number, shipped: r.transfer_status === 'IN_TRANSIT' } : null,
+    internal: r.transfer_number ? { number: r.transfer_number } : null,
   }));
 }
 
