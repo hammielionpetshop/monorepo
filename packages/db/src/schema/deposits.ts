@@ -229,8 +229,11 @@ export const driverMoneyReceipts = petshop.table('driver_money_receipts', {
   cancelledBy: integer('cancelled_by').references(() => users.id),
   cancelledAt: timestamp('cancelled_at'),
   cancelReason: varchar('cancel_reason', { length: 255 }),
+  /** Pengganti penerimaan ini (batal satu toko): nota yang tetap benar pindah ke sini; tanggal, penerima, Tempat Uang sama. */
+  replacesReceiptId: integer('replaces_receipt_id').references((): AnyPgColumn => driverMoneyReceipts.id),
 }, (t) => [
-  uniqueIndex('uq_driver_money_receipts_trip_active').on(t.source, t.tripId).where(sql`${t.status} = 'ACTIVE' AND ${t.kind} = 'CASH'`),
+  uniqueIndex('uq_driver_money_receipts_replaces').on(t.replacesReceiptId),
+  index('idx_driver_money_receipts_trip').on(t.source, t.tripId),
   uniqueIndex('uq_driver_money_receipts_transfer_active').on(t.source, t.paymentId).where(sql`${t.status} = 'ACTIVE' AND ${t.kind} = 'TRANSFER'`),
   index('idx_driver_money_receipts_received_on').on(t.receivedOn),
 ]);
@@ -258,5 +261,5 @@ export const driverMoneyReceiptLines = petshop.table('driver_money_receipt_lines
 }, (t) => [
   index('idx_driver_money_receipt_lines_receipt').on(t.receiptId),
   uniqueIndex('uq_driver_money_receipt_lines_active').on(t.source, t.paymentId, t.transactionId).where(sql`${t.releasedAt} IS NULL`),
-  uniqueIndex('uq_driver_money_receipt_lines_debt_payment').on(t.debtPaymentId),
+  uniqueIndex('uq_driver_money_receipt_lines_debt_payment_active').on(t.debtPaymentId).where(sql`${t.releasedAt} IS NULL`),
 ]);

@@ -666,6 +666,13 @@
       "when": 1797500003000,
       "tag": "0094_close_fuel_cash_category",
       "breakpoints": true
+    },
+    {
+      "idx": 95,
+      "version": "7",
+      "when": 1797500004000,
+      "tag": "0095_driver_money_partial_cancel",
+      "breakpoints": true
     }
   ]
 }
