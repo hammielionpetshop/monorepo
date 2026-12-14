@@ -120,6 +120,8 @@ export type CandidateNote = {
   courier: boolean;
   /** Pelaku boleh Mulai siapkan nota ini: karyawan cabangnya (penempatan/Perbantuan), Truk maupun kurir cabang. */
   canStart: boolean;
+  /** Nota pesanan cabang lain: nomor PO Internal-nya. */
+  internal: { number: string } | null;
 };
 
 /** Nota yang ikut daftar: Truk (`truck`) dan/atau kurir cabang (`courier`); `canStart` = pelaku karyawan cabang itu. */
@@ -129,25 +131,49 @@ const scopeSql = (scope: WaitingScope) => sql`(
   ${scope.truck ? sql`s.delivery_method = ${PREP_DELIVERY_METHOD}` : sql`false`}
   or ${scope.courier ? sql`s.delivery_method = ${COURIER_DELIVERY_METHOD}` : sql`false`})`;
 
-/** Nota cabang ini sejak tanggal mulai yang belum disiapkan (tidak batal, belum dipakai kiriman lain yang berlaku). */
+/**
+ * Barang nota `s` sudah tidak di tempat asalnya, jadi tidak perlu disiapkan lagi (owner 14 Des 2026). Status surat jalan
+ * ON_TRIP saja tidak cukup karena sudah terpasang sejak trip masih Draft. Yang dihitung:
+ * - awak selesai Ambil barang (LOADED) sesudah nota ini dibuat (pesanan yang diproses ulang punya nota baru), atau nota asal Gudang di trip yang sudah Berangkat (Gudang tanpa langkah ambil);
+ * - surat jalan sudah Terkirim / Perlu keputusan / Batal kirim;
+ * - PO Internal sudah diterima toko atau dibatalkan, walau awak lupa menekan tombol;
+ * - nota kurir cabang sedang dibawa atau sudah Terkirim di Antar Sendiri.
+ */
+const goneSql = sql`(
+  coalesce(s.transfer_status, '') in ('PARTIALLY_RECEIVED', 'FULLY_RECEIVED', 'CANCELLED')
+  or exists (select 1 from logistics.self_trip_stops x where x.transaction_id = s.id and x.status in ('OPEN', 'DELIVERED'))
+  or exists (
+    select 1 from logistics.delivery_notes dn
+    where ((dn.kind = 'SALE' and dn.doc_id = s.id) or (dn.kind = 'TRANSFER' and dn.doc_id = s.transfer_id))
+      and (dn.status in ('DELIVERED', 'NEEDS_DECISION', 'CANCELLED')
+        or exists (select 1 from logistics.delivery_note_events e where e.note_id = dn.id and e.kind = 'LOADED' and e.at >= s.created_at)
+        or (dn.origin_branch_id = (select g.kasir_branch_id from logistics.config c join hris.branches g on g.id = c.garage_branch_id where c.id = 1)
+          and exists (
+            select 1 from logistics.trip_visit_notes l join logistics.trip_visits v on v.id = l.visit_id join logistics.trips t on t.id = v.trip_id
+            where l.note_id = dn.id and t.departed_at is not null and (l.ended_at is null or l.ended_at >= t.departed_at))))))`;
+
+/** Nota cabang ini sejak tanggal mulai yang belum disiapkan (tidak batal, belum dibawa, belum dipakai kiriman lain yang berlaku). */
 async function waitingNotes(kasirBranchId: number, from: IsoDate, scope: WaitingScope, filter: { q?: string | null; customerId?: number | null; limit?: number } = {}) {
   const q = likeOf(filter.q);
   const rows = await db.execute<{
     id: number; trx_number: string; customer_id: number; name: string; payable_amount: number; trx_on: string; created_at: Date;
-    delivery_method: string | null;
+    delivery_method: string | null; transfer_number: string | null;
   }>(sql`
-    select s.id, s.trx_number, s.customer_id, c.name, s.payable_amount, s.trx_on::text as trx_on, s.created_at, s.delivery_method
+    select s.id, s.trx_number, s.customer_id, c.name, s.payable_amount, s.trx_on::text as trx_on, s.created_at, s.delivery_method,
+      s.transfer_number
     from logistics.pos_branch_sales s
     join logistics.pos_customers c on c.id = s.customer_id
     where s.branch_id = ${kasirBranchId} and s.trx_on >= ${from}::date and s.status not in ('VOIDED', 'PENDING_VOID')
       and ${scopeSql(scope)}
       and not exists (select 1 from logistics.load_report_notes n where n.transaction_id = s.id and n.released_at is null)
+      and not ${goneSql}
       ${filter.customerId ? sql`and s.customer_id = ${filter.customerId}` : sql``}
       ${q ? sql`and (s.trx_number ilike ${q} or c.name ilike ${q})` : sql``}
     order by s.created_at asc, s.id asc limit ${filter.limit ?? 300}`);
   return rows.map((r): CandidateNote => ({
     transactionId: Number(r.id), trxNumber: r.trx_number, customerId: Number(r.customer_id), store: r.name, amount: Number(r.payable_amount),
     trxOn: r.trx_on, at: wibClock(new Date(r.created_at)), courier: r.delivery_method === COURIER_DELIVERY_METHOD, canStart: scope.canStart,
+    internal: r.transfer_number ? { number: r.transfer_number } : null,
   }));
 }
 
@@ -179,9 +205,9 @@ async function checkedSales(tx: Executor, transactionIds: number[], kasirBranchI
   const unique = [...new Set(transactionIds)];
   const rows = await tx.execute<{
     id: number; trx_number: string; branch_id: number; customer_id: number | null; payable_amount: number; status: string; trx_on: string;
-    delivery_method: string | null;
+    delivery_method: string | null; gone: boolean;
   }>(sql`
-    select s.id, s.trx_number, s.branch_id, s.customer_id, s.payable_amount, s.status, s.trx_on::text as trx_on, s.delivery_method
+    select s.id, s.trx_number, s.branch_id, s.customer_id, s.payable_amount, s.status, s.trx_on::text as trx_on, s.delivery_method, ${goneSql} as gone
     from logistics.pos_branch_sales s
     where s.id in (${ids(unique)})`);
   if (rows.length !== unique.length) return { ok: false as const, error: 'Ada nota yang tidak ditemukan di kasir (nota tanpa pelanggan tidak bisa dipakai).' };
@@ -191,6 +217,7 @@ async function checkedSales(tx: Executor, transactionIds: number[], kasirBranchI
       trxNumber: r.trx_number, customerId: r.customer_id, status: r.status, trxOn: r.trx_on, kasirBranchId: Number(r.branch_id), deliveryMethod: r.delivery_method,
     }, kasirBranchId, from);
     if (problem) return { ok: false as const, error: problem };
+    if (r.gone) return { ok: false as const, error: `Nota ${r.trx_number} sudah dibawa atau sudah terkirim, tidak perlu disiapkan lagi. Muat ulang daftar.` };
   }
   return {
     ok: true as const,
@@ -600,8 +627,8 @@ export async function loadReportDetail(actor: Actor | null, reportId: number) {
   const accountName = await accountNames([report.doneByAccountId, report.cancelledByAccountId].filter((v): v is number => v != null));
   const stamp = (at: Date | null) => (at ? `${wibDate(at)} ${wibClock(at)}` : null);
   const sales = notes.length
-    ? await db.execute<{ id: number; payable_amount: number; status: string; delivery_method: string | null }>(sql`
-      select id, payable_amount, status, delivery_method from logistics.pos_branch_sales where id in (${ids(notes.map((n) => n.transactionId))})`)
+    ? await db.execute<{ id: number; payable_amount: number; status: string; delivery_method: string | null; transfer_number: string | null }>(sql`
+      select id, payable_amount, status, delivery_method, transfer_number from logistics.pos_branch_sales where id in (${ids(notes.map((n) => n.transactionId))})`)
     : [];
   const sale = new Map(sales.map((s) => [Number(s.id), s]));
   const status = report.status as LoadReportStatus;
@@ -636,6 +663,8 @@ export async function loadReportDetail(actor: Actor | null, reportId: number) {
       const now = sale.get(n.transactionId);
       return {
         id: n.id, trxNumber: n.trxNumber, amount: n.amount, kasirAmount: now ? Number(now.payable_amount) : null,
+        /** Nomor PO Internal bila nota ini pesanan cabang lain. */
+        internal: now?.transfer_number ?? null,
         voided: now ? now.status === 'VOIDED' || now.status === 'PENDING_VOID' : false,
         // Cara kirim diubah di kasir sesudah disiapkan (Truk ↔ kurir cabang ↔ lainnya): diberi tanda.
         notTruck: now ? now.delivery_method !== (courier ? COURIER_DELIVERY_METHOD : PREP_DELIVERY_METHOD) : false,
@@ -672,9 +701,10 @@ export async function prepStates(notes: { transactionId: number; originBranchId:
   const enabled = new Set(enabledBranches.map((b) => b.kasirBranchId));
   const candidates = notes.filter((n) => enabled.has(n.originBranchId)).map((n) => n.transactionId);
   if (!candidates.length) return out;
-  const dated = await db.execute<{ id: number }>(sql`
-    select id from logistics.pos_branch_sales where id in (${ids(candidates)}) and trx_on >= ${start}::date`);
+  const dated = await db.execute<{ id: number; gone: boolean }>(sql`
+    select s.id, ${goneSql} as gone from logistics.pos_branch_sales s where s.id in (${ids(candidates)}) and s.trx_on >= ${start}::date`);
   const wanted = dated.map((d) => Number(d.id));
+  const gone = new Set(dated.filter((d) => d.gone).map((d) => Number(d.id)));
   if (!wanted.length) return out;
   const [rows, people, places] = await Promise.all([
     db.execute<{ transaction_id: number; report_id: number; status: string; holder_employee_id: number | null; help_from: number | null; no_photo: boolean; photos: number }>(sql`
@@ -688,7 +718,8 @@ export async function prepStates(notes: { transactionId: number; originBranchId:
   ]);
   for (const id of wanted) {
     const row = rows.find((r) => Number(r.transaction_id) === id);
-    if (!row) out.set(id, { state: 'WAITING' });
+    // Barang yang sudah dibawa tanpa disiapkan di sistem tidak lagi bertanda "Belum disiapkan".
+    if (!row) { if (!gone.has(id)) out.set(id, { state: 'WAITING' }); }
     else if (row.status === 'DONE') out.set(id, { state: 'READY', reportId: Number(row.report_id), photos: Number(row.photos), noPhoto: row.no_photo });
     else {
       out.set(id, {
@@ -699,6 +730,19 @@ export async function prepStates(notes: { transactionId: number; originBranchId:
     }
   }
   return out;
+}
+
+/** Status Siapkan Kiriman untuk PO Internal di Surat Jalan dan trip, dibaca dari nota hasil PO itu. Kunci hasil = id PO Internal. */
+export async function transferPrepStates(transferIds: number[]): Promise<Map<number, PrepState>> {
+  if (!transferIds.length) return new Map();
+  const rows = await db.execute<{ id: number; transfer_id: number; branch_id: number }>(sql`
+    select id, transfer_id, branch_id from logistics.pos_branch_sales
+    where transfer_id in (${ids(transferIds)}) and delivery_method = ${PREP_DELIVERY_METHOD}`);
+  const states = await prepStates(rows.map((r) => ({ transactionId: Number(r.id), originBranchId: Number(r.branch_id) })));
+  return new Map(rows.flatMap((r) => {
+    const state = states.get(Number(r.id));
+    return state ? [[Number(r.transfer_id), state] as const] : [];
+  }));
 }
 
 /**

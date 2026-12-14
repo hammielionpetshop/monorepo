@@ -3,7 +3,7 @@ import { deliveryNoteEvents, deliveryNotes, tripPhotos, tripPickups, trips, trip
 import { db } from '@/lib/db';
 import { can, type Actor, type ServiceResult, type Tx } from '@/modules/access';
 import { settingOn } from '@/modules/settings';
-import { ageDays, backofficeLink, compareQueue, type NoteKind } from '../rules/delivery-notes';
+import { TRANSFER_QUEUE_STATUSES, ageDays, backofficeLink, compareQueue, type NoteKind } from '../rules/delivery-notes';
 import { reasonProblem, wibDate, type IsoDate } from '../rules/trip';
 import {
   MAX_NOTES_PER_TRIP, PICKUP_LABELS, VISIT_LABELS, VISIT_TONES, kasirChange, kasirChangeKey, noteKey, parseNoteKey, pickupOrigins, planVisits,
@@ -13,7 +13,7 @@ import { outsidePoint } from '../rules/store-points';
 import { FORBIDDEN, fail, peopleNames, type Executor } from './data';
 import { goLiveConfig, preLiveSql } from './go-live';
 import { pointsOf, type ApprovedPoint } from './store-points';
-import { prepStates } from './load-reports';
+import { prepStates, transferPrepStates } from './load-reports';
 import { prepSummary, type PrepState } from '../rules/load-reports';
 import { moneyPhotoIds, openVisitBills, visitMoneyView, type VisitPaymentView, type VisitReportView } from './store-payments';
 import { noteItemsOf } from './note-items';
@@ -45,7 +45,7 @@ type SaleRow = {
 };
 type TransferRow = {
   id: number; ibt_number: string; source_branch_id: number; source_branch_name: string; destination_branch_id: number;
-  destination_branch_name: string; status: string; created_on: string;
+  destination_branch_name: string; flow_status: string; created_on: string;
 };
 
 function fromSale(s: SaleRow): LiveNote {
@@ -59,8 +59,8 @@ function fromSale(s: SaleRow): LiveNote {
 
 function fromTransfer(t: TransferRow): LiveNote {
   return {
-    key: noteKey('TRANSFER', Number(t.id)), kind: 'TRANSFER', docId: Number(t.id), number: t.ibt_number, on: t.created_on, kasirStatus: t.status,
-    waiting: t.status === 'IN_TRANSIT', originBranchId: Number(t.source_branch_id), origin: t.source_branch_name, customerId: null,
+    key: noteKey('TRANSFER', Number(t.id)), kind: 'TRANSFER', docId: Number(t.id), number: t.ibt_number, on: t.created_on, kasirStatus: t.flow_status,
+    waiting: TRANSFER_QUEUE_STATUSES.includes(t.flow_status), originBranchId: Number(t.source_branch_id), origin: t.source_branch_name, customerId: null,
     destinationBranchId: Number(t.destination_branch_id), destination: t.destination_branch_name, amount: null, revision: null, routeId: null,
   };
 }
@@ -70,7 +70,7 @@ const SALE_COLUMNS = sql`s.id, s.trx_number, s.branch_id, s.branch_name, s.custo
 const SALE_FROM = sql`logistics.pos_truck_sales s left join logistics.pos_customers c on c.id = s.customer_id
   left join logistics.stores st on st.customer_id = s.customer_id`;
 const TRANSFER_COLUMNS = sql`t.id, t.ibt_number, t.source_branch_id, t.source_branch_name, t.destination_branch_id, t.destination_branch_name,
-  t.status, t.created_on::text as created_on`;
+  t.flow_status, t.created_on::text as created_on`;
 
 /** Dokumen kasir untuk kunci-kunci ini (apa pun statusnya). */
 export async function liveNotesFor(keys: NoteKey[], executor: Executor = db): Promise<Map<NoteKey, LiveNote>> {
@@ -97,7 +97,7 @@ export async function waitingNotes(limit = 300): Promise<LiveNote[]> {
       order by s.trx_on, s.trx_number limit ${limit}`),
     db.execute<TransferRow>(sql`select ${TRANSFER_COLUMNS} from logistics.pos_truck_transfers t
       left join logistics.delivery_notes dn on dn.kind = 'TRANSFER' and dn.doc_id = t.id
-      where t.created_on >= ${from}::date and t.status = 'IN_TRANSIT' and coalesce(dn.status, 'WAITING') = 'WAITING' and not ${preLiveSql(goLiveOn, sql`t.created_on`)}
+      where t.created_on >= ${from}::date and t.flow_status in ('READY', 'IN_TRANSIT') and coalesce(dn.status, 'WAITING') = 'WAITING' and not ${preLiveSql(goLiveOn, sql`t.created_on`)}
       order by t.created_on, t.ibt_number limit ${limit}`),
   ]);
   return [...sales.map(fromSale), ...transfers.map(fromTransfer)].sort(compareQueue);
@@ -445,7 +445,11 @@ export async function tripNotesView(tripId: number, executor: Executor = db): Pr
       select note_id, signature from logistics.kasir_changes where trip_id = ${tripId} and kept_at is not null and cleared_at is null`),
   ]);
   const kept = new Set(keptRows.map((r) => `${Number(r.note_id)}:${r.signature}`));
-  const loads = await prepStates(links.filter((l) => l.note.kind === 'SALE').map((l) => ({ transactionId: l.note.docId, originBranchId: l.note.originBranchId })));
+  const [saleLoads, transferLoads] = await Promise.all([
+    prepStates(links.filter((l) => l.note.kind === 'SALE').map((l) => ({ transactionId: l.note.docId, originBranchId: l.note.originBranchId }))),
+    transferPrepStates(links.filter((l) => l.note.kind === 'TRANSFER').map((l) => l.note.docId)),
+  ]);
+  const loadOf: LoadOf = (note) => (note.kind === 'SALE' ? saleLoads : transferLoads).get(note.docId) ?? null;
   const customerIds = [...new Set(visits.map((v) => v.customerId).filter((id): id is number => id != null))];
   const storeVisitIds = visits.filter((v) => v.customerId != null).map((v) => v.id);
   // Isi nota untuk pilih barang laporan masalah: sesudah Terkirim, dan juga selagi terbuka untuk langkah "Ada masalah?" di
@@ -484,7 +488,7 @@ export async function tripNotesView(tripId: number, executor: Executor = db): Pr
           origin: doc?.origin ?? '-', amount: doc?.amount ?? null,
           change, kept: !!sign && kept.has(`${l.note.id}:${sign.signature}`),
           tomorrowCount: l.note.tomorrowCount, link: backofficeLink(base, l.note.kind as NoteKind, { number: l.note.number, id: l.note.docId }),
-          load: l.note.kind === 'SALE' ? loads.get(l.note.docId) ?? null : null,
+          load: loadOf(l.note),
         };
       });
       const waits = v.status === 'OPEN'
@@ -513,20 +517,23 @@ export async function tripNotesView(tripId: number, executor: Executor = db): Pr
         items: reportable.has(v.id) ? noteItems.filter((i) => mine.some((l) => l.note.kind === i.kind && l.note.docId === i.docId)) : [],
       };
     }),
-    pickups: pickups.map((p) => pickupView(p, tripId, links, loads, destinationOf, extraPhotos)),
+    pickups: pickups.map((p) => pickupView(p, tripId, links, loadOf, destinationOf, extraPhotos)),
     returns,
   };
 }
 
 /** Satu tempat ambil barang (cabang asal) di trip, dengan status Siapkan Kiriman tiap notanya (Tahap 3). */
+/** Status Siapkan Kiriman sebuah surat jalan (nota kasir atau PO Internal). */
+type LoadOf = (note: Pick<typeof deliveryNotes.$inferSelect, 'kind' | 'docId'>) => PrepState | null;
+
 function pickupView(
   p: typeof tripPickups.$inferSelect, tripId: number,
-  links: { visitId: number; active: boolean; note: typeof deliveryNotes.$inferSelect }[], loads: Map<number, PrepState>,
+  links: { visitId: number; active: boolean; note: typeof deliveryNotes.$inferSelect }[], loadOf: LoadOf,
   destinationOf: Map<number, string>, extraPhotos: Awaited<ReturnType<typeof tripPhotoRows>>,
 ): TripPickupView {
   const mine = links.filter((l) => l.active && l.note.originBranchId === p.originBranchId);
   const notes = [...new Map(mine.map((l) => [l.note.id, {
-    number: l.note.number, destination: destinationOf.get(l.visitId) ?? '-', prep: l.note.kind === 'SALE' ? loads.get(l.note.docId) ?? null : null,
+    number: l.note.number, destination: destinationOf.get(l.visitId) ?? '-', prep: loadOf(l.note),
   }])).entries()].map(([id, n]) => ({ id, ...n })).sort((a, b) => a.destination.localeCompare(b.destination) || a.number.localeCompare(b.number));
   return {
       id: p.id, origin: p.originName, status: p.status as PickupStatus, statusLabel: PICKUP_LABELS[p.status as PickupStatus], reason: p.reason,

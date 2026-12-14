@@ -1,4 +1,4 @@
-import { NextResponse } from 'next/server';
+import { NextResponse, after } from 'next/server';
 import { z } from 'zod';
 import { checkMutation, currentHrisSession } from '@/lib/auth';
 import { actorForSession } from '@/lib/authz';
@@ -8,7 +8,7 @@ import {
   assignReturnPickup, cancelReturnPickup, createReturnPickup, releaseReturnPickup,
   checkDeposit, recordDeposit, voidDeposit, keepDroppedNote,
   checkCutoverNotes, setGoLive, undoCutover, readTripMessages, sendTripMessage, checkWayOut, recordWayOut, setTrialMode,
-  headTo,
+  headTo, reportDepartures,
 } from '@/modules/logistics';
 import { valueTripWagesAfter } from '@/lib/trip-wage-sync';
 
@@ -155,6 +155,8 @@ export async function POST(req: Request) {
       case 'check_way_out': return checkWayOut(actor, body.id, body.note ?? null);
     }
   })();
+  // Surat jalan Gudang yang ditambahkan ke trip berjalan = sudah di mobil (alur internal tahap 2).
+  if (result.ok && body.action === 'add_running_notes') after(() => reportDepartures(body.tripId));
   if (result.ok && actor) {
     // Upah ritase dinilai sesudah ritase tangan atau batal ritase (spec L7 §3.2, §3.3); trip Selesai lewat /upload.
     if (body.action === 'cancel_wage') await valueTripWagesAfter({ ids: [body.wageId] }, actor.accountId);

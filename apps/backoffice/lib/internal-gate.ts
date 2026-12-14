@@ -79,6 +79,15 @@ export async function authorizeInternalHrisAccount(req: Request): Promise<NextRe
   return { accountId: session.accountId };
 }
 
+/**
+ * Pagar pintu internal untuk pekerjaan mesin HRIS yang tidak punya pelaku (pemeriksa berkala). Lapisan layanannya sama;
+ * mengembalikan null bila boleh. Kunci layanan bukan bukti hak, jadi rute pemakainya WAJIB membuktikan sendiri isi
+ * permintaannya dari database sebelum mengubah apa pun.
+ */
+export function authorizeInternalService(req: Request): NextResponse | null {
+  return serviceLayerOpen(req) ? null : new NextResponse(null, { status: 404 });
+}
+
 /** Pagar pintu provisioning: hanya Owner/GM. */
 export async function authorizeInternalRequest(req: Request): Promise<NextResponse | Actor> {
   const actor = await authorizeInternalActor(req);

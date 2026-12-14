@@ -228,6 +228,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
       requestedByName: transfer.requestedByName,
       convertedTransactionId: transfer.convertedTransactionId,
       deliveryMethod: transfer.deliveryMethod,
+      canShipManual: hasPermission(payload, 'internal_transfer.approve'),
       notes: transfer.notes,
       createdAt: transfer.createdAt,
       items,

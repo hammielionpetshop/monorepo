@@ -312,4 +312,91 @@ describe.skipIf(!ADMIN_URL)('Siapkan Kiriman', () => {
     expect(await prepAttention(await actorOf(ids.owner))).toBeNull();
     expect(await prepAttention(await actorOf(ids.gk2))).toBeNull();
   });
+
+  describe('Alur internal tahap 1 (owner 14 Des 2026)', () => {
+    const at = '2026-12-12 03:00:00';
+    const transferSale = async (number: string, opts: { status?: string; method?: string; trxStatus?: string } = {}) => {
+      const [ibt] = await sql`insert into petshop.inter_branch_transfers (ibt_number, source_branch_id, destination_branch_id, status, delivery_method, created_at)
+        values (${`IBT-${number}`}, 2, 1, ${opts.status ?? 'APPROVED'}, ${opts.method ?? 'TRUCK'}, ${at}::text::timestamp) returning id`;
+      const [trx] = await sql`insert into petshop.transactions (trx_number, payable_amount, created_at, branch_id, customer_id, status, revision, source_ibt_id)
+        values (${`TRX-${number}`}, 90000, ${at}::text::timestamp, 2, ${pos.maju}, ${opts.trxStatus ?? 'COMPLETED'}, 1, ${ibt.id}) returning id`;
+      await sql`update petshop.inter_branch_transfers set converted_transaction_id = ${trx.id} where id = ${ibt.id}`;
+      return { ibt: Number(ibt.id), trx: Number(trx.id) };
+    };
+    const truckSale = async (number: string, branch = 2) => Number((await sql`
+      insert into petshop.transactions (trx_number, payable_amount, created_at, branch_id, customer_id, status, revision, delivery_method)
+      values (${number}, 90000, ${at}::text::timestamp, ${branch}, ${pos.maju}, 'COMPLETED', 1, 'TRUCK') returning id`)[0].id);
+    const deliveryNote = async (kind: 'SALE' | 'TRANSFER', docId: number, status: string, origin = 2) => Number((await sql`
+      insert into logistics.delivery_notes (kind, doc_id, number, origin_branch_id, customer_id, destination_branch_id, status)
+      values (${kind}, ${docId}, ${`N-${kind}-${docId}`}, ${origin}, ${kind === 'SALE' ? pos.maju : null}, ${kind === 'TRANSFER' ? 1 : null}, ${status}) returning id`)[0].id);
+    const waiting = async () => (await screen(ids.groomer))!.waiting;
+    const shown = async (trxNumber: string) => (await waiting()).some((n) => n.trxNumber === trxNumber);
+
+    it('PO Internal lewat truk masuk daftar sejak notanya dibuat; ambil sendiri, batal, dan sudah diterima tidak', async () => {
+      await transferSale('INT-A');
+      await transferSale('INT-B', { status: 'IN_TRANSIT' });
+      await transferSale('INT-AMBIL', { method: 'PICKUP' });
+      await transferSale('INT-VOID', { trxStatus: 'VOIDED' });
+      await transferSale('INT-TERIMA', { status: 'FULLY_RECEIVED' });
+      const rows = (await waiting()).filter((n) => n.internal);
+      expect(rows.map((n) => [n.trxNumber, n.internal])).toEqual([
+        ['TRX-INT-A', { number: 'IBT-INT-A' }], ['TRX-INT-B', { number: 'IBT-INT-B' }],
+      ]);
+      expect((await waiting()).filter((n) => !n.internal).every((n) => n.internal === null)).toBe(true);
+    });
+
+    it('PO Internal bisa disiapkan dan statusnya terbaca untuk Surat Jalan', async () => {
+      const { transferPrepStates } = await import('./load-reports');
+      const { ibt, trx } = await transferSale('INT-SIAP', { status: 'IN_TRANSIT' });
+      expect((await transferPrepStates([ibt])).get(ibt)).toEqual({ state: 'WAITING' });
+      const made = await lg.startPrep(await actorOf(ids.groomer), trx);
+      expect(made.ok).toBe(true);
+      expect((await transferPrepStates([ibt])).get(ibt)).toMatchObject({ state: 'PREPARING', holder: 'Groomer Pusat' });
+      const detail = await lg.loadReportDetail(await actorOf(ids.groomer), made.ok ? made.data.id : 0);
+      expect(detail!.notes[0]).toMatchObject({ internal: 'IBT-INT-SIAP', notTruck: false, voided: false });
+    });
+
+    it('masuk trip Draft tetap tampil; sesudah Ambil barang keluar, dan tetap keluar walau Kirim Besok', async () => {
+      const { prepStates } = await import('./load-reports');
+      const id = await truckSale('TRX-MUAT');
+      const note = await deliveryNote('SALE', id, 'ON_TRIP');
+      expect(await shown('TRX-MUAT')).toBe(true);
+      await sql`insert into logistics.delivery_note_events (note_id, kind) values (${note}, 'LOADED')`;
+      expect(await shown('TRX-MUAT')).toBe(false);
+      await sql`update logistics.delivery_notes set status = 'WAITING' where id = ${note}`;
+      expect(await shown('TRX-MUAT')).toBe(false);
+      expect((await prepStates([{ transactionId: id, originBranchId: 2 }])).has(id)).toBe(false);
+      expect(await lg.startPrep(await actorOf(ids.groomer), id)).toMatchObject({ ok: false, status: 400 });
+    });
+
+    it('surat jalan PO Internal yang Terkirim mengeluarkan notanya', async () => {
+      const { ibt } = await transferSale('INT-SAMPAI', { status: 'IN_TRANSIT' });
+      expect(await shown('TRX-INT-SAMPAI')).toBe(true);
+      await deliveryNote('TRANSFER', ibt, 'DELIVERED');
+      expect(await shown('TRX-INT-SAMPAI')).toBe(false);
+    });
+
+    it('pesanan yang diproses ulang sesudah dimuat: nota barunya masuk daftar lagi', async () => {
+      const { ibt } = await transferSale('INT-ULANG');
+      const note = await deliveryNote('TRANSFER', ibt, 'ON_TRIP');
+      await sql`insert into logistics.delivery_note_events (note_id, kind, at) values (${note}, 'LOADED', '2026-12-01T00:00:00Z')`;
+      expect(await shown('TRX-INT-ULANG')).toBe(true);
+    });
+
+    it('nota dari cabang garasi keluar saat trip Berangkat, bukan saat masih Draft', async () => {
+      // Toko Pusat dijadikan garasi sementara supaya daftarnya bisa dibaca (Gudang tidak menyalakan Siapkan Kiriman).
+      await sql`insert into logistics.config (id, garage_branch_id) values (1, ${tpBranch}) on conflict (id) do update set garage_branch_id = excluded.garage_branch_id`;
+      const note = await deliveryNote('SALE', await truckSale('TRX-GARASI'), 'ON_TRIP');
+      const [vehicle] = await sql`insert into logistics.vehicles (name, plate) values ('Mobil Uji', 'Z 1 UJI') returning id`;
+      const [route] = await sql`insert into logistics.routes (name, kind) values ('Rute Uji', 'DELIVERY') returning id`;
+      const [trip] = await sql`insert into logistics.trips (number, vehicle_id, route_id, created_by_account_id) values ('TR-UJI-1', ${vehicle.id}, ${route.id}, 1) returning id`;
+      const [visit] = await sql`insert into logistics.trip_visits (trip_id, customer_id, destination_name) values (${trip.id}, ${pos.maju}, 'Toko Maju') returning id`;
+      await sql`insert into logistics.trip_visit_notes (visit_id, note_id, added_by_account_id) values (${visit.id}, ${note}, 1)`;
+      expect(await shown('TRX-GARASI')).toBe(true);
+      const file = randomUUID();
+      await sql`insert into hris.files (id, mime, size_bytes, sha256, uploaded_by_account_id) values (${file}, 'image/jpeg', 10, 'x', 1)`;
+      await sql`update logistics.trips set status = 'RUNNING', trip_date = ${DAY}, departed_at = now(), departed_by_employee_id = ${ids.gk}, crew_photo_file_id = ${file} where id = ${trip.id}`;
+      expect(await shown('TRX-GARASI')).toBe(false);
+    });
+  });
 });

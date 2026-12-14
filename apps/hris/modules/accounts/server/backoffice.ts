@@ -83,6 +83,27 @@ export async function callBackofficeInternal<T>(path: string, body: FormData | u
   }
 }
 
+/**
+ * Pintu internal backoffice tanpa pelaku, untuk pekerjaan mesin (pemeriksa berkala tidak punya sesi). Hanya untuk pintu yang
+ * memeriksa sendiri kebenaran isinya di Back Office; kunci layanan saja bukan bukti hak.
+ */
+export async function callBackofficeService<T>(path: string, body: unknown): Promise<Called<T>> {
+  const base = process.env.BACKOFFICE_INTERNAL_URL;
+  const key = process.env.HRIS_INTERNAL_KEY;
+  if (!base || !key) return { ok: false, error: 'Sambungan ke kasir belum dikonfigurasi di server HRIS (BACKOFFICE_INTERNAL_URL, HRIS_INTERNAL_KEY).' };
+  try {
+    const res = await fetch(new URL(path, base), {
+      method: 'POST', headers: { 'content-type': 'application/json', 'x-internal-key': key }, body: JSON.stringify(body),
+      cache: 'no-store', signal: AbortSignal.timeout(10_000),
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok || !data) return { ok: false, error: data?.error ?? `Kasir menolak permintaan (${res.status}).` };
+    return { ok: true, data: data as T };
+  } catch {
+    return { ok: false, error: 'Kasir (backoffice) tidak dapat dihubungi.' };
+  }
+}
+
 function safeError(text: string): string {
   try {
     return JSON.parse(text).error ?? 'Data tidak ditemukan di backoffice.';

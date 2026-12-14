@@ -222,7 +222,7 @@ describe("PATCH internal-transfers ship — guard dobel-potong stok (G5)", () =>
     const updatedTables = setupShip({ convertedTransactionId: 900 });
     const { PATCH } = await import("./route");
 
-    const res = await PATCH(shipRequest({ action: "ship", deliveryMethod: "TRUCK", items: [{ itemId: 1, qty: 5 }] }), { params });
+    const res = await PATCH(shipRequest({ action: "ship", deliveryMethod: "TRUCK", reason: "HP driver mati", items: [{ itemId: 1, qty: 5 }] }), { params });
     const json = await res.json();
 
     expect(res.status).toBe(200);
@@ -251,7 +251,7 @@ describe("PATCH internal-transfers ship — guard dobel-potong stok (G5)", () =>
     setupShip({ convertedTransactionId: 900, soldItems: [] });
     const { PATCH } = await import("./route");
 
-    const res = await PATCH(shipRequest({ action: "ship", deliveryMethod: "TRUCK", items: [{ itemId: 1, qty: 5 }] }), { params });
+    const res = await PATCH(shipRequest({ action: "ship", deliveryMethod: "TRUCK", reason: "HP driver mati", items: [{ itemId: 1, qty: 5 }] }), { params });
     const json = await res.json();
 
     // totalShipped berakhir 0 untuk semua item -> ditolak dengan SEMUA_QTY_NOL
@@ -270,7 +270,7 @@ describe("PATCH internal-transfers ship — guard dobel-potong stok (G5)", () =>
     });
     const { PATCH } = await import("./route");
 
-    const res = await PATCH(shipRequest({ action: "ship", deliveryMethod: "TRUCK", items: [{ itemId: 1, qty: 0 }] }), { params });
+    const res = await PATCH(shipRequest({ action: "ship", deliveryMethod: "TRUCK", reason: "HP driver mati", items: [{ itemId: 1, qty: 0 }] }), { params });
     const json = await res.json();
 
     expect(res.status).toBe(200);

@@ -147,7 +147,18 @@ export function PrepScreen({ data, filter }: { data: Data; filter: Filter }) {
                             <NewBadge feature="fitur/siapkan-kiriman-kurir" />
                           </span>
                         )}
+                        {n.internal && (
+                          <span className="inline-flex items-center gap-1">
+                            <Badge tone="info">Pesanan internal</Badge>
+                            <NewBadge feature="fitur/siapkan-kiriman-internal" />
+                          </span>
+                        )}
                       </p>
+                      {n.internal && (
+                        <p className="text-sm text-ink-muted">
+                          PO Internal {n.internal.number}
+                        </p>
+                      )}
                       <p className="text-sm text-ink-muted">{n.trxNumber} · {n.trxOn} {n.at} · <span className="tabular-nums">{rupiah(n.amount)}</span></p>
                       <div className="flex flex-wrap gap-2">
                         {n.canStart && <Button className="min-h-12" disabled={busy} onClick={() => start(n)}>Mulai siapkan</Button>}
@@ -386,6 +397,7 @@ export function LoadReportDetailScreen({ report }: { report: Detail }) {
                 <b>{n.trxNumber}</b> · <span className="tabular-nums">{rupiah(n.amount)}</span>
                 {n.kasirAmount != null && n.kasirAmount !== n.amount && <> · <Badge tone="warn">kasir sekarang {rupiah(n.kasirAmount)}</Badge></>}
                 {n.voided && <> · <Badge tone="danger">batal di kasir</Badge></>}
+                {n.internal && <> · PO Internal {n.internal}</>}
                 {n.notTruck && !n.voided && <> · <Badge tone="warn">cara kirim di kasir sudah diubah</Badge></>}
               </span>
               {report.canEditDraft && report.notes.length > 1 && (

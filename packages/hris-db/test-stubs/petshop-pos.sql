@@ -156,3 +156,6 @@ CREATE TABLE IF NOT EXISTS petshop.driver_money_receipt_lines (
   id serial PRIMARY KEY, receipt_id integer NOT NULL, source varchar(10) NOT NULL, payment_id integer NOT NULL, store varchar(200) NOT NULL,
   transaction_id integer NOT NULL, trx_number varchar(60) NOT NULL, paid_amount integer NOT NULL, cash_amount integer NOT NULL, released_at timestamp
 );
+-- Alur internal tahap 1 (migrasi logistics 0034): tautan nota <-> PO Internal untuk view logistics.pos_branch_sales.
+ALTER TABLE petshop.transactions ADD COLUMN IF NOT EXISTS source_ibt_id integer;
+ALTER TABLE petshop.inter_branch_transfers ADD COLUMN IF NOT EXISTS converted_transaction_id integer;
