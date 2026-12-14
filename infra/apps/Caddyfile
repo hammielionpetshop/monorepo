@@ -12,12 +12,18 @@ import /data/staging-sites*.caddy
 {$DOMAIN_BACKOFFICE} {
 	encode zstd gzip
 
+	# Blokir wajib di dalam `handle`: Caddy menjalankan `handle` sebelum `respond`, sehingga
+	# `respond @jobs 404` di situs yang punya `handle` penampung tidak pernah tercapai.
 	@jobs path /api/jobs /api/jobs/*
-	respond @jobs 404
+	handle @jobs {
+		respond 404
+	}
 
 	# Pintu internal antarlayanan (provisioning HRIS) tidak pernah lewat domain publik.
 	@internal path /api/internal /api/internal/*
-	respond @internal 404
+	handle @internal {
+		respond 404
+	}
 
 	# Berkas upload ditulis saat runtime ke volume bersama. public/ Next hanya
 	# menyajikan berkas yang sudah ada saat build, jadi jalur ini sengaja tidak
@@ -73,10 +79,14 @@ import /data/staging-sites*.caddy
 	encode zstd gzip
 
 	@jobs path /api/jobs /api/jobs/*
-	respond @jobs 404
+	handle @jobs {
+		respond 404
+	}
 
 	@internal path /api/internal /api/internal/*
-	respond @internal 404
+	handle @internal {
+		respond 404
+	}
 
 	handle {
 		reverse_proxy hris:3000
@@ -95,10 +105,14 @@ import /data/staging-sites*.caddy
 	encode zstd gzip
 
 	@jobs path /api/jobs /api/jobs/*
-	respond @jobs 404
+	handle @jobs {
+		respond 404
+	}
 
 	@internal path /api/internal /api/internal/*
-	respond @internal 404
+	handle @internal {
+		respond 404
+	}
 
 	handle {
 		reverse_proxy hris:3000
@@ -116,7 +130,9 @@ import /data/staging-sites*.caddy
 	encode zstd gzip
 
 	@internal path /api/internal /api/internal/*
-	respond @internal 404
+	handle @internal {
+		respond 404
+	}
 
 	handle {
 		reverse_proxy finance:3000
