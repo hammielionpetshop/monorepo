@@ -20,10 +20,11 @@ export const AUDIT_DETAIL_LIMIT = 2000
 // pertanyaan "siapa yang mengembalikan harga ini" tak bisa dijawab.
 export interface PriceMutationActor {
   userId: number
+  // COPY = dari produk lain; COPY_BRANCH = dari cabang lain (reference = nama cabang sumber);
   // AUTO_SYNC = modal disalin otomatis dari barang masuk; REVIEW = disetujui dari Tinjauan Modal
-  source: 'MANUAL' | 'IMPORT' | 'COPY' | 'AUTO_SYNC' | 'REVIEW'
+  source: 'MANUAL' | 'IMPORT' | 'COPY' | 'COPY_BRANCH' | 'AUTO_SYNC' | 'REVIEW'
   fileName?: string | null
-  // No. dokumen asal (PO/IBT/penyesuaian stok) untuk sumber AUTO_SYNC/REVIEW
+  // No. dokumen asal (PO/IBT/penyesuaian stok) untuk AUTO_SYNC/REVIEW, nama cabang sumber untuk COPY_BRANCH
   reference?: string | null
 }
 
@@ -40,7 +41,7 @@ export interface CurrentValueMap {
   costByKey: Map<string, number>
 }
 
-type PriceMutationTx = Parameters<Parameters<typeof db.transaction>[0]>[0]
+export type PriceMutationTx = Parameters<Parameters<typeof db.transaction>[0]>[0]
 
 // Layout XLSX/CSV. WIDE. Konsisten dengan tier yang di-expose di UI.
 // Kolom `kategori` hanya ada di export supaya tim gampang filter — di-ignore saat import.
@@ -213,15 +214,17 @@ export interface CostDelete {
   uomId: number
 }
 
-export async function applyPriceBulk(input: {
+export interface PriceBulkInput {
   branchId: number
   changes: PriceChange[]
   costChanges: CostChange[]
   deletes?: PriceDelete[]
   costDeletes?: CostDelete[]
   actor?: PriceMutationActor | null
-}): Promise<{ updated: number }> {
-  const { branchId, changes, costChanges, actor } = input
+}
+
+export async function applyPriceBulk(input: PriceBulkInput): Promise<{ updated: number }> {
+  const { changes, costChanges } = input
   const deletes = input.deletes ?? []
   const costDeletes = input.costDeletes ?? []
   if (changes.length === 0 && costChanges.length === 0 && deletes.length === 0 && costDeletes.length === 0) {
@@ -246,77 +249,85 @@ export async function applyPriceBulk(input: {
     )
   }
 
-  await db.transaction(async (tx) => {
-    // Nilai sebelum ditimpa, dibaca di dalam transaksi yang sama supaya jejaknya
-    // benar-benar mencerminkan apa yang berubah, bukan snapshot yang sudah basi.
-    const before = actor
-      ? await readCurrentValues(tx, branchId, [...changes, ...deletes], [...costChanges, ...costDeletes])
-      : null
-
-    for (let i = 0; i < changes.length; i += APPLY_CHUNK_SIZE) {
-      const chunk = changes.slice(i, i + APPLY_CHUNK_SIZE)
-      await tx
-        .insert(productPrices)
-        .values(chunk.map(c => ({
-          productId: c.productId,
-          branchId,
-          uomId: c.uomId,
-          tierType: c.tierType,
-          price: c.price,
-        })))
-        .onConflictDoUpdate({
-          target: [productPrices.productId, productPrices.branchId, productPrices.uomId, productPrices.tierType],
-          set: { price: sql`excluded.price` },
-        })
-    }
-
-    for (let i = 0; i < costChanges.length; i += APPLY_CHUNK_SIZE) {
-      const chunk = costChanges.slice(i, i + APPLY_CHUNK_SIZE)
-      await tx
-        .insert(productUomCosts)
-        .values(chunk.map(c => ({
-          productId: c.productId,
-          branchId,
-          uomId: c.uomId,
-          costPrice: c.costPrice,
-        })))
-        .onConflictDoUpdate({
-          target: [productUomCosts.productId, productUomCosts.branchId, productUomCosts.uomId],
-          set: { costPrice: sql`excluded.cost_price` },
-        })
-    }
-
-    // Hapus satu-satu — dipakai editor per-produk dengan paling banyak beberapa
-    // UOM × tier, jauh di bawah APPLY_CHUNK_SIZE, jadi chunking tidak perlu.
-    for (const d of deletes) {
-      await tx
-        .delete(productPrices)
-        .where(and(
-          eq(productPrices.productId, d.productId),
-          eq(productPrices.branchId, branchId),
-          eq(productPrices.uomId, d.uomId),
-          eq(productPrices.tierType, d.tierType),
-        ))
-    }
-
-    for (const d of costDeletes) {
-      await tx
-        .delete(productUomCosts)
-        .where(and(
-          eq(productUomCosts.productId, d.productId),
-          eq(productUomCosts.branchId, branchId),
-          eq(productUomCosts.uomId, d.uomId),
-        ))
-    }
-
-    if (actor && before) {
-      await tx.insert(auditLogs).values(
-        buildPriceAuditEntry({ branchId, changes, costChanges, deletes, costDeletes, actor, before }),
-      )
-    }
-  })
+  await db.transaction((tx) => writePriceBulk(tx, input))
 
   return { updated: changes.length + costChanges.length + deletes.length + costDeletes.length }
+}
+
+// Penulisan harga + jejak audit di dalam transaksi milik pemanggil, tanpa validasi applyPriceBulk.
+// Dipakai langsung oleh salin antar cabang, yang menulis beberapa cabang dalam satu transaksi.
+export async function writePriceBulk(tx: PriceMutationTx, input: PriceBulkInput): Promise<void> {
+  const { branchId, changes, costChanges, actor } = input
+  const deletes = input.deletes ?? []
+  const costDeletes = input.costDeletes ?? []
+
+  // Nilai sebelum ditimpa, dibaca di dalam transaksi yang sama supaya jejaknya
+  // benar-benar mencerminkan apa yang berubah, bukan snapshot yang sudah basi.
+  const before = actor
+    ? await readCurrentValues(tx, branchId, [...changes, ...deletes], [...costChanges, ...costDeletes])
+    : null
+
+  for (let i = 0; i < changes.length; i += APPLY_CHUNK_SIZE) {
+    const chunk = changes.slice(i, i + APPLY_CHUNK_SIZE)
+    await tx
+      .insert(productPrices)
+      .values(chunk.map(c => ({
+        productId: c.productId,
+        branchId,
+        uomId: c.uomId,
+        tierType: c.tierType,
+        price: c.price,
+      })))
+      .onConflictDoUpdate({
+        target: [productPrices.productId, productPrices.branchId, productPrices.uomId, productPrices.tierType],
+        set: { price: sql`excluded.price` },
+      })
+  }
+
+  for (let i = 0; i < costChanges.length; i += APPLY_CHUNK_SIZE) {
+    const chunk = costChanges.slice(i, i + APPLY_CHUNK_SIZE)
+    await tx
+      .insert(productUomCosts)
+      .values(chunk.map(c => ({
+        productId: c.productId,
+        branchId,
+        uomId: c.uomId,
+        costPrice: c.costPrice,
+      })))
+      .onConflictDoUpdate({
+        target: [productUomCosts.productId, productUomCosts.branchId, productUomCosts.uomId],
+        set: { costPrice: sql`excluded.cost_price` },
+      })
+  }
+
+  // Hapus satu-satu — dipakai editor per-produk dengan paling banyak beberapa
+  // UOM × tier, jauh di bawah APPLY_CHUNK_SIZE, jadi chunking tidak perlu.
+  for (const d of deletes) {
+    await tx
+      .delete(productPrices)
+      .where(and(
+        eq(productPrices.productId, d.productId),
+        eq(productPrices.branchId, branchId),
+        eq(productPrices.uomId, d.uomId),
+        eq(productPrices.tierType, d.tierType),
+      ))
+  }
+
+  for (const d of costDeletes) {
+    await tx
+      .delete(productUomCosts)
+      .where(and(
+        eq(productUomCosts.productId, d.productId),
+        eq(productUomCosts.branchId, branchId),
+        eq(productUomCosts.uomId, d.uomId),
+      ))
+  }
+
+  if (actor && before) {
+    await tx.insert(auditLogs).values(
+      buildPriceAuditEntry({ branchId, changes, costChanges, deletes, costDeletes, actor, before }),
+    )
+  }
 }
 
 // Baca harga & modal yang berlaku sekarang untuk pasangan yang akan ditimpa/dihapus.

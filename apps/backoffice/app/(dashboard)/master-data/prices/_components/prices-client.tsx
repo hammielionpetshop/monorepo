@@ -15,6 +15,8 @@ import {
 } from './types'
 import CopyBranchModal from './copy-branch-modal'
 import CopyProductModal from './copy-product-modal'
+import CopyToBranchesModal from './copy-to-branches-modal'
+import { NewBadge } from '@/components/ui/new-badge'
 import GlobalRatioConfirmDialog from './global-ratio-confirm-dialog'
 import DraftUomRowView from './draft-uom-row'
 import ImportDialog from './import-dialog'
@@ -131,6 +133,7 @@ export default function PricesClient({ branches, categories, defaultBranchId, in
   const [loadingDraftFor, setLoadingDraftFor] = useState<number | null>(null)
   const [pendingRatioChanges, setPendingRatioChanges] = useState<RatioChangePlan[] | null>(null)
   const [showCopyModal, setShowCopyModal] = useState(false)
+  const [copyToBranchesFor, setCopyToBranchesFor] = useState<{ productId: number; productName: string } | null>(null)
   const [copyTarget, setCopyTarget] = useState<{ productId: number; productName: string } | null>(null)
   const [menuFor, setMenuFor] = useState<string | null>(null)
   const [showImportDialog, setShowImportDialog] = useState(false)
@@ -945,7 +948,7 @@ export default function PricesClient({ branches, categories, defaultBranchId, in
                               <span className="block font-medium text-foreground truncate max-w-[210px]">
                                 {row.product_name}
                               </span>
-                              <span className="flex items-center gap-2">
+                              <span className="flex flex-wrap items-center gap-x-2">
                                 {isMultiUom && (
                                   <span className="text-xs text-muted-foreground">{uomRows.length} UOM</span>
                                 )}
@@ -965,6 +968,15 @@ export default function PricesClient({ branches, categories, defaultBranchId, in
                                 >
                                   salin
                                 </button>
+                                <button
+                                  onClick={() => setCopyToBranchesFor({ productId: row.product_id, productName: row.product_name })}
+                                  disabled={isSaving}
+                                  title="Salin harga jual produk ini saja ke cabang lain"
+                                  className="text-xs text-primary/70 hover:text-primary hover:underline disabled:opacity-50"
+                                >
+                                  ke cabang lain
+                                </button>
+                                {startIdx === 0 && <NewBadge feature="fitur/salin-harga-ke-cabang" />}
                               </span>
                             </td>
                           )}
@@ -1185,6 +1197,23 @@ export default function PricesClient({ branches, categories, defaultBranchId, in
         />
       )}
 
+      {/* Modal salin harga jual satu produk ke cabang lain */}
+      {copyToBranchesFor && filter.branchId && (
+        <CopyToBranchesModal
+          productId={copyToBranchesFor.productId}
+          productName={copyToBranchesFor.productName}
+          sourceBranchId={filter.branchId}
+          sourceBranchName={activeBranchName}
+          displayTiers={DISPLAY_TIERS}
+          hasUnsavedPrices={Object.keys(dirty).some(key => key.startsWith(`${copyToBranchesFor.productId}:`))}
+          onClose={() => setCopyToBranchesFor(null)}
+          onSuccess={(summary) => {
+            setCopyToBranchesFor(null)
+            setSuccessMsg(summary)
+          }}
+        />
+      )}
+
       {/* Modal salin harga antar cabang */}
       {showCopyModal && filter.branchId && (
         <CopyBranchModal
@@ -1194,7 +1223,7 @@ export default function PricesClient({ branches, categories, defaultBranchId, in
           onClose={() => setShowCopyModal(false)}
           onSuccess={(copied) => {
             setShowCopyModal(false)
-            setSuccessMsg(`${copied} harga berhasil disalin`)
+            setSuccessMsg(copied > 0 ? `${copied} harga berubah` : 'Harga sudah sama, tidak ada yang berubah')
             fetchData()
           }}
         />
