@@ -11,7 +11,7 @@ import { reopenOpen } from '../rules/driver-trip';
 import { wibClock, wibDate, type IsoDate } from '../rules/trip';
 import { FORBIDDEN, fail } from './data';
 import { goLiveConfig, preLiveSql } from './go-live';
-import { prepStates } from './load-reports';
+import { prepStates, transferPrepStates } from './load-reports';
 import type { PrepState } from '../rules/load-reports';
 
 // Surat Jalan + Data Toko (spec LT1 §12). Kasir hanya dibaca lewat view logistics.pos_* (migrasi logistics 0003).
@@ -74,7 +74,7 @@ export type NoteRow = {
   /** Id surat jalan HRIS (untuk keputusan) dan kejadian terakhirnya (LT1b-2a). */
   noteId: number | null; event: { kind: string; reason: string | null; at: string; on: IsoDate; trip: { id: number; number: string } | null } | null;
   canReopen: boolean;
-  /** Foto Laporan Muat nota cabang ber-Laporan Muat (butir C); null = cabang tanpa Laporan Muat / PO Internal. */
+  /** Foto Laporan Muat nota cabang ber-Laporan Muat (butir C); PO Internal dibaca dari notanya; null = cabang tanpa Laporan Muat. */
   load: PrepState | null;
   /** Sesudah mulai pakai (spec LT1 §12.4): nota lunas di kasir, atau lunas tapi lama belum terkirim. */
   paid: 'PAID' | 'PAID_LATE' | null;
@@ -207,8 +207,11 @@ export async function deliveryNotesScreen(actor: Actor | null, filter: NotesFilt
       };
     }),
   ];
-  const loads = await prepStates(rows.filter((r) => r.kind === 'SALE').map((r) => ({ transactionId: r.id, originBranchId: r.originId })));
-  rows = rows.map((r) => (r.kind === 'SALE' ? { ...r, load: loads.get(r.id) ?? null } : r));
+  const [loads, transferLoads] = await Promise.all([
+    prepStates(rows.filter((r) => r.kind === 'SALE').map((r) => ({ transactionId: r.id, originBranchId: r.originId }))),
+    transferPrepStates(rows.filter((r) => r.kind === 'TRANSFER').map((r) => r.id)),
+  ]);
+  rows = rows.map((r) => ({ ...r, load: (r.kind === 'SALE' ? loads : transferLoads).get(r.id) ?? null }));
   rows = rows.sort(NEWEST_FIRST.includes(filter.tab) ? (a, b) => compareQueue(b, a) : compareQueue);
 
   return {
