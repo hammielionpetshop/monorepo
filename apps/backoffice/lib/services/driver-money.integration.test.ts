@@ -44,14 +44,20 @@ async function makeNota(branchId: number, amount: number) {
 /** Trip truk Selesai dengan satu toko Lunas cash untuk nota-nota yang diberikan. */
 async function makeTrip(notes: { trxId: number; trxNumber: string; branchId: number; bill: number }[], done = true, method: 'CASH' | 'TRANSFER' = 'CASH') {
   tripSeq += 1
-  const total = notes.reduce((a, n) => a + n.bill, 0)
   const [trip] = (await db.execute(sql`
     INSERT INTO logistics.trips (number, vehicle_id, status, created_by_account_id, departed_at, trip_date, crew_photo_file_id, finished_at)
     VALUES (${`TR-${run}-${tripSeq}`}, ${vehicleId}, ${done ? 'DONE' : 'RUNNING'}, 1, now(), current_date, gen_random_uuid(), ${done ? sql`now()` : sql`NULL`})
     RETURNING id`)) as { id: number }[]
   await db.execute(sql`INSERT INTO logistics.trip_crew (trip_id, employee_id, role, added_by_account_id) VALUES (${trip.id}, ${employeeId}, 'DRIVER', 1)`)
+  await addStore(Number(trip.id), notes, method)
+  return Number(trip.id)
+}
+
+/** Satu kunjungan toko dengan satu cara bayar untuk semua notanya; mengembalikan id cara bayar. */
+async function addStore(tripId: number, notes: { trxId: number; trxNumber: string; branchId: number; bill: number }[], method: 'CASH' | 'TRANSFER' = 'CASH') {
+  const total = notes.reduce((a, n) => a + n.bill, 0)
   const [visit] = (await db.execute(sql`
-    INSERT INTO logistics.trip_visits (trip_id, destination_name, customer_id, status) VALUES (${trip.id}, ${`Toko ${run}`}, ${customerId}, 'DELIVERED')
+    INSERT INTO logistics.trip_visits (trip_id, destination_name, customer_id, status) VALUES (${tripId}, ${`Toko ${run}`}, ${customerId}, 'DELIVERED')
     RETURNING id`)) as { id: number }[]
   for (const n of notes) {
     const [note] = (await db.execute(sql`
@@ -59,10 +65,11 @@ async function makeTrip(notes: { trxId: number; trxNumber: string; branchId: num
       VALUES ('SALE', ${n.trxId}, ${n.trxNumber}, ${n.branchId}, ${customerId}, 'DELIVERED') RETURNING id`)) as { id: number }[]
     await db.execute(sql`INSERT INTO logistics.visit_note_bills (visit_id, note_id, transaction_id, bill_amount) VALUES (${visit.id}, ${note.id}, ${n.trxId}, ${n.bill})`)
   }
-  await db.execute(sql`
+  const [payment] = (await db.execute(sql`
     INSERT INTO logistics.visit_payments (visit_id, trip_id, customer_id, method, bill_amount, received_amount, recorded_by_employee_id, proof_photo_file_id)
-    VALUES (${visit.id}, ${trip.id}, ${customerId}, ${method}, ${total}, ${total}, ${employeeId}, ${method === 'TRANSFER' ? sql`gen_random_uuid()` : sql`NULL`})`)
-  return Number(trip.id)
+    VALUES (${visit.id}, ${tripId}, ${customerId}, ${method}, ${total}, ${total}, ${employeeId}, ${method === 'TRANSFER' ? sql`gen_random_uuid()` : sql`NULL`})
+    RETURNING id`)) as { id: number }[]
+  return Number(payment.id)
 }
 
 const debtOf = async (id: number) => (await db.select().from(customerDebts).where(eq(customerDebts.id, id)))[0]
@@ -167,6 +174,78 @@ describe('Uang Driver — Terima tunai', () => {
     await cancelDriverMoneyReceipt(receipt.id, 'salah hitung', owner)
     const [r] = await db.select().from(driverMoneyReceipts).where(eq(driverMoneyReceipts.id, receipt.id))
     expect(r.status).toBe('CANCELLED')
+  })
+
+  it('batal satu toko: nota toko lain tetap lunas di penerimaan pengganti, toko itu bisa diterima lagi sendiri', async () => {
+    const a = await makeNota(branchA, 300_000)
+    const b = await makeNota(branchB, 200_000)
+    const c = await makeNota(branchA, 100_000)
+    const tripId = await makeTrip([{ ...a, branchId: branchA, bill: 300_000 }])
+    const payB = await addStore(tripId, [{ ...b, branchId: branchB, bill: 200_000 }, { ...c, branchId: branchA, bill: 100_000 }])
+    // Kurang serah 50rb jatuh di baris terakhir (nota c).
+    const old = await receiveDriverCash({ tripId, moneyPlaceId: brankas, receivedAmount: 550_000 }, finance)
+    const paymentBefore = await db.select().from(debtPayments).where(eq(debtPayments.debtId, a.debtId))
+
+    await expect(cancelDriverMoneyReceipt(old.id, 'salah nota', finance, payB)).rejects.toThrow(/Owner\/GM/)
+    await expect(cancelDriverMoneyReceipt(old.id, 'salah nota', owner, 999_999_999)).rejects.toThrow(/tidak ada di penerimaan/)
+    const result = await cancelDriverMoneyReceipt(old.id, 'salah nota', owner, payB)
+    expect(result).toMatchObject({ status: 'CANCELLED', cancelledCash: 250_000 })
+    expect(result.cancelReason).toContain(b.trxNumber)
+
+    // Nota toko lain: pelunasan yang sama, tidak dibatalkan-dan-dibuat ulang.
+    expect(await debtOf(a.debtId)).toMatchObject({ status: 'PAID', remainingAmount: 0 })
+    expect(await db.select().from(debtPayments).where(eq(debtPayments.debtId, a.debtId))).toEqual(paymentBefore)
+    expect(await debtOf(b.debtId)).toMatchObject({ status: 'UNPAID', remainingAmount: 200_000 })
+    expect(await debtOf(c.debtId)).toMatchObject({ status: 'UNPAID', remainingAmount: 100_000 })
+
+    const [next] = await db.select().from(driverMoneyReceipts).where(eq(driverMoneyReceipts.replacesReceiptId, old.id))
+    expect(next).toMatchObject({
+      receiptNumber: result.replacementNumber, status: 'ACTIVE', expectedAmount: 300_000, receivedAmount: 300_000, shortfallAmount: 0,
+      moneyPlaceId: brankas, receivedOn: old.receivedOn, createdAt: old.createdAt, createdBy: old.createdBy,
+    })
+    const total = async (id: number) => (await movementsOf(id)).reduce((s, m) => s + m.amount, 0)
+    expect(await total(old.id)).toBe(0)
+    expect(await total(next.id)).toBe(300_000)
+    expect((await settlementsOf(old.id)).reduce((s, x) => s + x.amount, 0)).toBe(0)
+    expect((await settlementsOf(next.id)).filter((x) => x.level === 1).reduce((s, x) => s + x.amount, 0)).toBe(300_000)
+
+    const list = await listDriverMoney({ branchId: null })
+    const card = list.ready.find((t) => t.tripId === tripId)
+    expect(card?.payments.map((p) => p.paymentId)).toEqual([payB])
+    expect(card?.cashTotal).toBe(300_000)
+    expect(card?.cash).toEqual({ state: 'READY', expected: 300_000, otherReceipts: [next.receiptNumber] })
+    expect(list.received.find((r) => r.id === old.id)?.replacedBy).toBe(next.receiptNumber)
+    expect(list.received.find((r) => r.id === next.id)?.replaces).toBe(old.receiptNumber)
+
+    await expect(receiveDriverCash({ tripId, moneyPlaceId: brankas, receivedAmount: 300_001 }, finance)).rejects.toThrow(/melebihi/)
+    const again = await receiveDriverCash({ tripId, moneyPlaceId: brankas, receivedAmount: 300_000 }, finance)
+    expect(again.expectedAmount).toBe(300_000)
+    await expect(receiveDriverCash({ tripId, moneyPlaceId: brankas, receivedAmount: 300_000 }, finance)).rejects.toThrow(/sudah diterima/)
+    expect((await listDriverMoney({ branchId: null })).ready.some((t) => t.tripId === tripId)).toBe(false)
+
+    // Penerimaan pengganti bisa dibatalkan seperti biasa; satu toko terakhir = batal seluruhnya tanpa pengganti.
+    const [lineA] = await db.select().from(driverMoneyReceiptLines).where(eq(driverMoneyReceiptLines.receiptId, next.id))
+    const last = await cancelDriverMoneyReceipt(next.id, 'salah tempat uang', owner, lineA.paymentId)
+    expect(last.replacementNumber).toBeNull()
+    expect(await debtOf(a.debtId)).toMatchObject({ status: 'UNPAID', remainingAmount: 300_000, paidAmount: 0 })
+    expect(await total(next.id)).toBe(0)
+  })
+
+  it('batal satu toko: kurang serah toko lain yang sudah ditindaklanjuti HRIS tidak menghalangi dan tetap tercatat', async () => {
+    const a = await makeNota(branchA, 100_000)
+    const b = await makeNota(branchA, 80_000)
+    const tripId = await makeTrip([{ ...a, branchId: branchA, bill: 100_000 }])
+    const payB = await addStore(tripId, [{ ...b, branchId: branchA, bill: 80_000 }])
+    const old = await receiveDriverCash({ tripId, moneyPlaceId: brankas, receivedAmount: 170_000 }, finance)
+    const lines = await db.select().from(driverMoneyReceiptLines).where(eq(driverMoneyReceiptLines.receiptId, old.id))
+    const payA = lines.find((l) => l.trxNumber === a.trxNumber)!.paymentId
+    await db.execute(sql`
+      INSERT INTO hris.short_handover_settlements (source, payment_id, kind, amount, note, recorded_by_account_id)
+      VALUES ('TRUCK', ${payB}, 'CASH_REPLACED', 10000, 'uji batal satu toko', 1)`)
+    await expect(cancelDriverMoneyReceipt(old.id, 'salah nota', owner, payB)).rejects.toThrow(/diganti tunai/)
+    await cancelDriverMoneyReceipt(old.id, 'salah nota', owner, payA)
+    const [next] = await db.select().from(driverMoneyReceipts).where(eq(driverMoneyReceipts.replacesReceiptId, old.id))
+    expect(next).toMatchObject({ expectedAmount: 80_000, receivedAmount: 70_000, shortfallAmount: 10_000 })
   })
 
   it('menahan trip bila nota sudah dilunasi di kasir (tidak dobel)', async () => {
