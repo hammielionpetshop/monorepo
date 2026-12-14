@@ -48,7 +48,7 @@ Deposit Pelanggan Tahap 4c (`feat/deposit-pelanggan-kembali`: tombol Kembalikan 
 
 ## Riwayat — bukan aturan development
 
-Salin harga jual satu produk ke cabang lain (`feat/bo-salin-harga-cabang`: tombol ke cabang lain di Manajemen Harga, riwayat untuk Salin dari Cabang Lain; tanpa migrasi; juga menyentuh `apps/backoffice/vitest.stock-integration.config.ts`) terintegrasi ke staging (2026-12-14), menunggu uji owner; klaimnya dilepas.
+Salin harga jual satu produk ke cabang lain (`feat/bo-salin-harga-cabang`: tombol ke cabang lain di Manajemen Harga, riwayat untuk Salin dari Cabang Lain; tanpa migrasi; juga menyentuh `apps/backoffice/vitest.stock-integration.config.ts`) terintegrasi ke staging (2026-12-14), tayang produksi (Backoffice 1.107.170, 2026-12-14); klaimnya dilepas.
 
 Uang Driver batal per nota (`feat/bo-uang-driver-batal-nota`: Batalkan nota ini per toko di penerimaan tunai, nota lain pindah ke penerimaan pengganti; migrasi petshop `0095`) terintegrasi ke staging (2026-12-14), menunggu uji owner; klaim dan kunci `petshop` dilepas.
 
