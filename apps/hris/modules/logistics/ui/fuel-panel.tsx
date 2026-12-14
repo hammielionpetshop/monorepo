@@ -243,11 +243,11 @@ export function FuelPanel({ requests, canRecord, vehicles, drivers, fills, perio
             </>
           )}
           {mode?.kind === 'record' && (
-            <Field id="fuel-reason" label="Alasan tanpa permintaan" hint="Driver akan diberi tahu.">
+            <Field id="fuel-reason" label="Alasan tanpa permintaan" required hint="Driver akan diberi tahu.">
               <div className="space-y-2 text-sm">
                 {(['FORGOT', 'OTHER'] as const).map((code) => (
                   <label key={code} className="flex items-center gap-2">
-                    <input type="radio" name="fuel-reason" checked={reasonCode === code} onChange={() => setReasonCode(code)} /> {NO_REQUEST_REASONS[code]}
+                    <input type="radio" name="fuel-reason" checked={reasonCode === code} onChange={() => setReasonCode(code)} required /> {NO_REQUEST_REASONS[code]}
                   </label>
                 ))}
                 {reasonCode === 'OTHER' && <Textarea id="fuel-reason" required minLength={5} value={reasonText} onChange={(e) => setReasonText(e.target.value)} maxLength={300} />}
