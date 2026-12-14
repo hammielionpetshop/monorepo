@@ -137,7 +137,7 @@ export const NEW_FEATURES: Record<string, string> = {
   '/reports/month-end-position': '2026-12-09', // Posisi Akhir Bulan (rilis 1.107.160)
   '/purchase-orders/supplier-payables/reconcile': '2026-12-09', // Cocokkan Hutang Supplier (rilis 1.107.161)
   'fitur/uang-driver': '2026-12-11', // tab Uang Driver di Setoran, tahap 1 baca-saja (ganti tanggal rilis produksi saat merge)
-  'fitur/salin-harga-ke-cabang': '2026-12-14', // Manajemen Harga: salin harga jual satu produk ke cabang lain (ganti tanggal rilis produksi saat merge)
+  'fitur/salin-harga-ke-cabang': '2026-12-14', // Manajemen Harga: salin harga jual satu produk ke cabang lain (rilis 1.107.170)
   'fitur/po-internal-ikut-driver': '2026-12-14', // PO Internal truk: Dalam Pengiriman dari driver + tandai manual beralasan (ganti tanggal rilis produksi saat merge)
 }
 
