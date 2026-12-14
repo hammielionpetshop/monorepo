@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { amountProblem, canChangeFill, fuelPeriod, noRequestReason } from './fuel';
+import { amountProblem, canChangeFill, earliestPaidOn, fuelPeriod, noRequestReason, paidOnProblem } from './fuel';
 
 describe('aturan bensin (spec LT1 §17.1)', () => {
   it('nominal harus bilangan bulat positif dan tidak berlebihan', () => {
@@ -9,6 +9,16 @@ describe('aturan bensin (spec LT1 §17.1)', () => {
     expect(amountProblem(1.5)).not.toBeNull();
     expect(amountProblem(Number.NaN)).not.toBeNull();
     expect(amountProblem(20_000_000)).not.toBeNull();
+  });
+
+  it('tanggal bayar: tidak masa depan, mundur paling jauh 7 hari kecuali Pemilik/GM', () => {
+    expect(earliestPaidOn('2026-12-03')).toBe('2026-11-26');
+    expect(paidOnProblem('2026-12-03', '2026-12-03', false)).toBeNull();
+    expect(paidOnProblem('2026-11-26', '2026-12-03', false)).toBeNull();
+    expect(paidOnProblem('2026-11-25', '2026-12-03', false)).toMatch(/7 hari/);
+    expect(paidOnProblem('2026-11-25', '2026-12-03', true)).toBeNull();
+    expect(paidOnProblem('2026-12-04', '2026-12-03', true)).toMatch(/hari ini/);
+    for (const bad of ['', '2026-02-30', '2026-13-01', '3 Des']) expect(paidOnProblem(bad, '2026-12-03', true)).toBe('Isi tanggal bayar.');
   });
 
   it('alasan tanpa permintaan: baku atau ketikan paling sedikit 5 huruf', () => {

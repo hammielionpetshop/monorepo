@@ -45,6 +45,12 @@ describe.skipIf(!local(ADMIN_URL) || !local(READER_URL))('Pembaca Finance (DB lo
       values (${bank}, ${cash}, 2000000, '2026-12-11', ${user.id}) returning id`;
     await admin`insert into petshop.money_movements (from_money_place_id, to_money_place_id, amount, occurred_on, source_type, source_id, created_by)
       values (${bank}, ${cash}, 2000000, '2026-12-11', 'TRANSFER', ${tr.id}, ${user.id})`;
+    // Bensin Logistik: yang menyebut Tempat Uang mengurangi saldo; catatan lama tanpa Tempat Uang dilaporkan terpisah.
+    const [vehicle] = await admin`insert into logistics.vehicles (name, plate) values (${`Mobil ${run}`}, ${`Z ${run}`}) returning id`;
+    for (const [amount, place] of [[285_000, bank], [4_000, null]] as const) {
+      await admin`insert into logistics.fuel_fills (vehicle_id, driver_employee_id, filled_on, amount, receipt_file_id, no_request_reason, recorded_by_account_id, money_place_id)
+        values (${vehicle.id}, 1, '2026-12-12', ${amount}, ${randomUUID()}, 'Driver lupa minta', 1, ${place})`;
+    }
   });
 
   afterAll(async () => {
@@ -57,14 +63,16 @@ describe.skipIf(!local(ADMIN_URL) || !local(READER_URL))('Pembaca Finance (DB lo
     const lines = await loadLines(reader, '2026-12-31');
     const mine = lines.filter((l) => l.placeId === bank || l.placeId === cash);
     expect(mine.map((l) => [l.kind, l.amount]).sort()).toEqual([
-      ['CASHFLOW_OUT', -300_000], ['TRANSFER_IN', 2_000_000], ['TRANSFER_OUT', -2_000_000],
+      ['CASHFLOW_OUT', -300_000], ['FUEL', -285_000], ['TRANSFER_IN', 2_000_000], ['TRANSFER_OUT', -2_000_000],
     ]);
     const board = balanceBoard(places, lines, '2026-12-31');
-    expect(board.total).toBe(9_700_000);
+    expect(board.total).toBe(9_415_000);
     const flow = flowReport(places, lines, '2026-12-01');
-    expect(flow).toMatchObject({ outTotal: 300_000, transferIn: 0, transferOut: 0, closing: 9_700_000 });
+    expect(flow).toMatchObject({ outTotal: 585_000, transferIn: 0, transferOut: 0, closing: 9_415_000 });
     const unplaced = await loadUnplaced(reader, '2026-12-31');
     expect(unplaced.find((u) => u.key === 'CASHFLOW')?.amount).toBeGreaterThanOrEqual(7000);
+    const [{ total: oldFuel }] = await admin`select coalesce(sum(amount), 0)::int as total from logistics.fuel_expenses where money_place_id is null and filled_on >= '2026-12-05' and filled_on <= '2026-12-31'`;
+    expect(unplaced.find((u) => u.key === 'FUEL')?.amount).toBe(oldFuel);
   });
 
   it('finance_app ditolak menulis', async () => {

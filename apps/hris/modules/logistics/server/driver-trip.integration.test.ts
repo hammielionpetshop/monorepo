@@ -266,35 +266,53 @@ describe.skipIf(!ADMIN_URL)('LT1b-2a: alur trip HP driver', () => {
     const reportId = screen.fuel[0].id;
     // LT5a (spec LT1 §17.1): Finance isi nominal + foto struk; Kepala Gudang hanya melihat.
     const finance = await actorOf(ids.finance);
-    expect(await lg.fillFuelRequest(await actorOf(ids.kg), reportId, 300_000, jpeg())).toMatchObject({ ok: false, status: 403 });
-    expect(await lg.fillFuelRequest(finance, reportId, 0, jpeg())).toMatchObject({ ok: false, status: 400 });
-    expect(await lg.fillFuelRequest(finance, reportId, 300_000, null)).toMatchObject({ ok: false, status: 400 });
-    const filled = await lg.fillFuelRequest(finance, reportId, 300_000, jpeg());
+    await sql`insert into petshop.money_places (name, kind, branch_id) values ('Laci Gudang', 'DRAWER', 1), ('Brankas', 'CASH', 1), ('BRI', 'BANK', 1)`;
+    const place = Object.fromEntries((await sql`select id, name from petshop.money_places`).map((r) => [r.name, Number(r.id)]));
+    const pay = (amount: number, over: Partial<{ paidOn: string; moneyPlaceId: number }> = {}) => ({ amount, paidOn: DAY, moneyPlaceId: place.BRI, ...over });
+    expect(await lg.fillFuelRequest(await actorOf(ids.kg), reportId, pay(300_000), jpeg())).toMatchObject({ ok: false, status: 403 });
+    expect(await lg.fillFuelRequest(finance, reportId, pay(0), jpeg())).toMatchObject({ ok: false, status: 400 });
+    expect(await lg.fillFuelRequest(finance, reportId, pay(300_000), null)).toMatchObject({ ok: false, status: 400 });
+    // Dibayar dari wajib, bukan laci; tanggal bayar tidak masa depan; bulan yang dikunci Finance ditolak.
+    expect(await lg.fillFuelRequest(finance, reportId, pay(300_000, { moneyPlaceId: 0 }), jpeg())).toMatchObject({ ok: false, status: 400 });
+    expect(await lg.fillFuelRequest(finance, reportId, pay(300_000, { moneyPlaceId: place['Laci Gudang'] }), jpeg())).toMatchObject({ ok: false, status: 400 });
+    expect(await lg.fillFuelRequest(finance, reportId, pay(300_000, { paidOn: '2099-01-01' }), jpeg())).toMatchObject({ ok: false, status: 400 });
+    await sql`insert into petshop.month_closings (month) values ('2026-10-01')`;
+    expect(await lg.fillFuelRequest(finance, reportId, pay(300_000, { paidOn: '2026-10-31' }), jpeg())).toMatchObject({ ok: false, error: expect.stringContaining('sudah dikunci') });
+    const filled = await lg.fillFuelRequest(finance, reportId, pay(300_000), jpeg());
     expect(filled.ok).toBe(true);
-    expect(await lg.fillFuelRequest(finance, reportId, 300_000, jpeg())).toMatchObject({ ok: false, status: 409 });
+    expect(await lg.fillFuelRequest(finance, reportId, pay(300_000), jpeg())).toMatchObject({ ok: false, status: 409 });
     const expenses = () => sql`select amount, with_request, driver_employee_id from logistics.fuel_expenses order by id`;
     expect((await expenses()).map((r) => [Number(r.amount), r.with_request, Number(r.driver_employee_id)])).toEqual([[300_000, true, ids.driver]]);
+    const placed = () => sql`select filled_on::text as paid_on, money_place_id from logistics.fuel_expenses order by id`;
+    expect([...(await placed())]).toEqual([{ paid_on: DAY, money_place_id: place.BRI }]);
     const fillId = filled.ok ? filled.data.id : 0;
-    expect(await lg.correctFuel(finance, fillId, { vehicleId: 0, driverId: 0, amount: 310_000, reason: 'x' }, null)).toMatchObject({ ok: false, status: 400 });
-    const corrected = await lg.correctFuel(finance, fillId, { vehicleId: 0, driverId: 0, amount: 310_000, reason: 'Salah ketik nominal' }, null);
+    expect(await lg.correctFuel(finance, fillId, { vehicleId: 0, driverId: 0, ...pay(310_000, { paidOn: '2026-11-04', moneyPlaceId: place.Brankas }), reason: 'x' }, null)).toMatchObject({ ok: false, status: 400 });
+    const corrected = await lg.correctFuel(finance, fillId, { vehicleId: 0, driverId: 0, ...pay(310_000, { paidOn: '2026-11-04', moneyPlaceId: place.Brankas }), reason: 'Salah ketik nominal' }, null);
     expect(corrected.ok).toBe(true);
-    expect(await lg.correctFuel(finance, fillId, { vehicleId: 0, driverId: 0, amount: 320_000, reason: 'Salah ketik lagi' }, null)).toMatchObject({ ok: false, status: 409 });
+    expect(await lg.correctFuel(finance, fillId, { vehicleId: 0, driverId: 0, ...pay(320_000), reason: 'Salah ketik lagi' }, null)).toMatchObject({ ok: false, status: 409 });
     expect((await expenses()).map((r) => Number(r.amount))).toEqual([310_000]);
+    expect([...(await placed())]).toEqual([{ paid_on: '2026-11-04', money_place_id: place.Brankas }]);
+    expect((await lg.fuelPanel(finance))!.fills.map((f) => [f.state, f.moneyPlace])).toEqual([['CURRENT', 'Brankas'], ['REPLACED', 'BRI']]);
     // Batal mengembalikan permintaan ke Menunggu; diisi lagi.
     const correctedId = corrected.ok ? corrected.data.id : 0;
     expect((await lg.voidFuel(finance, correctedId, 'Tercatat dobel')).ok).toBe(true);
     expect(await expenses()).toEqual([]);
     expect((await lg.followupAttention(await actorOf(ids.kg)))?.fuel).toBe(1);
-    expect((await lg.fillFuelRequest(finance, reportId, 305_000, jpeg())).ok).toBe(true);
+    expect((await lg.fillFuelRequest(finance, reportId, pay(305_000), jpeg())).ok).toBe(true);
     // Driver lupa minta: Catat bensin tanpa permintaan, driver diberi tahu.
     const [{ vehicle_id: vehicleId }] = await sql`select vehicle_id from logistics.trips where id = ${tripId}`;
-    const noReq = { vehicleId: Number(vehicleId), driverId: ids.driver, amount: 100_000, reasonCode: 'FORGOT', reasonText: null };
+    const noReq = { vehicleId: Number(vehicleId), driverId: ids.driver, ...pay(100_000), reasonCode: 'FORGOT', reasonText: null };
     expect(await lg.recordFuelWithoutRequest(finance, { ...noReq, reasonCode: null }, jpeg())).toMatchObject({ ok: false, status: 400 });
     expect((await lg.recordFuelWithoutRequest(finance, noReq, jpeg())).ok).toBe(true);
     const [told] = await sql`select title from hris.notifications where kind = 'logistics.fuel_no_request' and recipient_account_id = ${ids.driver + 1000}`;
     expect(told?.title).toMatch(/tanpa permintaan/);
     expect((await expenses()).map((r) => [Number(r.amount), r.with_request])).toEqual([[305_000, true], [100_000, false]]);
     expect(await lg.fuelPeriodSummary('2026-11-05')).toMatchObject({ total: 405_000, count: 2, noRequest: 1 });
+    await sql`insert into petshop.month_closings (month) values ('2026-11-01')`;
+    const [{ id: lockedId }] = await sql`select id from logistics.fuel_expenses order by id limit 1`;
+    expect(await lg.voidFuel(finance, Number(lockedId), 'Tercatat dobel')).toMatchObject({ ok: false, error: expect.stringContaining('sudah dikunci') });
+    expect(await lg.correctFuel(finance, Number(lockedId), { vehicleId: 0, driverId: 0, ...pay(1_000), reason: 'Salah ketik' }, null)).toMatchObject({ ok: false, status: 400 });
+    await sql`delete from petshop.month_closings`;
     await expect(sql`delete from logistics.fuel_fills`).rejects.toThrow(/tidak boleh dihapus/);
 
     // Dashboard Logistik (spec LT1 §17.1 butir 7, 8): bagian mengikuti hak.

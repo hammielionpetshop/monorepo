@@ -2,6 +2,7 @@ import { NewBadge } from '@/components/ui/new-badge';
 import { PageHeader } from '@/components/ui/surface';
 import { requirePageAnyAction } from '@/lib/authz';
 import { NoAccess } from '@/modules/access';
+import { SettingsGuideButton } from '@/modules/guides';
 import { FollowupScreen, FuelPanel, followupScreen, fuelPanel } from '@/modules/logistics';
 
 export const dynamic = 'force-dynamic';
@@ -16,8 +17,8 @@ export default async function FollowupPage() {
     <>
       <PageHeader
         title="Bensin & Mobil"
-        description="Permintaan bensin dari Laporan Pulang driver diisi Finance dengan nominal dan foto struk; keadaan mobil ditindaklanjuti Kepala Gudang."
-        actions={<NewBadge feature="/logistics/fuel" />}
+        description="Permintaan bensin dari Laporan Pulang driver diisi Finance dengan nominal, dibayar dari uang mana, dan foto struk; keadaan mobil ditindaklanjuti Kepala Gudang."
+        actions={<><NewBadge feature="/logistics/fuel" /><SettingsGuideButton guideKey="/logistics/fuel" /></>}
       />
       <div className="space-y-4">
         <FuelPanel requests={follow?.fuel ?? []} {...fuel} />

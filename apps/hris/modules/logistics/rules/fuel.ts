@@ -14,6 +14,24 @@ export function amountProblem(amount: unknown): string | null {
   return null;
 }
 
+/** Tanggal bayar boleh mundur sekian hari; lebih jauh hanya Pemilik/GM (aturan yang sama dengan Arus Kas Back Office). */
+export const FUEL_BACKDATE_DAYS = 7;
+
+export function earliestPaidOn(today: IsoDate): IsoDate {
+  const [y, m, d] = today.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d - FUEL_BACKDATE_DAYS)).toISOString().slice(0, 10);
+}
+
+export function paidOnProblem(paidOn: string, today: IsoDate, anyPastDate: boolean): string | null {
+  const parsed = /^\d{4}-\d{2}-\d{2}$/.test(paidOn) ? new Date(`${paidOn}T00:00:00Z`) : null;
+  if (!parsed || Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== paidOn) return 'Isi tanggal bayar.';
+  if (paidOn > today) return 'Tanggal bayar tidak boleh sesudah hari ini.';
+  if (!anyPastDate && paidOn < earliestPaidOn(today)) {
+    return `Tanggal bayar paling jauh ${FUEL_BACKDATE_DAYS} hari ke belakang; lebih dari itu hanya Pemilik atau GM.`;
+  }
+  return null;
+}
+
 /** Alasan tanpa permintaan yang disimpan: teks baku, atau ketikan sendiri (≥ 5 huruf). */
 export function noRequestReason(code: string | null | undefined, text: string | null | undefined): { ok: true; value: string } | { ok: false; error: string } {
   if (code === 'FORGOT') return { ok: true, value: NO_REQUEST_REASONS.FORGOT };

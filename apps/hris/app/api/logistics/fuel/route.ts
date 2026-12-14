@@ -26,24 +26,28 @@ export async function POST(req: Request) {
   const action = form.get('action');
   const invalid = { ok: false as const, status: 400 as const, error: 'Data tidak valid.' };
 
+  const money = {
+    amount: amountOf(form.get('amount')), paidOn: text(form.get('paidOn'), 10) ?? '', moneyPlaceId: positive(form.get('moneyPlaceId')) ?? 0,
+  };
+
   const result = await (async () => {
     if (action === 'fill') {
       const requestId = positive(form.get('requestId'));
-      return requestId ? fillFuelRequest(actor, requestId, amountOf(form.get('amount')), photo) : invalid;
+      return requestId ? fillFuelRequest(actor, requestId, money, photo) : invalid;
     }
     const vehicleId = positive(form.get('vehicleId'));
     const driverId = positive(form.get('driverId'));
     if (action === 'record') {
       if (!vehicleId || !driverId) return { ok: false as const, status: 400 as const, error: 'Pilih mobil dan driver.' };
       return recordFuelWithoutRequest(actor, {
-        vehicleId, driverId, amount: amountOf(form.get('amount')), reasonCode: text(form.get('reasonCode'), 20), reasonText: text(form.get('reasonText'), 300),
+        ...money, vehicleId, driverId, reasonCode: text(form.get('reasonCode'), 20), reasonText: text(form.get('reasonText'), 300),
       }, photo);
     }
     const fillId = positive(form.get('fillId'));
     if (!fillId) return invalid;
     if (action === 'correct') {
       return correctFuel(actor, fillId, {
-        vehicleId: vehicleId ?? 0, driverId: driverId ?? 0, amount: amountOf(form.get('amount')), reason: text(form.get('reason'), 500) ?? '',
+        ...money, vehicleId: vehicleId ?? 0, driverId: driverId ?? 0, reason: text(form.get('reason'), 500) ?? '',
       }, photo);
     }
     if (action === 'void') return voidFuel(actor, fillId, text(form.get('reason'), 500) ?? '');
