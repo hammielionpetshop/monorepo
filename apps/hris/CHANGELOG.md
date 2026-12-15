@@ -5,6 +5,17 @@ Semua perubahan HRIS yang sudah dirilis ke produksi. Ditulis otomatis oleh
 Perubahan yang sudah tayang di staging tetapi belum dirilis tampil di halaman **Apa yang baru**
 sebagai "Sedang diuji".
 
+## [1.40.0] - 2026-12-15
+
+### Changed
+- **Slip uang mingguan menjelaskan hari yang absennya dibetulkan sesudah uangnya dibayar.** Dulu tanggalnya tetap dicoret "tidak hadir". Sekarang diberi tanda **Dibetulkan** dan keterangan bahwa uangnya tidak hilang: ikut gaji bulanan, lengkap dengan jumlah dan tanggalnya. Keterangan singkatnya juga tampil di Pendapatan Saya.
+- **Notifikasi baru** saat absen dibetulkan (Koreksi Absen atau penjelasan lupa absen disetujui) dan minggunya sudah dibayar: memberi tahu uang hari itu diterima di mana.
+- **Slip gaji bulanan:** hari dari minggu yang sudah dibayar tidak lagi disebut mungkin dibayar "Selasa nanti". Baris Koreksi periode lalu sekarang menyebut tanggal absen yang berubah.
+- Panduan Pendapatan Saya dan Uang Mingguan ikut diperbarui. Hitungan gaji tidak berubah.
+
+### Fixed
+- **Halaman karyawan dan Sisa Cuti tidak lagi error untuk karyawan lama.** Sebelumnya halaman bisa gagal terbuka bila tahun cuti orang itu dimulai sebelum 1 Januari 2026. Tahun cuti lama yang tidak tercatat di HRIS sekarang tidak ditampilkan; tahun cuti berjalan yang dimulai sebelum 2026 memakai jatah pertama di Pengaturan.
+
 ## [1.39.0] - 2026-12-14
 
 ### Added

@@ -9,7 +9,7 @@
  *   rilis produksi di branch rilis.
  */
 export const NEW_FEATURES: Record<string, string> = {
-  'fitur/slip-hari-dibetulkan': '2026-12-15', // slip mingguan: tanda Dibetulkan + keterangan uangnya ikut gaji bulanan (tanggal = tayang staging, diganti tanggal rilis produksi)
+  'fitur/slip-hari-dibetulkan': '2026-12-15', // slip mingguan: tanda Dibetulkan + keterangan uangnya ikut gaji bulanan
   // Foto profil Tahap 1–4 (owner 12 Des 2026; tanggal = rilis produksi HRIS 1.33.0)
   'fitur/foto-profil': '2026-12-12', // foto di Karyawan › halaman orang + Profil Saya, klik diperbesar
   'fitur/ganti-foto-sendiri': '2026-12-12', // Tahap 2: tombol Ganti foto di Profil Saya + Riwayat foto profil di halaman orang (HR)
