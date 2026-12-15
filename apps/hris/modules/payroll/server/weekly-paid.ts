@@ -4,10 +4,10 @@ import { db } from '@/lib/db';
 import type { Tx } from '@/modules/access';
 import { dayStatusesOf } from '@/modules/attendance';
 import { todayWib } from '@/modules/employees';
-import { WEEKLY_IN_MONTHLY_KIND, type SlipLine, type WeeklyPaidInput } from '../rules/payslip';
+import { type IN_MONTHLY_KEYS, WEEKLY_AFTER_PAID_KIND, WEEKLY_IN_MONTHLY_KIND, type SlipLine, type WeeklyPaidInput } from '../rules/payslip';
 import { addDays, longDate, periodEndOf, type IsoDate } from '../rules/salary';
 import { rateOn } from '../rules/weekly-rate';
-import { STAFF_WEEKLY_FROM, datesText, weekLabel, type WeeklyPayLine } from '../rules/weekly-pay';
+import { STAFF_WEEKLY_FROM, datesText, staffWeekOf, weekLabel, type WeeklyPayLine } from '../rules/weekly-pay';
 import { loadWeeklyRates } from './weekly-rates';
 import { activeSettlementsOf, settledUpToByPeriod } from './settlement-data';
 
@@ -72,28 +72,36 @@ export async function lockedSlipPeriods(employeeId: number, periodStarts: readon
 /**
  * Catatan slip bulanan (baris NOTE, tidak mengubah angka): hari Hadir periode ini yang TIDAK dibayar lewat uang mingguan,
  * sehingga uangnya ada di gaji bulanan. Perkiraan: bisa masih dibayar Selasa nanti; Ditutup: sudah pasti ikut gaji bulanan.
- * Null bila orangnya tidak bertarif mingguan di periode itu atau semua hari hadirnya sudah dibayar mingguan.
+ * Hari di minggu yang sudah dibayar (absen dibetulkan sesudahnya) dipisah: uangnya pasti lewat gaji bulanan.
+ * Kosong bila orangnya tidak bertarif mingguan di periode itu atau semua hari hadirnya sudah dibayar mingguan.
  */
-export async function weeklyInMonthlyNote(employeeId: number, periodStart: IsoDate, paid: readonly WeeklyPaidInput[], now: Date = new Date()): Promise<SlipLine | null> {
-  if (periodStart < STAFF_WEEKLY_FROM) return null;
+export async function weeklyInMonthlyNotes(employeeId: number, periodStart: IsoDate, paid: readonly WeeklyPaidInput[], now: Date = new Date()): Promise<SlipLine[]> {
+  if (periodStart < STAFF_WEEKLY_FROM) return [];
   const rate = rateOn((await loadWeeklyRates([employeeId])).get(employeeId) ?? [], periodStart)?.dailyRate ?? 0;
-  if (rate <= 0) return null;
+  if (rate <= 0) return [];
   const end = periodEndOf(periodStart);
   const today = todayWib(now);
   const until = end < today ? end : today;
   const dates: IsoDate[] = [];
   for (let d = periodStart; d <= until; d = addDays(d, 1)) dates.push(d);
-  if (!dates.length) return null;
+  if (!dates.length) return [];
   const statuses = await dayStatusesOf(employeeId, dates, now);
   const covered = new Set(paid.flatMap((p) => (p.details.days ?? []).map((d) => d.workDate)));
   // Hari sampai tanggal pelunasan sudah dibayar lewat pelunasan gaji (penggajian tahap 2).
   const settledUpTo = settledUpToByPeriod(await activeSettlementsOf([employeeId], periodStart), employeeId).get(periodStart) ?? null;
   const unpaid = dates.filter((d) => statuses.get(d) === 'PRESENT' && !covered.has(d) && !(settledUpTo && d <= settledUpTo));
-  if (!unpaid.length) return null;
-  return {
-    section: 'NOTE', group: null, sourceKey: 'weekly:in-monthly', lineKind: WEEKLY_IN_MONTHLY_KIND,
-    label: `Kerja ${datesText(unpaid)} (${unpaid.length} hari) belum dibayar lewat uang mingguan`,
-    originPeriod: null, amount: unpaid.length * rate, taken: 0, remaining: 0,
-    details: { days: unpaid.map((d) => ({ workDate: d, text: `Hadir, senilai uang mingguan`, amount: rate, note: null })) },
-  };
+  if (!unpaid.length) return [];
+  const payments = await db.select({ weekStart: weeklyPayPayments.weekStart }).from(weeklyPayPayments)
+    .where(and(eq(weeklyPayPayments.employeeId, employeeId), eq(weeklyPayPayments.status, 'ACTIVE')));
+  const paidWeeks = new Set(payments.map((p) => p.weekStart));
+  const note = (days: IsoDate[], sourceKey: (typeof IN_MONTHLY_KEYS)[number], lineKind: string, text: string): SlipLine[] => (days.length ? [{
+    section: 'NOTE', group: null, sourceKey, lineKind,
+    label: `Kerja ${datesText(days)} (${days.length} hari) ${text}`,
+    originPeriod: null, amount: days.length * rate, taken: 0, remaining: 0,
+    details: { days: days.map((d) => ({ workDate: d, text: `Hadir, senilai uang mingguan`, amount: rate, note: null })) },
+  }] : []);
+  return [
+    ...note(unpaid.filter((d) => paidWeeks.has(staffWeekOf(d).start)), 'weekly:after-paid', WEEKLY_AFTER_PAID_KIND, 'tidak termasuk uang mingguan minggu itu yang sudah dibayar'),
+    ...note(unpaid.filter((d) => !paidWeeks.has(staffWeekOf(d).start)), 'weekly:in-monthly', WEEKLY_IN_MONTHLY_KIND, 'belum dibayar lewat uang mingguan'),
+  ];
 }
