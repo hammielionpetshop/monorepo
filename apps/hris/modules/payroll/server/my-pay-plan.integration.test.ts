@@ -113,4 +113,41 @@ describe.skipIf(!ADMIN_URL)('Tampilan Gaji Saya: rencana sebulan', () => {
     const office = await weekly.weeklyPaySlip(await actorOf(ids.gm), ids.ani, '2026-12-08', NOW);
     expect(office && 'month' in office).toBe(false);
   });
+
+  it('absen dibetulkan sesudah minggunya dibayar: slip memberi tanda, Pendapatan Saya dan slip bulanan menjelaskan, orangnya diberi tahu', async () => {
+    const later = new Date('2026-12-15T05:00:00Z');
+    vi.setSystemTime(later);
+    const [{ branch_id: branch }] = await sql`select branch_id from hris.placements where employee_id = ${ids.ani}`;
+    const correct = (date: string) => sql`insert into hris.attendance_corrections
+      (employee_id, work_date, branch_id, in_at, out_at, reason_code, note, created_by_account_id)
+      values (${ids.ani}, ${date}, ${branch}, ${`${date}T08:00:00+07:00`}, ${`${date}T17:00:00+07:00`}, 'OTHER', 'Koreksi uji', 1)`;
+    for (const date of ['2026-12-08', '2026-12-09']) await correct(date);
+    const [place] = await sql`insert into hris.pay_batches (paid_by_account_id, money_place_id, money_date) values (1, 1, '2026-12-15') returning id`;
+    const lines = [{ periodStart: P, from: '2026-12-08', to: '2026-12-14', dates: ['2026-12-08', '2026-12-09'], dailyRate: 30_000, amount: 60_000 }];
+    await sql`insert into hris.weekly_pay_payments (employee_id, week_start, week_end, batch_id, days, amount, lines, money_date, method, money_place_id, paid_by_account_id)
+      values (${ids.ani}, '2026-12-08', '2026-12-14', ${place.id}, 2, 60000, ${sql.json(lines)}, '2026-12-15', 'CASH', 1, 1)`;
+    const ani = await actorOf(ids.ani);
+    const before = await weekly.myWeeklyPaySlip(ani, '2026-12-08', later);
+    expect(before?.inMonthly).toEqual([]);
+    expect(before?.grid[2]).toMatchObject({ date: '2026-12-10', state: 'ABSENT', tag: null });
+
+    await correct('2026-12-10');
+    const slip = await weekly.myWeeklyPaySlip(ani, '2026-12-08', later);
+    expect(slip).toMatchObject({ days: 2, amount: 60_000 });
+    expect(slip?.grid[2]).toMatchObject({ state: 'LATE_DAY', tag: 'Dibetulkan' });
+    expect(slip?.inMonthly).toEqual([expect.stringContaining('Uangnya Rp30.000 tidak hilang: ikut gaji bulanan')]);
+
+    const data = await mine.myPayScreen(ani, P, later);
+    expect(data?.plan?.rows.find((r) => r.weekStart === '2026-12-08')).toMatchObject({ amount: 60_000, note: '1 hari lagi (10 Des 2026) Rp30.000 ikut gaji bulanan' });
+
+    const { weeklyInMonthlyNotes, weeklyPaidForSlip } = await import('./weekly-paid');
+    const notes = await weeklyInMonthlyNotes(ids.ani, P, await weeklyPaidForSlip(ids.ani, P), later);
+    expect(notes).toEqual([expect.objectContaining({ sourceKey: 'weekly:after-paid', amount: 30_000 })]);
+
+    const { tellLateWeeklyPay } = await import('./weekly-late-days');
+    await tellLateWeeklyPay([ids.ani, ids.budi], '2026-12-10', 1, later);
+    await tellLateWeeklyPay([ids.ani], '2026-12-09', 1, later);
+    const sent = await sql`select title, link from hris.notifications where kind = 'weekly_pay.late_day'`;
+    expect(sent).toEqual([expect.objectContaining({ title: 'Uang kerja 10 Desember 2026 dihitung di gaji bulanan', link: '/earnings/weekly?minggu=2026-12-08' })]);
+  });
 });

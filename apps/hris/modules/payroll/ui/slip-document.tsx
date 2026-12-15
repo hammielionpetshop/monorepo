@@ -1,5 +1,5 @@
 import type { SlipView } from '../server/payslip';
-import type { SlipLine } from '../rules/payslip';
+import { WEEKLY_AFTER_PAID_KIND, type SlipLine } from '../rules/payslip';
 import { longDate, rupiah } from '../rules/salary';
 
 /** Rincian satu baris (PRI-21): rincian per hari, kalimat, periode asal. Layar kantor saja; cetakan tidak membukanya. */
@@ -189,7 +189,9 @@ function WeeklySection({ slip, estimate, self }: { slip: SlipView; estimate: boo
       {slip.notes.map((n) => (
         <p key={n.sourceKey} className="mt-2 text-xs">
           {n.label}.{' '}
-          {estimate
+          {n.lineKind === WEEKLY_AFTER_PAID_KIND
+            ? `Uangnya (${rupiah(n.amount)}) sudah termasuk di gaji bulanan ini, ${when}; tidak dibayar lagi lewat uang mingguan.`
+            : estimate
             ? `Uangnya (${rupiah(n.amount)}) sekarang masih terhitung di gaji bulanan perkiraan ini. Bila dibayar lewat uang mingguan Selasa nanti, gaji bulanan berkurang sebesar itu; bila slip ditutup lebih dulu, uangnya dibayar di gaji bulanan ${when}.`
             : `Uangnya (${rupiah(n.amount)}) sudah termasuk di gaji bulanan ini, ${when}; tidak dibayar lagi lewat uang mingguan.`}
         </p>

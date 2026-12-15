@@ -182,6 +182,7 @@ function PlanSummary({ plan, claims }: { plan: Plan; claims: Data['claims'] }) {
                     {r.title}{r.detail ? ` · ${r.detail}` : ''}
                     {r.statusLabel ? <> · <span className={r.status === 'DONE' ? 'font-semibold text-ok-fg' : r.status === 'WARN' ? 'font-semibold text-warn-fg' : ''}>{r.statusLabel}</span></> : null}
                   </span>
+                  {r.note && <span className="text-xs text-info-fg">{r.note}</span>}
                 </span>
               </span>
             );
@@ -232,6 +233,7 @@ function WeeklyCard({ weekly }: { weekly: NonNullable<Data['weekly']> }) {
                 <span className="font-semibold tabular-nums">{w.days > 0 || w.amount > 0 ? rupiah(w.amount) : '—'}</span>
               </div>
               <p className="text-ink-muted">{w.days > 0 ? `${w.days} hari Hadir. ` : ''}{w.text}{w.split ? ' Minggu ini terbelah dua periode gaji; yang tampil hanya bagian periode ini.' : ''}</p>
+              {w.lateNote && <p className="text-info-fg">{w.lateNote}.</p>}
             </Link>
           </li>
         ))}

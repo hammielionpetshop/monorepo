@@ -11,7 +11,7 @@ export type PlanWeekState = 'PAID' | 'PENDING' | 'RUNNING' | 'LATE' | 'IN_MONTHL
 export type PlanWeekInput = {
   week: StaffWeek;
   /** Null = minggu belum mulai (hanya perkiraan dari jadwal). */
-  row: { state: PlanWeekState; stateLabel: string; days: number; amount: number; presentDates: readonly IsoDate[] } | null;
+  row: { state: PlanWeekState; stateLabel: string; days: number; amount: number; presentDates: readonly IsoDate[]; lateNote?: string | null } | null;
 };
 
 export type PlanInput = {
@@ -53,6 +53,8 @@ export type PlanRow = {
   statusLabel: string;
   /** Kunci minggu untuk link slip mingguan. */
   weekStart: IsoDate | null;
+  /** Hari yang absennya dibetulkan sesudah minggunya dibayar: uangnya diterima di mana. */
+  note?: string | null;
 };
 
 export type MonthPlan = {
@@ -115,7 +117,7 @@ export function buildMonthPlan(input: PlanInput): MonthPlan {
       if (paid) weeklyDays += row.days;
       rows.push({
         ...base, detail: row.days > 0 ? `${row.days} hari × ${rupiah(rate)}` : '', amount: paid ? row.amount : 0, estimate: false,
-        status: paid ? 'DONE' : 'WARN', statusLabel: row.stateLabel,
+        status: paid ? 'DONE' : 'WARN', statusLabel: row.stateLabel, note: row.lateNote ?? null,
       });
       continue;
     }

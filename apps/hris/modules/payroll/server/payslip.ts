@@ -36,7 +36,7 @@ import { slippedSourceKeys } from './slip-state';
 import { soSlipItems } from './so-variance';
 import { loadWeekRegimes, slipEndOf, slipPhrase, slipRangeText, weeklyCloseOpens } from './slip-period';
 import { computeWeeklySlip, ensureWeeklySkeletons, weeklyLastOf, weeklyPeople, type WeeklyResult } from './weekly-slip';
-import { weeklyInMonthlyNote, weeklyPaidForSlip } from './weekly-paid';
+import { weeklyInMonthlyNotes, weeklyPaidForSlip } from './weekly-paid';
 import { monthlyPayDate } from './pay-date';
 
 // Periode Slip, Slip, penahan, dan langkah tutup (spec L4e-1). Satu penghitung `computeSlip` dipakai semua layar dan langkah tutup.
@@ -268,8 +268,7 @@ export async function computeSlip(person: PayrollPerson, periodStart: IsoDate, n
   const built = buildSlip(income, deductions, weeklyPaid);
   const computation = withoutNotice ? applyResignFine(built, end) : built;
   // Catatan hari hadir yang tidak dibayar mingguan (uangnya ada di gaji bulanan ini); hanya keterangan, angka tidak berubah.
-  const inMonthly = withoutNotice ? null : await weeklyInMonthlyNote(person.id, periodStart, weeklyPaid, now);
-  if (inMonthly) computation.lines.push(inMonthly);
+  if (!withoutNotice) computation.lines.push(...await weeklyInMonthlyNotes(person.id, periodStart, weeklyPaid, now));
   return { computation, stop, last, withoutNotice, forfeitBonusIds, voidCarryIds };
 }
 
@@ -326,7 +325,7 @@ export async function pastAdjustments(person: PayrollPerson, periodStart: IsoDat
     const stored = (await storedLines(slip)).filter((l) => l.sourceKey.startsWith('att:'));
     const corrected = await closedLinesLike(person.id, `corr:${slip.periodStart}:%`);
     const includeBase = packageOn(packages, slip.periodStart)?.origin === 'CORRECTION';
-    const c = correctionInputs(slip.periodStart, pay.lines, stored, corrected.map((l) => ({ section: l.section as SlipLine['section'], lineKind: l.lineKind, amount: l.amount })), LINE_LABELS, { includeBase });
+    const c = correctionInputs(slip.periodStart, pay.lines, stored, corrected.map((l) => ({ section: l.section as SlipLine['section'], lineKind: l.lineKind, amount: l.amount, details: (l.details ?? {}) as SlipLineDetails })), LINE_LABELS, { includeBase });
     income.push(...c.income);
     deductions.push(...c.deductions);
   }
