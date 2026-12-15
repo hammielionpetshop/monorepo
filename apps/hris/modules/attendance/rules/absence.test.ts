@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  addYears, checkDeadline, countKindOf, cutBereavement, leaveBalance, leaveYearOf, letterDaysLeft, sickRunLength, statusOfCount, workdaysIn,
+  addYears, checkDeadline, countKindOf, cutBereavement, leaveBalance, leaveQuotaOn, leaveYearOf, letterDaysLeft, sickRunLength, statusOfCount, workdaysIn,
   type AbsenceRules,
 } from './absence';
 import { dayStatus, summarizeDays } from './review';
@@ -10,6 +10,14 @@ const RULES: AbsenceRules = {
 };
 
 describe('L3f aturan izin, sakit, dan cuti', () => {
+  it('jatah cuti: versi yang berlaku; sebelum pengaturan pertama memakai versi pertama', () => {
+    const versions = [{ from: '2027-01-01', quota: 12 }, { from: '2026-01-01', quota: 10 }];
+    expect(leaveQuotaOn(versions, '2024-05-10')).toBe(10);
+    expect(leaveQuotaOn(versions, '2026-12-31')).toBe(10);
+    expect(leaveQuotaOn(versions, '2027-01-01')).toBe(12);
+    expect(leaveQuotaOn([], '2026-01-01')).toBeNull();
+  });
+
   it('KEH-41: hari kerja melewati libur dan hari tutup', () => {
     const off = new Set(['2026-11-12', '2026-11-14']);
     expect(workdaysIn('2026-11-11', '2026-11-15', (d) => off.has(d))).toEqual(['2026-11-11', '2026-11-13', '2026-11-15']);
