@@ -4,7 +4,7 @@ import { checkMutation, currentHrisSession } from '@/lib/auth';
 import { type ServiceResult } from '@/modules/access';
 import { actorForSession } from '@/lib/authz';
 import {
-  answerSwap, approveDaysOff, cancelSwap, cancelWorkRequest, changeDayOff, chooseReplacement, createWorkRequest, readyToWork, rejectDayOff, revokeDayOff, saveMyDaysOff,
+  answerSwap, approveDaysOff, cancelSwap, cancelWorkRequest, changeDayOff, chooseReplacement, convertDayOffToSick, createWorkRequest, readyToWork, rejectDayOff, revokeDayOff, saveMyDaysOff,
   sendSwap, swapOptions,
 } from '@/modules/attendance';
 
@@ -16,11 +16,12 @@ const reason = z.string().max(500);
 const kind = z.enum(['DAY_OFF', 'SHIFT']);
 
 const bodySchema = z.discriminatedUnion('action', [
-  z.object({ action: z.literal('save'), periodStart: date, dates: z.array(date).max(20), sudden: z.boolean().optional() }),
+  z.object({ action: z.literal('save'), periodStart: date, dates: z.array(date).max(20), sudden: z.boolean().optional(), reason: reason.optional() }),
   z.object({ action: z.literal('replacement'), id, date }),
   z.object({ action: z.literal('change'), pickId: id, date, reason }),
   z.object({ action: z.literal('revoke'), pickId: id, reason }),
   z.object({ action: z.literal('reject'), pickId: id, reason }),
+  z.object({ action: z.literal('to_sick'), pickId: id, reason }),
   z.object({ action: z.literal('approve'), pickIds: z.array(id).min(1).max(300) }),
   z.object({ action: z.literal('swap_options'), kind, date }),
   z.object({ action: z.literal('swap_send'), kind, date, friendId: id, friendDate: date }),
@@ -51,6 +52,7 @@ export async function POST(req: Request) {
     case 'change': return respond(await changeDayOff(actor, body));
     case 'revoke': return respond(await revokeDayOff(actor, body));
     case 'reject': return respond(await rejectDayOff(actor, body));
+    case 'to_sick': return respond(await convertDayOffToSick(actor, body));
     case 'approve': return respond(await approveDaysOff(actor, body));
     case 'swap_options': return respond(await swapOptions(actor, body));
     case 'swap_send': return respond(await sendSwap(actor, body));

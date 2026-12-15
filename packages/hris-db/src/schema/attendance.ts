@@ -548,6 +548,10 @@ export const dayOffPicks = hrisSchema.table(
     // ACC kantor (owner 8 Des 2026, migrasi 0093): kosong = Menunggu ACC (tetap berlaku, orangnya boleh geser sendiri); terisi = terkunci.
     approvedAt: timestamp('approved_at', { withTimezone: true }),
     approvedByAccountId: integer('approved_by_account_id'),
+    // Libur dadakan sejak migrasi 0099 baru berlaku sesudah di-ACC (owner 15 Des 2026); libur lama tetap berlaku.
+    needsApproval: boolean('needs_approval').notNull().default(false),
+    // Dipilih sendiri berdekatan dengan libur lain: kena denda libur berdekatan bila pasangannya masih berlaku.
+    closeFine: boolean('close_fine').notNull().default(false),
   },
   (t) => [
     uniqueIndex('day_off_picks_one_active_per_date').on(t.employeeId, t.offDate).where(sql`${t.status} = 'ACTIVE'`),
