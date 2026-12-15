@@ -177,6 +177,9 @@ export function AbsenceFormScreen(props: Props) {
               </div>
             )}
             <p className="text-xs text-ink-muted">{kind.deadline}</p>
+            {form.kind === 'SICK' && (
+              <Alert tone="info"><b>Punya surat dokter?</b> Pilih &quot;Dengan surat dokter&quot;, potongannya lebih ringan. Suratnya boleh menyusul. Tanggal yang sudah diajukan sakit tidak bisa diganti libur.</Alert>
+            )}
             <div className="grid gap-3 sm:grid-cols-2">
               <Field id="ab-start" label="Dari tanggal" required>
                 <Input id="ab-start" type="date" value={form.startDate} onChange={(e) => setForm({ ...form, startDate: e.target.value })} required />

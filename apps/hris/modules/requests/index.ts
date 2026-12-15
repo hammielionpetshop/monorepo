@@ -8,7 +8,7 @@ export {
 } from './rules/types';
 export type { ApproveChoices, ChangeRow, DecisionLabels, PreparedRequest, RequestHandler } from './server/handler';
 export {
-  attachToRequest, cancelRequest, decideRequest, expireRequest, reviewRequest, revokeRequest, submitRequest, type DecideInput, type SubmitInput,
+  attachToRequest, cancelRequest, decideRequest, expireRequest, recordApprovedRequest, reviewRequest, revokeRequest, submitRequest, type DecideInput, type SubmitInput,
 } from './server/engine';
 export {
   attachmentAllowed, getChooseScreen, getRequestDetail, listApprovals, listMyRequests, nextWaitingId, openRequestFor,

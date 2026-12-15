@@ -694,6 +694,13 @@
       "when": 1797200000000,
       "tag": "0098_attendance_locks",
       "breakpoints": true
+    },
+    {
+      "idx": 99,
+      "version": "7",
+      "when": 1797500000000,
+      "tag": "0099_day_off_close_fine",
+      "breakpoints": true
     }
   ]
 }

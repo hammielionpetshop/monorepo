@@ -9,7 +9,7 @@ import { can, listEmployeesWithAnyAction, recordAudit, type Actor, type ServiceR
 import { activeHrisAccounts } from '@/modules/accounts';
 import { saveUpload } from '@/modules/files';
 import { notify } from '@/modules/notifications';
-import { attachToRequest } from '@/modules/requests';
+import { attachToRequest, recordApprovedRequest } from '@/modules/requests';
 import { checkReason, settingOn, settingVersions } from '@/modules/settings';
 import {
   ABSENCE_COUNT_LABELS, ABSENCE_KINDS, ABSENCE_KIND_LABELS, BEREAVEMENT_RELATIONS, MAX_RANGE_DAYS, RELATION_LABELS, addYears, checkDeadline,
@@ -561,6 +561,14 @@ export const absenceHandler = {
         where employee_id = ${row.employeeId} and work_date between ${first}::date and ${last}::date`);
       if (present.length) rows.push({ label: 'Absen hari itu', before: null, after: `Ada absen masuk ${present.map((p) => shortDate(p.work_date)).join(', ')}; bentrok, status tetap Hadir` });
     }
+    // Sakit/izin yang menyambung libur terpilih (owner 15 Des 2026): keterangan saja, tidak menolak.
+    if (shown.length) {
+      const first = addDays(shown[0].workDate, -1);
+      const last = addDays(shown[shown.length - 1].workDate, 1);
+      const off = await activeDayOffKeys([row.employeeId], first, last);
+      const near = [first, last].filter((date) => off.has(`${row.employeeId}|${date}`));
+      if (near.length) rows.push({ label: 'Menyambung libur', before: null, after: `Ya, dengan libur ${near.map(shortDate).join(' dan ')}` });
+    }
     const habit = await habitCounts(row.employeeId, row.startDate, row.id);
     rows.push({ label: 'Izin dan sakit periode ini', before: null, after: `Izin ${habit.current.permit} hari, sakit ${habit.current.sick} hari` });
     rows.push({ label: 'Izin dan sakit periode lalu', before: null, after: `Izin ${habit.previous.permit} hari, sakit ${habit.previous.sick} hari` });
@@ -891,6 +899,21 @@ export async function createClarificationAbsence(tx: Tx, input: {
     absenceRequestId: row.id, employeeId: input.employeeId, workDate, countKind: countKindOf(kind, sudden, letterPending),
   })));
   return row.id;
+}
+
+/** Kantor mencatat satu hari sebagai sakit tanpa surat yang langsung disetujui (libur diubah menjadi sakit, owner 15 Des 2026). */
+export async function recordOfficeSickDay(tx: Tx, actor: Actor, input: { employeeId: number; branchId: number; date: IsoDate; reason: string }): Promise<number> {
+  const requestId = await recordApprovedRequest(tx, actor, {
+    typeKey: 'absence', subjectEmployeeId: input.employeeId, branchId: input.branchId, reason: input.reason,
+    summary: `${ABSENCE_KIND_LABELS.SICK}: ${shortDate(input.date)}, 1 hari kerja (libur diubah kantor)`,
+  });
+  const [row] = await tx.insert(absenceRequests).values({
+    requestId, employeeId: input.employeeId, kind: 'SICK', sudden: false, startDate: input.date, endDate: input.date, relation: null,
+    reason: input.reason, letterPending: false, origin: 'ON_BEHALF', onBehalfReason: input.reason, createdByAccountId: actor.accountId,
+  }).returning();
+  await tx.insert(absenceDays).values({ absenceRequestId: row.id, employeeId: input.employeeId, workDate: input.date, countKind: 'SICK' });
+  await syncClarificationDays(tx, input.employeeId, [input.date]);
+  return requestId;
 }
 
 /** Hari-hari satu pengajuan tidak masuk (keterangan penjelasan). */

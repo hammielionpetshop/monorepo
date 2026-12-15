@@ -124,12 +124,12 @@ describe.skipIf(!ADMIN_URL)('L3e: Libur dan Tukar', () => {
     expect(await daysOff.myDaysOffScreen(await actorOf(ids.owner), null, inWindow())).toEqual({ tracked: false });
   });
 
-  it('pilih libur di jendela: simpan sebagian, yang melanggar jarak disebut, sisanya tersimpan; lepas pilihan = Diganti', async () => {
-    const result = await save(ids.ani, [nextP(1), nextP(3), nextP(9), nextP(15), nextP(21)]);
+  it('pilih libur di jendela: simpan sebagian, yang melebihi jatah disebut, sisanya tersimpan; lepas pilihan = Diganti', async () => {
+    const result = await save(ids.ani, [nextP(1), nextP(9), nextP(15), nextP(21), nextP(27)]);
     expect(result).toMatchObject({ ok: true });
     if (!result.ok) return;
     expect(result.data.accepted).toHaveLength(4);
-    expect(result.data.rejected).toEqual([{ date: nextP(3), reason: 'Terlalu dekat dengan libur lain' }]);
+    expect(result.data.rejected).toEqual([{ date: nextP(27), reason: 'Jatah libur sudah penuh' }]);
     const moved = await save(ids.ani, [nextP(1), nextP(9), nextP(15), nextP(22)]);
     expect(moved).toMatchObject({ ok: true, data: { released: [nextP(21)], accepted: [nextP(22)] } });
     const [{ status }] = await sql`select status from hris.day_off_picks where employee_id = ${ids.ani} and off_date = ${nextP(21)}`;
@@ -362,7 +362,7 @@ describe.skipIf(!ADMIN_URL)('L3e: Libur dan Tukar', () => {
 
   it('tahap 2b (owner 8 Des 2026): libur dadakan hanya lewat konfirmasi; boleh menggantikan libur ACC; bertanda SUDDEN dan kepala cabang diberi tahu', async () => {
     const late = wibInstant(nextP(1), '09:00');
-    const saveSudden = async (dates: string[]) => daysOff.saveMyDaysOff(await actorOf(ids.gina), { periodStart: P, dates, sudden: true }, late);
+    const saveSudden = async (dates: string[]) => daysOff.saveMyDaysOff(await actorOf(ids.gina), { periodStart: P, dates, sudden: true, reason: REASON }, late);
     const screen = await daysOff.myDaysOffScreen(await actorOf(ids.gina), P, late);
     if (!screen.tracked) throw new Error('Gina harus berjatah libur');
     expect(screen.days.filter((day) => day.sudden).map((day) => day.date)).toEqual([nextP(1), nextP(2)]);
@@ -376,6 +376,8 @@ describe.skipIf(!ADMIN_URL)('L3e: Libur dan Tukar', () => {
     expect(await saveSudden([nextP(8), nextP(14), nextP(6)])).toMatchObject({ ok: false, status: 409 });
     expect(await pickId(ids.gina, nextP(20))).toBeDefined();
 
+    expect(await daysOff.saveMyDaysOff(await actorOf(ids.gina), { periodStart: P, dates: [nextP(8), nextP(14), nextP(2)], sudden: true }, late))
+      .toMatchObject({ ok: false, status: 400 }); // alasan wajib
     // Dengan konfirmasi: nextP(2) menggantikan libur ACC nextP(20).
     expect(await saveSudden([nextP(8), nextP(14), nextP(2)]))
       .toMatchObject({ ok: true, data: { accepted: [nextP(2)], released: [nextP(20)], sudden: [nextP(2)] } });
@@ -389,5 +391,66 @@ describe.skipIf(!ADMIN_URL)('L3e: Libur dan Tukar', () => {
     const shown = branch.days.flatMap((day) => day.people).find((person) => person.pickId === suddenPick)!;
     expect(shown.origin).toBe('Libur dadakan');
     expect(shown.warnings.some((text) => text.startsWith('Libur dadakan'))).toBe(true);
+  });
+
+  it('owner 15 Des 2026: libur dadakan baru berlaku sesudah ACC, juga sesudah tanggalnya; lewat batas ditolak otomatis', async () => {
+    const { activeDayOffKeys } = await import('./read');
+    const { payFacts } = await import('./pay-facts');
+    const key = `${ids.gina}|${nextP(2)}`;
+    expect((await activeDayOffKeys([ids.gina], nextP(2), nextP(2))).has(key)).toBe(false);
+    const after = wibInstant(nextP(4), '09:00');
+    expect((await payFacts(ids.gina, P, after)).dayOffSudden).toEqual([]);
+    const pick = (await pickId(ids.gina, nextP(2)))!;
+    expect(await daysOff.approveDaysOff(await actorOf(ids.gina), { pickIds: [pick] }, after)).toMatchObject({ ok: false });
+    expect(await daysOff.approveDaysOff(await actorOf(ids.foreignHead), { pickIds: [pick] }, after)).toMatchObject({ ok: true, data: { approved: 1 } });
+    expect((await activeDayOffKeys([ids.gina], nextP(2), nextP(2))).has(key)).toBe(true);
+    expect((await payFacts(ids.gina, P, after)).dayOffSudden).toEqual([nextP(2)]);
+
+    const [{ id: late }] = await sql`insert into hris.day_off_picks (employee_id, period_start, off_date, origin, created_by_account_id, needs_approval)
+      values (${ids.gina}, ${P}, ${nextP(5)}, 'SUDDEN', 1, true) returning id`;
+    await daysOff.runDaysOffDaily(wibInstant(nextP(8), '00:10'));
+    expect((await sql`select status from hris.day_off_picks where id = ${late}`)[0].status).toBe('ACTIVE');
+    await daysOff.runDaysOffDaily(wibInstant(nextP(9), '00:10'));
+    expect((await sql`select status from hris.day_off_picks where id = ${late}`)[0].status).toBe('REJECTED');
+  });
+
+  it('owner 15 Des 2026: libur berdekatan tersimpan bertanda denda dan didenda sesudah terjadi; hari ketiga ditolak', async () => {
+    const { payFacts } = await import('./pay-facts');
+    const later = shiftPeriod(P, 1);
+    const day = (offset: number) => addDays(later, offset);
+    const window = wibInstant(`${later.slice(0, 8)}12`, '10:00');
+    const result = await daysOff.saveMyDaysOff(await actorOf(ids.gina), { periodStart: later, dates: [day(10), day(11), day(12)] }, window);
+    expect(result).toMatchObject({ ok: true, data: { accepted: [day(10), day(11)], rejected: [{ date: day(12), reason: 'Libur paling banyak 2 hari berturut-turut' }] } });
+    expect((await payFacts(ids.gina, later, wibInstant(day(10), '20:00'))).dayOffClose).toEqual([]);
+    expect((await payFacts(ids.gina, later, wibInstant(day(15), '09:00'))).dayOffClose).toMatchObject([{ workDate: day(11) }]);
+    // Pasangannya dicabut kantor: dendanya batal.
+    const first = (await pickId(ids.gina, day(10)))!;
+    expect(await daysOff.revokeDayOff(await actorOf(ids.hr), { pickId: first, reason: REASON }, window)).toMatchObject({ ok: true });
+    expect((await payFacts(ids.gina, later, wibInstant(day(15), '09:00'))).dayOffClose).toEqual([]);
+  });
+
+  it('owner 15 Des 2026: tanggal yang pernah diajukan sakit tidak bisa jadi libur; kantor mengubah libur lewat menjadi sakit', async () => {
+    const later = shiftPeriod(P, 1);
+    const day = (offset: number) => addDays(later, offset);
+    const window = wibInstant(`${later.slice(0, 8)}12`, '10:00');
+    const [{ id: request }] = await sql`insert into hris.requests (type_key, subject_employee_id, submitted_by_account_id, submitted_by_employee_id, summary)
+      values ('absence', ${ids.gina}, ${ids.gina + 1000}, ${ids.gina}, 'Sakit') returning id`;
+    const [{ id: absence }] = await sql`insert into hris.absence_requests (request_id, employee_id, kind, start_date, end_date, reason, origin, created_by_account_id)
+      values (${request}, ${ids.gina}, 'SICK', ${day(20)}, ${day(20)}, 'demam', 'SELF', 1) returning id`;
+    await sql`insert into hris.absence_days (absence_request_id, employee_id, work_date, count_kind, active) values (${absence}, ${ids.gina}, ${day(20)}, 'SICK', false)`;
+    expect(await daysOff.saveMyDaysOff(await actorOf(ids.gina), { periodStart: later, dates: [day(11), day(20)] }, window))
+      .toMatchObject({ ok: true, data: { accepted: [], rejected: [{ date: day(20), reason: 'Pernah diajukan sakit, tidak bisa jadi libur' }] } });
+
+    const pick = (await pickId(ids.gina, day(11)))!;
+    const after = wibInstant(day(13), '09:00');
+    expect(await daysOff.convertDayOffToSick(await actorOf(ids.foreignHead), { pickId: pick, reason: REASON }, after)).toMatchObject({ ok: false, status: 403 });
+    expect(await daysOff.convertDayOffToSick(await actorOf(ids.hr), { pickId: pick, reason: REASON }, window)).toMatchObject({ ok: false, status: 409 }); // belum tiba
+    const done = await daysOff.convertDayOffToSick(await actorOf(ids.hr), { pickId: pick, reason: REASON }, after);
+    expect(done).toMatchObject({ ok: true });
+    if (!done.ok) return;
+    expect((await sql`select status from hris.day_off_picks where id = ${pick}`)[0].status).toBe('REVOKED');
+    const [sick] = await sql`select d.count_kind, r.status from hris.absence_days d join hris.absence_requests a on a.id = d.absence_request_id
+      join hris.requests r on r.id = a.request_id where d.employee_id = ${ids.gina} and d.work_date = ${day(11)} and d.active`;
+    expect(sick).toMatchObject({ count_kind: 'SICK', status: 'APPROVED' });
   });
 });
