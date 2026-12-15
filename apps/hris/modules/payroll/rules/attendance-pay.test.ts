@@ -195,14 +195,14 @@ describe('denda libur dadakan dan monopoli (owner 8 Des 2026)', () => {
 
   it('satu denda per libur dadakan, bisa ditiadakan', () => {
     const result = attendancePay(input({
-      rules, dayOffSudden: ['2026-10-30', '2026-11-10'],
+      rules: { ...rules, fines: { ...rules.fines, dayOffClose: 5000 } }, dayOffSudden: ['2026-10-30', '2026-11-10'], dayOffClose: [{ workDate: '2026-10-30', text: 'dekat dengan libur 29 Okt' }],
       waived: new Map([[waiverKey('FINE', '2026-11-10', 'DAY_OFF_SUDDEN'), 'Anak sakit']]),
     }));
     const fine = line(result, 'FINE')!;
     expect(fine.details.map((d) => [d.workDate, d.amount, d.waive?.fineKind])).toEqual([
-      ['2026-10-30', 5000, 'DAY_OFF_SUDDEN'], ['2026-11-10', 0, 'DAY_OFF_SUDDEN'],
+      ['2026-10-30', 5000, 'DAY_OFF_SUDDEN'], ['2026-10-30', 5000, 'DAY_OFF_CLOSE'], ['2026-11-10', 0, 'DAY_OFF_SUDDEN'],
     ]);
-    expect(fine.amount).toBe(5000);
+    expect(fine.amount).toBe(10000);
   });
 
   it('nominal Rp0 (monopoli sekarang, dadakan sebelum 26 Des) tidak tampil di slip', () => {

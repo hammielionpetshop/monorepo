@@ -10,7 +10,7 @@ import { Alert, Badge, Card } from '@/components/ui/surface';
 import { useToast } from '@/components/ui/toast';
 import { postJson } from '@/lib/post-json';
 
-type Option = { employeeId: number; name: string; shiftName?: string; dates: { date: string; label: string; answerBy: string }[] };
+type Option = { employeeId: number; name: string; shiftName?: string; dates: { date: string; label: string; answerBy: string; closeText: string | null }[] };
 type Props = {
   today: string; canSwapShift: boolean;
   incoming: { id: number; from: string; kind: string; text: string; answerBy: string; expired: boolean }[];
@@ -191,6 +191,7 @@ export function SwapScreen(props: Props) {
             {kind === 'DAY_OFF' ? (
               <>
                 <p>Sesudah tukar: Anda libur <b>{shortDate(chosenDate.date)}</b>, {chosen.name} libur <b>{shortDate(date)}</b>.</p>
+                {chosenDate.closeText && <Alert tone="warn">{chosenDate.closeText}</Alert>}
               </>
             ) : <p>Tanggal {shortDate(date)}: Anda memakai shift <b>{chosen.shiftName}</b>, {chosen.name} memakai shift Anda.</p>}
             <p className="text-ink-muted">{chosen.name} harus menerima sebelum {shortDate(chosenDate.answerBy)} pukul 23.59. Tidak ada pemberitahuan ke atasan.</p>

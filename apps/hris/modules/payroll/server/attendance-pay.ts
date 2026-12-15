@@ -27,7 +27,7 @@ const fail = (status: Fail['status'], error: string): Fail => ({ ok: false, stat
 export const PAY_RULE_KEYS = [
   'payroll.overtime_rate', 'payroll.late_rate', 'payroll.ladder_permit_sick', 'payroll.ladder_permit_sudden', 'payroll.ladder_alpha',
   'payroll.sick_letter', 'payroll.training_multiplier', 'payroll.day_off_compensation', 'payroll.fine_forgot_in', 'payroll.fine_forgot_out',
-  'payroll.fine_forgot_return', 'payroll.fine_forgot_surcharge', 'payroll.fine_day_off_missing', 'payroll.fine_day_off_sudden', 'payroll.fine_day_off_monopoly', 'payroll.daily_divisor',
+  'payroll.fine_forgot_return', 'payroll.fine_forgot_surcharge', 'payroll.fine_day_off_missing', 'payroll.fine_day_off_sudden', 'payroll.fine_day_off_monopoly', 'payroll.fine_day_off_close', 'payroll.daily_divisor',
 ] as const satisfies readonly SettingKey[];
 
 function toRules(values: Record<string, unknown>): PayRules {
@@ -40,7 +40,7 @@ function toRules(values: Record<string, unknown>): PayRules {
     fines: {
       IN: n('payroll.fine_forgot_in'), OUT: n('payroll.fine_forgot_out'), RETURN: n('payroll.fine_forgot_return'),
       surcharge: n('payroll.fine_forgot_surcharge'), dayOffMissing: n('payroll.fine_day_off_missing'),
-      dayOffSudden: n('payroll.fine_day_off_sudden'), dayOffMonopoly: n('payroll.fine_day_off_monopoly'),
+      dayOffSudden: n('payroll.fine_day_off_sudden'), dayOffMonopoly: n('payroll.fine_day_off_monopoly'), dayOffClose: n('payroll.fine_day_off_close'),
     },
   };
 }
@@ -124,7 +124,7 @@ export async function computeAttendancePay(person: PayrollPerson, periodStart: I
     monthly: monthlyTotal(pkg.lines), period, workedFrom, workedUntil: until,
     ownerPosition: person.isOwnerPosition, training: person.workStatus === 'TRAINING', compensationApplies: compensation === 'YES',
     tracked: facts.tracked, days: facts.days as PayDay[], lateTolerance: tolerance, lateExplained: new Set(facts.lateExplained), earlyLeave: facts.earlyLeave,
-    overtime: facts.overtime, forgot: facts.forgot, dayOffMissing: facts.dayOffMissing, dayOffSudden: facts.dayOffSudden, dayOffMonopoly: facts.dayOffMonopoly, workRequests: facts.workRequests, dayOffWorked: facts.dayOffWorked, waived, rules,
+    overtime: facts.overtime, forgot: facts.forgot, dayOffMissing: facts.dayOffMissing, dayOffSudden: facts.dayOffSudden, dayOffMonopoly: facts.dayOffMonopoly, dayOffClose: facts.dayOffClose, workRequests: facts.workRequests, dayOffWorked: facts.dayOffWorked, waived, rules,
   });
 }
 
@@ -347,6 +347,7 @@ export async function deductionRulesScreen(actor: Actor | null, now: Date = new 
   const nextText = (pick: (r: PayRules) => unknown, show: (r: PayRules) => string) => (changed(pick(rules), pick(nextRules)) ? `Mulai ${longDate(nextStart)} menjadi ${show(nextRules)}.` : null);
   const ladderShow = (l: Escalation) => escalationSeries(l).map(multiplierLabel).join(' · ');
   const late = run([{ workDate: dates[0], status: 'PRESENT', lateMinutes: Number(tolerance), absence: null, tags: [] }, { workDate: dates[1], status: 'PRESENT', lateMinutes: Number(tolerance) + 1, absence: null, tags: [] }]);
+  const gapDays = await settingOn<number>('attendance.day_off_min_gap_days', today);
   const cards: RuleCard[] = [
     { key: 'daily', title: 'Gaji harian', text: `Gaji harian = gaji tetap sebulan ÷ ${rules.divisor}, berapa pun panjang periodenya.`, example: `${rupiah(SAMPLE_MONTHLY)} ÷ ${rules.divisor} = ${rupiah(Math.round(daily))}`, next: nextText((r) => r.divisor, (r) => `÷ ${r.divisor}`) },
     { key: 'join', title: 'Masuk di tengah periode', text: 'Gaji tetap dihitung sebanding hari kalender sejak tanggal masuk.', example: `Masuk tanggal 11 di periode 31 hari: ${rupiah(run([], { workedFrom: addDaysIso(period.start, 16) }).lines[0].amount)}`, next: null },
@@ -373,9 +374,15 @@ export async function deductionRulesScreen(actor: Actor | null, now: Date = new 
     { key: 'day_off', title: 'Denda tidak memilih libur', text: `Tidak memilih libur sampai batasnya: ${rupiah(rules.fines.dayOffMissing)} sekali per periode.`, example: rupiah(rules.fines.dayOffMissing), next: null },
     {
       key: 'day_off_sudden', title: 'Denda libur dadakan',
-      text: `Libur yang dipilih untuk hari ini atau besok (lebih dekat dari batas terlambat): ${rupiah(rules.fines.dayOffSudden ?? 0)} per libur yang benar-benar terjadi. Batal bila kantor menolak, mencabut, atau mengubahnya sebelum tanggalnya.`,
+      text: `Libur yang dipilih untuk hari ini atau besok (lebih dekat dari batas terlambat): ${rupiah(rules.fines.dayOffSudden ?? 0)} per libur yang benar-benar terjadi, dan baru berlaku sesudah di-ACC kantor. Batal bila kantor menolak, mencabut, atau mengubahnya sebelum tanggalnya.`,
       example: rupiah(rules.fines.dayOffSudden ?? 0),
       next: nextText((r) => r.fines.dayOffSudden ?? 0, (r) => rupiah(r.fines.dayOffSudden ?? 0)),
+    },
+    {
+      key: 'day_off_close', title: 'Denda libur berdekatan',
+      text: `Libur boleh berdekatan, paling banyak 2 hari berturut-turut. Bila jaraknya kurang dari ${gapDays} hari dari libur lain dan Anda sendiri yang memilih atau mengajak tukar: ${rupiah(rules.fines.dayOffClose ?? 0)} per kejadian, mulai 26 Desember 2026. Libur yang dipindah kantor dan libur pengganti tidak didenda.`,
+      example: `Libur Senin dan Selasa: ${rupiah(rules.fines.dayOffClose ?? 0)}`,
+      next: nextText((r) => r.fines.dayOffClose ?? 0, (r) => rupiah(r.fines.dayOffClose ?? 0)),
     },
     {
       key: 'day_off_monopoly', title: 'Denda monopoli libur',

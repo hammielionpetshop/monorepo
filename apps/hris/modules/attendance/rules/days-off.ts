@@ -138,7 +138,52 @@ export function branchCap(maxPerBranch: number, headcount: number): number {
   return Math.min(maxPerBranch, Math.max(1, headcount - 1));
 }
 
-export type DateBlock = 'PAST' | 'TOO_SOON' | 'CLOSED' | 'MINE' | 'FULL' | 'TOO_CLOSE' | 'SATURDAY_USED' | 'SUNDAY_USED' | 'OUTSIDE';
+/** Libur berturut-turut paling banyak sekian hari (owner 15 Des 2026: boleh berdekatan dengan denda, tetapi tidak menumpuk). */
+export const MAX_DAYS_OFF_IN_ROW = 2;
+
+/** Denda libur berdekatan mulai berlaku untuk libur sejak tanggal ini (periode gaji berikutnya sesudah rilis). */
+export const CLOSE_FINE_FROM: IsoDate = '2026-12-26';
+
+export function tooManyInRow(date: IsoDate, others: readonly IsoDate[]): boolean {
+  let run = 1;
+  for (const step of [-1, 1]) for (let next = addDays(date, step); others.includes(next); next = addDays(next, step)) run += 1;
+  return run > MAX_DAYS_OFF_IN_ROW;
+}
+
+/** Libur terdekat yang jaraknya kurang dari `gap` hari dari tanggal ini, atau null. */
+export function closeTo(date: IsoDate, others: readonly IsoDate[], gap: number): IsoDate | null {
+  return others.filter((other) => other !== date && Math.abs(daysBetween(other, date)) < gap)
+    .sort((a, b) => Math.abs(daysBetween(a, date)) - Math.abs(daysBetween(b, date)) || (a < b ? -1 : 1))[0] ?? null;
+}
+
+/** Tanggal BARU yang berdekatan dengan libur lain: satu pasangan dihitung sekali (tanggal berikutnya yang kena). */
+export function closeDates(added: readonly IsoDate[], kept: readonly IsoDate[], gap: number): { date: IsoDate; with: IsoDate }[] {
+  const others = [...kept];
+  const hits: { date: IsoDate; with: IsoDate }[] = [];
+  for (const date of [...added].sort()) {
+    const near = closeTo(date, others, gap);
+    if (near) hits.push({ date, with: near });
+    others.push(date);
+  }
+  return hits;
+}
+
+/**
+ * Libur bertanda berdekatan yang benar-benar didenda: pasangannya masih berlaku, dan bila keduanya bertanda hanya yang
+ * belakangan (satu kejadian = satu denda). Pasangan dicabut/dipindah = denda batal.
+ */
+export function closeFines(picks: readonly { date: IsoDate; flagged: boolean }[], gap: number): { date: IsoDate; with: IsoDate }[] {
+  return picks.filter((pick) => pick.flagged && pick.date >= CLOSE_FINE_FROM).flatMap((pick) => {
+    const partners = picks.filter((other) => other.date < pick.date || (other.date > pick.date && !other.flagged)).map((other) => other.date);
+    const near = closeTo(pick.date, partners, gap);
+    return near ? [{ date: pick.date, with: near }] : [];
+  }).sort((a, b) => (a.date < b.date ? -1 : 1));
+}
+
+/** Kantor masih boleh meng-ACC atau menolak libur dadakan sampai sekian hari sesudah tanggalnya; lewat itu otomatis ditolak. */
+export const SUDDEN_APPROVAL_DAYS = 3;
+
+export type DateBlock = 'PAST' | 'TOO_SOON' | 'CLOSED' | 'MINE' | 'FULL' | 'THREE_IN_ROW' | 'SICK_CLAIMED' | 'SATURDAY_USED' | 'SUNDAY_USED' | 'OUTSIDE';
 
 export const DATE_BLOCK_LABELS: Record<DateBlock, string> = {
   PAST: 'Sudah lewat',
@@ -146,7 +191,8 @@ export const DATE_BLOCK_LABELS: Record<DateBlock, string> = {
   CLOSED: 'Hari tutup',
   MINE: 'Sudah libur',
   FULL: 'Penuh',
-  TOO_CLOSE: 'Terlalu dekat dengan libur lain',
+  THREE_IN_ROW: 'Libur paling banyak 2 hari berturut-turut',
+  SICK_CLAIMED: 'Pernah diajukan sakit, tidak bisa jadi libur',
   SATURDAY_USED: 'Jatah Sabtu terpakai',
   SUNDAY_USED: 'Jatah Minggu terpakai',
   OUTSIDE: 'Di luar periode',
@@ -162,11 +208,13 @@ export type PickContext = {
   /** Tanggal libur pengganti orang itu (tidak ikut jarak dan akhir pekan, tetapi tanggalnya sudah terpakai). */
   replacementDates?: readonly IsoDate[];
   closedDates: ReadonlySet<IsoDate>;
+  /** Tanggal yang pernah diajukan sakit lalu dibatalkan/ditolak: tidak bisa dijadikan libur sendiri (owner 15 Des 2026). */
+  sickDates?: ReadonlySet<IsoDate>;
   /** Orang lain di cabangnya yang libur per tanggal. */
   takenByOthers: ReadonlyMap<IsoDate, number>;
   /** Batas KEH-34 per tanggal (jumlah orang cabang bisa berbeda per tanggal); tanpa isi = 1. */
   caps: ReadonlyMap<IsoDate, number>;
-  rules: Pick<DayOffRules, 'weekendMax' | 'minGapDays'>;
+  rules: Pick<DayOffRules, 'weekendMax'>;
 };
 
 /** Alasan satu tanggal tidak bisa ditambahkan ke libur biasa orang itu, atau null bila boleh (KEH-34, 35, 134). */
@@ -177,8 +225,9 @@ export function dateBlock(date: IsoDate, context: PickContext): DateBlock | null
   if (date < context.today) return 'PAST';
   if (date < context.earliest) return 'TOO_SOON';
   if (context.closedDates.has(date)) return 'CLOSED';
+  if (context.sickDates?.has(date)) return 'SICK_CLAIMED';
   if ((context.takenByOthers.get(date) ?? 0) >= (context.caps.get(date) ?? 1)) return 'FULL';
-  if (context.otherDates.some((other) => Math.abs(daysBetween(other, date)) < context.rules.minGapDays)) return 'TOO_CLOSE';
+  if (tooManyInRow(date, [...context.otherDates, ...(context.replacementDates ?? [])])) return 'THREE_IN_ROW';
   // Akhir pekan dihitung per hari (owner 8 Des 2026): maks `weekendMax` Sabtu dan maks `weekendMax` Minggu per periode.
   const weekendDay = weekendDayOf(date);
   if (weekendDay) {

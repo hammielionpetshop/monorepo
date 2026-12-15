@@ -169,6 +169,22 @@ export async function submitRequest(actor: Actor | null, typeKey: string, handle
   }
 }
 
+/**
+ * Pengajuan yang dicatat kantor sekaligus sudah disetujui (owner 15 Des 2026: libur diubah menjadi sakit). Pemanggil memeriksa
+ * hak, alasan, dan mengisi isi khasnya di transaksi yang sama; riwayatnya tetap ada dan bisa dicabut seperti biasa.
+ */
+export async function recordApprovedRequest(tx: Tx, actor: Actor, input: {
+  typeKey: RequestTypeKey; subjectEmployeeId: number; branchId: number | null; summary: string; reason: string;
+}): Promise<number> {
+  const [row] = await tx.insert(requests).values({
+    typeKey: input.typeKey, subjectEmployeeId: input.subjectEmployeeId, submittedByAccountId: actor.accountId, submittedByEmployeeId: actor.personId,
+    status: 'PENDING', summary: input.summary, branchId: input.branchId, dedupeKey: null, resubmittedFromId: null,
+  }).returning();
+  await addEvent(tx, { requestId: row.id, from: null, to: 'PENDING', actor });
+  await moveStatus(tx, row, 'APPROVED', actor, input.reason);
+  return row.id;
+}
+
 async function lockRequest(tx: Tx, id: number): Promise<RequestRow | null> {
   const [row] = await tx.select().from(requests).where(eq(requests.id, id)).for('update');
   return row ?? null;

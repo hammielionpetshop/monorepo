@@ -19,7 +19,7 @@ import { earlyLeaveShortfall } from '../rules/clarification';
 import { addDays, mondayOf, versionOn, type AttendanceMode, type IsoDate } from '../rules/schedule';
 import { absenceToday } from './absence';
 import { earlyLeaveNeedsReason } from './clarification';
-import { buildBranchWeek, loadShifts, rosterOn, type Executor, type RosterPerson } from './read';
+import { buildBranchWeek, effectiveDayOff, loadShifts, rosterOn, type Executor, type RosterPerson } from './read';
 
 const fail = (status: 400 | 403 | 404 | 409, error: string) => ({ ok: false as const, status, error });
 const FORBIDDEN = 'Anda tidak berhak melakukan tindakan ini.';
@@ -94,7 +94,7 @@ async function branchClosedOn(branchId: number, on: IsoDate, executor: Executor 
  */
 async function dayOffGate(employeeId: number, on: IsoDate, executor: Executor = db) {
   const [pick] = await executor.select({ id: dayOffPicks.id }).from(dayOffPicks)
-    .where(and(eq(dayOffPicks.employeeId, employeeId), eq(dayOffPicks.offDate, on), eq(dayOffPicks.status, 'ACTIVE'))).limit(1);
+    .where(and(eq(dayOffPicks.employeeId, employeeId), eq(dayOffPicks.offDate, on), eq(dayOffPicks.status, 'ACTIVE'), effectiveDayOff)).limit(1);
   if (!pick) return { dayOff: false, requestId: null as number | null };
   const [request] = await executor.select({ id: dayOffWorkRequests.id }).from(dayOffWorkRequests).where(and(
     eq(dayOffWorkRequests.employeeId, employeeId), eq(dayOffWorkRequests.workDate, on), inArray(dayOffWorkRequests.status, ['REQUESTED', 'READY']),

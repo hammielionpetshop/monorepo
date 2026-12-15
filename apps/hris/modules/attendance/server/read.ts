@@ -113,10 +113,27 @@ export async function absenceDateKeys(employeeIds: number[], from: IsoDate, to: 
   return new Set((await activeAbsenceDays(employeeIds, from, to, executor)).map((row) => `${row.employeeId}|${row.workDate}`));
 }
 
+/** Libur yang benar-benar berlaku: libur dadakan baru berlaku sesudah di-ACC kantor (owner 15 Des 2026). */
+export const effectiveDayOff = sql`(not ${dayOffPicks.needsApproval} or ${dayOffPicks.approvedAt} is not null)`;
+
+/**
+ * Kunci `orang|tanggal` yang PERNAH diajukan sakit lalu dibatalkan, ditolak, atau dicabut. Orangnya tidak bisa menjadikannya
+ * libur sendiri supaya potongan sakit tidak dihindari (owner 15 Des 2026); kantor tetap bisa lewat Ubah langsung.
+ */
+export async function sickClaimKeys(employeeIds: number[], from: IsoDate, to: IsoDate, executor: Executor = db): Promise<Set<string>> {
+  if (!employeeIds.length) return new Set();
+  const rows = await executor.execute<{ employee_id: number; work_date: string }>(sql`
+    select distinct d.employee_id, d.work_date::text as work_date from hris.absence_days d
+    join hris.absence_requests a on a.id = d.absence_request_id
+    where not d.active and a.kind in ('SICK', 'SICK_LETTER') and d.work_date between ${from}::date and ${to}::date
+      and d.employee_id in (${sql.join([...new Set(employeeIds)].map((id) => sql`${id}`), sql`, `)})`);
+  return new Set(rows.map((row) => `${Number(row.employee_id)}|${row.work_date}`));
+}
+
 export async function activeDayOffKeys(employeeIds: number[], from: IsoDate, to: IsoDate, executor: Executor = db): Promise<Set<string>> {
   if (!employeeIds.length) return new Set();
   const rows = await executor.select({ employeeId: dayOffPicks.employeeId, offDate: dayOffPicks.offDate }).from(dayOffPicks).where(and(
-    eq(dayOffPicks.status, 'ACTIVE'), inArray(dayOffPicks.employeeId, [...new Set(employeeIds)]),
+    eq(dayOffPicks.status, 'ACTIVE'), effectiveDayOff, inArray(dayOffPicks.employeeId, [...new Set(employeeIds)]),
     gte(dayOffPicks.offDate, from), lte(dayOffPicks.offDate, to),
   ));
   return new Set(rows.map((row) => `${row.employeeId}|${row.offDate}`));
