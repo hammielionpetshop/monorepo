@@ -4,7 +4,9 @@ import { checkMutation, currentHrisSession } from '@/lib/auth';
 import { REQUEST_HANDLERS } from '@/lib/request-handlers';
 import { actorForSession } from '@/lib/authz';
 import { syncKasirName } from '@/lib/kasir-name-sync';
+import { clarificationCorrectedDay } from '@/modules/attendance';
 import { appliedNameChange } from '@/modules/employees';
+import { tellLateWeeklyPay } from '@/modules/payroll';
 import { cancelRequest, decideRequest, isRequestTypeKey, revokeRequest, submitRequest } from '@/modules/requests';
 
 export const dynamic = 'force-dynamic';
@@ -65,6 +67,11 @@ export async function POST(req: Request) {
     fields: { approvedHours: body.approvedHours, reductionReason: body.reductionReason, choice: body.choice, note: body.note },
   });
   if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
+  // Penjelasan lupa absen disetujui = hari itu menjadi Hadir: beri tahu uangnya diterima di mana bila minggunya sudah dibayar.
+  if (body.decision === 'APPROVE') {
+    const day = await clarificationCorrectedDay(body.id);
+    if (day) await tellLateWeeklyPay([day.employeeId], day.workDate, session.accountId);
+  }
   // Ubah data diri yang mengganti nama: nama di kasir ikut (foto profil Tahap 3). Gagal = peringatan, bukan batal.
   const renamed = body.decision === 'APPROVE' ? await appliedNameChange(body.id) : null;
   const warning = renamed == null ? null : await syncKasirName(renamed);

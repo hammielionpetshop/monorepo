@@ -166,6 +166,15 @@ export function firstLeaveDate(joinedOn: IsoDate): IsoDate {
   return addYears(joinedOn, 1);
 }
 
+/**
+ * Jatah cuti yang berlaku pada tanggal itu. Pengaturan HRIS baru mulai 1 Januari 2026; tanggal sebelum versi pertama
+ * memakai versi pertama (owner 15 Des 2026). Null bila belum ada versi sama sekali.
+ */
+export function leaveQuotaOn(versions: readonly { from: IsoDate; quota: number }[], date: IsoDate): number | null {
+  const sorted = [...versions].sort((a, b) => (a.from < b.from ? -1 : 1));
+  return (sorted.filter((v) => v.from <= date).at(-1) ?? sorted[0])?.quota ?? null;
+}
+
 export type LeaveMovementKind = 'RESERVE' | 'USE' | 'RETURN' | 'EXPIRE' | 'ADJUST';
 
 /** Sisa = jatah − pesan + kembali − hangus + sesuaikan; USE hanya penanda (jatahnya sudah dipesan). */

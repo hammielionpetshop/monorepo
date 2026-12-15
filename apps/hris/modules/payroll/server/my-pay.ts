@@ -224,7 +224,7 @@ async function monthPlan(bundle: SlipBundle, weekly: MyWeekly, now: Date) {
   for (let w = staffWeekOf(first); w.start <= periodEnd; w = staffWeekOf(addDays(w.end, 1))) {
     const row = weekly.rows.find((r) => r.weekStart === w.start);
     if (!row && w.start <= today) continue;
-    weeks.push({ week: w, row: row ? { state: row.state, stateLabel: row.stateLabel, days: row.days, amount: row.amount, presentDates: row.presentDates } : null });
+    weeks.push({ week: w, row: row ? { state: row.state, stateLabel: row.stateLabel, days: row.days, amount: row.amount, presentDates: row.presentDates, lateNote: row.lateNote } : null });
   }
   const future: IsoDate[] = [];
   for (let d = today > periodStart ? today : periodStart; d <= periodEnd; d = addDays(d, 1)) future.push(d);

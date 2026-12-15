@@ -151,6 +151,7 @@ export { payslipLockFor } from './server/payslip-lock';
 export { loadWeeklyRates, saveWeeklySetup, weeklySetupScreen, type WeeklySetupInput } from './server/weekly-rates';
 export { WeeklySetupScreen } from './ui/weekly-setup-screen';
 export { cancelWeeklyPay, myWeeklyPaySlip, openWeeklyPayProof, payWeekly, weeklyPayScreen, weeklyPaySlip, type WeeklyPayOutcome } from './server/weekly-pay';
+export { tellLateWeeklyPay } from './server/weekly-late-days';
 export { WeeklyPayScreen } from './ui/weekly-pay-screen';
 export { cancelSettlement, paySettlement, settlementScreen, settlementSlip, type SettlementOutcome } from './server/settlement';
 export { SettlementScreen } from './ui/settlement-screen';

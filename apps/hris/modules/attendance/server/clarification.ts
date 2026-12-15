@@ -2,7 +2,7 @@
 // menyimpan isi khas penjelasan, dan menulis akibatnya. Semua aturan diperiksa di server (WAJ-04).
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import {
-  absenceNotices, absenceStreakFlags, absenceStreakSeen, clarificationEffects, clarificationEventLinks, clarificationEvents, clarifications,
+  absenceNotices, absenceStreakFlags, absenceStreakSeen, attendanceCorrections, clarificationEffects, clarificationEventLinks, clarificationEvents, clarifications,
 } from '@petshop/hris-db/schema/attendance';
 import { db } from '@/lib/db';
 import { can, getOrgLookup, hasAction, listEmployeesWithAnyAction, type Actor, type Tx } from '@/modules/access';
@@ -1370,3 +1370,13 @@ function earlyLeaveOf(info: DayInfo, versions: Map<number, ShiftVersion>, eventM
 }
 
 const hoursText = (minutes: number) => String(Number((minutes / 60).toFixed(2))).replace('.', ',');
+
+/** Hari yang absennya dibetulkan oleh penjelasan yang disetujui ini. Null = bukan penjelasan, atau tidak mengubah absen. */
+export async function clarificationCorrectedDay(requestId: number): Promise<{ employeeId: number; workDate: IsoDate } | null> {
+  const [row] = await db.select({ employeeId: attendanceCorrections.employeeId, workDate: attendanceCorrections.workDate })
+    .from(clarifications)
+    .innerJoin(clarificationEffects, and(eq(clarificationEffects.clarificationId, clarifications.id), eq(clarificationEffects.kind, 'APPLY')))
+    .innerJoin(attendanceCorrections, eq(attendanceCorrections.id, clarificationEffects.correctionId))
+    .where(eq(clarifications.requestId, requestId)).limit(1);
+  return row ?? null;
+}

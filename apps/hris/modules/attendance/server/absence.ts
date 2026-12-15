@@ -10,10 +10,10 @@ import { activeHrisAccounts } from '@/modules/accounts';
 import { saveUpload } from '@/modules/files';
 import { notify } from '@/modules/notifications';
 import { attachToRequest } from '@/modules/requests';
-import { checkReason, settingOn } from '@/modules/settings';
+import { checkReason, settingOn, settingVersions } from '@/modules/settings';
 import {
   ABSENCE_COUNT_LABELS, ABSENCE_KINDS, ABSENCE_KIND_LABELS, BEREAVEMENT_RELATIONS, MAX_RANGE_DAYS, RELATION_LABELS, addYears, checkDeadline,
-  countKindOf, cutBereavement, datesBetween, deadlineLabel, firstLeaveDate, isAbsenceKind, isRelation, leaveBalance, leaveYearOf,
+  countKindOf, cutBereavement, datesBetween, deadlineLabel, firstLeaveDate, isAbsenceKind, isRelation, leaveBalance, leaveQuotaOn, leaveYearOf,
   letterDaysLeft, letterDeadline, sickRunLength, workdaysIn,
   type AbsenceCount, type AbsenceKind, type AbsenceRules, type LeaveMovementKind, type LeaveYear,
 } from '../rules/absence';
@@ -118,9 +118,17 @@ async function yearRow(employeeId: number, start: IsoDate, executor: Executor = 
   return row ?? null;
 }
 
+/** Jatah cuti pada awal tahun cuti; tahun yang mulai sebelum pengaturan pertama memakai jatah pertama. */
+async function quotaOn(start: IsoDate, executor: Executor = db): Promise<number> {
+  const versions = await settingVersions('attendance.leave_annual_quota', executor);
+  const quota = leaveQuotaOn(versions.map((v) => ({ from: v.from, quota: Number(v.value) })), start);
+  if (quota === null) throw new Error('Pengaturan attendance.leave_annual_quota belum punya isi awal.');
+  return quota;
+}
+
 /** Buka tahun cuti bila belum ada (jatah dari pengaturan pada awal tahun cutinya). Aman diulang. */
 async function ensureYear(tx: Tx, employeeId: number, year: LeaveYear): Promise<YearRow> {
-  const quota = (await absenceRules(year.start, tx)).annualQuota;
+  const quota = await quotaOn(year.start, tx);
   await tx.insert(leaveYears).values({ employeeId, startDate: year.start, endDate: year.end, quota }).onConflictDoNothing();
   return (await yearRow(employeeId, year.start, tx))!;
 }
@@ -134,7 +142,7 @@ async function movementsOf(yearIds: number[], executor: Executor = db) {
 async function balanceOf(employeeId: number, year: LeaveYear, executor: Executor = db): Promise<{ row: YearRow | null; quota: number; balance: number }> {
   const row = await yearRow(employeeId, year.start, executor);
   if (!row) {
-    const quota = (await absenceRules(year.start, executor)).annualQuota;
+    const quota = await quotaOn(year.start, executor);
     return { row: null, quota, balance: quota };
   }
   const moves = await movementsOf([row.id], executor);
@@ -718,11 +726,12 @@ export async function leaveScreen(actor: Actor | null, employeeId: number | null
       current: null, previous: [], canAdjust: false,
     };
   }
-  // Tahun cuti lama (paling banyak 3) dimuat bersama; jumlahnya kecil (PRI-11).
+  // Tahun cuti lama (paling banyak 3) dimuat bersama; jumlahnya kecil (PRI-11). Yang tidak tercatat di HRIS tidak
+  // ditampilkan: sisanya tidak diketahui (owner 15 Des 2026).
   const previous = [];
   for (let index = current.index - 1; index >= 1 && previous.length < 3; index -= 1) {
     const year = leaveYearOf(subject.joinedOn, addYears(subject.joinedOn, index));
-    if (year) previous.push(await yearDetail(subject.employeeId, year));
+    if (year && await yearRow(subject.employeeId, year.start)) previous.push(await yearDetail(subject.employeeId, year));
   }
   return {
     tracked: true as const, name: subject.name, firstDate: null, quota: null,
