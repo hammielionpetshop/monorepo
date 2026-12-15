@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { NewBadge } from '@/components/ui/new-badge';
 import { rupiah } from '../rules/salary';
 import type { myWeeklyPaySlip, weeklyPaySlip } from '../server/weekly-pay';
 import { PrintSlipButton } from './print-slip-button';
@@ -35,11 +36,11 @@ export function WeeklyPaySlipView({ name, code, branchName, positionName, week, 
           {formula && <p className="mt-1 text-base">= <b>{formula}</b></p>}
         </div>
         <div className="mt-3">
-          <p className="mb-1 font-semibold">Tanggal hadir ({days} hari) <span className="text-xs font-normal">· dicoret = tidak hadir</span></p>
+          <p className="mb-1 font-semibold">Tanggal hadir ({days} hari) {grid.some((g) => g.tag) && <span className="print:hidden"><NewBadge feature="fitur/slip-hari-dibetulkan" /> </span>}<span className="text-xs font-normal">· dicoret = tidak hadir{grid.some((g) => g.tag) ? ' · bergaris tepi = hadir, uangnya tidak di slip ini (lihat keterangan)' : ''}</span></p>
           <ul className="grid grid-cols-4 gap-1 text-center text-xs sm:grid-cols-7">
             {grid.map((g) => (
-              <li key={g.date} className={g.state === 'PRESENT' ? 'rounded bg-ok-bg py-1 font-medium text-ok-fg print:border print:border-black' : g.state === 'ABSENT' ? 'rounded bg-canvas py-1 text-ink-muted line-through' : 'rounded border border-dashed border-line py-1 text-ink-muted'}>
-                {g.text}
+              <li key={g.date} className={g.state === 'PRESENT' ? 'rounded bg-ok-bg py-1 font-medium text-ok-fg print:border print:border-black' : g.state === 'LATE_DAY' ? 'rounded border border-info-fg bg-info-bg py-1 font-medium text-info-fg print:border-dashed print:border-black' : g.state === 'ABSENT' ? 'rounded bg-canvas py-1 text-ink-muted line-through' : 'rounded border border-dashed border-line py-1 text-ink-muted'}>
+                {g.text}{g.tag && <span className="block text-[10px] leading-tight">{g.tag}</span>}
               </li>
             ))}
           </ul>
@@ -61,7 +62,7 @@ export function WeeklyPaySlipView({ name, code, branchName, positionName, week, 
         <p className="mt-4">
           {forfeited ? <>Tidak dibayar: berhenti tanpa pemberitahuan (uang mingguan hangus).</> : paid ? <>Dibayar {paid.moneyDate}, {paid.method}{paid.accountTail ? ` ke rekening •••${paid.accountTail}` : ''} oleh {paid.by}.</> : <>Belum dibayar (angka masih bisa berubah mengikuti absen).</>}
         </p>
-        {inMonthly.map((t) => <p key={t} className="mt-2 text-sm">{t}</p>)}
+        {inMonthly.map((t) => <p key={t} className="mt-2 rounded-md border border-info-fg bg-info-bg px-3 py-2 text-sm text-ink print:border-black">{t}</p>)}
         {month ? (
           <div className="mt-3 border-t border-line pt-2">
             <p className="font-semibold">Hubungan dengan gaji sebulan</p>

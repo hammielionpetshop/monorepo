@@ -98,6 +98,20 @@ describe('slip L4e-2 (spec L4e §3.7)', () => {
     expect(r.deductions).toEqual([expect.objectContaining({ group: 'a', sourceKey: 'corr:2026-10-26:ALPHA', lineKind: 'ALPHA', amount: 100_000 })]);
   });
 
+  it('Koreksi Periode Lalu menyebut tanggal yang berubah; koreksi yang sudah masuk tidak disebut lagi', () => {
+    const day = (workDate: string, amount: number) => ({ workDate, text: 'Alpha', amount, full: amount, note: null, waive: null, waived: false });
+    const now: PayLine[] = [{ key: 'ALPHA', sign: -1, amount: 100_000, details: [day('2026-12-20', 100_000)] }];
+    const stored = [{ section: 'DEDUCTION' as const, lineKind: 'ALPHA', amount: 300_000, details: { days: [day('2026-12-10', 100_000), day('2026-12-15', 100_000), day('2026-12-20', 100_000)] } }];
+    const first = correctionInputs('2026-11-26', now, stored, [], LINE_LABELS).income[0];
+    expect(first).toMatchObject({ amount: 200_000, label: 'Koreksi alpha periode 26 November 2026, absen 10, 15 Des 2026' });
+    expect(first.details.changed).toEqual([{ date: '2026-12-10', delta: 100_000 }, { date: '2026-12-15', delta: 100_000 }]);
+    const done = [{ section: 'INCOME' as const, lineKind: 'ALPHA', amount: 100_000, details: { changed: [{ date: '2026-12-10', delta: 100_000 }] } }];
+    expect(correctionInputs('2026-11-26', now, stored, done, LINE_LABELS).income[0]).toMatchObject({ amount: 100_000, label: 'Koreksi alpha periode 26 November 2026, absen 15 Des 2026' });
+    // Koreksi lama tanpa tanggal: jangan menyebut tanggal yang mungkin salah.
+    const old = [{ section: 'INCOME' as const, lineKind: 'ALPHA', amount: 100_000 }];
+    expect(correctionInputs('2026-11-26', now, stored, old, LINE_LABELS).income[0].label).toBe('Koreksi alpha periode 26 November 2026');
+  });
+
   it('mutasi dana koreksi: pengembalian telat keluar dari Dana Disiplin, lembur dipotong balik masuk Dana Tidak Hadir', () => {
     const c = buildSlip([income('att:BASE', 'BASE', 1_000_000), income('corr:x:LATE', 'LATE', 7_000)], [deduction('a', 'corr:x:OVERTIME', 'OVERTIME', 20_000)]);
     expect(fundMovements(c.lines, 'SB-1')).toEqual([

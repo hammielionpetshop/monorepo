@@ -109,3 +109,15 @@ Perkiraan (bisa masih dibayar Selasa) dan Ditutup (sudah termasuk gaji bulanan).
   dibayar diambil dulu (buildSlip). Layar kantor, Tutup slip, Laba Rugi tetap hitungan penuh. Fondasi untuk fitur berikutnya
   "Bayar gaji sampai tanggal" (pelunasan 26 Nov–7 Des dibayar 8 Des, keputusan owner 7 Des; butuh tabel baru, tahap terpisah).
 
+## Penjelasan hari yang dibetulkan sesudah dibayar (owner 15 Des 2026)
+
+Masalah: absen dibetulkan sesudah uang minggunya dibayar → uangnya benar ikut gaji bulanan, tetapi slip mingguan tetap mencoret
+tanggalnya sehingga karyawan mengira uangnya hilang. Hanya penjelasan; hitungan tidak berubah, tanpa migrasi.
+
+- Aturan murni `rules/weekly-late-days.ts`: hari Hadir di luar pembayaran aktif dibagi menurut tempat uangnya: gaji bulanan (slip
+  terbuka), slip bulanan yang sudah memuatnya, slip berikutnya (dibetulkan sesudah slip ditutup), atau masa pelunasan gaji.
+- Slip mingguan (karyawan dan kantor): tanda "Dibetulkan" + keterangan. Pendapatan Saya: keterangan singkat di baris minggunya.
+- Notifikasi `weekly_pay.late_day` dari Koreksi Absen dan penjelasan lupa absen yang disetujui.
+- Slip bulanan: catatan dipisah `weekly:after-paid` (minggu sudah dibayar) dan `weekly:in-monthly` (bisa masih dibayar Selasa).
+  Baris Koreksi Periode Lalu menyebut tanggal yang berubah (paling banyak 3 di label) dan menyimpannya di `details.changed`.
+- Panduan yang diubah: Pendapatan Saya (langkah baru + satu kesalahan umum) dan Uang Mingguan (satu kesalahan umum).

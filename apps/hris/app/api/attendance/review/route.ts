@@ -4,6 +4,7 @@ import { checkMutation, currentHrisSession } from '@/lib/auth';
 import { type ServiceResult } from '@/modules/access';
 import { actorForSession } from '@/lib/authz';
 import { decideReview, markPatternSeen, reverseCorrection, saveCorrections } from '@/modules/attendance';
+import { tellLateWeeklyPay } from '@/modules/payroll';
 
 export const dynamic = 'force-dynamic';
 
@@ -41,7 +42,12 @@ export async function POST(req: Request) {
   switch (body.kind) {
     case 'decide': return respond(await decideReview(actor, body));
     case 'pattern_seen': return respond(await markPatternSeen(actor, body));
-    case 'correct': return respond(await saveCorrections(actor, body));
+    case 'correct': {
+      const result = await saveCorrections(actor, body);
+      // Minggunya sudah dibayar: orangnya diberi tahu uang hari itu diterima di mana (owner 15 Des 2026).
+      if (result.ok) await tellLateWeeklyPay(body.items.map((item) => item.employeeId), body.workDate, session.accountId);
+      return respond(result);
+    }
     case 'reverse': return respond(await reverseCorrection(actor, body));
   }
 }

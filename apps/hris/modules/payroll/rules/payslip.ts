@@ -3,6 +3,7 @@ import type { LineKey, PayDetail, PayLine } from './attendance-pay';
 import { GROUP_LABELS, WEEKLY_PAID_GROUP, objectionDeadline, takeDeductions, type DeductionGroup } from './deductions';
 import { ABSENCE_IN, ABSENCE_OUT, DISCIPLINE_IN } from './funds';
 import { addPeriods, longDate, type IsoDate } from './salary';
+import { datesText } from './weekly-pay';
 
 export type SlipStatus = 'ESTIMATE' | 'CLOSED';
 export const SLIP_STATUS_LABELS: Record<SlipStatus, string> = { ESTIMATE: 'Perkiraan', CLOSED: 'Ditutup' };
@@ -45,6 +46,8 @@ export type SlipLineDetails = {
   originKey?: string;
   /** Upah ritase yang masuk slip mingguan (`trip_wage_values`, L7b). */
   tripValueId?: number;
+  /** Koreksi Periode Lalu: selisih bertanda per tanggal yang berubah (pendapatan +, potongan −). */
+  changed?: { date: IsoDate; delta: number }[];
   /** Barang selisih SO Bulanan (SO-4, U7): jumlah selisih bertanda dan nilai modal bertanda; tanpa stok sistem. */
   items?: { name: string; qty: number; unit: string | null; value: number }[];
 };
@@ -78,6 +81,10 @@ export function attendanceInputs(lines: readonly PayLine[], periodStart: IsoDate
 export const WEEKLY_PAID_KIND = 'WEEKLY_PAID';
 /** Baris catatan (NOTE): hari hadir yang tidak dibayar mingguan sehingga uangnya ada di gaji bulanan. Tidak mengubah angka slip. */
 export const WEEKLY_IN_MONTHLY_KIND = 'WEEKLY_IN_MONTHLY';
+/** Seperti di atas, tetapi minggunya SUDAH dibayar: pasti lewat gaji bulanan, tidak menunggu Selasa (owner 15 Des 2026). */
+export const WEEKLY_AFTER_PAID_KIND = 'WEEKLY_AFTER_PAID';
+/** Kunci baris catatan hari hadir yang ikut gaji bulanan. */
+export const IN_MONTHLY_KEYS = ['weekly:in-monthly', 'weekly:after-paid'] as const;
 /** Uang mingguan yang melebihi pendapatan slip (jarang): dibawa sebagai sisa potongan kelompok (d) seperti kasbon. */
 export const WEEKLY_EXCESS_KIND = 'WEEKLY_EXCESS';
 
@@ -229,7 +236,24 @@ export const CORRECTED_KINDS: readonly LineKey[] = ['LATE', 'EARLY_LEAVE', 'PERM
 /** Nilai bertanda satu baris slip: pendapatan +, potongan −. */
 const signed = (section: SlipSection, amount: number) => (section === 'INCOME' ? amount : section === 'DEDUCTION' ? -amount : 0);
 
-export type StoredAttLine = { section: SlipSection; lineKind: string; amount: number };
+export type StoredAttLine = { section: SlipSection; lineKind: string; amount: number; details?: SlipLineDetails };
+
+/** Label koreksi menyebut tanggalnya paling banyak sekian hari; lebih dari itu tanggalnya hanya di Rincian. */
+const CORRECTION_LABEL_DAYS = 3;
+
+/**
+ * Tanggal yang membuat satu jenis berubah: hitungan ulang − slip tersimpan − koreksi yang sudah masuk slip lain.
+ * Kosong bila jumlahnya tidak sama dengan selisih baris (koreksi lama belum menyimpan tanggal), supaya tidak salah sebut.
+ */
+function changedDays(kind: LineKey, recomputed: readonly PayLine[], stored: readonly StoredAttLine[], corrected: readonly StoredAttLine[], total: number) {
+  const byDate = new Map<IsoDate, number>();
+  const add = (date: IsoDate, delta: number) => byDate.set(date, (byDate.get(date) ?? 0) + delta);
+  for (const l of recomputed) if (l.key === kind) for (const d of l.details) add(d.workDate, l.sign * d.amount);
+  for (const l of stored) if (l.lineKind === kind) for (const d of l.details?.days ?? []) add(d.workDate, -signed(l.section, d.amount));
+  for (const l of corrected) if (l.lineKind === kind) for (const c of l.details?.changed ?? []) add(c.date, -c.delta);
+  const changed = [...byDate].filter(([, delta]) => delta !== 0).map(([date, delta]) => ({ date, delta })).sort((a, b) => (a.date < b.date ? -1 : 1));
+  return changed.reduce((s, c) => s + c.delta, 0) === total ? changed : [];
+}
 
 /**
  * Selisih per jenis antara hitungan ulang periode lama dan yang tersimpan di slipnya, dikurangi koreksi yang sudah masuk
@@ -249,9 +273,13 @@ export function correctionInputs(
     const done = corrected.filter((l) => l.lineKind === kind).reduce((s, l) => s + signed(l.section, l.amount), 0);
     const delta = now - was - done;
     if (!delta) continue;
-    const label = `Koreksi ${labels[kind].toLowerCase()} periode ${longDate(oldPeriod)}`;
+    const changed = kind === 'BASE' ? [] : changedDays(kind, recomputed, stored, corrected, delta);
+    const days = datesText(changed.map((c) => c.date));
+    const label = `Koreksi ${labels[kind].toLowerCase()} periode ${longDate(oldPeriod)}${changed.length && changed.length <= CORRECTION_LABEL_DAYS ? `, absen ${days}` : ''}`;
     const details: SlipLineDetails = {
-      text: kind === 'BASE' ? 'Gaji tetap periode itu dibetulkan (Pembetulan gaji periode lalu).' : 'Data kehadiran periode itu berubah sesudah slipnya ditutup.',
+      text: kind === 'BASE' ? 'Gaji tetap periode itu dibetulkan (Pembetulan gaji periode lalu).'
+        : changed.length ? `Data kehadiran ${days} berubah sesudah slip periode itu ditutup.` : 'Data kehadiran periode itu berubah sesudah slipnya ditutup.',
+      ...(changed.length ? { changed } : {}),
       link: `/payroll/periods/${oldPeriod}`,
     };
     const sourceKey = `corr:${oldPeriod}:${kind}`;
