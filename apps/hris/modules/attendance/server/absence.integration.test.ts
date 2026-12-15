@@ -197,6 +197,18 @@ describe.skipIf(!ADMIN_URL)('L3f: Izin, Sakit, dan Cuti', () => {
     expect(newcomer.ok).toBe(false);
   });
 
+  it('tahun cuti sebelum pengaturan 2026: halaman tetap terbuka, tahun lama tanpa catatan tidak tampil, pekerjaan harian jalan', async () => {
+    const [row] = await sql`insert into hris.employees (code, name, joined_on) values (hris.next_employee_code(), 'Lama', '2020-12-20') returning id`;
+    const [pos] = await sql`select id from hris.positions where name = 'Kasir'`;
+    await sql`insert into hris.placements (employee_id, kind, branch_id, position_id, work_status, effective_from)
+      values (${row.id}, 'INITIAL', ${pusat}, ${pos.id}, 'EMPLOYEE', '2020-12-20')`;
+    const on = new Date('2026-12-15T03:00:00Z');
+    const screen = await absence.leaveScreen(await actorOf(ids.hr), Number(row.id), on);
+    expect(screen).toMatchObject({ tracked: true, current: { start: '2025-12-20', quota: 10, balance: 10 }, previous: [] });
+    await absence.runAbsenceDaily(on);
+    expect(await sql`select start_date::text as start, quota from hris.leave_years where employee_id = ${row.id}`).toMatchObject([{ start: '2025-12-20', quota: 10 }]);
+  });
+
   it('KEH-148: isikan atas nama; yang mengisi tidak memutuskan; Kasir tidak bisa mengisikan', async () => {
     const hr = await actorOf(ids.hr);
     const filled = await engine.submitRequest(hr, 'absence', handlers.absence, {
