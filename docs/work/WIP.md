@@ -1,6 +1,6 @@
 # WIP
 
-Last updated: 2026-12-14
+Last updated: 2026-12-15
 Owner: repo session state
 
 WIP hanya berisi fokus dan langkah berikutnya. Riwayat rilis ada di `apps/backoffice/CHANGELOG.md`
@@ -9,6 +9,7 @@ dirapikan 2026-11-14 tersimpan di riwayat Git (`git show 265d0f0f:docs/work/WIP.
 
 ## Current Focus
 
+- HRIS **Sisa Cuti tahun lama** (`fix/hris-sisa-cuti-tahun-lama`, tanpa migrasi; owner 2026-12-15): halaman karyawan dan Sisa Cuti error untuk tahun cuti yang mulai sebelum 2026-01-01 (laporan: Saepulloh). Jatah memakai pengaturan pertama; tahun lama tanpa catatan tidak ditampilkan; pekerjaan `absence-daily` ikut tidak terhenti. Status: **tayang staging — menunggu uji owner**, lalu PR rilis ke `main`.
 - Backoffice **1.107.171** (`release/uang-driver-batal-nota`, 2026-12-14): **Uang Driver: batalkan satu nota** (permintaan owner 2026-12-14; spec `docs/work/specs/2026-12-14-uang-driver-batal-per-nota-design.md`; `feat/bo-uang-driver-batal-nota` f1b6d553, migrasi petshop `0095`): Batalkan nota ini per toko di penerimaan tunai, nota lain tetap lunas di nomor UD pengganti. Tayang staging e262a075; owner 2026-12-14: "lolos uji, dan rilis".
 - Backoffice **1.107.170** (`release/salin-harga-cabang`, 2026-12-14): **Salin harga jual satu produk ke cabang lain** (permintaan owner 2026-12-14: harga jual saja, modal tidak ikut; `feat/bo-salin-harga-cabang` 2d8ab1ef, tanpa migrasi): Manajemen Harga › tombol ke cabang lain di bawah nama produk; Salin dari Cabang Lain kini tercatat di Riwayat perubahan harga. Staging d7e5813b; owner 2026-12-14 menyatakan sudah menguji dan meminta push (skenario tidak dirinci). Panduan menu ini belum ada, ditawarkan ke owner.
 - Backoffice **1.107.169** + HRIS **1.39.0** (`release/bensin-dibayar-dari`, 2026-12-14): **Bensin mobil: Dibayar dari** (persetujuan owner 2026-12-14; spec `docs/work/specs/2026-12-14-bensin-dibayar-dari-design.md`; `feat/hris-fuel-paid-from` da31f4bb, migrasi logistics `0036` + petshop `0094`): bensin di Logistik menyebut Tempat Uang + tanggal bayar dan mengurangi saldo Finance; kategori Bensin Arus Kas ditutup. Owner menyatakan sudah aman di staging 458f9fda dan memberi izin rilis 2026-12-14. Status sesudah merge: **tayang produksi**. Tiga catatan bensin truk Desember di Arus Kas tidak dicatat ulang di Logistik.
