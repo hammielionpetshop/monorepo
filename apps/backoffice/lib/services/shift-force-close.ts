@@ -1,4 +1,5 @@
 import { db, shifts, shiftCashierBreakdown, shiftCashierSessions, transactions, transactionPayments, paymentMethods, shiftExpenses, users, eq, and, inArray } from '@/lib/db'
+import { getShiftDebtCash } from './shift-debt-cash'
 
 export class ShiftNotOpenError extends Error {
   constructor() {
@@ -9,7 +10,7 @@ export class ShiftNotOpenError extends Error {
 
 /**
  * Tutup paksa shift: hitung rincian per kasir dari transaksi & pengeluaran, tanpa kas fisik.
- * Dipakai tombol Tutup Paksa di kasir dan penutupan otomatis 23.59 (kanban #53).
+ * Hanya dipakai penutupan otomatis 23.59 (kanban #53); tidak ada tombol untuk karyawan.
  *
  * Daftar kasir disusun dari GABUNGAN: ditugaskan saat buka shift, gabung di tengah shift, dan
  * siapa pun yang punya transaksi/pengeluaran — persis seperti jalur settle normal & live breakdown.
@@ -20,13 +21,15 @@ export class ShiftNotOpenError extends Error {
  *
  * `recordRealCashZero`: tutup otomatis mencatat kas nyata Rp 0 — tidak ada yang menghitung
  * laci, jadi selisihnya (= minus kas yang seharusnya ada) sengaja terlihat di riwayat shift
- * sampai finance memverifikasi setoran. Tutup paksa manual tetap mengosongkan angka itu.
+ * sampai finance memverifikasi setoran. Tanpa opsi ini angkanya dikosongkan.
  */
 export async function forceCloseShift(
   shiftId: number,
   options: { forceClosedById: number | null; reason: string; recordRealCashZero?: boolean },
 ) {
   return await db.transaction(async (trx) => {
+    // Dikunci seperti settle biasa supaya uang tidak masuk ke shift ini di tengah hitungan.
+    await trx.select({ id: shifts.id }).from(shifts).where(eq(shifts.id, shiftId)).for('update')
     const shiftData = await trx.query.shifts.findFirst({
       where: eq(shifts.id, shiftId),
     })
@@ -128,7 +131,9 @@ export async function forceCloseShift(
     }
 
     // Kas penjualan yang harus ada di laci (DI LUAR modal). Modal terpisah & dikembalikan utuh.
-    const totalClosingCashExpected = Math.round(totalSalesCashExpected)
+    // Pelunasan piutang tunai dan isi/kembali Deposit Pelanggan juga lewat laci, sama seperti settle biasa.
+    const debtCash = await getShiftDebtCash(trx, shiftId)
+    const totalClosingCashExpected = Math.round(totalSalesCashExpected + debtCash.totalCash)
 
     const [updated] = await trx
       .update(shifts)
