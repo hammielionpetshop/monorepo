@@ -11,7 +11,7 @@ import { listCasualWorkers, todayWib } from '@/modules/employees';
 import { filesUploadedBy } from '@/modules/files';
 import { notify } from '@/modules/notifications';
 import type { RequestHandler } from '@/modules/requests';
-import { settingOn } from '@/modules/settings';
+import { loadRows, resolveSetting, settingOn } from '@/modules/settings';
 import { addDays, longDate, periodEndOf, periodStartOf, rupiah, type IsoDate } from '../rules/salary';
 import {
   DAY_STATUS_LABELS, FREQUENT_DAYS, HEAVY_WEIGHT_KG, MAX_PHOTOS, MIN_REASON, OTHER_SEARCH_MIN, SEARCH_MIN, UNLOADING_FLAG_LABELS, UNLOADING_STATUS_LABELS,
@@ -154,6 +154,19 @@ export type Checked = {
   source: 'PO' | 'ARRIVED_FIRST'; po: { id: number; number: string } | null; poMismatch: boolean;
 };
 
+const COST_BRANCH_MISSING = 'Cabang yang menanggung biaya bongkaran belum diatur. Minta Pemilik atau GM mengisinya di menu Pengaturan.';
+
+/**
+ * Cabang penanggung biaya pada tanggal kerja (DRV-51). Isi awal migrasi 0036 hanya tertanam bila cabang "Gudang" sudah ada
+ * saat itu (produksi belum), jadi tanpa nilai yang berlaku dipakai cabang aktif bernama Gudang; null = harus diatur dulu.
+ */
+async function costBranchOn(workDate: IsoDate, executor: typeof db | Tx = db): Promise<number | null> {
+  const row = resolveSetting(await loadRows(executor, ['payroll.unloading_cost_branch']), workDate);
+  if (row) return Number(row.value);
+  const { branches } = await getOrgLookup();
+  return branches.find((b) => b.active && b.name.trim().toLowerCase() === 'gudang')?.id ?? null;
+}
+
 const reasonOf = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
 
 /**
@@ -269,12 +282,13 @@ export async function checkUnloading(tx: typeof db | Tx, actor: Actor, input: Un
   if (strict && similarRow && similarConfirmedId !== similarRow.id) {
     return fail(409, `Sudah ada ${similarRow.number} dengan tanggal kerja, supplier, dan total kg yang sama. Periksa lagi; bila memang bongkaran lain, centang "Ini bongkaran lain".`);
   }
-  const costBranch = await settingOn<string>('payroll.unloading_cost_branch', workDate);
-  if (strict && !costBranch) return fail(400, 'Cabang yang menanggung biaya bongkaran belum diatur. Hubungi Pemilik atau GM.');
+  // Diperiksa juga di pratinjau, supaya ketahuan sebelum foto diunggah.
+  const costBranchId = await costBranchOn(workDate, tx);
+  if (!costBranchId) return fail(400, COST_BRANCH_MISSING);
   return {
     workDate, late: dateCheck.late, lateReason, supplierId: supplier.id, supplierName: supplier.name, rate: Number(rate), items, participants, photoIds,
     noDeliveryNoteReason, result, similar: similarRow ?? null, similarConfirmedId: similarRow && similarConfirmedId === similarRow.id ? similarRow.id : null,
-    costBranchId: costBranch ? Number(costBranch) : null, source, po, poMismatch,
+    costBranchId, source, po, poMismatch,
   };
 }
 
@@ -552,14 +566,14 @@ export function unloadingLateHandler(announce: ChangeAnnounce): RequestHandler {
       if ([...accounts.values()].includes(actorAccountId)) return fail(403, 'Peserta laporan ini tidak memutuskannya; minta Pemilik atau GM lain.');
       const rate = await settingOn<number>('payroll.unloading_rate_per_kg', report.workDate);
       if (rate == null || Number(rate) !== report.rate) return fail(409, 'Tarif tanggal kerja itu berubah sejak laporan dikirim. Tolak, lalu minta laporan dikirim ulang.');
-      const costBranch = await settingOn<string>('payroll.unloading_cost_branch', report.workDate);
-      if (!costBranch) return fail(400, 'Cabang yang menanggung biaya bongkaran belum diatur.');
+      const costBranchId = await costBranchOn(report.workDate, tx);
+      if (!costBranchId) return fail(400, COST_BRANCH_MISSING);
       const now = new Date();
       for (const share of shares) {
         const status = share.employeeId ? (await dayStatusesOf(share.employeeId, [report.workDate])).get(report.workDate) ?? null : null;
         await tx.update(unloadingShares).set({ status: 'ACTIVE', dayStatus: status, needsLook: needsLook(status) }).where(eq(unloadingShares.id, share.id));
       }
-      await tx.update(unloadingReports).set({ status: 'ACTIVE', costBranchId: Number(costBranch), activatedAt: now, activatedByAccountId: actorAccountId })
+      await tx.update(unloadingReports).set({ status: 'ACTIVE', costBranchId, activatedAt: now, activatedByAccountId: actorAccountId })
         .where(eq(unloadingReports.id, report.id));
       await announceActive(tx, { id: report.id, number: report.number, totalPay: report.totalPay, workDate: report.workDate, supplierName: report.supplierName }, actorAccountId);
       await notify(tx, [report.createdByAccountId], {
