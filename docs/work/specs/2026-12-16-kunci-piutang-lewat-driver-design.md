@@ -1,7 +1,7 @@
 # Kunci pelunasan piutang yang uangnya lewat driver + jalan keluar Finance
 
 Permintaan owner 2026-12-16; rancangan disetujui owner 2026-12-16 ("ok kerjakan tahap 1 di sesi chat baru, push nya nanti bersamaan").
-Lanjutan [Uang Driver per nota](2026-12-16-uang-driver-per-nota-design.md). Status: **belum dikerjakan**.
+Lanjutan [Uang Driver per nota](2026-12-16-uang-driver-per-nota-design.md). Status: **belum dikerjakan; bagian A (kunci) DITAHAN** karena owner khawatir mengganggu operasional (2026-12-16). Pengganti yang diusulkan: tanya + tandai, tanpa menolak; menunggu keputusan owner.
 
 ## Titik mulai
 
