@@ -1,7 +1,7 @@
-# Kunci pelunasan piutang yang uangnya lewat driver + jalan keluar Finance
+# Cegah pelunasan dobel uang driver: tanya + tandai (tanpa kunci)
 
 Permintaan owner 2026-12-16; rancangan disetujui owner 2026-12-16 ("ok kerjakan tahap 1 di sesi chat baru, push nya nanti bersamaan").
-Lanjutan [Uang Driver per nota](2026-12-16-uang-driver-per-nota-design.md). Status: **belum dikerjakan; bagian A (kunci) DITAHAN** karena owner khawatir mengganggu operasional (2026-12-16). Pengganti yang diusulkan: tanya + tandai, tanpa menolak; menunggu keputusan owner.
+Lanjutan [Uang Driver per nota](2026-12-16-uang-driver-per-nota-design.md). Status: **belum dikerjakan**. Owner 2026-12-16 menolak kunci keras (mengganggu operasional) dan menyetujui "tanya + tandai".
 
 ## Titik mulai
 
@@ -24,31 +24,38 @@ Owner: fokus penerimaan ini adalah **tunai**.
 
 ## Tahap 1 (dikerjakan sekarang; Back Office + POS)
 
-### A. Kunci pelunasan langsung
+### A. Tanya + tandai (pelunasan TIDAK PERNAH ditolak karena driver)
 
-| Keadaan nota | Tunai langsung | Transfer langsung |
-|---|---|---|
-| Belum berangkat | boleh | boleh |
-| Trip berjalan, belum ada hasil | tolak | boleh |
-| Terkirim, driver mencatat tunai / bayar sebagian, belum diterima Finance | tolak | tolak (selesaikan lewat "Catatan driver salah") |
-| Terkirim, driver mencatat transfer, belum diterima | tolak | boleh; baris Uang Driver tidak boleh bisa diterima lagi |
-| Sesudah diterima Uang Driver (sisa cicilan) | boleh | boleh |
-| Terkirim tempo / tanpa tagihan | boleh | boleh |
-| Gagal / kirim besok / dilepas | boleh sampai berangkat lagi | boleh |
+Yang sudah ada: nota yang lunas di kasir membuat Uang Driver Ditahan (sisa piutang < bagian driver), dan nota lunas tidak bisa dibayar lagi.
+Celahnya: nota cicilan yang sisanya masih cukup untuk uang yang sama dicatat dua kali.
 
-- Antar sendiri: sama selama perjalanan berjalan. Sesudah kembali, tunainya **harus** tetap bisa dilunasi kasir, karena memang masuk laci cabang.
-- Uang yang dicatat sebelum tanggal mulai Uang Driver (`driver_money` startDate) tidak dikunci; diurus di kasir seperti sekarang.
-- Semua pintu: `payCustomerDebtsAtPos`, BO `debts/[debtId]/pay`, `debts/pay-bulk`, `topUpCustomerDepositInTx`, `applyDepositToOpenDebtsInTx`
-  / `reapplyDepositForDebtInTx`. Pemeriksaan di server di dalam transaksi, sesudah mengunci piutang.
-- Alokasi ke nota tertua **melewati** nota terkunci; nota lain tetap bisa dibayar. Jumlah yang bisa dibayar dihitung tanpa nota terkunci.
-- Nota terkunci tampil dengan alasan + nomor trip + arahan ke Setoran › Uang Driver (POS Piutang, Laporan Piutang, halaman pelanggan).
-- `bo_app` tidak membaca tabel logistics: perlu view baca-saja baru + GRANT di `roles.sql` (pola `logistics.bo_driver_money`).
-  Nota kasir = `delivery_notes.doc_id` (kind SALE); antar sendiri = `self_trip_stops.transaction_id`.
+1. Pemicu: nota yang akan dibayar punya catatan uang driver (tunai, bayar sebagian, atau transfer) yang masih berlaku dan belum diterima
+   Finance. Trip berjalan tanpa hasil, tempo, tanpa tagihan, dan catatan sebelum tanggal mulai Uang Driver tidak memicu apa pun.
+2. Kasir (POS) dan Back Office menjawab satu pertanyaan wajib: "Driver mencatat menerima Rp … untuk nota ini. Uang yang Anda terima
+   sekarang dari siapa?"
+   - **Dari konsumen langsung**: pelunasan disimpan seperti biasa; nota ditandai di Uang Driver.
+   - **Dari driver**: pelunasan disimpan seperti biasa (tunai masuk laci shift), dan catatan driver ditutup sebesar itu. Bila lebih kecil
+     dari catatan driver, sisanya tetap terbuka di Uang Driver.
+   Pelunasan banyak nota: satu pertanyaan berisi daftar nota yang terkena.
+3. Server menentukan pemicunya di dalam transaksi. Bila jawaban belum ada (layar lama / driver baru mencatat), balas 409 khusus supaya
+   layar menampilkan pertanyaan, lalu simpan ulang. Ini bukan penolakan pembayaran.
+4. Uang Driver menampilkan "Sudah ada pembayaran Rp … di kasir/BO (tanggal, nama, jawaban)". Sebelum menerima nota itu Finance wajib
+   memilih **Uang yang sama** (catatan driver ditutup, tidak dihitung lagi) atau **Uang lain** (diterima biasa). Server menolak penerimaan
+   tanpa pilihan ini.
+5. Yang dihitung sebagai pembayaran langsung: pelunasan yang berlaku, bukan dari Uang Driver, dibuat sesudah driver mencatat. Potongan deposit
+   otomatis dan Isi Deposit tidak bertanya di tengah proses, cukup ditandai untuk Finance.
+6. Pelunasan kasir dibatalkan → penutupan catatan driver yang bersandar padanya ikut terbuka lagi. Pilihan Finance bisa dibatalkan.
+   Nama dan waktu penjawab tercatat di Log Aktivitas.
+7. Antar sendiri: tunainya memang lewat laci cabang, jadi tunai tidak bertanya. Transfernya mengikuti aturan di atas.
+
+Pintu: `payCustomerDebtsAtPos`, BO `debts/[debtId]/pay`, `debts/pay-bulk`, `topUpCustomerDepositInTx`, `applyDepositToOpenDebtsInTx`.
+`bo_app` sudah boleh membaca `logistics.bo_driver_money` (nota + catatan uang), jadi view baru kemungkinan tidak perlu; cek dulu sebelum
+memakai kunci migrasi logistics `0037`.
 
 ### B. Tombol "Catatan driver salah" (per nota, tab Uang Driver)
 
 1. Transfer dan uangnya ada di mutasi → pilih rekening + jumlah; lunas lewat alur Terima transfer. Foto bukti tidak wajib.
-2. Katanya transfer, uangnya belum ada → nota kembali jadi piutang biasa dan kuncinya lepas.
+2. Katanya transfer, uangnya belum ada → catatan driver ditutup, nota jadi piutang biasa.
 3. Driver pilih transfer, ternyata tunai → masuk Terima tunai (hitung fisik, pilih tujuan).
 
 Alasan wajib. Tidak menjadi kurang serah. Catatan asli driver tidak diubah/dihapus; koreksi Finance disimpan terpisah, bisa dibatalkan,
@@ -62,7 +69,7 @@ jadi Deposit Pelanggan. Nota baru kembali jadi piutang. Tujuan uang tetap Tempat
 
 ### Wajib ikut
 
-Panduan (Uang Driver, pelunasan POS/BO yang berpanduan), changelog, `NewBadge`, tes uang di DB lokal (tiap baris tabel A, semua pintu,
+Panduan (Uang Driver, pelunasan POS/BO yang berpanduan), changelog, `NewBadge`, tes uang di DB lokal (tiap aturan A, cicilan dengan nominal sama, semua pintu,
 dobel bersamaan, butir B dan C beserta pembatalannya), kotak wajib.
 
 ## Tahap 2 (sesudah Tahap 1; aplikasi driver + BO)
