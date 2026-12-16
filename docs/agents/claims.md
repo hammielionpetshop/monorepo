@@ -38,7 +38,6 @@ pengambil = sudah dipetakan, belum dikerjakan.
 
 | Branch | Siapa | Domain | Path utama | Mulai |
 |---|---|---|---|---|
-| fix/hris-unloading-cost-branch | Claude (owner) | HRIS (Bongkaran) | `apps/hris/modules/payroll/server/unloading*.ts`, `apps/hris/modules/settings/{server/screens.ts,ui/settings-screen.tsx,rules/registry.ts}`, `apps/hris/modules/guides/rules/settings-guides.ts`, `apps/hris/lib/new-features.ts` — tanpa migrasi; Laporan Bongkaran gagal di langkah 4 karena cabang penanggung biaya kosong | 2026-12-16 |
 
 
 Cegah pelunasan dobel uang driver Tahap 1 (`feat/bo-kunci-piutang-driver`: tanya + tandai saat pelunasan, uang yang sama/lain, catatan driver salah, uang untuk nota lama; migrasi petshop `0097` + logistics `0037`) terintegrasi ke staging (2026-12-16), menunggu uji owner; klaim dan kunci `petshop` + `logistics` dilepas.
@@ -50,6 +49,8 @@ Deposit Pelanggan Tahap 4b (`feat/deposit-pelanggan-pakai`: deposit dipakai otom
 Deposit Pelanggan Tahap 4c (`feat/deposit-pelanggan-kembali`: tombol Kembalikan Deposit Owner/GM — tunai dari laci atau non-tunai, boleh sebagian, alasan wajib — dan Batalkan pengembalian; uang keluar ikut laci, verifikasi non-tunai, dashboard, Finance; migrasi petshop `0084`) terintegrasi ke staging (2026-12-05), menunggu uji owner; klaim dan kunci `petshop` dilepas. Rilis produksi bersama Tahap 2–4b (migrasi 0078–0084).
 
 ## Riwayat — bukan aturan development
+
+HRIS cabang penanggung biaya bongkaran (`fix/hris-unloading-cost-branch`: Laporan Bongkaran tidak error saat cabangnya belum diatur, pengaturannya tampil di Pengaturan; tanpa migrasi) terintegrasi ke staging (2026-12-16), menunggu uji owner; klaimnya dilepas.
 
 HRIS Sisa Cuti tahun lama (`fix/hris-sisa-cuti-tahun-lama`: halaman karyawan & Sisa Cuti tidak error untuk tahun cuti sebelum 2026; tanpa migrasi) terintegrasi ke staging (2026-12-15), menunggu uji owner; klaimnya dilepas.
 
