@@ -126,37 +126,58 @@ describe.skipIf(!ADMIN_URL)('A1: titipan toko', () => {
     lg.processVisit(await actorOf(ids.driver), tripId, (await visitOf(destination)).id, { outcome: 'DELIVERED', point: GUDANG, payment }, jpeg(), proof);
 
 
-  it('Terkirim: Lunas + titip dan Titip saja mencatat titipan; titipan di cara bayar lain ditolak', async () => {
-    expect(await deliver('Toko Maju', { method: 'PARTIAL', partialAmount: 50000, promiseDate: '2026-11-10', depositAmount: 10000 })).toMatchObject({ ok: false, status: 400 });
+  it('Terkirim: titipan nota lama dicatat terpisah, apa pun cara bayar nota yang diantar', async () => {
+    expect(await deliver('Toko Maju', { method: 'PARTIAL', partialAmount: 50000, promiseDate: '2026-11-10', depositAmount: 10.5 })).toMatchObject({ ok: false, status: 400 });
     expect((await visitOf('Toko Maju')).status).toBe('OPEN');
-    expect((await deliver('Toko Maju', { method: 'CASH', depositAmount: 50000 })).ok).toBe(true);
+    expect((await deliver('Toko Maju', { method: 'TEMPO', promiseDate: '2026-11-10', depositAmount: 50000 })).ok).toBe(true);
     expect((await deliver('Toko Lunas', { depositAmount: 25000 })).ok).toBe(true);
     const rows = await sql`select customer_id, amount, kind from logistics.store_deposits order by id`;
     expect(rows.map((r) => [Number(r.customer_id), Number(r.amount), r.kind])).toEqual([[pos.maju, 50000, 'IN'], [pos.lunas, 25000, 'IN']]);
     const [pay] = await sql`select method, received_amount from logistics.visit_payments where customer_id = ${pos.maju}`;
-    expect(pay).toMatchObject({ method: 'CASH', received_amount: 200000 });
+    expect(pay).toMatchObject({ method: 'TEMPO', received_amount: 0 });
   });
 
-  it('diperiksa sesudah Menuju Garasi; lalu menunggu Isi Deposit di kasir (Tahap 3b), saldo dibaca dari kasir', async () => {
+  it('diterima atau ditutup di Back Office: hilang dari yang menunggu; kurang serahnya atas nama driver', async () => {
     const finance = await actorOf(ids.finance);
-    const pending = (await lg.pendingDeposits(finance))!;
-    expect(pending.rows.map((r) => [r.store, r.ready])).toEqual([['Toko Maju', false], ['Toko Lunas', false]]);
-    const maju = pending.rows[0];
-    expect(await lg.checkDeposit(finance, maju.id, { actual: 50000 })).toMatchObject({ ok: false, status: 409 });
+    const [{ id: majuId }] = await sql`select id from logistics.store_deposits where customer_id = ${pos.maju}`;
+    const [{ id: lunasId }] = await sql`select id from logistics.store_deposits where customer_id = ${pos.lunas}`;
+    expect(await lg.depositAttention(finance)).toEqual({ toCheck: 2, toRecord: 0 });
+    const [receipt] = await sql`insert into petshop.driver_money_receipts (receipt_number, kind, trip_number, carrier_employee_id, expected_amount, received_amount, source, payment_id)
+      values ('UD-261106-01', 'CASH', 'TR', ${ids.driver}, 50000, 45000, 'DEPOSIT', ${majuId}) returning id`;
+    await sql`insert into petshop.driver_money_receipt_lines (receipt_id, source, payment_id, store, transaction_id, trx_number, paid_amount, cash_amount)
+      values (${receipt.id}, 'DEPOSIT', ${majuId}, 'Toko Maju', null, 'TRX-LAMA', 50000, 45000)`;
+    await sql`insert into petshop.driver_money_active_marks (source, payment_id, transaction_id, kind, amount) values ('DEPOSIT', ${lunasId}, null, 'DEPOSIT_WRONG', 25000)`;
+    expect(await lg.depositAttention(finance)).toEqual({ toCheck: 0, toRecord: 0 });
+    const stores = (await lg.depositsScreen(finance))!.stores;
+    expect(stores.find((s) => s.customerId === pos.maju)).toMatchObject({ waitingCheck: 0, entries: [{ received: { number: 'UD-261106-01', expected: 50000, actual: 45000 }, closed: false }] });
+    expect(stores.find((s) => s.customerId === pos.lunas)).toMatchObject({ waitingCheck: 0, entries: [{ received: null, closed: true }] });
+    const { shortHandoverViews } = await import('./short-handovers');
+    const [short] = await shortHandoverViews(finance);
+    expect(short).toMatchObject({ source: 'DEPOSIT', paymentId: Number(majuId), store: 'Toko Maju', person: 'Dedi', summary: { total: 5000, left: 5000 } });
+    const settle = { source: 'DEPOSIT' as const, paymentId: Number(majuId), kind: 'CASH_REPLACED' as const, proofFileId: null, note: 'Diganti tunai driver' };
+    expect(await lg.recordShortSettlement(finance, { ...settle, amount: 6000 })).toMatchObject({ ok: false, status: 400 });
+    expect((await lg.recordShortSettlement(finance, { ...settle, amount: 5000 })).ok).toBe(true);
+    await sql`delete from petshop.driver_money_receipt_lines`;
+    await sql`delete from petshop.driver_money_receipts`;
+    await sql`delete from petshop.driver_money_active_marks`;
+    expect(await lg.depositAttention(finance)).toEqual({ toCheck: 2, toRecord: 0 });
+  });
+
+  it('titipan yang sudah diperiksa cara lama tetap menunggu Isi Deposit di kasir (Tahap 3b), saldo dibaca dari kasir', async () => {
+    const finance = await actorOf(ids.finance);
     for (const destination of ['Toko Sinar', 'Toko Depan']) await deliver(destination, { method: 'TEMPO', promiseDate: '2026-11-10' });
     vi.setSystemTime(new Date(`${DAY}T15:00:00+07:00`));
     expect((await lg.headHome(await actorOf(ids.driver), tripId, jpeg(), null)).ok).toBe(true);
-    expect(await lg.checkDeposit(await actorOf(ids.driver), maju.id, { actual: 50000 })).toMatchObject({ ok: false, status: 403 });
-    expect(await lg.checkDeposit(finance, maju.id, { actual: 40000 })).toMatchObject({ ok: false, status: 400 });
-    expect((await lg.checkDeposit(finance, maju.id, { actual: 40000, note: 'kurang 10 ribu' })).ok).toBe(true);
-    expect(await lg.checkDeposit(finance, maju.id, { actual: 40000, note: 'kurang 10 ribu' })).toMatchObject({ ok: false, status: 409 });
+    const [maju] = await sql`update logistics.store_deposits set actual_amount = 40000, check_note = 'kurang 10 ribu', checked_by_account_id = ${finance.accountId}, checked_at = ${new Date().toISOString()}
+      where customer_id = ${pos.maju} returning id`;
+    const [waiting] = await sql`select id from logistics.store_deposits where customer_id = ${pos.lunas}`;
     const store = (await lg.depositsScreen(finance))!.stores.find((s) => s.customerId === pos.maju)!;
     expect(store).toMatchObject({ kasir: [], waitingCheck: 0, waitingRecord: 40000 });
     const toRecord = (await lg.depositsToRecord(finance))!;
     expect(toRecord.waiting.map((u) => [u.store, u.kind, u.actual])).toEqual([['Toko Maju', 'IN', 40000]]);
     expect(await lg.depositAttention(finance)).toEqual({ toCheck: 1, toRecord: 1 });
-    expect(await lg.voidDeposit(finance, maju.id, 'Salah catat')).toMatchObject({ ok: false, status: 409 });
-    expect(await lg.recordDeposit(finance, pending.rows[1].id, 'DEP-1')).toMatchObject({ ok: false, status: 409 });
+    expect(await lg.voidDeposit(finance, Number(maju.id), 'Salah catat')).toMatchObject({ ok: false, status: 409 });
+    expect(await lg.recordDeposit(finance, Number(waiting.id), 'DEP-1')).toMatchObject({ ok: false, status: 409 });
     await expect(sql`delete from logistics.store_deposits`).rejects.toThrow();
   });
 

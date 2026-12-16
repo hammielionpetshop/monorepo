@@ -4,20 +4,28 @@ import { useCallback, useEffect, useState } from 'react'
 import { formatRupiah, formatWIB } from '@petshop/shared'
 import { formatRupiahInput, parseRupiahInput } from '@/lib/number-input'
 import {
-  DRIVER_MONEY_RED_DAYS, type DriverMoneyPayment, type DriverMoneySettings, type DriverMoneyTrip,
+  DRIVER_MONEY_MARK_LABEL, DRIVER_MONEY_RED_DAYS, HANDOVER_REPORT_LABEL, type DriverMoneyNote, type DriverMoneyPayment, type DriverMoneySettings, type DriverMoneyTrip, type OpenCashNote, type StoreDeposit,
 } from '@/lib/services/driver-money-rules'
 import type { DriverMoneyCashState, DriverMoneyTransferState, ReceivedReceipt, TransferMethodChoice } from '@/lib/services/driver-money'
+import type { DriverMoneyMarkRow } from '@/lib/services/driver-money-marks'
 import type { DepositDestination } from '@/lib/services/deposit-queries'
 import { NewBadge } from '@/components/ui/new-badge'
 import { Modal, btnPrimary, btnSecondary, inputClass, postJson, settlementText } from './deposit-forms'
+import {
+  CancelMarkModal, MarkList, MarksHeading, MoneyTargetField, NoteDialogs, NoteExtras, initialMoneyTarget, moneyTargetPlace, moneyTargetReady,
+  type MoneyTarget, type NoteDialog,
+} from './driver-money-corrections'
+import { StoreDepositDialogs, StoreDepositList, type DepositDialog } from './driver-money-deposits'
 
-// Tab Uang Driver. Tahap 2: Terima tunai trip truk (langsung ke Tempat Uang Finance) dan Batalkan per toko / semua (Owner/GM).
+// Tab Uang Driver. Terima tunai trip truk per nota, ke Tempat Uang Finance atau diserahkan ke laci kasir cabang pemilik nota
+// (kasir menerimanya di POS, components/pos/driver-money-handovers.tsx), dan Batalkan per toko / semua (Owner/GM).
 // Tahap 3: Terima transfer per toko (pelunasan non-tunai → antrean Non-tunai). Bila susunan tampilan diubah, ubah juga
 // contoh di driver-money-guide.tsx.
 
-type ReadyTrip = DriverMoneyTrip & { cash: DriverMoneyCashState | null; transfers: Record<string, DriverMoneyTransferState> }
+type ReadyTrip = DriverMoneyTrip & { cash: Record<string, DriverMoneyCashState>; transfers: Record<string, DriverMoneyTransferState> }
 type Data = {
-  ready: ReadyTrip[]; running: DriverMoneyTrip[]; received: ReceivedReceipt[]; transferMethods: TransferMethodChoice[]; settings: DriverMoneySettings
+  ready: ReadyTrip[]; running: DriverMoneyTrip[]; received: ReceivedReceipt[]; transferMethods: TransferMethodChoice[]; drawerBranchIds: number[]
+  settings: DriverMoneySettings; marks: DriverMoneyMarkRow[]; deposits: StoreDeposit[]
 }
 
 const dayLabel = (iso: string) => new Date(`${iso}T00:00:00+07:00`).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Jakarta' })
@@ -64,60 +72,108 @@ function StartDateModal({ current, onClose, onDone }: { current: string | null; 
   )
 }
 
-function ReceiveCashModal({ trip, expected, destinations, onClose, onDone }: {
-  trip: DriverMoneyTrip; expected: number; destinations: DepositDestination[]; onClose: () => void; onDone: (text: string) => void
+/** Nota tunai yang dipilih Finance beserta cara bayar (toko) asalnya. */
+type CashPick = { payment: DriverMoneyPayment; note: OpenCashNote; state: DriverMoneyCashState }
+const pickKey = (p: { payment: { paymentId: number }; note: { transactionId: number } }) => `${p.payment.paymentId}-${p.note.transactionId}`
+/** Titipan: uang toko lebih kecil dari tagihan nota-nota yang belum diterima, jadi pembagiannya boleh diubah Finance. */
+const splittable = (state: DriverMoneyCashState) => state.notes.length > 1 && state.notes.reduce((a, n) => a + n.bill, 0) > state.left
+
+function ReceiveCashModal({ trip, picks, destinations, drawerBranchIds, onClose, onDone }: {
+  trip: DriverMoneyTrip; picks: CashPick[]; destinations: DepositDestination[]; drawerBranchIds: number[]
+  onClose: () => void; onDone: (text: string) => void
 }) {
-  const [placeId, setPlaceId] = useState<number | ''>(() => destinations.find((d) => d.kind === 'CASH' && /brankas/i.test(d.name))?.id ?? '')
-  const [amount, setAmount] = useState('')
+  const [money, setMoney] = useState<MoneyTarget>(() => initialMoneyTarget(destinations))
+  const target = money.to
+  const [shares, setShares] = useState<Record<string, string>>(() =>
+    Object.fromEntries(picks.map((p) => [pickKey(p), p.note.suggested > 0 ? formatRupiahInput(String(p.note.suggested)) : ''])))
+  const [counts, setCounts] = useState<Record<string, string>>({})
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const received = parseRupiahInput(amount)
-  const short = received == null ? null : expected - received
+
+  const rows = picks.map((p) => {
+    const key = pickKey(p)
+    const editable = splittable(p.state)
+    const paid = editable ? parseRupiahInput(shares[key] ?? '') : p.note.suggested
+    return { ...p, key, editable, paid, cash: parseRupiahInput(counts[key] ?? '') }
+  })
+  const branches = [...new Map(picks.map((p) => [p.note.branchId, p.note.branchName ?? 'cabang nota'])).entries()].map(([id, name]) => ({ id, name }))
+  const branchName = branches[0]?.name ?? 'cabang nota'
+  const filled = rows.every((r) => r.paid != null && r.cash != null)
+  const expected = rows.reduce((a, r) => a + (r.paid ?? 0), 0)
+  const received = rows.reduce((a, r) => a + (r.cash ?? 0), 0)
+  const short = filled ? expected - received : 0
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()
-    if (placeId === '' || received == null) return
-    if (received > expected) { setError(`Uang diterima tidak boleh melebihi ${formatRupiah(expected)}. Uang lebih dikembalikan ke driver atau dicatat di Arus Kas.`); return }
+    if (!moneyTargetReady(money) || !filled) return
+    const over = rows.find((r) => r.cash! > r.paid!)
+    if (over) {
+      setError(`Uang nota ${over.note.trxNumber} tidak boleh melebihi ${formatRupiah(over.paid!)}. Uang lebih dikembalikan ke driver atau dicatat di Arus Kas.`)
+      return
+    }
     setBusy(true)
     setError(null)
-    const { ok, data } = await postJson('/api/bo/deposits/driver-money/receive', { tripId: trip.tripId, moneyPlaceId: placeId, receivedAmount: received, note: note || null })
+    const { ok, data } = await postJson('/api/bo/deposits/driver-money/receive', {
+      tripId: trip.tripId, moneyPlaceId: moneyTargetPlace(money), note: note || null,
+      lines: rows.map((r) => ({ paymentId: r.payment.paymentId, transactionId: r.note.transactionId, paid: r.paid, cash: r.cash })),
+    })
     setBusy(false)
     if (!ok) { setError(String(data.error)); return }
     const settlements = (data.settlements as unknown[] | undefined) ?? []
-    onDone(`Uang driver ${String(data.receiptNumber)} diterima ${formatRupiah(received)}${short ? ` · kurang serah ${formatRupiah(short)} atas nama ${trip.carrierName ?? 'driver'}` : ''}${settlements.map(settlementText).join('')}`)
+    const shortText = short ? ` · kurang serah ${formatRupiah(short)} atas nama ${trip.carrierName ?? 'driver'}` : ''
+    onDone(target === 'BRANCH'
+      ? `${String(data.receiptNumber)}: piutang nota sudah dibayar, uang ${formatRupiah(received)} diserahkan ke ${branchName} dan menunggu diterima kasirnya di POS${shortText}`
+      : `Uang driver ${String(data.receiptNumber)} diterima ${formatRupiah(received)}${shortText}${settlements.map(settlementText).join('')}`)
   }
 
   return (
-    <Modal title={`Terima tunai ${trip.tripNumber}`} onClose={onClose} busy={busy}>
+    <Modal title={picks.length === 1 ? `Terima nota ${picks[0].note.trxNumber}` : `Terima ${picks.length} nota ${trip.tripNumber}`} onClose={onClose} busy={busy}>
       <form onSubmit={submit} className="space-y-3">
-        <div className="rounded-md bg-muted/50 px-3 py-2 text-sm">
-          <p>Pembawa uang: <span className="font-medium">{trip.carrierName ?? '-'}</span></p>
-          <p>Tunai yang dibayar toko ke driver: <span className="font-semibold tabular-nums">{formatRupiah(expected)}</span></p>
-        </div>
-        <label className="block">
-          <span className="mb-1 block text-sm font-medium">Masuk ke Tempat Uang (dipegang Finance) <span className="text-red-600">*</span></span>
-          <select required value={placeId} onChange={(e) => setPlaceId(e.target.value ? Number(e.target.value) : '')} className={inputClass}>
-            <option value="">— pilih tujuan —</option>
-            {destinations.map((d) => (
-              <option key={d.id} value={d.id}>{d.name} ({d.kind === 'BANK' ? `Rekening${d.bankName ? ` ${d.bankName}` : ''}` : 'Tunai'}) · {d.branchName}</option>
-            ))}
-          </select>
-          {destinations.length === 0 && <span className="mt-1 block text-xs text-red-600">Belum ada Tempat Uang aktif yang dipegang Finance (atur di Tempat Uang).</span>}
-        </label>
-        <label className="block">
-          <span className="mb-1 block text-sm font-medium">Uang yang benar-benar diterima (hitung fisik) <span className="text-red-600">*</span></span>
-          <input required inputMode="numeric" value={amount} onChange={(e) => setAmount(formatRupiahInput(e.target.value))} placeholder="0"
-            className={`${inputClass} text-right tabular-nums`} />
-          <span className="mt-1 block text-xs text-muted-foreground">Ketik hasil hitungan uang di tangan, bukan disalin dari angka di atas.</span>
-        </label>
-        {short != null && short > 0 && (
+        <p className="text-sm">Trip {trip.tripNumber} · pembawa uang <span className="font-medium">{trip.carrierName ?? '-'}</span></p>
+
+        <MoneyTargetField value={money} onChange={setMoney} branches={branches} destinations={destinations} drawerBranchIds={drawerBranchIds} />
+
+        {rows.map((r) => {
+          const restDebt = r.paid == null ? 0 : r.note.remaining - r.paid
+          return (
+            <div key={r.key} className="space-y-2 rounded-md border border-border p-3">
+              <p className="text-sm">
+                <span className="font-medium">{r.note.trxNumber}</span> · {r.payment.store} · {r.note.branchName ?? '-'}
+                <span className="block text-xs text-muted-foreground">
+                  Tagihan {formatRupiah(r.note.bill)} · {r.payment.methodLabel}
+                  {!r.editable && <> · dibawa driver <strong className="text-foreground tabular-nums">{formatRupiah(r.note.suggested)}</strong></>}
+                </span>
+              </p>
+              {r.editable && (
+                <label className="block">
+                  <span className="mb-1 block text-sm font-medium">Bagian nota ini dari titipan {formatRupiah(r.state.left)} <span className="text-red-600">*</span></span>
+                  <input required inputMode="numeric" value={shares[r.key] ?? ''} placeholder="0"
+                    onChange={(e) => setShares((v) => ({ ...v, [r.key]: formatRupiahInput(e.target.value) }))} className={`${inputClass} text-right tabular-nums`} />
+                  <span className="mt-1 block text-xs text-muted-foreground">
+                    Toko menitip satu uang untuk {r.state.notes.length} nota. Paling banyak {formatRupiah(r.note.max)}; sisanya untuk nota lain.
+                  </span>
+                </label>
+              )}
+              <label className="block">
+                <span className="mb-1 block text-sm font-medium">Uang yang benar-benar diterima (hitung fisik) <span className="text-red-600">*</span></span>
+                <input required inputMode="numeric" value={counts[r.key] ?? ''} placeholder="0"
+                  onChange={(e) => setCounts((v) => ({ ...v, [r.key]: formatRupiahInput(e.target.value) }))} className={`${inputClass} text-right tabular-nums`} />
+              </label>
+              {r.paid != null && r.paid > 0 && restDebt > 0 && (
+                <p className="text-xs text-muted-foreground">Nota ini dicicil: sisa piutang toko {formatRupiah(restDebt)} masih ditagih.</p>
+              )}
+            </div>
+          )
+        })}
+
+        {filled && rows.length > 1 && <p className="text-right text-sm">Jumlah diterima <span className="font-semibold tabular-nums">{formatRupiah(received)}</span></p>}
+        {short > 0 && (
           <p className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
-            Kurang serah {formatRupiah(short)} dicatat atas nama <strong>{trip.carrierName ?? 'driver'}</strong>. Piutang nota toko tetap lunas penuh
-            (toko sudah membayar); tindak lanjut kurang serah di HRIS, gaji tidak dipotong otomatis.
+            Kurang serah {formatRupiah(short)} dicatat atas nama <strong>{trip.carrierName ?? 'driver'}</strong>. Piutang nota tetap dibayar sebesar yang
+            diserahkan toko ke driver; tindak lanjut kurang serah di HRIS, gaji tidak dipotong otomatis.
           </p>
         )}
-        {short != null && short < 0 && <p className="text-xs text-red-600">Lebih dari uang yang dibawa driver — periksa lagi hitungannya.</p>}
         <label className="block">
           <span className="mb-1 block text-sm font-medium">Catatan (boleh kosong)</span>
           <input value={note} maxLength={255} onChange={(e) => setNote(e.target.value)} className={inputClass} />
@@ -125,7 +181,7 @@ function ReceiveCashModal({ trip, expected, destinations, onClose, onDone }: {
         {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
         <div className="flex justify-end gap-2 pt-1">
           <button type="button" onClick={onClose} disabled={busy} className={btnSecondary}>Batal</button>
-          <button type="submit" disabled={busy} className={btnPrimary}>{busy ? 'Menyimpan…' : 'Terima'}</button>
+          <button type="submit" disabled={busy} className={btnPrimary}>{busy ? 'Menyimpan…' : target === 'BRANCH' ? `Serahkan ke ${branchName}` : 'Terima'}</button>
         </div>
       </form>
     </Modal>
@@ -243,6 +299,10 @@ function CancelReceiptModal({ target, onClose, onDone }: { target: CancelTarget;
   const [reason, setReason] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // Serahan ke cabang: yang dibalik bukan saldo Tempat Uang, jadi uang fisiknya harus ikut diambil kembali.
+  const moneyBack = (amount: number) => !receipt.handover ? `uang ${formatRupiah(amount)} dibalik dari ${receipt.placeName}`
+    : receipt.handover.acceptedAt ? `kas yang harus ada di laci ${receipt.handover.branchName} berkurang ${formatRupiah(amount)} (ambil uangnya dari laci)`
+      : `serahan ${formatRupiah(amount)} ke ${receipt.handover.branchName} ditarik (minta uangnya kembali)`
   async function submit(e: React.FormEvent) {
     e.preventDefault()
     if (!reason.trim()) return
@@ -252,12 +312,12 @@ function CancelReceiptModal({ target, onClose, onDone }: { target: CancelTarget;
     setBusy(false)
     if (!ok) { setError(String(data.error)); return }
     if (store) {
-      onDone(`Nota ${storeNotes} dikeluarkan dari ${receipt.receiptNumber}: piutangnya terbuka lagi, uang ${formatRupiah(storeCash)} dibalik dari ${receipt.placeName}. Nota lain tetap lunas${data.replacementNumber ? ` di nomor baru ${String(data.replacementNumber)}` : ''}`)
+      onDone(`Nota ${storeNotes} dikeluarkan dari ${receipt.receiptNumber}: piutangnya terbuka lagi, ${moneyBack(storeCash)}. Nota lain tetap lunas${data.replacementNumber ? ` di nomor baru ${String(data.replacementNumber)}` : ''}`)
       return
     }
     onDone(receipt.kind === 'TRANSFER'
       ? `Penerimaan ${receipt.receiptNumber} dibatalkan: piutang nota terbuka lagi, transfer ${formatRupiah(receipt.received)} keluar dari antrean Non-tunai`
-      : `Penerimaan ${receipt.receiptNumber} dibatalkan: piutang nota terbuka lagi, uang ${formatRupiah(receipt.received)} dibalik dari ${receipt.placeName}`)
+      : `Penerimaan ${receipt.receiptNumber} dibatalkan: piutang nota terbuka lagi, ${moneyBack(receipt.received)}`)
   }
   return (
     <Modal title={store ? `Batalkan nota ${storeNotes}` : `Batalkan ${receipt.receiptNumber}`} onClose={onClose} busy={busy}>
@@ -268,7 +328,7 @@ function CancelReceiptModal({ target, onClose, onDone }: { target: CancelTarget;
               {store.lines.map((l) => <li key={l.trxNumber}><span className="font-medium">{l.trxNumber}</span> · {l.store} · {l.branchName} · {formatRupiah(l.paid)}</li>)}
             </ul>
             {store.lines.length > 1 && <p>{store.lines.length} nota ini dibayar sekaligus oleh satu toko, jadi dibatalkan bersama.</p>}
-            <p>Hanya nota di atas yang dibatalkan: piutangnya terbuka lagi, uang {formatRupiah(storeCash)} dibalik dari {receipt.placeName}, dan
+            <p>Hanya nota di atas yang dibatalkan: piutangnya terbuka lagi, {moneyBack(storeCash)}, dan
               notanya kembali ke Belum diterima. Nota toko lain di {receipt.receiptNumber} tetap lunas dan pindah ke nomor UD baru.</p>
             <p className="text-xs text-muted-foreground">Bila catatan driver yang salah, betulkan cara bayarnya di Logistik dulu, baru Terima tunai lagi.</p>
           </div>
@@ -277,8 +337,8 @@ function CancelReceiptModal({ target, onClose, onDone }: { target: CancelTarget;
             {' '}keluar dari antrean Non-tunai ({receipt.placeName}). Kalau baris Non-tunai itu sudah diverifikasi, baris itu akan bertanda
             angka berubah — periksa lagi di tab Non-tunai. Transfer toko ini kembali ke Belum diterima.</p>
         ) : (
-          <p className="text-sm">Pelunasan piutang {receipt.lines.length} nota dibatalkan (piutang terbuka lagi), uang {formatRupiah(receipt.received)} dibalik dari
-            {' '}{receipt.placeName}, dan pelunasan otomatis utang antar cabang ikut dibalik. Trip {receipt.tripNumber} kembali ke Belum diterima.</p>
+          <p className="text-sm">Pelunasan piutang {receipt.lines.length} nota dibatalkan (piutang terbuka lagi), {moneyBack(receipt.received)}
+            {!receipt.handover && ', dan pelunasan otomatis utang antar cabang ikut dibalik'}. Notanya kembali ke Belum diterima di trip {receipt.tripNumber}.</p>
         )}
         <label className="block">
           <span className="mb-1 block text-sm font-medium">Alasan <span className="text-red-600">*</span></span>
@@ -294,8 +354,7 @@ function CancelReceiptModal({ target, onClose, onDone }: { target: CancelTarget;
   )
 }
 
-function CashAction({ trip, onReceive }: { trip: ReadyTrip; onReceive: () => void }) {
-  const c = trip.cash
+function CashAction({ trip, picked, onReceive }: { trip: ReadyTrip; picked: number; onReceive: () => void }) {
   if (trip.source === 'SELF' && trip.cashTotal > 0) {
     return (
       <p className="border-b border-border bg-muted/50 px-4 py-2 text-xs text-muted-foreground">
@@ -303,31 +362,91 @@ function CashAction({ trip, onReceive }: { trip: ReadyTrip; onReceive: () => voi
       </p>
     )
   }
-  if (!c) return null
-  if (c.state === 'RECEIVED') {
-    return <p className="border-b border-border bg-green-500/10 px-4 py-2 text-xs text-green-800 dark:text-green-300">✓ Tunai sudah diterima ({c.receiptNumber}); yang tersisa di kotak ini hanya transfer.</p>
-  }
-  if (c.state === 'HOLD') {
-    return (
-      <div className="border-b border-border bg-amber-500/10 px-4 py-2 text-xs text-amber-800 dark:text-amber-300">
-        <p className="font-semibold">Tunai {formatRupiah(trip.cashTotal)} ditahan — cocokkan dulu:</p>
-        <ul className="ml-4 list-disc">{c.holds.map((h, i) => <li key={i}>{h}</li>)}</ul>
-        {c.otherReceipts && <p>Tunai toko lain di trip ini sudah diterima ({c.otherReceipts.join(', ')}).</p>}
-      </div>
-    )
-  }
+  if (trip.cashTotal <= 0) return null
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2">
-      <p className="text-xs text-muted-foreground">Tunai siap diterima: <span className="font-semibold text-foreground tabular-nums">{formatRupiah(c.expected)}</span>
-        {c.otherReceipts && <> · toko lain di trip ini sudah diterima ({c.otherReceipts.join(', ')})</>}
+      <p className="text-xs text-muted-foreground">Tunai belum diterima: <span className="font-semibold text-foreground tabular-nums">{formatRupiah(trip.cashTotal)}</span>
+        {' '}· tekan Terima di tiap nota, atau centang beberapa nota yang tujuannya sama
       </p>
-      <button type="button" onClick={onReceive} className={btnPrimary}>Terima tunai</button>
+      {picked > 0 && <button type="button" onClick={onReceive} className={btnPrimary}>Terima {picked} nota yang dicentang</button>}
     </div>
   )
 }
 
-function TripCard({ trip, locked, action, paymentAction }: {
-  trip: DriverMoneyTrip; locked: boolean; action?: React.ReactNode; paymentAction?: (p: DriverMoneyPayment) => React.ReactNode
+/** Nota-nota satu toko yang membayar tunai (truk): tiap nota diterima sendiri. */
+function CashNotes({ payment, state, picked, onToggle, onReceive, extras }: {
+  payment: DriverMoneyPayment; state: DriverMoneyCashState; picked: Set<string>; onToggle: (key: string) => void; onReceive: (pick: CashPick) => void
+  extras: (note: DriverMoneyNote) => React.ReactNode
+}) {
+  const split = splittable(state)
+  return (
+    <div className="space-y-1">
+      {state.hold && <p className="text-amber-800 dark:text-amber-300"><strong>Ditahan:</strong> {state.hold}</p>}
+      {payment.notes.map((n) => {
+        const done = state.received.find((x) => x.transactionId === n.transactionId)
+        const open = state.notes.find((x) => x.transactionId === n.transactionId)
+        const key = `${payment.paymentId}-${n.transactionId}`
+        const canReceive = open != null && !open.hold && !state.hold && open.max > 0
+        return (
+          <div key={n.transactionId} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-dashed border-border py-1 last:border-0">
+            <label className="flex min-w-0 flex-1 items-start gap-2">
+              {canReceive && <input type="checkbox" checked={picked.has(key)} onChange={() => onToggle(key)} aria-label={`Pilih nota ${n.number}`} className="mt-0.5" />}
+              <span>
+                <span className="font-medium">{n.number}</span>
+                {n.branchName && <span className="text-muted-foreground"> · {n.branchName}</span>}
+                <span className="tabular-nums"> · {formatRupiah(n.bill)}</span>
+                {split && open && !open.hold && <span className="block text-muted-foreground">bagian titipan {formatRupiah(open.suggested)} (bisa diubah)</span>}
+                {open?.hold && <span className="block text-amber-800 dark:text-amber-300"><strong>Ditahan:</strong> {open.hold}</span>}
+              </span>
+            </label>
+            {done && <span className="text-green-700 dark:text-green-300">✓ {formatRupiah(done.paid)} · {done.receiptNumber}</span>}
+            {canReceive && <button type="button" onClick={() => onReceive({ payment, note: open, state })} className={btnPrimary}>Terima</button>}
+            {open && state.left > 0 && extras(n)}
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+/** Trip Selesai: pilihan nota tunai disimpan per trip. */
+function ReadyTripCard({ trip, onReceiveCash, onReceiveTransfer, onNote }: {
+  onNote: (dialog: NoteDialog) => void
+  trip: ReadyTrip; onReceiveCash: (picks: CashPick[]) => void; onReceiveTransfer: (p: DriverMoneyPayment, branchIds: number[]) => void
+}) {
+  const [picked, setPicked] = useState<Set<string>>(new Set())
+  const picks = trip.payments.flatMap((payment) => {
+    const state = trip.cash[payment.key]
+    return (state?.notes ?? []).map((note) => ({ payment, note, state })).filter((p) => picked.has(pickKey(p)))
+  })
+  const toggle = (key: string) => setPicked((prev) => {
+    const next = new Set(prev)
+    if (!next.delete(key)) next.add(key)
+    return next
+  })
+  // Catatan satu nota yang belum diterima: pembayaran di kasir/BO, catatan driver salah, dan uang untuk nota lama.
+  const extras = (payment: DriverMoneyPayment, left: number, note: DriverMoneyNote) => (
+    <NoteExtras target={{ trip, payment, note, share: Math.min(note.bill, left) }} onOpen={onNote} />
+  )
+  return (
+    <TripCard trip={trip} locked={false}
+      noteExtra={(p, n) => p.kind === 'TRANSFER' && trip.transfers[p.key]?.state !== 'RECEIVED' ? extras(p, p.received, n) : null}
+      action={<CashAction trip={trip} picked={picks.length} onReceive={() => onReceiveCash(picks)} />}
+      cashNotes={(p) => trip.cash[p.key] && p.notes.length > 0
+        ? <CashNotes payment={p} state={trip.cash[p.key]} picked={picked} onToggle={toggle} onReceive={(pick) => onReceiveCash([pick])}
+            extras={(note) => extras(p, trip.cash[p.key].left, note)} />
+        : null}
+      paymentAction={(p) => {
+        const st = trip.transfers[p.key]
+        return <TransferAction state={st} onReceive={() => st?.state === 'READY' && onReceiveTransfer(p, st.branchIds)} />
+      }} />
+  )
+}
+
+function TripCard({ trip, locked, action, cashNotes, paymentAction, noteExtra }: {
+  noteExtra?: (p: DriverMoneyPayment, n: DriverMoneyNote) => React.ReactNode
+  trip: DriverMoneyTrip; locked: boolean; action?: React.ReactNode
+  cashNotes?: (p: DriverMoneyPayment) => React.ReactNode; paymentAction?: (p: DriverMoneyPayment) => React.ReactNode
 }) {
   return (
     <div className={`rounded-lg border bg-card ${locked ? 'border-dashed border-border opacity-80' : 'border-border'}`}>
@@ -381,16 +500,18 @@ function TripCard({ trip, locked, action, paymentAction }: {
                   )}
                 </td>
                 <td className="px-3 py-2 text-xs">
-                  {p.notes.length === 0 ? <span className="text-muted-foreground">Nota tidak tercatat</span> : p.notes.map((n) => (
+                  {cashNotes?.(p) ?? (p.notes.length === 0 ? <span className="text-muted-foreground">Nota tidak tercatat</span> : p.notes.map((n) => (
                     <div key={n.transactionId}>
                       <span className="font-medium">{n.number}</span>
                       {n.branchName && <span className="text-muted-foreground"> · {n.branchName}</span>}
                       <span className="tabular-nums"> · {formatRupiah(n.bill)}</span>
+                      {noteExtra?.(p, n)}
                     </div>
-                  ))}
+                  )))}
                 </td>
                 <td className="px-3 py-2 text-right tabular-nums">
                   <span className="font-semibold">{formatRupiah(p.received)}</span>
+                  {p.closed > 0 && <p className="text-xs text-muted-foreground">{formatRupiah(p.closed)} sudah ditutup</p>}
                   {p.method === 'PARTIAL' && <p className="text-xs text-muted-foreground">dari {formatRupiah(p.bill)}</p>}
                   {p.kind === 'TRANSFER' && paymentAction?.(p)}
                 </td>
@@ -430,10 +551,11 @@ function ReceivedList({ receipts, canCorrect, onCancel }: { receipts: ReceivedRe
               <td className="px-3 py-2">
                 <p className={`font-medium ${r.status === 'CANCELLED' ? 'line-through' : ''}`}>
                   {r.receiptNumber}
-                  <span className="ml-1 rounded border border-border px-1 text-[10px] font-normal text-muted-foreground">{r.kind === 'TRANSFER' ? 'Transfer' : 'Tunai'}</span>
+                  <span className="ml-1 rounded border border-border px-1 text-[10px] font-normal text-muted-foreground">{r.kind === 'TRANSFER' ? 'Transfer' : r.source === 'DEPOSIT' ? 'Titipan' : 'Tunai'}</span>
                 </p>
                 <p className="text-xs text-muted-foreground">{r.tripNumber} · {r.carrierName ?? '-'}</p>
                 {r.status === 'CANCELLED' && <p className="text-xs text-red-600">Dibatalkan{r.cancelledAt ? ` ${formatWIB(r.cancelledAt)}` : ''}: {r.cancelReason}</p>}
+                {r.correction && <p className="text-xs text-muted-foreground">{DRIVER_MONEY_MARK_LABEL[r.correction.kind]} (catatan driver: {r.correction.trxNumber})</p>}
                 {r.replacedBy && <p className="text-xs text-muted-foreground">Nota lainnya pindah ke {r.replacedBy}</p>}
                 {r.replaces && <p className="text-xs text-muted-foreground">Pengganti {r.replaces}</p>}
               </td>
@@ -464,7 +586,11 @@ function ReceivedList({ receipts, canCorrect, onCancel }: { receipts: ReceivedRe
                 )}
               </td>
               <td className="px-3 py-2 text-xs text-muted-foreground">
-                {r.kind === 'TRANSFER' ? `${r.placeName} · cek di Non-tunai` : r.placeName}<br />{r.createdByName ?? '-'} · {formatWIB(r.createdAt)}
+                {r.kind === 'TRANSFER' ? `${r.placeName} · cek di Non-tunai` : r.placeName}
+                {r.handover && r.status === 'ACTIVE' && (r.handover.acceptedAt
+                  ? <span className="block text-green-700 dark:text-green-300">✓ Diterima kasir {r.handover.acceptedByName ?? ''} · Shift #{r.handover.shiftNumber} · {formatWIB(r.handover.acceptedAt)}</span>
+                  : <span className="block font-medium text-amber-700 dark:text-amber-300">Menunggu diterima kasir</span>)}
+                <br />{r.createdByName ?? '-'} · {formatWIB(r.createdAt)}
                 {r.note && <><br />Catatan: {r.note}</>}
               </td>
               <td className="px-3 py-2 text-right">
@@ -481,6 +607,30 @@ function ReceivedList({ receipts, canCorrect, onCancel }: { receipts: ReceivedRe
   )
 }
 
+/** Uang yang sudah diserahkan ke cabang tetapi belum diterima kasirnya, beserta laporan kasir bila ada. */
+function PendingHandovers({ receipts }: { receipts: ReceivedReceipt[] }) {
+  if (!receipts.length) return null
+  return (
+    <section className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-4 text-sm">
+      <h2 className="font-semibold">Diserahkan ke cabang, belum diterima kasir ({receipts.length}) <NewBadge feature="fitur/uang-driver-per-nota" /></h2>
+      <ul className="mt-2 space-y-2">
+        {receipts.map((r) => (
+          <li key={r.id}>
+            <span className="font-medium">{r.receiptNumber}</span> · {r.handover!.branchName} · <span className="font-semibold tabular-nums">{formatRupiah(r.received)}</span>
+            <span className="text-xs text-muted-foreground"> · diserahkan {r.createdByName ?? '-'} {formatWIB(r.createdAt)}</span>
+            {r.handover!.report && (
+              <span className="block text-xs font-medium text-red-600 dark:text-red-400">
+                Laporan kasir {r.handover!.report.byName ?? ''} ({formatWIB(r.handover!.report.at)}): {HANDOVER_REPORT_LABEL[r.handover!.report.kind]} — {r.handover!.report.note}
+              </span>
+            )}
+          </li>
+        ))}
+      </ul>
+      <p className="mt-2 text-xs text-muted-foreground">Kasir menerimanya di POS Kasir › Shift. Salah serah atau jumlahnya beda? Owner/GM menekan Batalkan di Sudah diterima, lalu nota diterima ulang.</p>
+    </section>
+  )
+}
+
 export function DriverMoneyPanel({ branchFilter, destinations, canCorrect, onError, onSuccess }: {
   branchFilter: number | ''
   destinations: DepositDestination[]
@@ -490,9 +640,12 @@ export function DriverMoneyPanel({ branchFilter, destinations, canCorrect, onErr
 }) {
   const [data, setData] = useState<Data | null>(null)
   const [loading, setLoading] = useState(false)
-  const [receiving, setReceiving] = useState<{ trip: ReadyTrip; expected: number } | null>(null)
+  const [receiving, setReceiving] = useState<{ trip: ReadyTrip; picks: CashPick[] } | null>(null)
   const [cancelling, setCancelling] = useState<CancelTarget | null>(null)
   const [transfer, setTransfer] = useState<{ trip: ReadyTrip; payment: DriverMoneyPayment; branchIds: number[] } | null>(null)
+  const [noteDialog, setNoteDialog] = useState<NoteDialog | null>(null)
+  const [cancellingMark, setCancellingMark] = useState<DriverMoneyMarkRow | null>(null)
+  const [depositDialog, setDepositDialog] = useState<DepositDialog | null>(null)
   const [editingStart, setEditingStart] = useState(false)
   const financePlaces = destinations.filter((d) => d.heldBy === 'FINANCE')
 
@@ -533,9 +686,11 @@ export function DriverMoneyPanel({ branchFilter, destinations, canCorrect, onErr
         )}
       </div>
 
+      <PendingHandovers receipts={data.received.filter((x) => x.status === 'ACTIVE' && x.handover != null && x.handover.acceptedAt == null)} />
+
       <section>
         <div className="mb-2 flex flex-wrap items-baseline gap-x-4 gap-y-1">
-          <h2 className="text-sm font-semibold">Belum diterima — trip Selesai ({data.ready.length})</h2>
+          <h2 className="text-sm font-semibold">Belum diterima — trip Selesai ({data.ready.length}) <NewBadge feature="fitur/uang-driver-per-nota" /></h2>
           {data.ready.length > 0 && (
             <span className="text-xs text-muted-foreground">
               Tunai {formatRupiah(sum(data.ready, 'cashTotal'))} · Transfer {formatRupiah(sum(data.ready, 'transferTotal'))}
@@ -547,12 +702,8 @@ export function DriverMoneyPanel({ branchFilter, destinations, canCorrect, onErr
         ) : (
           <div className="space-y-3">
             {data.ready.map((t) => (
-              <TripCard key={t.key} trip={t} locked={false}
-                action={<CashAction trip={t} onReceive={() => t.cash?.state === 'READY' && setReceiving({ trip: t, expected: t.cash.expected })} />}
-                paymentAction={(p) => {
-                  const st = t.transfers[p.key]
-                  return <TransferAction state={st} onReceive={() => st?.state === 'READY' && setTransfer({ trip: t, payment: p, branchIds: st.branchIds })} />
-                }} />
+              <ReadyTripCard key={t.key} trip={t} onReceiveCash={(picks) => setReceiving({ trip: t, picks })}
+                onReceiveTransfer={(payment, branchIds) => setTransfer({ trip: t, payment, branchIds })} onNote={setNoteDialog} />
             ))}
           </div>
         )}
@@ -561,6 +712,8 @@ export function DriverMoneyPanel({ branchFilter, destinations, canCorrect, onErr
           mutasi; sesudah diterima, transfer itu muncul di tab Non-tunai (cabang nota, tanggal hari ini) untuk dicek rekeningnya seperti biasa.
         </p>
       </section>
+
+      <StoreDepositList deposits={data.deposits} onOpen={setDepositDialog} />
 
       <section>
         <h2 className="mb-2 text-sm font-semibold">Trip belum selesai — terkunci ({data.running.length})</h2>
@@ -576,8 +729,25 @@ export function DriverMoneyPanel({ branchFilter, destinations, canCorrect, onErr
         <ReceivedList receipts={data.received} canCorrect={canCorrect} onCancel={setCancelling} />
       </section>
 
+      <section>
+        <MarksHeading count={data.marks.filter((m) => m.status === 'ACTIVE').length} />
+        <MarkList marks={data.marks} onCancel={setCancellingMark} />
+      </section>
+
+      {depositDialog && (
+        <StoreDepositDialogs dialog={depositDialog} destinations={financePlaces} drawerBranchIds={data.drawerBranchIds}
+          onClose={() => setDepositDialog(null)} onDone={(text) => { setDepositDialog(null); onSuccess(text); load() }} />
+      )}
+      {noteDialog && (
+        <NoteDialogs dialog={noteDialog} methods={data.transferMethods} destinations={financePlaces} drawerBranchIds={data.drawerBranchIds}
+          onClose={() => setNoteDialog(null)} onDone={(text) => { setNoteDialog(null); onSuccess(text); load() }} />
+      )}
+      {cancellingMark && (
+        <CancelMarkModal mark={cancellingMark}
+          onClose={() => setCancellingMark(null)} onDone={(text) => { setCancellingMark(null); onSuccess(text); load() }} />
+      )}
       {receiving && (
-        <ReceiveCashModal trip={receiving.trip} expected={receiving.expected} destinations={financePlaces}
+        <ReceiveCashModal trip={receiving.trip} picks={receiving.picks} destinations={financePlaces} drawerBranchIds={data.drawerBranchIds}
           onClose={() => setReceiving(null)} onDone={(text) => { setReceiving(null); onSuccess(text); load() }} />
       )}
       {transfer && (

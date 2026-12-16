@@ -89,6 +89,8 @@ describe.skipIf(!ADMIN_URL)('roles.sql', () => {
   it('bo_app hanya membaca view Uang Driver di logistics, tanpa tabel logistics dan tanpa menulis', async () => {
     const sql = connectAs('bo_app')
     await expect(sql`select count(*) from logistics.bo_driver_money`).resolves.toBeDefined()
+    await expect(sql`select count(*) from logistics.bo_store_deposits`).resolves.toBeDefined()
+    await expect(sql`select count(*) from logistics.store_deposits`).rejects.toThrow(/permission denied/)
     await expect(sql`select 1 from logistics.visit_payments limit 1`).rejects.toThrow(/permission denied/)
     await expect(sql`delete from logistics.bo_driver_money`).rejects.toThrow(/permission denied/)
     // Nama pembawa uang: hanya kolom id & name karyawan HRIS.
@@ -128,7 +130,9 @@ describe.skipIf(!ADMIN_URL)('roles.sql', () => {
   it('hris_app membaca penerimaan Uang Driver hanya lewat view logistics', async () => {
     const sql = connectAs('hris_app')
     await expect(sql`select count(*) from logistics.pos_driver_money_lines`).resolves.toBeDefined()
+    await expect(sql`select count(*) from logistics.pos_driver_money_closures`).resolves.toBeDefined()
     await expect(sql`select 1 from petshop.driver_money_receipts limit 1`).rejects.toThrow(/permission denied/)
+    await expect(sql`select 1 from petshop.driver_money_marks limit 1`).rejects.toThrow(/permission denied/)
   })
 
   it('order_app tidak bisa membaca hris', async () => {

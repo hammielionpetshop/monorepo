@@ -8,7 +8,7 @@ import { shifts } from './shifts';
 import { paymentMethods } from './master';
 import { moneyPlaces } from './money_places';
 import { interBranchPayables, interBranchPayments } from './inter_branch_payables';
-import { customerDebts, debtPayments } from './finance';
+import { customerDebts, customerDepositEntries, debtPayments } from './finance';
 
 /**
  * F2-2 Setoran (spec docs/work/specs/2026-11-08-f2-2-setoran-design.md). Aturan isian dijaga CHECK
@@ -208,7 +208,7 @@ export const driverMoneyReceipts = petshop.table('driver_money_receipts', {
   carrierName: varchar('carrier_name', { length: 120 }),
   /** TRANSFER: cara bayar logistics (visit_payments.id truk / self_trip_payments.id antar sendiri). CASH kosong. */
   paymentId: integer('payment_id'),
-  /** CASH: Tempat Uang tujuan. TRANSFER kosong (rekening ditentukan saat dicek di antrean Non-tunai). */
+  /** CASH: Tempat Uang Finance tujuan; kosong bila diserahkan ke cabang. TRANSFER kosong (rekening ditentukan saat dicek di antrean Non-tunai). */
   moneyPlaceId: integer('money_place_id').references(() => moneyPlaces.id),
   /** CASH: salinan `money_places.held_by` saat diterima (selalu FINANCE). TRANSFER kosong. */
   heldBy: varchar('held_by', { length: 10 }),
@@ -231,10 +231,19 @@ export const driverMoneyReceipts = petshop.table('driver_money_receipts', {
   cancelReason: varchar('cancel_reason', { length: 255 }),
   /** Pengganti penerimaan ini (batal satu toko): nota yang tetap benar pindah ke sini; tanggal, penerima, Tempat Uang sama. */
   replacesReceiptId: integer('replaces_receipt_id').references((): AnyPgColumn => driverMoneyReceipts.id),
+  /** CASH diserahkan ke laci kasir cabang pemilik nota (migrasi 0096), pengganti money_place_id. */
+  handoverBranchId: integer('handover_branch_id').references(() => branches.id),
+  /** Terisi saat kasir menekan Terima: sejak itu uangnya masuk hitungan laci shift ini. */
+  handoverShiftId: integer('handover_shift_id').references(() => shifts.id),
+  handoverAcceptedBy: integer('handover_accepted_by').references(() => users.id),
+  handoverAcceptedAt: timestamp('handover_accepted_at'),
+  /** Penerimaan dari koreksi Finance (migrasi 0097); bagian catatan driver yang dipakai ada di driver_money_marks. */
+  isCorrection: boolean('is_correction').notNull().default(false),
 }, (t) => [
   uniqueIndex('uq_driver_money_receipts_replaces').on(t.replacesReceiptId),
   index('idx_driver_money_receipts_trip').on(t.source, t.tripId),
-  uniqueIndex('uq_driver_money_receipts_transfer_active').on(t.source, t.paymentId).where(sql`${t.status} = 'ACTIVE' AND ${t.kind} = 'TRANSFER'`),
+  uniqueIndex('uq_driver_money_receipts_transfer_active').on(t.source, t.paymentId).where(sql`${t.status} = 'ACTIVE' AND ${t.kind} = 'TRANSFER' AND NOT ${t.isCorrection}`),
+  uniqueIndex('uq_driver_money_receipts_deposit_active').on(t.paymentId).where(sql`${t.status} = 'ACTIVE' AND ${t.source} = 'DEPOSIT'`),
   index('idx_driver_money_receipts_received_on').on(t.receivedOn),
 ]);
 
@@ -245,21 +254,80 @@ export const driverMoneyReceipts = petshop.table('driver_money_receipts', {
 export const driverMoneyReceiptLines = petshop.table('driver_money_receipt_lines', {
   id: serial('id').primaryKey(),
   receiptId: integer('receipt_id').references(() => driverMoneyReceipts.id).notNull(),
-  /** TRUCK · SELF: tabel asal `payment_id`. */
+  /** TRUCK · SELF · DEPOSIT (titipan toko, logistics.store_deposits): tabel asal `payment_id`. */
   source: varchar('source', { length: 10 }).notNull(),
   /** Cara bayar di logistics (visit_payments.id truk / self_trip_payments.id antar sendiri). */
   paymentId: integer('payment_id').notNull(),
   store: varchar('store', { length: 200 }).notNull(),
-  transactionId: integer('transaction_id').notNull(),
+  /** Kosong hanya pada titipan (DEPOSIT): piutang manual atau Isi Deposit. */
+  transactionId: integer('transaction_id'),
   trxNumber: varchar('trx_number', { length: 60 }).notNull(),
-  debtId: integer('debt_id').references(() => customerDebts.id).notNull(),
+  /** Kosong hanya pada baris deposit (`deposit_entry_id`). */
+  debtId: integer('debt_id').references(() => customerDebts.id),
   branchId: integer('branch_id').references(() => branches.id).notNull(),
   paidAmount: integer('paid_amount').notNull(),
   cashAmount: integer('cash_amount').notNull(),
-  debtPaymentId: integer('debt_payment_id').references(() => debtPayments.id).notNull(),
+  debtPaymentId: integer('debt_payment_id').references(() => debtPayments.id),
+  /** Serah ke cabang dengan uang kurang: pelunasan sebesar kurang serah, tanpa shift (tidak pernah masuk laci). */
+  shortDebtPaymentId: integer('short_debt_payment_id').references(() => debtPayments.id),
+  /** Sisa uang untuk nota lama yang jadi Deposit Pelanggan (baris TOPUP), pengganti pelunasan piutang. */
+  depositEntryId: integer('deposit_entry_id').references(() => customerDepositEntries.id),
+  isCorrection: boolean('is_correction').notNull().default(false),
   releasedAt: timestamp('released_at'),
 }, (t) => [
   index('idx_driver_money_receipt_lines_receipt').on(t.receiptId),
-  uniqueIndex('uq_driver_money_receipt_lines_active').on(t.source, t.paymentId, t.transactionId).where(sql`${t.releasedAt} IS NULL`),
+  uniqueIndex('uq_driver_money_receipt_lines_active').on(t.source, t.paymentId, t.transactionId).where(sql`${t.releasedAt} IS NULL AND NOT ${t.isCorrection}`),
   uniqueIndex('uq_driver_money_receipt_lines_debt_payment_active').on(t.debtPaymentId).where(sql`${t.releasedAt} IS NULL`),
+]);
+
+/**
+ * Laporan kasir "Belum terima" / "Jumlah tidak cocok" atas uang driver yang diserahkan Finance ke cabang. Satu shift tidak bisa
+ * ditutup sebelum tiap serahan diterima atau dilaporkan di shift itu. Hanya ditambah, tidak diubah.
+ */
+export const driverMoneyHandoverReports = petshop.table('driver_money_handover_reports', {
+  id: serial('id').primaryKey(),
+  receiptId: integer('receipt_id').references(() => driverMoneyReceipts.id).notNull(),
+  shiftId: integer('shift_id').references(() => shifts.id).notNull(),
+  /** NOT_RECEIVED · AMOUNT_MISMATCH. */
+  kind: varchar('kind', { length: 20 }).notNull(),
+  note: varchar('note', { length: 255 }).notNull(),
+  reportedBy: integer('reported_by').references(() => users.id).notNull(),
+  reportedAt: timestamp('reported_at').defaultNow().notNull(),
+}, (t) => [
+  index('idx_driver_money_handover_reports_receipt').on(t.receiptId, t.shiftId),
+]);
+
+/**
+ * Jawaban kasir/BO, pilihan Finance, dan koreksi Finance atas catatan uang driver (migrasi 0097). Baris tidak dihapus. Yang masih
+ * berlaku dibaca dari view `driver_money_active_marks`, karena penutupan gugur sendiri bila sandarannya dibatalkan.
+ */
+export const driverMoneyMarks = petshop.table('driver_money_marks', {
+  id: serial('id').primaryKey(),
+  /** Cara bayar di logistics: TRUCK = visit_payments.id, SELF = self_trip_payments.id. */
+  source: varchar('source', { length: 10 }).notNull(),
+  paymentId: integer('payment_id').notNull(),
+  /** Kosong hanya pada titipan (DEPOSIT). */
+  transactionId: integer('transaction_id'),
+  trxNumber: varchar('trx_number', { length: 60 }).notNull(),
+  store: varchar('store', { length: 200 }).notNull(),
+  tripNumber: varchar('trip_number', { length: 40 }).notNull(),
+  carrierName: varchar('carrier_name', { length: 120 }),
+  branchId: integer('branch_id').references(() => branches.id),
+  /** DIRECT_CUSTOMER · DIRECT_DRIVER · SAME · OTHER · NOT_ARRIVED · TO_TRANSFER · TO_CASH · TO_OLD_NOTE · DEPOSIT_WRONG. */
+  kind: varchar('kind', { length: 20 }).notNull(),
+  /** Bagian catatan driver yang ditutup; 0 = hanya jawaban. */
+  amount: integer('amount').notNull(),
+  debtPaymentId: integer('debt_payment_id').references(() => debtPayments.id),
+  depositEntryId: integer('deposit_entry_id').references(() => customerDepositEntries.id),
+  receiptId: integer('receipt_id').references(() => driverMoneyReceipts.id),
+  reason: varchar('reason', { length: 255 }),
+  createdBy: integer('created_by').references(() => users.id).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  voidedBy: integer('voided_by').references(() => users.id),
+  voidedAt: timestamp('voided_at'),
+  voidReason: varchar('void_reason', { length: 255 }),
+}, (t) => [
+  index('idx_driver_money_marks_payment').on(t.source, t.paymentId),
+  index('idx_driver_money_marks_debt_payment').on(t.debtPaymentId),
+  index('idx_driver_money_marks_created').on(t.createdAt),
 ]);

@@ -33,14 +33,19 @@ export async function paymentChecked(source: CheckSource, paymentId: number, exe
 
 /**
  * Kunci koreksi cara bayar: pemeriksaan Terima Uang lama, atau (Uang Driver tahap 4) uangnya sudah diterima Finance di
- * BO › Setoran › Uang Driver. `null` = boleh dikoreksi.
+ * BO › Setoran › Uang Driver atau catatannya ditutup di sana (dibayar lewat kasir / dikoreksi). `null` = boleh dikoreksi.
  */
 export async function paymentLock(source: CheckSource, paymentId: number, executor: Executor = db): Promise<string | null> {
   if (await paymentChecked(source, paymentId, executor)) return CHECKED_LOCK;
   const [row] = await executor.execute<{ receipt_number: string }>(sql`
     select receipt_number from logistics.pos_driver_money_lines where source = ${source} and payment_id = ${paymentId} limit 1`);
-  return row
-    ? `Uang cara bayar ini sudah diterima Finance di BO (${row.receipt_number}). Minta Owner/GM membatalkan penerimaannya dulu di Back Office › Shift › Setoran › Uang Driver.`
+  if (row) {
+    return `Uang cara bayar ini sudah diterima Finance di BO (${row.receipt_number}). Minta Owner/GM membatalkan penerimaannya dulu di Back Office › Shift › Setoran › Uang Driver.`;
+  }
+  const [closed] = await executor.execute<{ id: number }>(sql`
+    select id from logistics.pos_driver_money_closures where source = ${source} and payment_id = ${paymentId} limit 1`);
+  return closed
+    ? 'Catatan uang cara bayar ini sudah ditutup di BO (sudah dibayar lewat kasir atau dikoreksi Finance). Minta Finance membatalkan penutupannya dulu di Back Office › Shift › Setoran › Uang Driver.'
     : null;
 }
 
@@ -129,12 +134,28 @@ async function loadPayments(since: IsoDate, only: { truck?: number[]; self?: num
   ];
 }
 
-/** Cara bayar tertentu (berapa pun umurnya), untuk kurang serah (spec B3). */
-export async function paymentsFor(...keys: { source: CheckSource; paymentId: number }[]) {
+/** Asal kurang serah: cara bayar nota (TRUCK / SELF) atau titipan toko untuk nota lama (DEPOSIT = store_deposits.id). */
+export type ShortSource = CheckSource | 'DEPOSIT';
+export type ShortOrigin = Pick<RawPayment, 'paymentId' | 'store' | 'tripNumber' | 'tripHref' | 'carrierId' | 'crewIds' | 'recordedBy'> & { source: ShortSource };
+
+/** Cara bayar / titipan tertentu (berapa pun umurnya), untuk kurang serah (spec B3). */
+export async function paymentsFor(...keys: { source: ShortSource; paymentId: number }[]): Promise<ShortOrigin[]> {
   if (!keys.length) return [];
-  return loadPayments('2000-01-01', {
-    truck: keys.filter((k) => k.source === 'TRUCK').map((k) => k.paymentId), self: keys.filter((k) => k.source === 'SELF').map((k) => k.paymentId),
-  });
+  const of = (source: ShortSource) => keys.filter((k) => k.source === source).map((k) => k.paymentId);
+  const depositIds = of('DEPOSIT');
+  const [payments, deposits] = await Promise.all([
+    loadPayments('2000-01-01', { truck: of('TRUCK'), self: of('SELF') }),
+    depositIds.length ? db.execute<{ id: number; trip_id: number; number: string; store: string; recorded_by: number; driver_id: number | null; crew: number[] | null }>(sql`
+      select d.id, d.trip_id, t.number, v.destination_name as store, d.created_by_employee_id as recorded_by,
+        (select c.employee_id from logistics.trip_crew c where c.trip_id = t.id and c.role = 'DRIVER' and c.removed_at is null order by c.id limit 1) as driver_id,
+        (select array_agg(c.employee_id order by c.role desc, c.id) from logistics.trip_crew c where c.trip_id = t.id and c.removed_at is null) as crew
+      from logistics.store_deposits d join logistics.trips t on t.id = d.trip_id join logistics.trip_visits v on v.id = d.visit_id
+      where d.id in (${ids(depositIds)})`) : [],
+  ]);
+  return [...payments, ...deposits.map((d): ShortOrigin => ({
+    source: 'DEPOSIT', paymentId: Number(d.id), store: d.store, tripNumber: d.number, tripHref: `/logistics/trips/${Number(d.trip_id)}`,
+    carrierId: d.driver_id == null ? null : Number(d.driver_id), crewIds: (d.crew ?? []).map(Number), recordedBy: Number(d.recorded_by),
+  }))];
 }
 
 type CheckRow = typeof moneyChecks.$inferSelect;

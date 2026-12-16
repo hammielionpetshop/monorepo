@@ -673,6 +673,27 @@
       "when": 1797500004000,
       "tag": "0095_driver_money_partial_cancel",
       "breakpoints": true
+    },
+    {
+      "idx": 96,
+      "version": "7",
+      "when": 1797500005000,
+      "tag": "0096_driver_money_branch_handover",
+      "breakpoints": true
+    },
+    {
+      "idx": 97,
+      "version": "7",
+      "when": 1797500006000,
+      "tag": "0097_driver_money_marks",
+      "breakpoints": true
+    },
+    {
+      "idx": 98,
+      "version": "7",
+      "when": 1797500007000,
+      "tag": "0098_driver_store_deposits",
+      "breakpoints": true
     }
   ]
 }

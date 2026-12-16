@@ -8,6 +8,8 @@ import { groomingSettleContext, listUnfinishedGrooming } from '@/lib/services/se
 import {
   checkExplanations, explanationNotes, problemMessage, type ExplanationProblem, type GroomingExplanation, type UnfinishedGroomingItem,
 } from '@/lib/services/settle-grooming-check-rules';
+import { listPendingHandovers } from '@/lib/services/driver-money-handover';
+import { handoverSettlementNote, unansweredHandovers, type PendingHandover } from '@/lib/services/driver-money-rules';
 import { recordedLineDiscountByTransaction, shiftDiscountOf } from '@/lib/services/line-discount-service';
 import { ShiftBreakdownSummary, ShiftCashierBreakdown as IShiftCashierBreakdown, ShiftNonCashPayment, ShiftExpenseDetail } from '@petshop/shared';
 
@@ -30,6 +32,14 @@ function parseExplanations(raw: unknown): GroomingExplanation[] {
     .filter((e): e is Record<string, unknown> => !!e && typeof e === 'object')
     .filter((e) => typeof e.key === 'string' && (e.choice === 'DITERUSKAN' || e.choice === 'LAINNYA'))
     .map((e) => ({ key: e.key as string, choice: e.choice as GroomingExplanation['choice'], note: typeof e.note === 'string' ? e.note : null }));
+}
+
+/** Settlement ditahan karena ada uang driver dari Finance yang belum diterima dan belum dilaporkan kasir di shift ini. */
+class UnansweredHandoverError extends Error {
+  constructor(public readonly items: PendingHandover[]) {
+    super('UNANSWERED_DRIVER_MONEY');
+    this.name = 'UnansweredHandoverError';
+  }
 }
 
 class PendingApprovalError extends Error {
@@ -68,7 +78,8 @@ export async function POST(
     const groomingContext = shiftBranch ? await groomingSettleContext(shiftBranch.branchId) : null;
 
     const summary = await db.transaction(async (trx) => {
-      // 1. Fetch Shift
+      // 1. Fetch Shift. Dikunci supaya uang driver tidak diterima kasir lain di tengah hitungan tutup shift.
+      await trx.select({ id: shifts.id }).from(shifts).where(eq(shifts.id, shiftId)).for('update');
       const shiftData = await trx.query.shifts.findFirst({
         where: eq(shifts.id, shiftId),
       });
@@ -110,7 +121,15 @@ export async function POST(
         throw new UnfinishedGroomingError(groomingProblem, groomingContext?.closing ?? null);
       }
       const groomingNotes = explanationNotes(unfinished, groomingExplanations);
-      const finalNotes = [typeof settlementNotes === 'string' ? settlementNotes.trim() : '', groomingNotes ?? '']
+
+      // Uang driver yang diserahkan Finance ke cabang ini (permintaan owner 16 Des 2026): tiap serahan harus sudah diterima
+      // (masuk hitungan laci) atau dilaporkan di shift ini, supaya uang fisiknya tidak muncul sebagai lebih besar.
+      const handovers = await listPendingHandovers(trx, shiftData.branchId, shiftId);
+      const unanswered = unansweredHandovers(handovers);
+      if (unanswered.length > 0) {
+        throw new UnansweredHandoverError(unanswered);
+      }
+      const finalNotes = [typeof settlementNotes === 'string' ? settlementNotes.trim() : '', groomingNotes ?? '', handoverSettlementNote(handovers) ?? '']
         .filter(Boolean)
         .join('\n\n') || null;
 
@@ -343,6 +362,17 @@ export async function POST(
           error: problemMessage(error.problem, error.closing),
           unfinishedGrooming: error.problem.items,
           groomingProblem: error.problem.code,
+        },
+        { status: 409 },
+      );
+    }
+    if (error instanceof UnansweredHandoverError) {
+      return NextResponse.json(
+        {
+          error:
+            `Ada ${error.items.length} uang driver dari Finance yang belum dijawab: ${error.items.map((h) => h.receiptNumber).join(', ')}. ` +
+            'Tekan Terima bila uangnya sudah Anda pegang, atau Belum terima dan tulis laporannya. Sesudah itu hitung ulang uang di laci.',
+          unansweredDriverMoney: true,
         },
         { status: 409 },
       );

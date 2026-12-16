@@ -17,7 +17,7 @@ const bodySchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('void'), source, paymentId: id, reason: z.string().max(500) }),
   // B3: tindak lanjut kurang serah selain Potongan Lain.
   z.object({
-    action: z.literal('settle'), source, paymentId: id, kind: z.enum(['CASH_REPLACED', 'WAIVED']), amount: money.nullable(),
+    action: z.literal('settle'), source: z.enum(['TRUCK', 'SELF', 'DEPOSIT']), paymentId: id, kind: z.enum(['CASH_REPLACED', 'WAIVED']), amount: money.nullable(),
     note: z.string().max(500), proofFileId: z.string().max(64).nullable(),
   }),
   z.object({ action: z.literal('settle_void'), id, reason: z.string().max(500) }),

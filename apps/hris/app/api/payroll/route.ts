@@ -68,7 +68,7 @@ const bodySchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('other_record'), employeeId: id, typeId: id, amount: z.number().int(), reason, installments: z.number().int(), attachmentId: z.string().max(64).nullable() }),
   // B3: kurang serah Terima Uang → Potongan Lain, satu bagian per orang (bagi dengan kenek).
   z.object({
-    kind: z.literal('other_from_short'), source: z.enum(['TRUCK', 'SELF']), paymentId: id, typeId: id, reason, installments: z.number().int(),
+    kind: z.literal('other_from_short'), source: z.enum(['TRUCK', 'SELF', 'DEPOSIT']), paymentId: id, typeId: id, reason, installments: z.number().int(),
     attachmentId: z.string().max(64).nullable(), shares: z.array(z.object({ employeeId: id, amount: z.number().int() })).min(1).max(5),
   }),
   z.object({ kind: z.literal('other_cancel'), id, reason }),

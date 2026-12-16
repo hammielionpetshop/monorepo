@@ -7,6 +7,9 @@ import { formatWIB } from '@petshop/shared'
 import { DataTable } from '@/components/ui/data-table'
 import { formatRupiahInput, parseRupiahInput } from '@/lib/number-input'
 import { ProofPhotoField, ProofPhotoLink } from '@/components/ui/proof-photo-field'
+import { useDriverMoneyQuestion } from '@/components/driver-money-question'
+import { DriverDepositNotice } from '@/components/driver-deposit-notice'
+import { BoDebtGuide } from '@/components/debt-payment-guide'
 import { NewBadge } from '@/components/ui/new-badge'
 import { isNonCashMethod } from '@/lib/proof-photo'
 import type { Customer, TransactionSummary, CustomerDebt, DebtPayment, PaymentMethod } from '../../_components/types'
@@ -107,6 +110,7 @@ export default function CustomerDetailClient({
   const [voidReason, setVoidReason] = useState('')
   const [voidSubmitting, setVoidSubmitting] = useState(false)
   const [voidError, setVoidError] = useState<string | null>(null)
+  const driverQuestion = useDriverMoneyQuestion()
   const [payingDebt, setPayingDebt] = useState<CustomerDebt | null>(null)
   const [payAmount, setPayAmount] = useState('')
   const [payMethodId, setPayMethodId] = useState<number | ''>('')
@@ -207,21 +211,17 @@ export default function CustomerDetailClient({
     setFormError(null)
 
     try {
-      const res = await fetch(
-        `/api/bo/customers/${customer.id}/debts/${payingDebt.id}/pay`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            amount: amountNum,
-            paymentMethodId: Number(payMethodId),
-            note: payNote || undefined,
-            proofPhotoUrl: payShowsPhoto ? payPhoto ?? undefined : undefined,
-          }),
-        }
-      )
-
-      const data = await res.json()
+      const res = await driverQuestion.send(`/api/bo/customers/${customer.id}/debts/${payingDebt.id}/pay`, {
+        amount: amountNum,
+        paymentMethodId: Number(payMethodId),
+        note: payNote || undefined,
+        proofPhotoUrl: payShowsPhoto ? payPhoto ?? undefined : undefined,
+      })
+      if (!res) {
+        setSubmitting(false)
+        return
+      }
+      const data = res.data
 
       if (!res.ok) {
         // Hutang sudah lunas dari sesi/tab lain, kasir lain, atau submit ganda: bukan
@@ -440,17 +440,17 @@ export default function CustomerDetailClient({
     setBulkSubmitting(true)
     setBulkError(null)
     try {
-      const res = await fetch(`/api/bo/customers/${customer.id}/debts/pay-bulk`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          amount: amountNum,
-          paymentMethodId: Number(bulkMethodId),
-          note: bulkNote || undefined,
-          proofPhotoUrl: bulkShowsPhoto ? bulkPhoto ?? undefined : undefined,
-        }),
+      const res = await driverQuestion.send(`/api/bo/customers/${customer.id}/debts/pay-bulk`, {
+        amount: amountNum,
+        paymentMethodId: Number(bulkMethodId),
+        note: bulkNote || undefined,
+        proofPhotoUrl: bulkShowsPhoto ? bulkPhoto ?? undefined : undefined,
       })
-      const data = await res.json()
+      if (!res) {
+        setBulkSubmitting(false)
+        return
+      }
+      const data = res.data
       if (!res.ok) {
         setBulkError(data.error ?? 'Terjadi kesalahan')
         setBulkSubmitting(false)
@@ -646,6 +646,7 @@ export default function CustomerDetailClient({
 
   return (
     <div>
+      {driverQuestion.dialog}
       <Link
         href="/master-data/customers"
         className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground transition-colors mb-4"
@@ -780,6 +781,7 @@ export default function CustomerDetailClient({
               <span className="text-sm text-muted-foreground">Tidak ada tunggakan aktif</span>
             )}
             <div className="flex items-center gap-2">
+              <BoDebtGuide />
               {totalOutstanding > 0 && (
                 <button
                   onClick={openBulkPay}
@@ -850,6 +852,7 @@ export default function CustomerDetailClient({
             )}
 
             <form onSubmit={handleSubmitPayment} className="space-y-4">
+              <DriverDepositNotice customerId={customer.id} />
               <div>
                 <label className="block text-sm font-medium text-foreground mb-1">
                   Nominal Pembayaran <span className="text-destructive">*</span>
@@ -943,6 +946,7 @@ export default function CustomerDetailClient({
             )}
 
             <form onSubmit={handleBulkPay} className="space-y-4">
+              <DriverDepositNotice customerId={customer.id} />
               <div>
                 <label className="block text-sm font-medium text-foreground mb-1">
                   Nominal Pembayaran <span className="text-destructive">*</span>

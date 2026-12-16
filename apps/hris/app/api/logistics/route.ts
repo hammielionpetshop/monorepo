@@ -6,7 +6,7 @@ import {
   addCrew, addManualWage, closePending, decideVisitReport, markDecisionRecorded, addShopping, cancelTrip, cancelWage, closeCondition, createTrip, decideNote, dropShopping, keepKasirChange, markReady, releaseVisit, addNotesToRunningTrip,
   removeCrew, reopenNote, retryVisit, reviewOutside, saveRoute, saveVehicle, setFleetActive, setGarageBranch, turnFenceOff, turnFenceOn, unmarkReady, updateDraft,
   assignReturnPickup, cancelReturnPickup, createReturnPickup, releaseReturnPickup,
-  checkDeposit, recordDeposit, voidDeposit, keepDroppedNote,
+  recordDeposit, voidDeposit, keepDroppedNote,
   checkCutoverNotes, setGoLive, undoCutover, readTripMessages, sendTripMessage, checkWayOut, recordWayOut, setTrialMode,
   headTo, reportDepartures,
 } from '@/modules/logistics';
@@ -78,7 +78,6 @@ const bodySchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('assign_return_pickup'), id, tripId: id }),
   z.object({ action: z.literal('release_return_pickup'), id, reason }),
   // A1: titipan toko.
-  z.object({ action: z.literal('check_deposit'), id, actual: z.number().int().min(0).max(1_000_000_000), note: z.string().max(500).nullable().optional() }),
   z.object({ action: z.literal('void_deposit'), id, reason }),
   z.object({ action: z.literal('record_deposit'), id, ref: z.string().max(200) }),
   // Tahap 3b: Batal kirim yang notanya tidak perlu dibatalkan di kasir.
@@ -144,7 +143,6 @@ export async function POST(req: Request) {
       case 'cancel_return_pickup': return cancelReturnPickup(actor, body.id, body.reason);
       case 'assign_return_pickup': return assignReturnPickup(actor, body.id, body.tripId);
       case 'release_return_pickup': return releaseReturnPickup(actor, body.id, body.reason);
-      case 'check_deposit': return checkDeposit(actor, body.id, body);
       case 'void_deposit': return voidDeposit(actor, body.id, body.reason);
       case 'record_deposit': return recordDeposit(actor, body.id, body.ref);
       case 'keep_dropped_note': return keepDroppedNote(actor, body);

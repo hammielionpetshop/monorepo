@@ -154,9 +154,17 @@ CREATE TABLE IF NOT EXISTS petshop.driver_money_receipts (
 );
 ALTER TABLE petshop.driver_money_receipts ADD COLUMN IF NOT EXISTS expected_amount integer NOT NULL DEFAULT 0;
 ALTER TABLE petshop.driver_money_receipts ADD COLUMN IF NOT EXISTS received_amount integer NOT NULL DEFAULT 0;
+-- Titipan toko (migrasi logistics 0038): source DEPOSIT, payment_id = store_deposits.id.
+ALTER TABLE petshop.driver_money_receipts ADD COLUMN IF NOT EXISTS source varchar(10) NOT NULL DEFAULT 'TRUCK';
+ALTER TABLE petshop.driver_money_receipts ADD COLUMN IF NOT EXISTS payment_id integer;
 CREATE TABLE IF NOT EXISTS petshop.driver_money_receipt_lines (
   id serial PRIMARY KEY, receipt_id integer NOT NULL, source varchar(10) NOT NULL, payment_id integer NOT NULL, store varchar(200) NOT NULL,
-  transaction_id integer NOT NULL, trx_number varchar(60) NOT NULL, paid_amount integer NOT NULL, cash_amount integer NOT NULL, released_at timestamp
+  transaction_id integer, trx_number varchar(60) NOT NULL, paid_amount integer NOT NULL, cash_amount integer NOT NULL, released_at timestamp
+);
+-- Cegah dobel uang driver (migrasi logistics 0037): di petshop asli ini view (migrasi petshop 0097), di sini cukup tabel.
+CREATE TABLE IF NOT EXISTS petshop.driver_money_active_marks (
+  id serial PRIMARY KEY, source varchar(10) NOT NULL, payment_id integer NOT NULL, transaction_id integer,
+  kind varchar(20) NOT NULL, amount integer NOT NULL
 );
 -- Alur internal tahap 1 (migrasi logistics 0034): tautan nota <-> PO Internal untuk view logistics.pos_branch_sales.
 ALTER TABLE petshop.transactions ADD COLUMN IF NOT EXISTS source_ibt_id integer;

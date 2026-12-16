@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
-  allocateReceived, buildDriverMoneyTrips, driverMoneyStartProblem, parseDriverMoneySettings, planCashReceipt, type DriverMoneyRow,
+  applyClosures, buildDriverMoneyTrips, depositLeftoverProblem, driverMoneyStartProblem, oldestFirst, openCashPayment, parseDriverMoneySettings, planCashReceipt, planNoteReceipt,
+  splitDriverAnswer, spreadCash, type DriverMoneyHit, type DriverMoneyRow,
 } from './driver-money-rules'
 
 const base: DriverMoneyRow = {
@@ -78,15 +79,35 @@ describe('planCashReceipt (tahap 2)', () => {
   })
 })
 
-describe('allocateReceived (tahap 2)', () => {
-  it('kurang serah dipotong dari baris terakhir', () => {
-    expect(allocateReceived([100, 50, 30], 120)).toEqual([100, 20, 0])
+describe('terima tunai per nota', () => {
+  // Contoh nyata owner: Diva menitip 500.000 untuk nota 1.792.623 (Toko Pusat) dan 280.000 (Gudang).
+  const note = (transactionId: number, bill: number, branchId: number) => ({ transactionId, number: `TRX-${transactionId}`, bill, branchId, branchName: null })
+  const diva = { paymentId: 9, store: 'Diva', received: 500_000, notes: [note(1, 1_792_623, 1), note(2, 280_000, 2)] }
+  const debts = (r1 = 1_792_623, r2 = 280_000) => new Map([
+    [1, { debtId: 11, branchId: 1, remaining: r1, status: 'UNPAID' }], [2, { debtId: 12, branchId: 2, remaining: r2, status: 'UNPAID' }],
+  ])
+  const state = (received: { transactionId: number; paid: number }[] = [], d = debts()) => [{ paymentId: 9, store: 'Diva', open: openCashPayment(diva, received, d) }]
+  const pick = (transactionId: number, paid: number, cash = paid) => ({ paymentId: 9, transactionId, paid, cash })
+
+  it('bagian bawaan urut nota, dan boleh dipindah ke nota lain', () => {
+    expect(state()[0].open.notes.map((n) => [n.suggested, n.max])).toEqual([[500_000, 500_000], [0, 280_000]])
+    expect(planNoteReceipt(state(), [pick(2, 280_000)])).toMatchObject([{ debtId: 12, branchId: 2, paid: 280_000 }])
+    // Sisanya menunggu di nota pertama.
+    expect(state([{ transactionId: 2, paid: 280_000 }])[0].open).toMatchObject({ left: 220_000, notes: [{ transactionId: 1, suggested: 220_000 }] })
   })
-  it('utuh bila tidak kurang', () => {
-    expect(allocateReceived([100, 50], 150)).toEqual([100, 50])
+  it('menolak bagian berlebih, uang lebih, nota dobel, dan sisa titipan yang menggantung', () => {
+    expect(() => planNoteReceipt(state(), [pick(2, 280_001)])).toThrow(/paling banyak/)
+    expect(() => planNoteReceipt(state(), [pick(1, 500_000), pick(2, 1)])).toThrow(/melebihi uang toko/)
+    expect(() => planNoteReceipt(state(), [pick(1, 400_000, 400_001)])).toThrow(/melebihi uang yang dibawa/)
+    expect(() => planNoteReceipt(state(), [pick(1, 1), pick(1, 1)])).toThrow(/dua kali/)
+    expect(() => planNoteReceipt(state([{ transactionId: 2, paid: 1 }]), [pick(1, 100_000)])).toThrow(/tidak punya nota lagi/)
   })
-  it('menolak uang lebih', () => {
-    expect(() => allocateReceived([100], 101)).toThrow()
+  it('hanya menahan nota yang bermasalah, nota lain tetap bisa diterima', () => {
+    const s = state([], debts(1_792_623, 0))
+    expect(s[0].open.notes[0].hold).toBeNull()
+    expect(s[0].open.notes[1].hold).toMatch(/sudah dilunasi di kasir/)
+    expect(() => planNoteReceipt(s, [pick(2, 1)])).toThrow(/sudah dilunasi di kasir/)
+    expect(planNoteReceipt(s, [pick(1, 500_000)])).toHaveLength(1)
   })
 })
 
@@ -103,5 +124,38 @@ describe('tanggal mulai Uang Driver', () => {
     expect(driverMoneyStartProblem('2026-13-01', '2026-12-11')).toMatch(/tidak valid/)
     expect(driverMoneyStartProblem('2027-01-11', '2026-12-11')).toBeNull()
     expect(driverMoneyStartProblem('2027-01-12', '2026-12-11')).toMatch(/31 hari/)
+  })
+})
+
+describe('tanya + tandai', () => {
+  const hit = (transactionId: number, open: number, paymentOpen: number): DriverMoneyHit => ({
+    key: `TRUCK-9-${transactionId}-${open}`, source: 'TRUCK', paymentId: 9, transactionId, debtId: transactionId * 10, trxNumber: `TRX-${transactionId}`, branchId: 1,
+    store: 'Toko A', tripNumber: 'TR-1', carrierName: 'Driver', methodLabel: 'Lunas cash', recordedAt: '', open, paymentOpen, paying: open,
+  })
+  it('jawaban dari driver tidak menutup lebih dari bagian nota maupun uang toko', () => {
+    // Titipan 500.000 untuk dua nota: yang dibayar di kasir 700.000, yang ditutup tetap paling banyak 500.000.
+    const out = splitDriverAnswer([hit(1, 400_000, 500_000), hit(2, 300_000, 500_000)], [{ debtId: 10, id: 1, amount: 450_000 }, { debtId: 20, id: 2, amount: 250_000 }])
+    expect(out.map((x) => [x.debtPaymentId, x.amount])).toEqual([[1, 400_000], [2, 100_000]])
+  })
+  it('penutupan mengurangi uang toko dan tagihan notanya; habis = hilang dari daftar', () => {
+    const row = { ...base, notes: [...base.notes as [], { transactionId: 6, number: 'TRX-6', bill: 50_000, branchId: 1 }], bill_amount: 150_000, received_amount: 150_000 }
+    const [left] = applyClosures([row], [{ source: 'TRUCK', paymentId: 1, transactionId: 5, amount: 100_000 }])
+    expect(left).toMatchObject({ received_amount: 50_000, closed_amount: 100_000, notes: [{ transactionId: 6, bill: 50_000 }] })
+    expect(applyClosures([base], [{ source: 'TRUCK', paymentId: 1, transactionId: 5, amount: 100_000 }])).toEqual([])
+    expect(applyClosures([base], [{ source: 'SELF', paymentId: 1, transactionId: 5, amount: 100_000 }])).toEqual([base])
+  })
+  it('nota tertua dulu, sisanya deposit; kurang serah dipotong dari baris terakhir', () => {
+    expect(oldestFirst(100, [{ debtId: 1, remaining: 60 }, { debtId: 2, remaining: 30 }])).toEqual({ lines: [{ debtId: 1, amount: 60 }, { debtId: 2, amount: 30 }], deposit: 10 })
+    expect(spreadCash([{ paid: 60 }, { paid: 30 }], 50).map((l) => l.cash)).toEqual([50, 0])
+  })
+})
+
+describe('depositLeftoverProblem', () => {
+  const note = { trxNumber: 'TRX-1', branchId: 1, remaining: 5_000, carried: false }
+  it('sisa titipan boleh jadi deposit hanya bila cabang itu tidak punya nota terbuka', () => {
+    expect(depositLeftoverProblem(1, [])).toBeNull()
+    expect(depositLeftoverProblem(1, [{ ...note, remaining: 0 }, { ...note, branchId: 2 }])).toBeNull()
+    expect(depositLeftoverProblem(1, [note])).toMatch(/masih terbuka Rp5.000/)
+    expect(depositLeftoverProblem(1, [{ ...note, carried: true }])).toMatch(/Terima nota itu dulu/)
   })
 })

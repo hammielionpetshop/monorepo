@@ -124,6 +124,8 @@ export type VisitFact = {
   checks: MoneyCheckFact[];
   /** Tunai antar sendiri masuk lewat laci kasir cabang, bukan Uang Driver: tidak dihitung "Belum diterima". */
   cashAtStore?: boolean;
+  /** Bagian laporan awak yang ditutup Finance di BO tanpa diterima (sudah dibayar lewat kasir, uangnya tidak ada, cara bayar salah). */
+  closed?: number;
   /** Ditinjau Tidak wajar di luar titik toko. */
   notOk: boolean;
 };
@@ -163,7 +165,7 @@ const sum = (values: number[]) => values.reduce((acc, v) => acc.plus(v), new Big
  * Uang dilaporkan awak dipisah: yang sudah diterima Finance (dilaporkan vs masuk sebenarnya) dan yang belum diterima.
  * Kurang serah = tunai yang diterima Finance lebih kecil dari laporan, atas nama pembawa.
  */
-export function visitMoney(v: Pick<VisitFact, 'method' | 'received' | 'checks' | 'cashAtStore'>): VisitMoney {
+export function visitMoney(v: Pick<VisitFact, 'method' | 'received' | 'checks' | 'cashAtStore' | 'closed'>): VisitMoney {
   const cash = v.method === 'CASH' || v.method === 'PARTIAL' ? v.received : 0;
   const transfer = v.method === 'TRANSFER' ? v.received : 0;
   const cashChecks = v.checks.filter((c) => c.kind === 'CASH');
@@ -174,8 +176,8 @@ export function visitMoney(v: Pick<VisitFact, 'method' | 'received' | 'checks' |
     cash, transfer,
     checkedReported: sum(v.checks.map((c) => c.reported)),
     checkedActual: sum(v.checks.map((c) => c.actual)),
-    uncheckedCash: v.cashAtStore ? 0 : Math.max(0, new Big(cash).minus(checkedCash).toNumber()),
-    uncheckedTransfer: Math.max(0, new Big(transfer).minus(checkedTransfer).toNumber()),
+    uncheckedCash: v.cashAtStore ? 0 : Math.max(0, new Big(cash).minus(checkedCash).minus(v.closed ?? 0).toNumber()),
+    uncheckedTransfer: Math.max(0, new Big(transfer).minus(checkedTransfer).minus(v.closed ?? 0).toNumber()),
     shortage: sum(cashChecks.filter((c) => c.responsibleEmployeeId != null && c.actual < c.reported).map((c) => c.reported - c.actual)),
   };
 }

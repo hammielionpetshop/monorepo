@@ -17,6 +17,8 @@ import {
   sql,
   inArray,
 } from '@/lib/db'
+import type { DriverMoneyAnswerInput } from './driver-money-rules'
+import { recordDriverMoneyAnswer, requireDriverMoneyAnswer } from './driver-money-marks'
 import { alokasiPembayaranHutang } from '@/lib/debt-payment-alloc'
 import { findCashierOpenShift } from '@/lib/services/pos-drawer-shift'
 import { customerDepositBalance, listCustomerDepositBalances } from '@/lib/services/customer-deposit-service'
@@ -246,6 +248,8 @@ export interface PayAtPosInput {
    * tanpa ini uangnya dialokasikan ke piutang tertua pelanggan, yang bisa jadi nota lain.
    */
   transactionId?: number
+  /** Jawaban "uangnya dari siapa" bila driver mencatat menerima uang nota ini. */
+  driverMoney?: DriverMoneyAnswerInput
 }
 
 export interface PayAtPosResult {
@@ -266,6 +270,7 @@ export async function payCustomerDebtsAtPos(input: PayAtPosInput): Promise<PayAt
     const locked = await trx
       .select({
         id: customerDebts.id,
+        transactionId: customerDebts.transactionId,
         createdAt: customerDebts.createdAt,
         totalAmount: customerDebts.totalAmount,
         paidAmount: customerDebts.paidAmount,
@@ -286,6 +291,10 @@ export async function payCustomerDebtsAtPos(input: PayAtPosInput): Promise<PayAt
 
     const { alokasi } = alokasiPembayaranHutang(locked, input.amount)
     if (alokasi.length === 0) throw new Error('NO_ACTIVE_DEBT')
+    const transactionOf = new Map(locked.map((d) => [d.id, d.transactionId]))
+    const hits = await requireDriverMoneyAnswer(
+      trx, input.customerId, alokasi.map((a) => ({ debtId: a.debtId, transactionId: transactionOf.get(a.debtId) ?? null, amount: a.bayar })), input.driverMoney,
+    )
 
     const inserted = await trx
       .insert(debtPayments)
@@ -300,7 +309,8 @@ export async function payCustomerDebtsAtPos(input: PayAtPosInput): Promise<PayAt
           createdBy: input.userId,
         })),
       )
-      .returning({ id: debtPayments.id })
+      .returning({ id: debtPayments.id, debtId: debtPayments.debtId, amount: debtPayments.amount })
+    await recordDriverMoneyAnswer(trx, hits, inserted, input.driverMoney, input)
 
     for (const a of alokasi) {
       await trx

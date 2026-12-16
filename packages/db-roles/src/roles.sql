@@ -113,6 +113,11 @@ BEGIN
     EXECUTE format('GRANT USAGE ON SCHEMA logistics TO %I', prefix || 'bo_app');
     EXECUTE format('GRANT SELECT ON logistics.bo_driver_money TO %I', prefix || 'bo_app');
   END IF;
+  -- Uang driver tahap 2 (logistics 0038): titipan toko untuk bayar nota lama, diterima di Setoran › Uang Driver.
+  IF to_regclass('logistics.bo_store_deposits') IS NOT NULL THEN
+    EXECUTE format('GRANT USAGE ON SCHEMA logistics TO %I', prefix || 'bo_app');
+    EXECUTE format('GRANT SELECT ON logistics.bo_store_deposits TO %I', prefix || 'bo_app');
+  END IF;
   -- Kurir tahap 3 (logistics 0032): siapa yang benar-benar mengantar nota kurir cabang, untuk laporan ongkir kasir.
   IF to_regclass('logistics.bo_courier_deliverers') IS NOT NULL THEN
     EXECUTE format('GRANT USAGE ON SCHEMA logistics TO %I', prefix || 'bo_app');

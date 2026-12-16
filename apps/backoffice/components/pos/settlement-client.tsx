@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
 import type { ShiftBreakdownSummary } from '@petshop/shared'
 import { formatRupiah } from './cart-store'
+import DriverMoneyHandovers from './driver-money-handovers'
 import SettlementPrint from './settlement-print'
 import type { ReceiptStoreInfo } from '@/lib/receipt-info'
 import { printSettlement } from '@/lib/print-settlement'
@@ -180,11 +181,17 @@ export default function SettlementClient({ shiftId, shiftNumber, cashierId, bran
         }),
       })
       if (!res.ok) {
-        const data = (await res.json().catch(() => ({}))) as { error?: string; unfinishedGrooming?: unknown }
+        const data = (await res.json().catch(() => ({}))) as { error?: string; unfinishedGrooming?: unknown; unansweredDriverMoney?: boolean }
         setError(data.error ?? 'Gagal menutup shift')
         // Daftar grooming berubah sejak layar dibuka (mis. ada kucing baru diterima): kembali ke
         // langkah 1; tombol "Coba Lagi" di sana memuat ulang daftarnya.
         if (data.unfinishedGrooming) setStep('BREAKDOWN')
+        // Finance menyerahkan uang driver sesudah layar dibuka: dijawab dulu, lalu uang laci dihitung ulang dari awal.
+        if (data.unansweredDriverMoney) {
+          setRealCash(0)
+          setRealCashVerify(0)
+          setStep('BREAKDOWN')
+        }
         return
       }
       const result: ShiftBreakdownSummary = await res.json()
@@ -379,6 +386,7 @@ export default function SettlementClient({ shiftId, shiftNumber, cashierId, bran
         {/* Step BREAKDOWN */}
         {!isLoading && !error && summary && step === 'BREAKDOWN' && (
           <div className="space-y-4" data-required-scope>
+            <DriverMoneyHandovers closing />
             {groomingCheck && groomingCheck.items.length > 0 && (
               <div className="bg-amber-500/10 border border-amber-500/40 rounded-xl p-4 space-y-3">
                 <div className="space-y-1">
