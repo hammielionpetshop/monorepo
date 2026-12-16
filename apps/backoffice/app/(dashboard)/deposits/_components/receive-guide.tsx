@@ -123,7 +123,7 @@ const STEPS: GuideStep[] = [
     title: 'Kas … shift (angka sistem)',
     body: (
       <>
-        <p>Jumlah uang tunai shift yang dicentang <strong>menurut sistem</strong>: hasil hitung kasir saat tutup shift (atau angka kas sistem bila shift ditutup paksa).</p>
+        <p>Jumlah uang tunai shift yang dicentang <strong>menurut sistem</strong>: hasil hitung kasir saat tutup shift (atau angka kas sistem bila kasir lupa dan shift ditutup sistem jam 23.59; pelunasan piutang tunai dan Deposit Pelanggan tunai ikut dihitung).</p>
         <p>Angka ini <strong>tidak diketik</strong> dan hanya jadi pembanding. Yang masuk ke saldo adalah angka <strong>Diterima</strong> (langkah 6).</p>
         <p>Contoh: {rp(2_500_000)} + {rp(3_100_000)} = <strong>{rp(TOTAL)}</strong>.</p>
       </>
