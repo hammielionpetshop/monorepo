@@ -4,6 +4,9 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { ArrowLeft, ChevronLeft, HandCoins, Loader2, Search } from 'lucide-react'
 import { formatRupiahInput, parseRupiahInput } from '@/lib/number-input'
+import { useDriverMoneyQuestion } from '@/components/driver-money-question'
+import { DriverDepositNotice } from '@/components/driver-deposit-notice'
+import { PosDebtGuide } from '@/components/debt-payment-guide'
 import { NewBadge } from '@/components/ui/new-badge'
 import type {
   PayAtPosResult,
@@ -38,6 +41,7 @@ interface PiutangClientProps {
 }
 
 export default function PiutangClient({ paymentMethods, hasOpenShift, initialCustomerId }: PiutangClientProps) {
+  const driverQuestion = useDriverMoneyQuestion()
   const [query, setQuery] = useState('')
   const [debtors, setDebtors] = useState<PosDebtor[]>([])
   const [listLoading, setListLoading] = useState(true)
@@ -139,15 +143,15 @@ export default function PiutangClient({ paymentMethods, hasOpenShift, initialCus
     try {
       // Nominal ≤ piutang: pelunasan biasa. Lebih dari itu: Isi Deposit (melunasi semua nota dulu, sisanya saldo).
       const viaDeposit = toDeposit > 0
-      const res = await fetch(
+      const res = await driverQuestion.send(
         viaDeposit ? `/api/pos/customers/${detail.customer.id}/deposit` : `/api/pos/customers/${detail.customer.id}/debts/pay`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ amount, paymentMethodId: methodId, note: note.trim() || undefined }),
-        },
+        { amount, paymentMethodId: methodId, note: note.trim() || undefined },
       )
-      const data = await res.json()
+      if (!res) {
+        setConfirming(false)
+        return
+      }
+      const data = res.data
       if (!res.ok) {
         setPayError(data.error ?? 'Gagal mencatat pembayaran')
         setConfirming(false)
@@ -184,6 +188,7 @@ export default function PiutangClient({ paymentMethods, hasOpenShift, initialCus
 
   return (
     <div className="flex flex-col md:flex-row min-h-0 h-full">
+      {driverQuestion.dialog}
       {/* Daftar pelanggan berpiutang */}
       <section
         className={`md:w-80 lg:w-96 md:border-r border-border flex-col min-h-0 ${selectedId !== null ? 'hidden md:flex' : 'flex'}`}
@@ -200,6 +205,7 @@ export default function PiutangClient({ paymentMethods, hasOpenShift, initialCus
             Piutang &amp; Deposit Pelanggan <NewBadge feature="fitur/deposit-pelanggan" className="ml-1" />
           </h1>
           <p className="text-xs text-muted-foreground">Hanya cabang ini · cari nama untuk Isi Deposit pelanggan lain</p>
+          <div className="mt-2"><PosDebtGuide /></div>
           <div className="relative mt-2">
             <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
             <input
@@ -385,6 +391,8 @@ export default function PiutangClient({ paymentMethods, hasOpenShift, initialCus
                       ? 'Pembayaran dialokasikan ke nota paling lama lebih dulu. Uang lebih masuk deposit pelanggan.'
                       : 'Uang titipan pelanggan disimpan sebagai deposit cabang ini dan otomatis dipakai saat belanja dengan metode Hutang.'}
                   </p>
+
+                  <DriverDepositNotice customerId={detail.customer.id} />
 
                   {!hasOpenShift && (
                     <div className="rounded-md bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">

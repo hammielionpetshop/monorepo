@@ -10,6 +10,7 @@
  */
 export const NEW_FEATURES: Record<string, string> = {
   'fitur/cabang-biaya-bongkaran': '2026-12-16', // Pengaturan: cabang yang menanggung biaya bongkaran (tanggal = tayang staging, diganti tanggal rilis)
+  'fitur/titip-bayar-nota-lama': '2026-12-16', // Terkirim: titip bayar nota lama terpisah dari cara bayar; diterima di BO Uang Driver
   'fitur/slip-hari-dibetulkan': '2026-12-15', // slip mingguan: tanda Dibetulkan + keterangan uangnya ikut gaji bulanan
   // Foto profil Tahap 1–4 (owner 12 Des 2026; tanggal = rilis produksi HRIS 1.33.0)
   'fitur/foto-profil': '2026-12-12', // foto di Karyawan › halaman orang + Profil Saya, klik diperbesar

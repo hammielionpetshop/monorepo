@@ -614,7 +614,7 @@ export const SETTINGS_GUIDES: Record<string, SettingsGuide> = {
   },
   '/logistics/money-checks': {
     title: 'Kurang Serah Uang Driver',
-    purpose: 'Tempat menindaklanjuti tunai trip truk yang kurang saat diterima Finance. Uangnya sendiri diterima di Back Office › Shift › Setoran › tab Uang Driver; bila Finance mengetik jumlah diterima lebih kecil dari bagian toko, selisihnya tercatat di sini atas nama pembawa uang (driver). Letak: HRIS › Logistik › Uang Toko › Kurang Serah Uang Driver.',
+    purpose: 'Tempat menindaklanjuti tunai trip truk dan titipan toko untuk nota lama yang kurang saat diterima Finance. Uangnya sendiri diterima di Back Office › Shift › Setoran › tab Uang Driver; bila Finance mengetik jumlah diterima lebih kecil dari bagian toko, selisihnya tercatat di sini atas nama pembawa uang (driver). Letak: HRIS › Logistik › Uang Toko › Kurang Serah Uang Driver.',
     analogy: 'Seperti buku kas bon di warung: kekurangan uang dicatat atas nama orangnya, lalu diputuskan bersama apakah dicicil dari gaji, diganti tunai, atau dimaafkan. Tidak ada yang dipotong diam-diam.',
     example: 'Trip TR-1 membawa tunai Toko A Rp1.000.000. Di BO › Setoran › Uang Driver, Finance menghitung uangnya hanya Rp950.000 lalu menekan Terima dengan angka itu. Di halaman ini muncul kartu "Kurang serah Rp50.000 · Toko A · atas nama Dedi". Besoknya Dedi mengganti Rp50.000 tunai; Finance menekan Sudah diganti tunai, mengisi Rp50.000 dan catatan, lalu Simpan. Kartunya berubah menjadi Selesai.',
     steps: [
@@ -631,6 +631,24 @@ export const SETTINGS_GUIDES: Record<string, SettingsGuide> = {
       'Angka kurang serah berasal dari penerimaan di BO. Bila Finance salah mengetik jumlah diterima, betulkan dengan Batalkan penerimaan di BO › Setoran › Uang Driver lalu Terima ulang, bukan dengan Tidak dipotong.',
       'Penerimaan BO tidak bisa dibatalkan bila kurang serahnya sudah ditindaklanjuti di sini (Potongan Lain yang menunggu / berjalan, atau catatan ganti tunai / tidak dipotong). Batalkan atau tolak tindak lanjutnya dulu.',
       'Transfer yang masuk kurang tidak muncul di sini: sisanya tetap piutang toko dan ditagih ke toko.',
+    ],
+  },
+  '/logistics/store-deposits': {
+    title: 'Titipan Toko',
+    purpose: 'Tempat melihat uang tunai yang dititip toko ke driver untuk membayar nota lama. Baru (16 Des 2026): dulu titipan diperiksa di halaman ini lalu dicatat lagi sebagai Isi Deposit di kasir, sekarang Finance menerimanya satu kali di Back Office › Shift › Setoran › tab Uang Driver. Letak: HRIS › Logistik › Uang Toko › Titipan Toko.',
+    analogy: 'Seperti menitip uang kepada kurir untuk melunasi bon bulan lalu: uangnya dicatat terpisah dari bayaran barang yang diantar hari ini, supaya bon mana yang lunas tetap jelas.',
+    example: 'Driver mengantar nota baru Toko A yang dibayar tempo. Toko A juga menitip Rp500.000 untuk nota lama. Di HP, driver memilih Tempo, lalu menjawab Ada titipan dan mengetik 500.000. Di Back Office, Finance menerima Rp500.000 itu: nota lama Rp300.000 lunas, nota lama berikutnya terbayar Rp200.000. Di halaman ini baris titipannya berubah menjadi Diterima Finance dengan nomor UD.',
+    steps: [
+      'Driver: di HRIS › Trip Saya › Terkirim, sesudah cara bayar, jawab pertanyaan Toko titip bayar nota lama? Tekan Tidak ada titipan atau Ada titipan. Titipan boleh dicatat pada cara bayar apa pun.',
+      'Driver: bila ada, hitung uangnya di depan toko, ketik jumlahnya, centang Benar, lalu Lanjut. Jangan masukkan uang untuk nota yang diantar sekarang.',
+      'Driver: sesudah trip selesai, serahkan semua uang tunai ke Finance.',
+      'Finance: terima titipan di Back Office › Shift › Setoran › tab Uang Driver, bagian Titipan toko untuk nota lama. Langkahnya ada di tombol Panduan halaman itu.',
+      'Di halaman ini, lihat keadaannya per toko: Belum diterima Finance, Diterima Finance (nomor UD), atau Ditutup Finance: titipan salah catat.',
+    ],
+    mistakes: [
+      'Salah ketik jumlah titipan tidak bisa diubah driver. Beri tahu Finance saat menyerahkan uang; Finance mengetik jumlah yang benar dengan alasan.',
+      'Uang titipan yang kurang saat dihitung tercatat atas nama driver di Kurang Serah Uang Driver.',
+      'Titipan yang sudah diperiksa sebelum 16 Des 2026 tetap diselesaikan di Perlu dicatat di kasir, bukan diterima lagi di Back Office.',
     ],
   },
   '/logistics/way-outs': {

@@ -18,7 +18,7 @@ describe.skipIf(!local(ADMIN_URL) || !local(READER_URL))('Pembaca Setoran bebas 
     connection: { default_transaction_read_only: true },
   });
   const run = randomUUID().slice(0, 8);
-  const ids = { shop: 0, hub: 0, shift: 0 };
+  const ids = { shop: 0, hub: 0, shift: 0, user: 0, cash: 0, debt: 0, customer: 0 };
 
   beforeAll(async () => {
     const branch = async (code: string, name: string) =>
@@ -32,6 +32,8 @@ describe.skipIf(!local(ADMIN_URL) || !local(READER_URL))('Pembaca Setoran bebas 
     const [cash] = await admin`insert into petshop.payment_methods (name, type) values (${`Tunai ${run}`}, 'CASH') returning id`;
     const [debt] = await admin`insert into petshop.payment_methods (name, type) values (${`Hutang ${run}`}, 'DEBT') returning id`;
     const [cust] = await admin`insert into petshop.customers (name) values (${`Pelanggan ${run}`}) returning id`;
+
+    Object.assign(ids, { user: user.id, cash: cash.id, customer: cust.id });
 
     // Shift 10 Nov: tunai 1.000.000 − Pengeluaran Kasir 20.000 = kas 980.000, kas nyata sama.
     [{ id: ids.shift }] = await admin`insert into petshop.shifts
@@ -47,8 +49,8 @@ describe.skipIf(!local(ADMIN_URL) || !local(READER_URL))('Pembaca Setoran bebas 
     };
     await trx('A', 1_000_000, 600_000, cash.id, null);
     const credit = await trx('B', 500_000, 300_000, debt.id, cust.id);
-    await admin`insert into petshop.customer_debts (customer_id, transaction_id, branch_id, total_amount, paid_amount, remaining_amount, status)
-      values (${cust.id}, ${credit}, ${ids.shop}, 500000, 0, 500000, 'UNPAID')`;
+    [{ id: ids.debt }] = await admin`insert into petshop.customer_debts (customer_id, transaction_id, branch_id, total_amount, paid_amount, remaining_amount, status)
+      values (${cust.id}, ${credit}, ${ids.shop}, 500000, 0, 500000, 'UNPAID') returning id`;
 
     // Pengeluaran Kasir 20.000 dipasangkan ke kategori Biaya.
     const [cat] = await admin`insert into petshop.cash_flow_categories (name, type, report_kind) values (${`Plastik ${run}`}, 'EXPENSE', 'COST') returning id`;
@@ -116,6 +118,35 @@ describe.skipIf(!local(ADMIN_URL) || !local(READER_URL))('Pembaca Setoran bebas 
     } finally {
       await admin`update petshop.cash_deposit_shifts set released_at = null where shift_id = ${ids.shift}`;
     }
+  });
+
+  it('uang driver diserahkan ke cabang 30 Nov dan diterima kasir 1 Des → terjelaskan di kedua bulan', async () => {
+    const pay = async (amount: number) => (await admin`insert into petshop.debt_payments (debt_id, payment_method_id, amount, created_by, created_at)
+      values (${ids.debt}, ${ids.cash}, ${amount}, ${ids.user}, '2026-11-30 03:00:00') returning id`)[0].id as number;
+    const [arrived, short] = [await pay(90_000), await pay(10_000)];
+    const [receipt] = await admin`insert into petshop.driver_money_receipts
+      (receipt_number, source, kind, trip_id, trip_number, carrier_name, handover_branch_id, expected_amount, received_amount, shortfall_amount, received_on, created_by)
+      values (${`UD-J${run}`}, 'TRUCK', 'CASH', 1, ${`TR-J${run}`}, 'Driver', ${ids.shop}, 100000, 90000, 10000, '2026-11-30', ${ids.user}) returning id`;
+    await admin`insert into petshop.driver_money_receipt_lines
+      (receipt_id, source, payment_id, transaction_id, debt_id, branch_id, store, trx_number, paid_amount, cash_amount, debt_payment_id, short_debt_payment_id)
+      select ${receipt.id}, 'TRUCK', 1, transaction_id, id, branch_id, 'Toko', 'TRX', 100000, 90000, ${arrived}, ${short} from petshop.customer_debts where id = ${ids.debt}`;
+    const shop = columnKey(ids.shop);
+    const of = async (month: string) => {
+      const { bridge } = await loadBridge(reader, month);
+      const line = (key: string) => value(bridge.lines.find((l) => l.key === key)?.values ?? {}, shop);
+      return { undeposited: line('cash-undeposited'), prior: line('cash-prior'), gap: value(bridge.unexplained, shop) };
+    };
+    const december = await of('2026-12');
+    expect(await of('2026-11')).toEqual({ undeposited: -90_000, prior: 0, gap: 0 });
+
+    // Diterima 1 Des di shift yang lalu ditutup tetapi belum disetor: masuk sebagai uang bulan lalu, keluar lagi sebagai kas belum disetor.
+    const [shift] = await admin`insert into petshop.shifts
+      (branch_id, opened_by_id, shift_number, assigned_cashiers, opening_cash, status, origin, opened_at, closed_at, total_closing_cash_real, total_closing_cash_expected, total_variance)
+      values (${ids.shop}, ${ids.user}, 2, '[]', 0, 'CLOSED', 'POS', '2026-12-01 01:00:00', '2026-12-01 10:00:00', 90000, 90000, 0) returning id`;
+    await admin`update petshop.debt_payments set shift_id = ${shift.id} where id = ${arrived}`;
+    await admin`update petshop.driver_money_receipts set handover_shift_id = ${shift.id}, handover_accepted_by = ${ids.user}, handover_accepted_at = '2026-12-01 03:00:00' where id = ${receipt.id}`;
+    expect(await of('2026-11')).toEqual({ undeposited: -90_000, prior: 0, gap: 0 });
+    expect(await of('2026-12')).toEqual({ undeposited: december.undeposited - 90_000, prior: 90_000, gap: december.gap });
   });
 
   it('finance_app ditolak menulis', async () => {

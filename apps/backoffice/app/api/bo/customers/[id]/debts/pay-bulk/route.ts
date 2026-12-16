@@ -5,6 +5,8 @@ import { verifyAccessToken } from '@/lib/auth'
 import { db, customerDebts, debtPayments, paymentMethods, eq, and, notInArray, asc } from '@/lib/db'
 import { findOpenShiftId, resolveShiftId } from '@/lib/services/shift-resolver'
 import { BranchDrawerError } from '@/lib/services/branch-drawer-service'
+import { driverMoneyAnswerSchema, driverMoneyQuestionResponse } from '@/lib/driver-money-answer'
+import { recordDriverMoneyAnswer, requireDriverMoneyAnswer } from '@/lib/services/driver-money-marks'
 import { proofPhotoUrlSchema } from '@/lib/proof-photo'
 import { alokasiPembayaranHutang, pickSelectedDebts } from '@/lib/debt-payment-alloc'
 import { DebtWriteOffError, WRITE_OFF_ROLES, writeOffDebtsInTx } from '@/lib/services/debt-write-off-service'
@@ -39,12 +41,14 @@ const paySchema = z.object({
   overpayToDeposit: z
     .object({ branchId: z.number().int('Cabang tidak valid').positive('Cabang tidak valid') })
     .optional(),
+  driverMoney: driverMoneyAnswerSchema,
 })
 
 const GLOBAL_ROLES = ['OWNER', 'GM']
 
 const activeColumns = {
   id: customerDebts.id,
+  transactionId: customerDebts.transactionId,
   branchId: customerDebts.branchId,
   createdAt: customerDebts.createdAt,
   totalAmount: customerDebts.totalAmount,
@@ -87,7 +91,7 @@ export async function POST(
     if (!parsed.success) {
       return NextResponse.json({ error: parsed.error.issues[0]?.message ?? 'Data tidak valid' }, { status: 400 })
     }
-    const { amount, paymentMethodId, note, proofPhotoUrl, debtIds, writeOffRemainder, overpayToDeposit } = parsed.data
+    const { amount, paymentMethodId, note, proofPhotoUrl, debtIds, writeOffRemainder, overpayToDeposit, driverMoney } = parsed.data
     const isGlobal = GLOBAL_ROLES.includes(payload.role)
     if (writeOffRemainder) {
       if (!WRITE_OFF_ROLES.includes(payload.role)) {
@@ -209,6 +213,9 @@ export async function POST(
       if (alokasi.length === 0) throw new Error('NO_ACTIVE_DEBT')
 
       const lockedById = new Map(locked.map((d) => [d.id, d]))
+      const hits = await requireDriverMoneyAnswer(
+        trx, customerId, alokasi.map((a) => ({ debtId: a.debtId, transactionId: lockedById.get(a.debtId)?.transactionId ?? null, amount: a.bayar })), driverMoney,
+      )
       const payments = []
       for (const a of alokasi) {
         const debt = lockedById.get(a.debtId)
@@ -242,6 +249,7 @@ export async function POST(
 
         payments.push(createdPayment)
       }
+      await recordDriverMoneyAnswer(trx, hits, payments, driverMoney, { userId: payload.userId, branchId: payload.branchId })
 
       const deposit = excess > 0
         ? await topUpCustomerDepositInTx(trx, {
@@ -283,6 +291,8 @@ export async function POST(
 
     return NextResponse.json(result, { status: 201 })
   } catch (error: unknown) {
+    const question = driverMoneyQuestionResponse(error)
+    if (question) return question
     if (error instanceof DebtWriteOffError) {
       return NextResponse.json({ error: error.message }, { status: 409 })
     }

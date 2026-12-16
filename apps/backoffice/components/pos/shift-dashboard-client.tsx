@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
+import DriverMoneyHandovers from './driver-money-handovers'
 import ExpenseDialog from './expense-dialog'
 import ShiftExpenseList from './shift-expense-list'
 
@@ -67,6 +68,8 @@ export default function ShiftDashboardClient({
   return (
     <div className="p-4 max-w-sm mx-auto">
       <h2 className="text-lg font-bold text-foreground mb-4">Info Shift</h2>
+
+      <DriverMoneyHandovers />
 
       {pendingApprovals.length > 0 && (
         <div className="mb-4 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-900 dark:text-amber-200">

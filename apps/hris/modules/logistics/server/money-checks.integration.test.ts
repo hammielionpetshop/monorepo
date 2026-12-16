@@ -250,7 +250,7 @@ describe.skipIf(!ADMIN_URL)('LT4a: Terima Uang', () => {
     expect(pending).toMatchObject({ state: 'PENDING', summary: { replaced: 5000, pending: 15000, left: 0 } });
 
     // Pemeriksaan Terima Uang tidak bisa dibatalkan selama kurang serahnya ditindaklanjuti.
-    expect(await lg.voidMoneyCheck(finance, { ...key, reason: 'salah periksa' })).toMatchObject({ ok: false, status: 409 });
+    expect(await lg.voidMoneyCheck(finance, { source: 'TRUCK', paymentId: key.paymentId, reason: 'salah periksa' })).toMatchObject({ ok: false, status: 409 });
 
     // Usulan ditolak → sisa terbuka lagi; Pemilik menyatakan Tidak dipotong.
     await sql`update hris.other_deductions set status = 'REJECTED' where money_check_payment_id = ${key.paymentId}`;
@@ -377,5 +377,13 @@ describe.skipIf(!ADMIN_URL)('LT4a: Terima Uang', () => {
     await sql`update petshop.driver_money_receipts set status = 'CANCELLED' where id in (${receipt.id}, ${transfer.id})`;
     expect(await value('Belum diterima Finance')).toBe('Rp420.000');
     expect(await value('Sudah diterima Finance: dilaporkan')).toBe('Rp0');
+    const { paymentLock } = await import('./money-checks');
+    // Catatan ditutup di BO (dibayar lewat kasir): tidak lagi belum diterima, dan cara bayarnya terkunci sampai penutupannya batal.
+    expect(await paymentLock('TRUCK', sinar)).toBeNull();
+    const [mark] = await sql`insert into petshop.driver_money_active_marks (source, payment_id, transaction_id, kind, amount)
+      values ('TRUCK', ${sinar}, ${pos.a}, 'DIRECT_DRIVER', 70000) returning id`;
+    expect(await value('Belum diterima Finance')).toBe('Rp350.000');
+    expect(await paymentLock('TRUCK', sinar)).toMatch(/sudah ditutup di BO/);
+    await sql`delete from petshop.driver_money_active_marks where id = ${mark.id}`;
   });
 });

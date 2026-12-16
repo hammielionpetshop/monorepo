@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { requirePermission } from '@/lib/authz'
 import { db, customerDebts, debtPayments, auditLogs, eq, and, isNull, sql } from '@/lib/db'
 import { debtStatusAfterCover } from '@/lib/services/customer-deposit-service'
+import { receiptBlockingPaymentVoid } from '@/lib/services/driver-money-marks'
 import { driverMoneyReceiptOfPayment } from '@/lib/services/driver-money'
 
 export const dynamic = 'force-dynamic'
@@ -61,6 +62,9 @@ export async function POST(
       // Pelunasan dari Uang Driver: uangnya sudah di Tempat Uang Finance; batal hanya lewat Setoran › Uang Driver.
       const receiptNumber = await driverMoneyReceiptOfPayment(trx, paymentIdNum)
       if (receiptNumber) throw new Error(`DRIVER_MONEY:${receiptNumber}`)
+      // Pelunasan ini menutup catatan driver dan sisanya sudah diterima: penerimaan itu dibatalkan dulu supaya bagiannya tidak kacau.
+      const blocking = await receiptBlockingPaymentVoid(trx, paymentIdNum)
+      if (blocking) throw new Error(`DRIVER_REST:${blocking}`)
 
       await trx
         .update(debtPayments)
@@ -112,6 +116,12 @@ export async function POST(
       if (error.message.startsWith('DRIVER_MONEY:')) {
         return NextResponse.json(
           { error: `Pelunasan ini dari Uang Driver ${error.message.slice(13)}. Batalkan lewat Back Office › Shift › Setoran › tab Uang Driver (Owner/GM).` },
+          { status: 409 }
+        )
+      }
+      if (error.message.startsWith('DRIVER_REST:')) {
+        return NextResponse.json(
+          { error: `Sisa uang driver untuk nota ini sudah diterima Finance (${error.message.slice(12)}). Minta Owner/GM membatalkan penerimaan itu dulu di Back Office › Shift › Setoran › tab Uang Driver.` },
           { status: 409 }
         )
       }

@@ -56,7 +56,7 @@ async function openNoteBills(visitId: number, executor: Executor) {
 
 export type PaymentInput = {
   method?: string | null; partialAmount?: number | null; promiseDate?: string | null;
-  /** Titipan toko (A1): kelebihan uang tunai di atas tagihan (Lunas + titip) atau uang tanpa tagihan (Titip saja). */
+  /** Titip bayar nota lama: uang tunai di luar tagihan nota yang diantar, terpisah dari cara bayar. Diterima di BO › Uang Driver. */
   depositAmount?: number | null;
 };
 
@@ -75,7 +75,7 @@ export async function recordPayment(
   // Janji bayar sisa (§14.2 butir 5) untuk Bayar sebagian / Tempo.
   const promise = cleanPromise(clean.method, input.promiseDate, wibDate(now));
   if (!promise.ok) return { ok: false, status: 400, error: promise.error };
-  const deposit = cleanDeposit(bill, clean.method, input.depositAmount);
+  const deposit = cleanDeposit(input.depositAmount);
   if (!deposit.ok) return { ok: false, status: 400, error: deposit.error };
   if (deposit.amount > 0) {
     await tx.insert(storeDeposits).values({

@@ -260,6 +260,20 @@
       "when": 1797500002000,
       "tag": "0036_fuel_paid_from",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1797500003000,
+      "tag": "0037_driver_money_closures",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1797500004000,
+      "tag": "0038_bo_store_deposits",
+      "breakpoints": true
     }
   ]
 }

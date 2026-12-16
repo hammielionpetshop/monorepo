@@ -82,7 +82,7 @@ type OtherInput = {
   /** Asal kurang serah Terima Uang (spec B3); kosong untuk Potongan Lain biasa. */
   moneyCheckSource?: unknown; moneyCheckPaymentId?: unknown;
 };
-type MoneyCheckLink = { moneyCheckSource: 'TRUCK' | 'SELF'; moneyCheckPaymentId: number } | { moneyCheckSource: null; moneyCheckPaymentId: null };
+type MoneyCheckLink = { moneyCheckSource: 'TRUCK' | 'SELF' | 'DEPOSIT'; moneyCheckPaymentId: number } | { moneyCheckSource: null; moneyCheckPaymentId: null };
 type CheckedOther = {
   person: PayrollPerson; typeId: number; typeName: string; amount: number; reason: string; installments: number; attachmentId: string | null; link: MoneyCheckLink;
 };
@@ -106,7 +106,7 @@ async function checkOther(tx: Tx, actor: Actor, input: OtherInput, today: IsoDat
   if (attachmentId && !(await filesUploadedBy(tx, actor.accountId, [attachmentId])).length) return fail(400, 'Lampiran tidak ditemukan. Unggah ulang fotonya.');
   let link: MoneyCheckLink = { moneyCheckSource: null, moneyCheckPaymentId: null };
   if (input.moneyCheckSource != null || input.moneyCheckPaymentId != null) {
-    const source = input.moneyCheckSource === 'TRUCK' || input.moneyCheckSource === 'SELF' ? input.moneyCheckSource : null;
+    const source = input.moneyCheckSource === 'TRUCK' || input.moneyCheckSource === 'SELF' || input.moneyCheckSource === 'DEPOSIT' ? input.moneyCheckSource : null;
     const paymentId = Number(input.moneyCheckPaymentId);
     if (!source || !Number.isInteger(paymentId) || paymentId <= 0) return fail(400, 'Asal kurang serah tidak valid.');
     // Dikunci per cara bayar sampai transaksi selesai: dua pengajuan bersamaan tidak melebihi sisa kurang serah (spec B3 butir 5).
@@ -376,7 +376,7 @@ export async function otherDeductionFormScreen(actor: Actor | null, now: Date = 
 }
 
 /** Form Jadikan Potongan Lain dari kurang serah Terima Uang (spec B3 butir 2): awak, sisa, alasan, jenis Kurang serah terpilih. */
-export async function shortDeductionFormScreen(actor: Actor | null, key: { source: 'TRUCK' | 'SELF'; paymentId: number }, now: Date = new Date()) {
+export async function shortDeductionFormScreen(actor: Actor | null, key: { source: 'TRUCK' | 'SELF' | 'DEPOSIT'; paymentId: number }, now: Date = new Date()) {
   const base = await otherDeductionFormScreen(actor, now);
   const short = base && await shortHandoverContext(actor, key);
   if (!base || !short) return null;
@@ -386,7 +386,7 @@ export async function shortDeductionFormScreen(actor: Actor | null, key: { sourc
 }
 
 type ShortDeductionInput = {
-  source: 'TRUCK' | 'SELF'; paymentId: number; typeId: number; reason: string; installments: number; attachmentId: string | null;
+  source: 'TRUCK' | 'SELF' | 'DEPOSIT'; paymentId: number; typeId: number; reason: string; installments: number; attachmentId: string | null;
   shares: { employeeId: number; amount: number }[];
 };
 type SubmitOne = (fields: Record<string, unknown>, attachmentIds: string[]) => Promise<ServiceResult<unknown>>;

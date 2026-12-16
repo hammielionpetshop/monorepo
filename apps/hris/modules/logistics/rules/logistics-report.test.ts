@@ -65,6 +65,13 @@ describe('uang per kunjungan', () => {
 });
 
 describe('tab laporan', () => {
+  it('bagian yang ditutup di BO tidak dihitung belum diterima; cara bayar yang dibetulkan tidak dihitung dua kali', () => {
+    expect(visitMoney(visit({ closed: 400_000 }))).toMatchObject({ cash: 1_000_000, uncheckedCash: 600_000, checkedReported: 0 });
+    // Dicatat tunai, ternyata transfer: diterima sebagai transfer, catatan tunainya ditutup.
+    expect(visitMoney(visit({ closed: 1_000_000, checks: [{ kind: 'TRANSFER', reported: 1_000_000, actual: 1_000_000, responsibleEmployeeId: null }] })))
+      .toMatchObject({ uncheckedCash: 0, uncheckedTransfer: 0, checkedActual: 1_000_000, shortage: 0 });
+  });
+
   it('Marketing tanpa bensin dan kurang serah', () => {
     const f = facts({ fuel: [{ vehicleId: 1, vehicle: 'Engkel (B 1)', driverEmployeeId: 7, amount: 200_000, withRequest: false }] });
     const labels = summaryTable(f, MARKETING).rows.map((r) => r.label);

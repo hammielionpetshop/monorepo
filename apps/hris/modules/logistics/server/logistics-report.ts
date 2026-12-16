@@ -61,7 +61,7 @@ function boChecks(lines: BoLine[]): Map<string, MoneyCheckFact[]> {
 export async function loadReportFacts(range: ReportRange): Promise<ReportFacts> {
   const [
     truckTrips, truckCrew, selfTrips, truckVisits, truckNotes, truckChecks, selfStops, selfChecks, wages, fuel, reports, attention,
-    vehicles, customers, people, boLines,
+    vehicles, customers, people, boLines, closures,
   ] = await Promise.all([
     db.execute<{ id: Num; number: string; trip_date: string; vehicle_id: Num; vehicle: string; route: string | null }>(sql`
       select t.id, t.number, t.trip_date::text as trip_date, t.vehicle_id, v.name || ' (' || v.plate || ')' as vehicle, r.name as route
@@ -142,6 +142,8 @@ export async function loadReportFacts(range: ReportRange): Promise<ReportFacts> 
       join logistics.self_trip_payments p on b.source = 'SELF' and p.id = b.payment_id
       join logistics.self_trips s on s.id = p.trip_id
       where ${SELF_TRIPS(range)}`),
+    db.execute<{ source: 'TRUCK' | 'SELF'; payment_id: Num; closed: Num }>(sql`
+      select source, payment_id, sum(amount)::int as closed from logistics.pos_driver_money_closures group by 1, 2`),
   ]);
 
   const crewOf = new Map<string, TripFact['crew']>();
@@ -175,6 +177,9 @@ export async function loadReportFacts(range: ReportRange): Promise<ReportFacts> 
   // Cara bayar yang masih punya pemeriksaan Terima Uang lama tidak dibaca dua kali (sama dengan Kurang Serah Uang Driver).
   const checksOf = (source: 'TRUCK' | 'SELF', paymentId: Num | null) =>
     paymentId == null ? [] : legacy.get(`${source}-${paymentId}`) ?? fromBo.get(`${source}-${paymentId}`) ?? [];
+  const closedOf = new Map(closures.map((c) => [`${c.source}-${c.payment_id}`, Number(c.closed)]));
+  const closed = (source: 'TRUCK' | 'SELF', paymentId: Num | null) =>
+    paymentId == null || legacy.has(`${source}-${paymentId}`) ? 0 : closedOf.get(`${source}-${paymentId}`) ?? 0;
   const notesBy = group(truckNotes, (n) => String(n.visit_id));
 
   const visits: VisitFact[] = [
@@ -184,6 +189,7 @@ export async function loadReportFacts(range: ReportRange): Promise<ReportFacts> 
       notes: (notesBy.get(String(v.id)) ?? []).map((n) => ({ branch: n.branch, kind: n.kind })),
       method: v.method, received: Number(v.received ?? 0),
       checks: checksOf('TRUCK', v.payment_id),
+      closed: closed('TRUCK', v.payment_id),
       notOk: v.not_ok,
     })),
     ...selfStops.map((s) => ({
@@ -192,6 +198,7 @@ export async function loadReportFacts(range: ReportRange): Promise<ReportFacts> 
       notes: [{ branch: s.branch ?? '-', kind: 'SALE' as const }],
       method: s.method, received: Number(s.received ?? 0),
       checks: checksOf('SELF', s.payment_id),
+      closed: closed('SELF', s.payment_id),
       cashAtStore: !legacy.has(`SELF-${s.payment_id}`),
       notOk: s.not_ok,
     })),

@@ -108,7 +108,9 @@ async function kasirMoneyRows(wants: DepositInWant[]): Promise<KasirMoneyRow[]> 
   const [payments, topUps] = await Promise.all([
     db.execute<{ id: number; customer_id: number; created_by: number | null; created_at: string; amount: number; note: string | null }>(sql`
       select id, customer_id, created_by, created_at, amount, note from logistics.pos_debt_payments
-      where not voided and customer_id in (${ids(customerIds)}) and created_at >= ${since}::timestamptz`),
+      where not voided and customer_id in (${ids(customerIds)}) and created_at >= ${since}::timestamptz
+        -- Pelunasan dari Uang Driver bukan pencatatan titipan cara lama.
+        and coalesce(note, '') not like 'Uang Driver UD-%'`),
     db.execute<{ id: number; customer_id: number; created_by: number | null; created_at: string; amount: number }>(sql`
       select id, customer_id, created_by, created_at, amount from logistics.pos_customer_deposits
       where kind = 'TOPUP' and not voided and customer_id in (${ids(customerIds)}) and created_at >= ${since}::timestamptz`),
