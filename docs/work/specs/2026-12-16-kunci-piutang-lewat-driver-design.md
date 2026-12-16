@@ -84,7 +84,7 @@ dobel bersamaan, butir B dan C beserta pembatalannya), kotak wajib.
   kurang. Nota lama yang uangnya sendiri masih dibawa driver tidak bisa dipilih.
 - Pelunasan kasir / penutupan tidak bisa dibatalkan selama sisa uang nota itu sudah diterima; penerimaan UD-nya dibatalkan dulu.
 - Panduan tab Uang Driver: langkah baru question, decide, wrong, wrongForm, oldNote, oldNoteForm, marks; diubah hold, transfer, links.
-  Layar pelunasan POS/BO belum punya Panduan; pembuatannya ditawarkan ke owner.
+  Layar pelunasan POS/BO: Panduan baru `components/debt-payment-guide.tsx` (find, notes, amount, method, save, question, history).
 
 ## Tahap 2 (sesudah Tahap 1; aplikasi driver + BO)
 
@@ -92,3 +92,16 @@ dobel bersamaan, butir B dan C beserta pembatalannya), kotak wajib.
   untuk Lunas cash atau tanpa tagihan.
 - Titipan tampil sebagai baris sendiri di Uang Driver (view `bo_driver_money` sekarang hanya membaca `visit_payments`).
 - Kasir melihat peringatan bila toko punya titipan yang belum diterima.
+
+### Pelaksanaan Tahap 2 (2026-12-16, `feat/logistics-old-note-deposit`)
+
+- HP driver (Terkirim): halaman "Toko titip bayar nota lama?" sesudah cara bayar, untuk semua cara bayar dan nota tanpa tagihan. Tombol
+  Lunas + titip dan Titip saja dihapus.
+- Titipan diterima satu kali di BO › Setoran › Uang Driver (`source` `DEPOSIT` di `driver_money_receipts`, migrasi petshop `0098`, view
+  `logistics.bo_store_deposits` migrasi `0038`): nota tertua dulu, sisa Deposit Pelanggan bila cabang itu tidak punya nota terbuka lagi.
+  Semua titipan yang belum diperiksa tampil, tanpa batas tanggal mulai Uang Driver.
+- Pintu Periksa titipan di HRIS dihapus. Titipan yang sudah diperiksa sebelumnya tetap selesai lewat Perlu dicatat di kasir.
+- Uang dari toko yang berbeda dengan catatan driver wajib beralasan. Uang dihitung yang kurang = kurang serah driver (HRIS, `DEPOSIT`, migrasi
+  hris `0100`). Titipan yang tidak pernah ada ditutup dengan "Titipan salah catat" dan bisa dibatalkan.
+- Peringatan di layar pelunasan hanya memberi tahu, tidak menahan. Bayar & Ambil grooming tidak diberi peringatan.
+- Panduan: langkah baru storeDeposit, depositForm, depositWrong (Uang Driver), deposit (layar pelunasan), dan Panduan HRIS Titipan Toko.
