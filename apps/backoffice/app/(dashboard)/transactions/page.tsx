@@ -4,6 +4,8 @@ import { verifyAccessToken } from '@/lib/auth'
 import { db, branches, paymentMethods, customers, users, eq } from '@/lib/db'
 import TransactionListClient from './_components/transaction-list-client'
 import { getDeliverySettings } from '@/lib/delivery-method-server'
+import { parseTransactionTiers } from '@/lib/transaction-tier-filter'
+import { TransactionHistoryGuide } from './_components/transaction-history-guide'
 import type { BranchOption } from './_components/types'
 
 export const dynamic = 'force-dynamic'
@@ -35,6 +37,8 @@ export default async function TransactionsPage({ searchParams }: Props) {
   const customerQ = String(sp.customerQ ?? '')
   const paymentMethodId = String(sp.paymentMethodId ?? '')
   const suspectDouble = sp.suspectDouble === '1'
+  const tiers = (parseTransactionTiers(String(sp.tiers ?? '')) ?? []).join(',')
+  const tierOnly = tiers !== '' && sp.tierOnly === '1'
   // Nomor nota yang langsung dibuka detailnya saat halaman dibuka dari tautan "Nota Asal"
   // di Riwayat Pelunasan (tab baru). Modalnya memuat detailnya sendiri lewat API.
   const trx = String(sp.trx ?? '')
@@ -72,11 +76,14 @@ export default async function TransactionsPage({ searchParams }: Props) {
 
   return (
     <div className="p-6">
-      <div className="mb-6">
-        <h1 className="text-xl font-semibold text-foreground">Riwayat Transaksi</h1>
-        <p className="text-sm text-muted-foreground mt-0.5">
-          Daftar semua transaksi penjualan beserta status dan aksi void.
-        </p>
+      <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-semibold text-foreground">Riwayat Transaksi</h1>
+          <p className="text-sm text-muted-foreground mt-0.5">
+            Daftar semua transaksi penjualan beserta status dan aksi void.
+          </p>
+        </div>
+        <TransactionHistoryGuide />
       </div>
       <TransactionListClient
         branches={branchOptions}
@@ -100,6 +107,8 @@ export default async function TransactionsPage({ searchParams }: Props) {
         initialCustomerQ={customerQ}
         initialPaymentMethodId={paymentMethodId}
         initialSuspectDouble={suspectDouble}
+        initialTiers={tiers}
+        initialTierOnly={tierOnly}
         initialTrx={trx}
       />
     </div>

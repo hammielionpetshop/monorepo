@@ -9,6 +9,7 @@ import TransactionDetailModal from './transaction-detail-modal'
 import { TierTags } from '@/components/ui/tier-tags'
 import { SALE_DELIVERY_LABELS, SALE_DELIVERY_METHODS, saleDeliveryLabel } from '@/lib/delivery-method'
 import { NewBadge } from '@/components/ui/new-badge'
+import { TRANSACTION_TIERS, TRANSACTION_TIER_LABELS } from '@/lib/transaction-tier-filter'
 
 const STATUS_OPTIONS = [
   { value: '', label: 'Semua Status' },
@@ -87,6 +88,10 @@ interface Props {
   initialCustomerQ: string
   initialPaymentMethodId: string
   initialSuspectDouble: boolean
+  /** Tier yang dicentang, dipisah koma (mis. "RETAIL,RESELLER"); kosong = semua. */
+  initialTiers: string
+  /** Hanya nota yang semua barangnya termasuk tier yang dicentang. */
+  initialTierOnly: boolean
   /** Nomor nota yang langsung dibuka modalnya (dibuka dari tautan "Nota Asal" Riwayat Pelunasan). */
   initialTrx?: string
 }
@@ -113,6 +118,8 @@ export default function TransactionListClient({
   initialCustomerQ,
   initialPaymentMethodId,
   initialSuspectDouble,
+  initialTiers,
+  initialTierOnly,
   initialTrx,
 }: Props) {
   const router = useRouter()
@@ -135,6 +142,8 @@ export default function TransactionListClient({
   const [dateTo, setDateTo] = useState(initialDateTo)
   const [paymentMethodId, setPaymentMethodId] = useState(initialPaymentMethodId)
   const [suspectDouble, setSuspectDouble] = useState(initialSuspectDouble)
+  const [tiers, setTiers] = useState(initialTiers)
+  const [tierOnly, setTierOnly] = useState(initialTierOnly)
 
   const [customerId, setCustomerId] = useState(initialCustomerId)
   const [customerQuery, setCustomerQuery] = useState(initialCustomerName || initialCustomerQ)
@@ -167,6 +176,8 @@ export default function TransactionListClient({
     customerQ: string
     paymentMethodId: string
     suspectDouble: boolean
+    tiers: string
+    tierOnly: boolean
   }) => {
     setLoading(true)
     setError(null)
@@ -186,6 +197,8 @@ export default function TransactionListClient({
       if (params.customerQ) sp.set('customerQ', params.customerQ)
       if (params.paymentMethodId) sp.set('paymentMethodId', params.paymentMethodId)
       if (params.suspectDouble) sp.set('suspectDouble', '1')
+      if (params.tiers) sp.set('tiers', params.tiers)
+      if (params.tiers && params.tierOnly) sp.set('tierOnly', '1')
 
       const res = await fetch(`/api/bo/transactions?${sp}`)
       const json: TransactionListResponse & { error?: string } = await res.json()
@@ -205,7 +218,7 @@ export default function TransactionListClient({
   }, [])
 
   useEffect(() => {
-    fetchData({ page: initialPage, q: initialQ, productQ: initialProductQ, status: initialStatus, saleType: initialSaleType, deliveryMethod: initialDeliveryMethod, branchId: initialBranchId, cashierId: initialCashierId, dateFrom: initialDateFrom, dateTo: initialDateTo, customerId: initialCustomerId, customerQ: initialCustomerQ, paymentMethodId: initialPaymentMethodId, suspectDouble: initialSuspectDouble })
+    fetchData({ page: initialPage, q: initialQ, productQ: initialProductQ, status: initialStatus, saleType: initialSaleType, deliveryMethod: initialDeliveryMethod, branchId: initialBranchId, cashierId: initialCashierId, dateFrom: initialDateFrom, dateTo: initialDateTo, customerId: initialCustomerId, customerQ: initialCustomerQ, paymentMethodId: initialPaymentMethodId, suspectDouble: initialSuspectDouble, tiers: initialTiers, tierOnly: initialTierOnly })
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -299,7 +312,7 @@ export default function TransactionListClient({
     }
   }
 
-  function pushUrl(overrides: Partial<{ page: number; q: string; productQ: string; status: string; saleType: string; deliveryMethod: string; branchId: string; cashierId: string; dateFrom: string; dateTo: string; customerId: string; customerQ: string; paymentMethodId: string; suspectDouble: boolean }>) {
+  function pushUrl(overrides: Partial<{ page: number; q: string; productQ: string; status: string; saleType: string; deliveryMethod: string; branchId: string; cashierId: string; dateFrom: string; dateTo: string; customerId: string; customerQ: string; paymentMethodId: string; suspectDouble: boolean; tiers: string; tierOnly: boolean }>) {
     const nextCustomerId = overrides.customerId ?? customerId
     const next = {
       page: overrides.page ?? page,
@@ -316,6 +329,8 @@ export default function TransactionListClient({
       customerQ: overrides.customerQ ?? (nextCustomerId ? '' : customerQuery.trim()),
       paymentMethodId: overrides.paymentMethodId ?? paymentMethodId,
       suspectDouble: overrides.suspectDouble ?? suspectDouble,
+      tiers: overrides.tiers ?? tiers,
+      tierOnly: overrides.tierOnly ?? tierOnly,
     }
     const sp = new URLSearchParams()
     if (next.page > 1) sp.set('page', String(next.page))
@@ -332,6 +347,8 @@ export default function TransactionListClient({
     if (next.customerQ) sp.set('customerQ', next.customerQ)
     if (next.paymentMethodId) sp.set('paymentMethodId', next.paymentMethodId)
     if (next.suspectDouble) sp.set('suspectDouble', '1')
+    if (next.tiers) sp.set('tiers', next.tiers)
+    if (next.tiers && next.tierOnly) sp.set('tierOnly', '1')
     router.push(`/transactions?${sp}`)
     return next
   }
@@ -339,6 +356,13 @@ export default function TransactionListClient({
   function handleApply() {
     const params = pushUrl({ page: 1 })
     fetchData(params)
+  }
+
+  function toggleTier(tier: string) {
+    const picked = tiers.split(',').filter(Boolean)
+    const next = TRANSACTION_TIERS.filter(t => (t === tier ? !picked.includes(t) : picked.includes(t)))
+    setTiers(next.join(','))
+    if (next.length === 0) setTierOnly(false)
   }
 
   function applyPeriod(start: string, end: string) {
@@ -360,9 +384,11 @@ export default function TransactionListClient({
     setDateTo('')
     setPaymentMethodId('')
     setSuspectDouble(false)
+    setTiers('')
+    setTierOnly(false)
     clearCustomer()
     router.push('/transactions')
-    fetchData({ page: 1, q: '', productQ: '', status: '', saleType: '', deliveryMethod: '', branchId: '', cashierId: '', dateFrom: '', dateTo: '', customerId: '', customerQ: '', paymentMethodId: '', suspectDouble: false })
+    fetchData({ page: 1, q: '', productQ: '', status: '', saleType: '', deliveryMethod: '', branchId: '', cashierId: '', dateFrom: '', dateTo: '', customerId: '', customerQ: '', paymentMethodId: '', suspectDouble: false, tiers: '', tierOnly: false })
   }
 
   function handlePageChange(newPage: number) {
@@ -636,6 +662,35 @@ export default function TransactionListClient({
               ))}
             </select>
           </div>
+
+          <fieldset>
+            <legend className="block text-xs font-medium text-muted-foreground mb-1">
+              Tier (boleh pilih beberapa) <NewBadge feature="fitur/transaksi-filter-tier" className="ml-1" />
+            </legend>
+            <div className="flex min-h-[38px] flex-wrap items-center gap-x-4 gap-y-1 rounded-md border border-input bg-background px-3 py-2 text-sm">
+              {TRANSACTION_TIERS.map(t => (
+                <label key={t} className="flex cursor-pointer select-none items-center gap-1.5">
+                  <input
+                    type="checkbox"
+                    checked={tiers.split(',').includes(t)}
+                    onChange={() => toggleTier(t)}
+                    className="h-4 w-4 rounded border-input accent-amber-600"
+                  />
+                  {TRANSACTION_TIER_LABELS[t]}
+                </label>
+              ))}
+            </div>
+            <label className={`mt-1 flex w-fit select-none items-center gap-1.5 text-xs text-muted-foreground ${tiers ? 'cursor-pointer' : 'opacity-50'}`}>
+              <input
+                type="checkbox"
+                checked={tierOnly}
+                disabled={!tiers}
+                onChange={e => setTierOnly(e.target.checked)}
+                className="h-3.5 w-3.5 rounded border-input accent-amber-600"
+              />
+              Tanpa campuran (semua barang di nota harus tier yang dicentang)
+            </label>
+          </fieldset>
         </div>
 
         <label className="flex items-start gap-2 text-sm cursor-pointer select-none w-fit">

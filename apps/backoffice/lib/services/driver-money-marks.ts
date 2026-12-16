@@ -267,31 +267,43 @@ export async function receiptBlockingPaymentVoid(tx: Tx, debtPaymentId: number):
 }
 
 export type DriverMoneyMarkRow = {
-  id: number; kind: DriverMoneyMarkKind; amount: number; trxNumber: string; store: string; tripNumber: string; carrierName: string | null
+  id: number; source: string; kind: DriverMoneyMarkKind; amount: number; trxNumber: string; store: string; tripNumber: string; carrierName: string | null
   reason: string | null; byName: string | null; at: string; receiptNumber: string | null
   /** ACTIVE · CANCELLED (beralasan) · RELEASED (gugur karena pelunasan / penerimaannya dibatalkan). */
   status: 'ACTIVE' | 'CANCELLED' | 'RELEASED'; voidReason: string | null; voidedByName: string | null; canCancel: boolean
 }
 
-/** Penutupan & koreksi catatan driver 30 hari terakhir, terbaru di atas. Jawaban "dari konsumen" tampil di notanya, bukan di sini. */
-export async function listDriverMoneyMarks(branchId: number | null): Promise<DriverMoneyMarkRow[]> {
-  const since = todayWibDate(new Date(Date.now() - 30 * 86_400_000))
+/** Rentang riwayat tab Uang Driver (tanggal WIB, termasuk kedua ujungnya). */
+export type DriverMoneyPeriod = { from?: string | null; to?: string | null }
+
+/** Tanpa tanggal sama sekali = 30 hari terakhir. */
+export function historyPeriod(period: DriverMoneyPeriod, now: Date = new Date()): { from: string | null; to: string | null } {
+  if (!period.from && !period.to) return { from: todayWibDate(new Date(now.getTime() - 30 * 86_400_000)), to: null }
+  return { from: period.from || null, to: period.to || null }
+}
+
+/** Penutupan & koreksi catatan driver pada rentang tanggal, terbaru di atas. Jawaban "dari konsumen" tampil di notanya, bukan di sini. */
+export async function listDriverMoneyMarks(branchId: number | null, period: DriverMoneyPeriod = {}): Promise<DriverMoneyMarkRow[]> {
+  const { from, to } = historyPeriod(period)
+  const day = sql`(m.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Jakarta')::date`
   const rows = (await db.execute(sql`
-    SELECT m.id, m.kind, m.amount, m.trx_number, m.store, m.trip_number, m.carrier_name, m.reason, m.created_at, m.voided_at, m.void_reason,
+    SELECT m.id, m.source, m.kind, m.amount, m.trx_number, m.store, m.trip_number, m.carrier_name, m.reason, m.created_at, m.voided_at, m.void_reason,
       u.name AS by_name, vu.name AS voided_by_name, r.receipt_number, (a.id IS NOT NULL) AS active
     FROM petshop.driver_money_marks m
     LEFT JOIN petshop.driver_money_active_marks a ON a.id = m.id
     LEFT JOIN petshop.users u ON u.id = m.created_by
     LEFT JOIN petshop.users vu ON vu.id = m.voided_by
     LEFT JOIN petshop.driver_money_receipts r ON r.id = m.receipt_id
-    WHERE m.kind <> 'DIRECT_CUSTOMER' AND (m.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Jakarta')::date >= ${since}::date
+    WHERE m.kind <> 'DIRECT_CUSTOMER'
+      ${from == null ? sql`` : sql`AND ${day} >= ${from}::date`}
+      ${to == null ? sql`` : sql`AND ${day} <= ${to}::date`}
       ${branchId == null ? sql`` : sql`AND m.branch_id = ${branchId}`}
     ORDER BY m.id DESC`)) as Record<string, unknown>[]
   return rows.map((r) => {
     const kind = r.kind as DriverMoneyMarkKind
     const status = r.active ? 'ACTIVE' : r.voided_at != null ? 'CANCELLED' : 'RELEASED'
     return {
-      id: Number(r.id), kind, amount: Number(r.amount), trxNumber: String(r.trx_number), store: String(r.store), tripNumber: String(r.trip_number),
+      id: Number(r.id), source: String(r.source), kind, amount: Number(r.amount), trxNumber: String(r.trx_number), store: String(r.store), tripNumber: String(r.trip_number),
       carrierName: (r.carrier_name as string | null) ?? null, reason: (r.reason as string | null) ?? null, byName: (r.by_name as string | null) ?? null,
       at: utcIso(r.created_at)!, receiptNumber: (r.receipt_number as string | null) ?? null, status,
       voidReason: (r.void_reason as string | null) ?? null, voidedByName: (r.voided_by_name as string | null) ?? null,

@@ -423,8 +423,8 @@ export function CancelMarkModal({ mark, onClose, onDone }: { mark: DriverMoneyMa
   )
 }
 
-export function MarkList({ marks, onCancel }: { marks: DriverMoneyMarkRow[]; onCancel: (mark: DriverMoneyMarkRow) => void }) {
-  if (marks.length === 0) return <p className="text-sm text-muted-foreground">Belum ada catatan driver yang ditutup atau dikoreksi 30 hari terakhir.</p>
+export function MarkList({ marks, empty, onCancel }: { marks: DriverMoneyMarkRow[]; empty: string; onCancel: (mark: DriverMoneyMarkRow) => void }) {
+  if (marks.length === 0) return <p className="text-sm text-muted-foreground">{empty}</p>
   return (
     <ul className="divide-y divide-border rounded-lg border border-border bg-card text-sm">
       {marks.map((m) => (
@@ -448,6 +448,6 @@ export function MarkList({ marks, onCancel }: { marks: DriverMoneyMarkRow[]; onC
   )
 }
 
-export function MarksHeading({ count }: { count: number }) {
-  return <h2 className="mb-2 text-sm font-semibold">Catatan driver yang ditutup / dikoreksi — 30 hari terakhir ({count}) <NewBadge feature="fitur/uang-driver-tanya-tandai" /></h2>
+export function MarksHeading({ count, period }: { count: number; period: string }) {
+  return <h2 className="mb-2 text-sm font-semibold">Catatan driver yang ditutup / dikoreksi — {period} ({count}) <NewBadge feature="fitur/uang-driver-tanya-tandai" /></h2>
 }

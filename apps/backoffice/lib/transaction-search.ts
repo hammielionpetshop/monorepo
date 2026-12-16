@@ -39,6 +39,19 @@ export function transactionHasCustomer(term: string): SQL<unknown> {
   )`
 }
 
+/**
+ * Kondisi tier (kelas harga) nota. Tier tersimpan per barang, jadi satu nota bisa campuran.
+ * Bawaan: ada barang dengan salah satu `tiers`. `only`: semua barangnya harus termasuk `tiers`.
+ * Barang yang dibuang lewat koreksi nota tidak dihitung, sama dengan kolom Tier di daftar.
+ */
+export function transactionHasTier(tiers: string[], only: boolean): SQL<unknown> {
+  const list = sql.join(tiers.map((t) => sql`${t}`), sql`, `)
+  const item = sql`SELECT 1 FROM ${transactionItems}
+    WHERE ${transactionItems.transactionId} = ${transactions.id} AND ${transactionItems.isRemoved} = false`
+  const some = sql`EXISTS (${item} AND ${transactionItems.priceTier} IN (${list}))`
+  return only ? sql`(${some} AND NOT EXISTS (${item} AND ${transactionItems.priceTier} NOT IN (${list})))` : some
+}
+
 /** Jarak maksimum dua nota kembar agar dianggap terindikasi double input. */
 export const DOUBLE_INPUT_WINDOW_SECONDS = 60
 
