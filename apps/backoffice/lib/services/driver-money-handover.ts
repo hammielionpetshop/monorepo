@@ -1,8 +1,9 @@
 import {
-  db, auditLogs, debtPayments, driverMoneyHandoverReports, driverMoneyReceiptLines, driverMoneyReceipts, shifts, and, asc, eq, inArray, isNull, sql,
+  db, auditLogs, customerDepositEntries, debtPayments, driverMoneyHandoverReports, driverMoneyReceiptLines, driverMoneyReceipts, shifts, and, asc, eq, inArray, isNull, sql,
 } from '@/lib/db'
 import { DepositError } from './deposit-error'
-import { handoverReportOf, utcIso } from './driver-money'
+import { handoverReportOf } from './driver-money'
+import { utcIso } from './driver-money-source'
 import {
   HANDOVER_NOTE_MAX, HANDOVER_NOTE_MIN, type HandoverReportKind, type PendingHandover,
 } from './driver-money-rules'
@@ -59,12 +60,19 @@ export async function acceptDriverMoneyHandover(input: { receiptId: number; coun
     if (input.countedAmount !== receipt.receivedAmount) {
       throw new DepositError('Hitungan Anda tidak sama dengan uang yang diserahkan Finance. Hitung lagi. Bila tetap beda, jangan masukkan uangnya ke laci dan tekan "Jumlah tidak cocok".', 409, 'MISMATCH')
     }
-    const lines = await tx.select({ debtPaymentId: driverMoneyReceiptLines.debtPaymentId }).from(driverMoneyReceiptLines)
+    const lines = await tx.select({ debtPaymentId: driverMoneyReceiptLines.debtPaymentId, depositEntryId: driverMoneyReceiptLines.depositEntryId }).from(driverMoneyReceiptLines)
       .where(and(eq(driverMoneyReceiptLines.receiptId, receipt.id), isNull(driverMoneyReceiptLines.releasedAt)))
       .orderBy(asc(driverMoneyReceiptLines.id))
-    const attached = await tx.update(debtPayments).set({ shiftId })
-      .where(and(inArray(debtPayments.id, lines.map((l) => l.debtPaymentId)), isNull(debtPayments.voidedAt), isNull(debtPayments.shiftId)))
-      .returning({ amount: debtPayments.amount })
+    const paymentIds = lines.flatMap((l) => (l.debtPaymentId == null ? [] : [l.debtPaymentId]))
+    const entryIds = lines.flatMap((l) => (l.depositEntryId == null ? [] : [l.depositEntryId]))
+    const attached = [
+      ...(paymentIds.length ? await tx.update(debtPayments).set({ shiftId })
+        .where(and(inArray(debtPayments.id, paymentIds), isNull(debtPayments.voidedAt), isNull(debtPayments.shiftId)))
+        .returning({ amount: debtPayments.amount }) : []),
+      ...(entryIds.length ? await tx.update(customerDepositEntries).set({ shiftId })
+        .where(and(inArray(customerDepositEntries.id, entryIds), isNull(customerDepositEntries.voidedAt), isNull(customerDepositEntries.shiftId)))
+        .returning({ amount: customerDepositEntries.amount }) : []),
+    ]
     // Penjaga terakhir: yang masuk hitungan laci harus persis uang yang dihitung kasir.
     if (attached.reduce((a, p) => a + p.amount, 0) !== receipt.receivedAmount) {
       throw new DepositError('Catatan pelunasan serahan ini berubah — minta Finance memeriksa Uang Driver', 409)

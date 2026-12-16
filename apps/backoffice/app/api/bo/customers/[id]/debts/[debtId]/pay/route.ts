@@ -5,6 +5,8 @@ import { verifyAccessToken } from '@/lib/auth'
 import { db, customerDebts, debtPayments, paymentMethods, eq } from '@/lib/db'
 import { findOpenShiftId, resolveShiftId } from '@/lib/services/shift-resolver'
 import { BranchDrawerError } from '@/lib/services/branch-drawer-service'
+import { driverMoneyAnswerSchema, driverMoneyQuestionResponse } from '@/lib/driver-money-answer'
+import { recordDriverMoneyAnswer, requireDriverMoneyAnswer } from '@/lib/services/driver-money-marks'
 import { proofPhotoUrlSchema } from '@/lib/proof-photo'
 
 export const dynamic = 'force-dynamic'
@@ -14,6 +16,7 @@ const paySchema = z.object({
   paymentMethodId: z.number().int('Metode pembayaran tidak valid').positive('Metode pembayaran tidak valid'),
   note: z.string().trim().max(255, 'Keterangan maksimal 255 karakter').optional(),
   proofPhotoUrl: proofPhotoUrlSchema,
+  driverMoney: driverMoneyAnswerSchema,
 })
 
 export async function POST(
@@ -120,6 +123,10 @@ export async function POST(
         throw new Error('AMOUNT_EXCEEDS_REMAINING')
       }
 
+      const hits = await requireDriverMoneyAnswer(
+        trx, customerId, [{ debtId: debtIdNum, transactionId: debt.transactionId, amount: parsed.data.amount }], parsed.data.driverMoney,
+      )
+
       const [createdPayment] = await trx.insert(debtPayments).values({
         debtId: debtIdNum,
         branchId,
@@ -131,6 +138,7 @@ export async function POST(
         proofPhotoUrl: method.type === 'CASH' ? null : parsed.data.proofPhotoUrl ?? null,
         createdBy: payload.userId,
       }).returning()
+      await recordDriverMoneyAnswer(trx, hits, [createdPayment], parsed.data.driverMoney, { userId: payload.userId, branchId })
 
       const newPaidAmount = debt.paidAmount + parsed.data.amount
       // Bagian yang sudah diputihkan bukan tagihan lagi (migrasi 0081).
@@ -152,6 +160,8 @@ export async function POST(
 
     return NextResponse.json(updated, { status: 201 })
   } catch (error: unknown) {
+    const question = driverMoneyQuestionResponse(error)
+    if (question) return question
     if (error instanceof Error) {
       if (error.message === 'DEBT_NOT_FOUND') {
         return NextResponse.json({ error: 'Data hutang tidak ditemukan' }, { status: 404 })

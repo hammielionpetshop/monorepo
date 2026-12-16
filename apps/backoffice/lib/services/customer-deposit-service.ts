@@ -216,6 +216,13 @@ export async function voidCustomerDepositTopUpInTx(
   if (!entry || entry.customerId !== input.customerId || (entry.kind !== 'TOPUP' && entry.kind !== 'REFUND')) {
     throw new CustomerDepositError('ENTRY_NOT_FOUND', 'Catatan isi/pengembalian deposit tidak ditemukan')
   }
+  // Sisa uang driver yang jadi deposit: uangnya di Finance / laci lewat penerimaan UD, jadi batalnya juga lewat sana.
+  const [driverReceipt] = (await tx.execute(sql`
+    SELECT r.receipt_number FROM petshop.driver_money_receipt_lines l JOIN petshop.driver_money_receipts r ON r.id = l.receipt_id
+    WHERE l.deposit_entry_id = ${entry.id} AND l.released_at IS NULL AND r.status = 'ACTIVE' LIMIT 1`)) as Record<string, unknown>[]
+  if (driverReceipt) {
+    throw new CustomerDepositError('INVALID_METHOD', `Deposit ini dari Uang Driver ${String(driverReceipt.receipt_number)}. Batalkan lewat Shift › Setoran › tab Uang Driver (Owner/GM).`)
+  }
   await lockCustomerDeposit(tx, entry.customerId, entry.branchId)
   const [fresh] = await tx
     .select({ voidedAt: customerDepositEntries.voidedAt })

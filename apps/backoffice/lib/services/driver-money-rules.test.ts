@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
-  buildDriverMoneyTrips, driverMoneyStartProblem, openCashPayment, parseDriverMoneySettings, planCashReceipt, planNoteReceipt, type DriverMoneyRow,
+  applyClosures, buildDriverMoneyTrips, driverMoneyStartProblem, oldestFirst, openCashPayment, parseDriverMoneySettings, planCashReceipt, planNoteReceipt,
+  splitDriverAnswer, spreadCash, type DriverMoneyHit, type DriverMoneyRow,
 } from './driver-money-rules'
 
 const base: DriverMoneyRow = {
@@ -123,5 +124,28 @@ describe('tanggal mulai Uang Driver', () => {
     expect(driverMoneyStartProblem('2026-13-01', '2026-12-11')).toMatch(/tidak valid/)
     expect(driverMoneyStartProblem('2027-01-11', '2026-12-11')).toBeNull()
     expect(driverMoneyStartProblem('2027-01-12', '2026-12-11')).toMatch(/31 hari/)
+  })
+})
+
+describe('tanya + tandai', () => {
+  const hit = (transactionId: number, open: number, paymentOpen: number): DriverMoneyHit => ({
+    key: `TRUCK-9-${transactionId}-${open}`, source: 'TRUCK', paymentId: 9, transactionId, debtId: transactionId * 10, trxNumber: `TRX-${transactionId}`, branchId: 1,
+    store: 'Toko A', tripNumber: 'TR-1', carrierName: 'Driver', methodLabel: 'Lunas cash', recordedAt: '', open, paymentOpen, paying: open,
+  })
+  it('jawaban dari driver tidak menutup lebih dari bagian nota maupun uang toko', () => {
+    // Titipan 500.000 untuk dua nota: yang dibayar di kasir 700.000, yang ditutup tetap paling banyak 500.000.
+    const out = splitDriverAnswer([hit(1, 400_000, 500_000), hit(2, 300_000, 500_000)], [{ debtId: 10, id: 1, amount: 450_000 }, { debtId: 20, id: 2, amount: 250_000 }])
+    expect(out.map((x) => [x.debtPaymentId, x.amount])).toEqual([[1, 400_000], [2, 100_000]])
+  })
+  it('penutupan mengurangi uang toko dan tagihan notanya; habis = hilang dari daftar', () => {
+    const row = { ...base, notes: [...base.notes as [], { transactionId: 6, number: 'TRX-6', bill: 50_000, branchId: 1 }], bill_amount: 150_000, received_amount: 150_000 }
+    const [left] = applyClosures([row], [{ source: 'TRUCK', paymentId: 1, transactionId: 5, amount: 100_000 }])
+    expect(left).toMatchObject({ received_amount: 50_000, closed_amount: 100_000, notes: [{ transactionId: 6, bill: 50_000 }] })
+    expect(applyClosures([base], [{ source: 'TRUCK', paymentId: 1, transactionId: 5, amount: 100_000 }])).toEqual([])
+    expect(applyClosures([base], [{ source: 'SELF', paymentId: 1, transactionId: 5, amount: 100_000 }])).toEqual([base])
+  })
+  it('nota tertua dulu, sisanya deposit; kurang serah dipotong dari baris terakhir', () => {
+    expect(oldestFirst(100, [{ debtId: 1, remaining: 60 }, { debtId: 2, remaining: 30 }])).toEqual({ lines: [{ debtId: 1, amount: 60 }, { debtId: 2, amount: 30 }], deposit: 10 })
+    expect(spreadCash([{ paid: 60 }, { paid: 30 }], 50).map((l) => l.cash)).toEqual([50, 0])
   })
 })

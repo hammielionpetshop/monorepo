@@ -128,7 +128,9 @@ describe.skipIf(!ADMIN_URL)('roles.sql', () => {
   it('hris_app membaca penerimaan Uang Driver hanya lewat view logistics', async () => {
     const sql = connectAs('hris_app')
     await expect(sql`select count(*) from logistics.pos_driver_money_lines`).resolves.toBeDefined()
+    await expect(sql`select count(*) from logistics.pos_driver_money_closures`).resolves.toBeDefined()
     await expect(sql`select 1 from petshop.driver_money_receipts limit 1`).rejects.toThrow(/permission denied/)
+    await expect(sql`select 1 from petshop.driver_money_marks limit 1`).rejects.toThrow(/permission denied/)
   })
 
   it('order_app tidak bisa membaca hris', async () => {

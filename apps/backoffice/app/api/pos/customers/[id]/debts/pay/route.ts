@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { cookies } from 'next/headers'
 import { z } from 'zod'
 import { requirePermission } from '@/lib/authz'
+import { driverMoneyAnswerSchema, driverMoneyQuestionResponse } from '@/lib/driver-money-answer'
 import { getPosBranchId } from '@/lib/pos-branch'
 import {
   getPaymentMethodForDebt,
@@ -18,6 +19,7 @@ const paySchema = z.object({
   note: z.string().trim().max(255, 'Keterangan maksimal 255 karakter').optional(),
   // Opsional: lunasi piutang SATU nota saja (Bayar & Ambil grooming). Tanpa ini: piutang tertua dulu.
   transactionId: z.number().int().positive().optional(),
+  driverMoney: driverMoneyAnswerSchema,
 })
 
 export async function POST(
@@ -74,10 +76,13 @@ export async function POST(
       branchId,
       shiftId,
       userId: payload.userId,
+      driverMoney: parsed.data.driverMoney,
     })
 
     return NextResponse.json(result, { status: 201 })
   } catch (error: unknown) {
+    const question = driverMoneyQuestionResponse(error)
+    if (question) return question
     if (error instanceof PosShiftError) {
       return NextResponse.json({ error: error.message }, { status: error.status })
     }
