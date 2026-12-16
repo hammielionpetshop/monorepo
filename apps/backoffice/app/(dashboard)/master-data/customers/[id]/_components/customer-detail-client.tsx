@@ -8,6 +8,7 @@ import { DataTable } from '@/components/ui/data-table'
 import { formatRupiahInput, parseRupiahInput } from '@/lib/number-input'
 import { ProofPhotoField, ProofPhotoLink } from '@/components/ui/proof-photo-field'
 import { useDriverMoneyQuestion } from '@/components/driver-money-question'
+import { BoDebtGuide } from '@/components/debt-payment-guide'
 import { NewBadge } from '@/components/ui/new-badge'
 import { isNonCashMethod } from '@/lib/proof-photo'
 import type { Customer, TransactionSummary, CustomerDebt, DebtPayment, PaymentMethod } from '../../_components/types'
@@ -779,6 +780,7 @@ export default function CustomerDetailClient({
               <span className="text-sm text-muted-foreground">Tidak ada tunggakan aktif</span>
             )}
             <div className="flex items-center gap-2">
+              <BoDebtGuide />
               {totalOutstanding > 0 && (
                 <button
                   onClick={openBulkPay}

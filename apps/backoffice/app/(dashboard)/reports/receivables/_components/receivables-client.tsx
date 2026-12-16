@@ -10,6 +10,7 @@ import TransactionDetailModal from '../../../transactions/_components/transactio
 import { ProofPhotoField } from '@/components/ui/proof-photo-field'
 import { isNonCashMethod } from '@/lib/proof-photo'
 import { useDriverMoneyQuestion } from '@/components/driver-money-question'
+import { BoDebtGuide } from '@/components/debt-payment-guide'
 import { NewBadge } from '@/components/ui/new-badge'
 import type { ReceivableRow, BranchOption, PaymentMethod } from './types'
 import { digitsOnly, formatRupiahInput } from '@/lib/number-input'
@@ -481,6 +482,7 @@ export default function ReceivablesClient({ rows: initialRows, writtenOff, depos
   return (
     <div>
       {driverQuestion.dialog}
+      <div className="mb-4"><BoDebtGuide /></div>
       <div className="mb-4 inline-flex rounded-md border border-border p-0.5 bg-muted/40" role="group" aria-label="Tampilan daftar piutang">
         <button
           type="button"
