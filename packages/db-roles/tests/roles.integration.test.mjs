@@ -89,6 +89,8 @@ describe.skipIf(!ADMIN_URL)('roles.sql', () => {
   it('bo_app hanya membaca view Uang Driver di logistics, tanpa tabel logistics dan tanpa menulis', async () => {
     const sql = connectAs('bo_app')
     await expect(sql`select count(*) from logistics.bo_driver_money`).resolves.toBeDefined()
+    await expect(sql`select count(*) from logistics.bo_store_deposits`).resolves.toBeDefined()
+    await expect(sql`select count(*) from logistics.store_deposits`).rejects.toThrow(/permission denied/)
     await expect(sql`select 1 from logistics.visit_payments limit 1`).rejects.toThrow(/permission denied/)
     await expect(sql`delete from logistics.bo_driver_money`).rejects.toThrow(/permission denied/)
     // Nama pembawa uang: hanya kolom id & name karyawan HRIS.

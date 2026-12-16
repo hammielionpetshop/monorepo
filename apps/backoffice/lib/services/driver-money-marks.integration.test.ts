@@ -65,6 +65,7 @@ async function addStore(tripId: number, notes: { trxId: number; trxNumber: strin
       VALUES ('SALE', ${n.trxId}, ${n.trxNumber}, ${n.branchId}, ${customerId}, 'DELIVERED') RETURNING id`)) as { id: number }[]
     await db.execute(sql`INSERT INTO logistics.visit_note_bills (visit_id, note_id, transaction_id, bill_amount) VALUES (${visit.id}, ${note.id}, ${n.trxId}, ${n.bill})`)
   }
+  if (!notes.length) return 0
   const [payment] = (await db.execute(sql`
     INSERT INTO logistics.visit_payments (visit_id, trip_id, customer_id, method, bill_amount, received_amount, recorded_by_employee_id, proof_photo_file_id)
     VALUES (${visit.id}, ${tripId}, ${customerId}, ${method}, ${total}, ${total}, ${employeeId}, ${method === 'TRANSFER' ? sql`gen_random_uuid()` : sql`NULL`})
@@ -463,12 +464,11 @@ describe('D. Titipan toko untuk nota lama', () => {
   async function makeDeposit(amount: number, done = true) {
     const tripId = await makeTrip([], done)
     const [visit] = (await db.execute(sql`SELECT id FROM logistics.trip_visits WHERE trip_id = ${tripId}`)) as { id: number }[]
-    await db.execute(sql`DELETE FROM logistics.visit_payments WHERE trip_id = ${tripId}`)
     for (const branchId of [branchA, branchB]) {
       const [note] = (await db.execute(sql`
         INSERT INTO logistics.delivery_notes (kind, doc_id, number, origin_branch_id, customer_id, status)
         VALUES ('SALE', ${900_000_000 + Math.floor(Math.random() * 9e7)}, ${`SJ${randomUUID().slice(0, 8)}`}, ${branchId}, ${customerId}, 'DELIVERED') RETURNING id`)) as { id: number }[]
-      await db.execute(sql`INSERT INTO logistics.trip_visit_notes (visit_id, note_id) VALUES (${visit.id}, ${note.id})`)
+      await db.execute(sql`INSERT INTO logistics.trip_visit_notes (visit_id, note_id, added_by_account_id) VALUES (${visit.id}, ${note.id}, 1)`)
     }
     const [row] = (await db.execute(sql`
       INSERT INTO logistics.store_deposits (customer_id, kind, amount, visit_id, trip_id, created_by_employee_id, created_by_account_id)
@@ -527,6 +527,7 @@ describe('D. Titipan toko untuk nota lama', () => {
     const input = { depositId, amount: 80_000, cash: 80_000, moneyPlaceId: brankas, depositBranchId: null, allocations: [{ debtId: old.debtId, amount: 80_000 }] }
     await expect(receiveStoreDeposit(input, finance)).rejects.toThrow(/alasan wajib/)
     expect((await receiveStoreDeposit({ ...input, reason: REASON }, finance)).shortfall).toBe(0)
+    await db.execute(sql`UPDATE logistics.trips SET status = 'DONE', finished_at = now() WHERE vehicle_id = ${vehicleId} AND status = 'RUNNING'`)
     const running = await makeDeposit(20_000, false)
     expect(await inList(running)).toMatchObject({ tripDone: false })
     await expect(closeWrongStoreDeposit(running, REASON, finance)).rejects.toThrow(/belum Selesai/)
