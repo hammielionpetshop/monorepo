@@ -173,12 +173,37 @@ describe.skipIf(!ADMIN_URL)('L8a: Laporan Bongkaran', () => {
     expect((await pr.weightsScreen(owner, 'CHANGED'))!.changed).toHaveLength(1);
   });
 
+  it('cabang penanggung belum diatur: memakai cabang Gudang; tanpa Gudang ditolak dengan pesan jelas, bukan error', async () => {
+    const rows = await sql`select * from hris.setting_values where key = 'payroll.unloading_cost_branch'`;
+    expect(rows).toHaveLength(1);
+    // Keadaan produksi: isi awal tidak pernah tertanam. Kunci diganti nama sementara lewat replika (melewati penjaga baris).
+    const hide = (from: string, to: string) => sql.begin(async (t) => {
+      await t`set local session_replication_role = replica`;
+      await t`update hris.setting_values set key = ${to} where key = ${from}`;
+    });
+    await hide('payroll.unloading_cost_branch', 'test.hidden');
+    try {
+      const input = await report(kg, { participants: [`E${ids.helper}`], items: [{ productId: pakanId, uomId: sakId, quantity: '7', weightKg: null }] });
+      expect((await pr.previewUnloading(kg, input)).ok).toBe(true);
+      const created = await pr.createUnloading(kg, input, announce);
+      expect(created.ok).toBe(true);
+      const [row] = await sql`select b.name from hris.unloading_reports r join hris.branches b on b.id = r.cost_branch_id where r.id = ${created.ok ? created.data.id : 0}`;
+      expect(row.name).toBe('Gudang');
+      await sql`update hris.branches set name = 'Gudang Lama' where name = 'Gudang'`;
+      const missing = await pr.previewUnloading(kg, input);
+      expect(missing.ok || missing.error).toMatch(/belum diatur/);
+    } finally {
+      await sql`update hris.branches set name = 'Gudang' where name = 'Gudang Lama'`;
+      await hide('test.hidden', 'payroll.unloading_cost_branch');
+    }
+  });
+
   it('barang lain wajib alasan; pekerja lepas HP kembar ditolak', async () => {
     const other = await pr.createUnloading(kg, await report(kg, { items: [{ productId: null, name: 'Kardus bekas', kg: '12.5', reason: 'pendek' }] }), announce);
     expect(other.ok).toBe(false);
     const emp = await import('@/modules/employees');
     const dup = await emp.saveCasualWorker(kg, { name: 'Asep', phone: '+62 812-0000-0001' });
-    expect(dup.ok || dup.error).toMatch(/employees Budi/);
+    expect(dup.ok || dup.error).toMatch(/karyawan Budi/);
     const added = await emp.saveCasualWorker(kg, { name: 'Asep', phone: '081299999999' });
     expect(added.ok).toBe(true);
     const casualId = added.ok ? added.data.id : 0;
