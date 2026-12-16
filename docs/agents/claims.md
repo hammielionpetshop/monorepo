@@ -38,6 +38,7 @@ pengambil = sudah dipetakan, belum dikerjakan.
 
 | Branch | Siapa | Domain | Path utama | Mulai |
 |---|---|---|---|---|
+| fix/hris-unloading-cost-branch | Claude (owner) | HRIS (Bongkaran) | `apps/hris/modules/payroll/server/unloading*.ts`, `apps/hris/modules/settings/{server/screens.ts,ui/settings-screen.tsx,rules/registry.ts}`, `apps/hris/modules/guides/rules/settings-guides.ts`, `apps/hris/lib/new-features.ts` — tanpa migrasi; Laporan Bongkaran gagal di langkah 4 karena cabang penanggung biaya kosong | 2026-12-16 |
 
 
 Cegah pelunasan dobel uang driver Tahap 1 (`feat/bo-kunci-piutang-driver`: tanya + tandai saat pelunasan, uang yang sama/lain, catatan driver salah, uang untuk nota lama; migrasi petshop `0097` + logistics `0037`) terintegrasi ke staging (2026-12-16), menunggu uji owner; klaim dan kunci `petshop` + `logistics` dilepas.
