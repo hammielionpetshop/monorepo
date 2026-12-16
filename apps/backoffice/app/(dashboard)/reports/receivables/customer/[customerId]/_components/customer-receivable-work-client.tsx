@@ -13,6 +13,7 @@ import { alokasiPembayaranHutang } from '@/lib/debt-payment-alloc'
 import { isOverdue } from '../../../_lib/group-by-customer'
 import type { ReceivableRow, PaymentMethod } from '../../../_components/types'
 import { useDriverMoneyQuestion } from '@/components/driver-money-question'
+import { DriverDepositNotice } from '@/components/driver-deposit-notice'
 import { NewBadge } from '@/components/ui/new-badge'
 import CustomerDepositPanel, { type DepositEntry } from './customer-deposit-panel'
 
@@ -332,6 +333,8 @@ export default function CustomerReceivableWorkClient({
           )}
         </div>
       )}
+
+      <DriverDepositNotice customerId={customerId} />
 
       {branchId !== null && (
         <CustomerDepositPanel

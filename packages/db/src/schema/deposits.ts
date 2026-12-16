@@ -243,6 +243,7 @@ export const driverMoneyReceipts = petshop.table('driver_money_receipts', {
   uniqueIndex('uq_driver_money_receipts_replaces').on(t.replacesReceiptId),
   index('idx_driver_money_receipts_trip').on(t.source, t.tripId),
   uniqueIndex('uq_driver_money_receipts_transfer_active').on(t.source, t.paymentId).where(sql`${t.status} = 'ACTIVE' AND ${t.kind} = 'TRANSFER' AND NOT ${t.isCorrection}`),
+  uniqueIndex('uq_driver_money_receipts_deposit_active').on(t.paymentId).where(sql`${t.status} = 'ACTIVE' AND ${t.source} = 'DEPOSIT'`),
   index('idx_driver_money_receipts_received_on').on(t.receivedOn),
 ]);
 
@@ -253,12 +254,13 @@ export const driverMoneyReceipts = petshop.table('driver_money_receipts', {
 export const driverMoneyReceiptLines = petshop.table('driver_money_receipt_lines', {
   id: serial('id').primaryKey(),
   receiptId: integer('receipt_id').references(() => driverMoneyReceipts.id).notNull(),
-  /** TRUCK · SELF: tabel asal `payment_id`. */
+  /** TRUCK · SELF · DEPOSIT (titipan toko, logistics.store_deposits): tabel asal `payment_id`. */
   source: varchar('source', { length: 10 }).notNull(),
   /** Cara bayar di logistics (visit_payments.id truk / self_trip_payments.id antar sendiri). */
   paymentId: integer('payment_id').notNull(),
   store: varchar('store', { length: 200 }).notNull(),
-  transactionId: integer('transaction_id').notNull(),
+  /** Kosong hanya pada titipan (DEPOSIT): piutang manual atau Isi Deposit. */
+  transactionId: integer('transaction_id'),
   trxNumber: varchar('trx_number', { length: 60 }).notNull(),
   /** Kosong hanya pada baris deposit (`deposit_entry_id`). */
   debtId: integer('debt_id').references(() => customerDebts.id),
@@ -304,13 +306,14 @@ export const driverMoneyMarks = petshop.table('driver_money_marks', {
   /** Cara bayar di logistics: TRUCK = visit_payments.id, SELF = self_trip_payments.id. */
   source: varchar('source', { length: 10 }).notNull(),
   paymentId: integer('payment_id').notNull(),
-  transactionId: integer('transaction_id').notNull(),
+  /** Kosong hanya pada titipan (DEPOSIT). */
+  transactionId: integer('transaction_id'),
   trxNumber: varchar('trx_number', { length: 60 }).notNull(),
   store: varchar('store', { length: 200 }).notNull(),
   tripNumber: varchar('trip_number', { length: 40 }).notNull(),
   carrierName: varchar('carrier_name', { length: 120 }),
   branchId: integer('branch_id').references(() => branches.id),
-  /** DIRECT_CUSTOMER · DIRECT_DRIVER · SAME · OTHER · NOT_ARRIVED · TO_TRANSFER · TO_CASH · TO_OLD_NOTE. */
+  /** DIRECT_CUSTOMER · DIRECT_DRIVER · SAME · OTHER · NOT_ARRIVED · TO_TRANSFER · TO_CASH · TO_OLD_NOTE · DEPOSIT_WRONG. */
   kind: varchar('kind', { length: 20 }).notNull(),
   /** Bagian catatan driver yang ditutup; 0 = hanya jawaban. */
   amount: integer('amount').notNull(),

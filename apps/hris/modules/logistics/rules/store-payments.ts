@@ -152,15 +152,14 @@ export const UNRECORDED_RED_DAYS = 3;
 export const DEPOSIT_MAX = 100_000_000;
 
 /**
- * Titipan toko saat Terkirim (A1): Lunas + titip (Lunas cash dengan uang tunai > tagihan) atau Titip saja (tagihan 0).
+ * Titip bayar nota lama saat Terkirim (Uang driver Tahap 2): uang tunai di luar tagihan nota yang diantar, apa pun cara bayarnya.
  * Mengembalikan nominal titipan (0 = tanpa titipan), atau pesan salah.
  */
-export function cleanDeposit(bill: number, method: PaymentMethod, deposit: number | null | undefined):
+export function cleanDeposit(deposit: number | null | undefined):
   { ok: true; amount: number } | { ok: false; error: string } {
   if (deposit == null || deposit === 0) return { ok: true, amount: 0 };
   if (!Number.isInteger(deposit) || deposit < 0) return { ok: false, error: 'Nominal titipan harus rupiah bulat.' };
   if (deposit > DEPOSIT_MAX) return { ok: false, error: 'Nominal titipan terlalu besar. Periksa lagi angkanya.' };
-  if (method !== 'CASH' && !(method === 'NONE' && bill === 0)) return { ok: false, error: 'Titipan hanya untuk Lunas cash (lebih bayar) atau kunjungan tanpa tagihan.' };
   return { ok: true, amount: deposit };
 }
 

@@ -15,7 +15,7 @@ import { scheduleInstallments } from '../rules/deductions';
 import { longDate, rupiah } from '../rules/salary';
 
 export type ShortFormContext = {
-  source: 'TRUCK' | 'SELF'; paymentId: number; store: string; tripNumber: string; left: number; total: number; reason: string; presetTypeId: number | null;
+  source: 'TRUCK' | 'SELF' | 'DEPOSIT'; paymentId: number; store: string; tripNumber: string; left: number; total: number; reason: string; presetTypeId: number | null;
   crew: { id: number; name: string; role: string; selectable: boolean }[];
 };
 

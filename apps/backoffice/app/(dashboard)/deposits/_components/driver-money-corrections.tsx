@@ -24,7 +24,7 @@ const noteKey = ({ payment, note }: NoteTarget) => ({ source: payment.source, pa
 const choiceClass = (on: boolean) => `flex-1 rounded-md border px-3 py-2 text-left text-sm disabled:cursor-not-allowed disabled:opacity-50 ${on
   ? 'border-primary bg-primary/10 font-medium' : 'border-border hover:bg-muted'}`
 const linkClass = 'text-xs text-primary hover:underline'
-const numberClass = `${inputClass} text-right tabular-nums`
+export const numberClass = `${inputClass} text-right tabular-nums`
 
 // ── Tujuan uang tunai ────────────────────────────────────────────────────────
 
@@ -112,7 +112,7 @@ function NoteSummary({ trip, payment, note, share }: NoteTarget) {
   )
 }
 
-function ReasonField({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder: string }) {
+export function ReasonField({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder: string }) {
   return (
     <label className="block">
       <span className="mb-1 block text-sm font-medium">Alasan <span className="text-red-600">*</span></span>
@@ -121,7 +121,7 @@ function ReasonField({ value, onChange, placeholder }: { value: string; onChange
   )
 }
 
-function FormEnd({ error, busy, label, onClose }: { error: string | null; busy: boolean; label: string; onClose: () => void }) {
+export function FormEnd({ error, busy, label, onClose }: { error: string | null; busy: boolean; label: string; onClose: () => void }) {
   return (
     <>
       {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
@@ -134,7 +134,7 @@ function FormEnd({ error, busy, label, onClose }: { error: string | null; busy: 
 }
 
 /** Simpan satu jendela: pesan gagal tampil di jendela, berhasil menutup jendela dan memuat ulang. */
-function useSave(onDone: (text: string) => void) {
+export function useSave(onDone: (text: string) => void) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   async function save(url: string, body: unknown, text: (data: Record<string, unknown>) => string) {

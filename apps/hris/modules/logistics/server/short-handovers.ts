@@ -13,12 +13,12 @@ import {
 } from '../rules/short-handovers';
 import { reasonProblem, wibClock, wibDate, type IsoDate } from '../rules/trip';
 import { FORBIDDEN, accountsOf, fail, isUniqueViolation, peopleNames, type Executor } from './data';
-import { paymentsFor, type CheckSource } from './money-checks';
+import { paymentsFor, type ShortSource } from './money-checks';
 
 // Tindak lanjut kurang serah Terima Uang (spec 2026-11-08 B3): Potongan Lain (lewat Gaji), Sudah diganti tunai (Finance),
 // Tidak dipotong (Pemilik/GM). Kurang serahnya sendiri tetap dibaca dari `logistics.money_checks` (tanpa data ganda).
 
-export type ShortKey = { source: CheckSource; paymentId: number };
+export type ShortKey = { source: ShortSource; paymentId: number };
 const DO = 'logistics.money_check.do';
 const daysBetween = (from: IsoDate, to: IsoDate) => Math.max(0, Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000));
 const keyOf = (k: ShortKey) => `${k.source}-${k.paymentId}`;
@@ -27,7 +27,7 @@ const keyOf = (k: ShortKey) => `${k.source}-${k.paymentId}`;
 export const canProposeShort = (actor: Actor | null) => !!actor && (hasAction(actor, 'other_deduction.propose') || hasAction(actor, 'deduction.approve'));
 
 type ShortRow = {
-  source: CheckSource; paymentId: number; total: number; checkedAt: Date; responsibleId: number;
+  source: ShortSource; paymentId: number; total: number; checkedAt: Date; responsibleId: number;
   lines: { number: string; reported: number; actual: number; note: string | null }[];
 };
 
@@ -41,7 +41,7 @@ async function shortRows(executor: Executor, only: ShortKey | null): Promise<Sho
   // cara bayar toko yang sama dengan Terima Uang lama, jadi Potongan Lain / ganti tunai / tidak dipotong tetap tersambung.
   // Cara bayar yang masih punya pemeriksaan Terima Uang lama tidak dibaca dua kali.
   const rows = await executor.execute<{
-    source: CheckSource; payment_id: number; total: number; checked_at: string; responsible: number;
+    source: ShortSource; payment_id: number; total: number; checked_at: string; responsible: number;
     lines: { number: string; reported: number; actual: number; note: string | null }[];
   }>(sql`
     select * from (
@@ -67,24 +67,27 @@ async function shortRows(executor: Executor, only: ShortKey | null): Promise<Sho
   }));
 }
 
-type LinkedDeduction = { id: number; source: CheckSource; paymentId: number; employeeId: number; amount: number; status: LinkedDeductionStatus };
+type LinkedDeduction = { id: number; source: ShortSource; paymentId: number; employeeId: number; amount: number; status: LinkedDeductionStatus };
 type SettlementRow = typeof shortHandoverSettlements.$inferSelect;
 
 async function linksFor(executor: Executor, keys: ShortKey[]) {
   if (!keys.length) return { deductions: [] as LinkedDeduction[], settlements: [] as SettlementRow[] };
   const truck = keys.filter((k) => k.source === 'TRUCK').map((k) => k.paymentId);
   const self = keys.filter((k) => k.source === 'SELF').map((k) => k.paymentId);
+  const deposit = keys.filter((k) => k.source === 'DEPOSIT').map((k) => k.paymentId);
   const list = (values: number[]) => sql.join((values.length ? values : [-1]).map((v) => sql`${v}`), sql`, `);
   const [deductions, settlements] = await Promise.all([
-    executor.execute<{ id: number; source: CheckSource; payment_id: number; employee_id: number; amount: number; status: LinkedDeductionStatus }>(sql`
+    executor.execute<{ id: number; source: ShortSource; payment_id: number; employee_id: number; amount: number; status: LinkedDeductionStatus }>(sql`
       select id, money_check_source as source, money_check_payment_id as payment_id, employee_id, amount, status::text as status
       from hris.other_deductions
       where (money_check_source = 'TRUCK' and money_check_payment_id in (${list(truck)}))
          or (money_check_source = 'SELF' and money_check_payment_id in (${list(self)}))
+         or (money_check_source = 'DEPOSIT' and money_check_payment_id in (${list(deposit)}))
       order by id`),
     executor.select().from(shortHandoverSettlements).where(and(isNull(shortHandoverSettlements.voidedAt), sql`(
       (${shortHandoverSettlements.source} = 'TRUCK' and ${shortHandoverSettlements.paymentId} in (${list(truck)}))
-      or (${shortHandoverSettlements.source} = 'SELF' and ${shortHandoverSettlements.paymentId} in (${list(self)})))`)).orderBy(shortHandoverSettlements.id),
+      or (${shortHandoverSettlements.source} = 'SELF' and ${shortHandoverSettlements.paymentId} in (${list(self)}))
+      or (${shortHandoverSettlements.source} = 'DEPOSIT' and ${shortHandoverSettlements.paymentId} in (${list(deposit)})))`)).orderBy(shortHandoverSettlements.id),
   ]);
   return {
     deductions: deductions.map((d) => ({
@@ -117,7 +120,7 @@ export async function lockShortHandover(tx: Tx, key: ShortKey) {
 }
 
 export type ShortHandoverView = {
-  key: string; source: CheckSource; paymentId: number; store: string; tripNumber: string; tripHref: string; on: IsoDate; days: number;
+  key: string; source: ShortSource; paymentId: number; store: string; tripNumber: string; tripHref: string; on: IsoDate; days: number;
   person: string; lines: ShortRow['lines']; summary: ShortSummary; state: ShortState; stateLabel: string; red: boolean;
   deductions: { id: number; name: string; amount: number; status: LinkedDeductionStatus }[];
   settlements: { id: number; kind: SettlementKind; label: string; amount: number | null; note: string; by: string; on: IsoDate; at: string; proofUrl: string | null; canVoid: boolean }[];
@@ -190,8 +193,8 @@ export async function shortHandoverContext(actor: Actor | null, key: ShortKey) {
   const notes = row.lines.map((l) => `nota ${l.number} lapor ${rupiah(l.reported)} diterima ${rupiah(l.actual)}`).join('; ');
   return {
     source: key.source, paymentId: key.paymentId, store: payment?.store ?? '-', tripNumber: payment?.tripNumber ?? '-', left: summary.left, total: summary.total,
-    crew: crewIds.map((id) => ({ id, name: names.get(id) ?? '-', role: id === carrierId ? (key.source === 'TRUCK' ? 'Driver' : 'Pengantar') : 'Kenek' })),
-    reason: `Kurang serah uang toko ${payment?.store ?? '-'}, trip ${payment?.tripNumber ?? '-'}, diperiksa ${on}: ${notes}.`,
+    crew: crewIds.map((id) => ({ id, name: names.get(id) ?? '-', role: id === carrierId ? (key.source === 'SELF' ? 'Pengantar' : 'Driver') : 'Kenek' })),
+    reason: `Kurang serah ${key.source === 'DEPOSIT' ? 'titipan' : 'uang'} toko ${payment?.store ?? '-'}, trip ${payment?.tripNumber ?? '-'}, diperiksa ${on}: ${notes}.`,
   };
 }
 

@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { ArrowLeft, ChevronLeft, HandCoins, Loader2, Search } from 'lucide-react'
 import { formatRupiahInput, parseRupiahInput } from '@/lib/number-input'
 import { useDriverMoneyQuestion } from '@/components/driver-money-question'
+import { DriverDepositNotice } from '@/components/driver-deposit-notice'
 import { NewBadge } from '@/components/ui/new-badge'
 import type {
   PayAtPosResult,
@@ -388,6 +389,8 @@ export default function PiutangClient({ paymentMethods, hasOpenShift, initialCus
                       ? 'Pembayaran dialokasikan ke nota paling lama lebih dulu. Uang lebih masuk deposit pelanggan.'
                       : 'Uang titipan pelanggan disimpan sebagai deposit cabang ini dan otomatis dipakai saat belanja dengan metode Hutang.'}
                   </p>
+
+                  <DriverDepositNotice customerId={detail.customer.id} />
 
                   {!hasOpenShift && (
                     <div className="rounded-md bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">

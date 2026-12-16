@@ -8,6 +8,7 @@ import { DataTable } from '@/components/ui/data-table'
 import { formatRupiahInput, parseRupiahInput } from '@/lib/number-input'
 import { ProofPhotoField, ProofPhotoLink } from '@/components/ui/proof-photo-field'
 import { useDriverMoneyQuestion } from '@/components/driver-money-question'
+import { DriverDepositNotice } from '@/components/driver-deposit-notice'
 import { NewBadge } from '@/components/ui/new-badge'
 import { isNonCashMethod } from '@/lib/proof-photo'
 import type { Customer, TransactionSummary, CustomerDebt, DebtPayment, PaymentMethod } from '../../_components/types'
@@ -849,6 +850,7 @@ export default function CustomerDetailClient({
             )}
 
             <form onSubmit={handleSubmitPayment} className="space-y-4">
+              <DriverDepositNotice customerId={customer.id} />
               <div>
                 <label className="block text-sm font-medium text-foreground mb-1">
                   Nominal Pembayaran <span className="text-destructive">*</span>
@@ -942,6 +944,7 @@ export default function CustomerDetailClient({
             )}
 
             <form onSubmit={handleBulkPay} className="space-y-4">
+              <DriverDepositNotice customerId={customer.id} />
               <div>
                 <label className="block text-sm font-medium text-foreground mb-1">
                   Nominal Pembayaran <span className="text-destructive">*</span>

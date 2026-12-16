@@ -138,6 +138,7 @@ export const NEW_FEATURES: Record<string, string> = {
   '/purchase-orders/supplier-payables/reconcile': '2026-12-09', // Cocokkan Hutang Supplier (rilis 1.107.161)
   'fitur/uang-driver-batal-nota': '2026-12-14', // Uang Driver: Batalkan per nota/toko (rilis produksi 1.107.171)
   'fitur/uang-driver-tanya-tandai': '2026-12-16', // pertanyaan uang dari konsumen/driver saat pelunasan + koreksi catatan driver (ganti tanggal rilis produksi saat merge)
+  'fitur/titip-bayar-nota-lama': '2026-12-16', // Uang Driver Tahap 2: titipan toko untuk nota lama + peringatan di layar pelunasan (GANTI ke tanggal rilis produksi)
   'fitur/uang-driver-per-nota': '2026-12-16', // Uang Driver: Terima per nota + serahkan ke laci cabang (ganti tanggal rilis produksi saat merge)
   'fitur/uang-driver': '2026-12-11', // tab Uang Driver di Setoran, tahap 1 baca-saja (ganti tanggal rilis produksi saat merge)
   'fitur/salin-harga-ke-cabang': '2026-12-14', // Manajemen Harga: salin harga jual satu produk ke cabang lain (rilis 1.107.170)
