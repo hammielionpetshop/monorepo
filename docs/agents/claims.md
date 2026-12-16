@@ -24,7 +24,7 @@ klaimnya mengikuti integrasi aturan ke `staging`, tanpa update langsung ke `main
 | `petshop` | feat/logistics-old-note-deposit (`0098`) |
 | `auth` | — |
 | `logistics` | feat/logistics-old-note-deposit (`0038`) |
-| `hris` | — |
+| `hris` | feat/logistics-old-note-deposit (`0100`) |
 
 Satu pemegang per aliran; semua branch terintegrasi ke `staging` (`dev_hris` pensiun 2026-12-08).
 Pembaruan pemegang dilakukan melalui batch koordinasi lokal ke `staging`.
@@ -38,7 +38,7 @@ pengambil = sudah dipetakan, belum dikerjakan.
 
 | Branch | Siapa | Domain | Path utama | Mulai |
 |---|---|---|---|---|
-| feat/logistics-old-note-deposit | Claude | Uang driver Tahap 2: titip bayar nota lama di HP driver, diterima di BO Uang Driver, peringatan di layar pelunasan | `apps/backoffice/lib/services/driver-money*`, `apps/backoffice/app/api/bo/deposits/driver-money/`, `apps/backoffice/app/(dashboard)/deposits/`, layar piutang BO + POS, `apps/hris/modules/logistics/` (titipan: `store-deposits`, `store-payments`, `kasir-records`, `deposits-ui`, `my-trips-screen`), `apps/hris/app/(app)/logistics/{store-deposits,cashier-entries}/`, `packages/logistics/src/`, `packages/db/src/`, `packages/db-roles/src/roles.sql` | 2026-12-16 |
+| feat/logistics-old-note-deposit | Claude | Uang driver Tahap 2: titip bayar nota lama di HP driver, diterima di BO Uang Driver, peringatan di layar pelunasan | `apps/backoffice/lib/services/driver-money*`, `apps/backoffice/app/api/bo/deposits/driver-money/`, `apps/backoffice/app/(dashboard)/deposits/`, layar piutang BO + POS, `apps/hris/modules/logistics/` (titipan: `store-deposits`, `store-payments`, `kasir-records`, `deposits-ui`, `my-trips-screen`), `apps/hris/app/(app)/logistics/{store-deposits,cashier-entries}/`, `packages/logistics/src/`, `packages/db/src/`, `packages/hris-db/src/`, `apps/hris/modules/payroll/server/other-deductions.ts`, `packages/db-roles/src/roles.sql` | 2026-12-16 |
 | feat/bo-kunci-piutang-driver (lanjutan) | Claude | Panduan layar pelunasan piutang POS + BO | `apps/backoffice/app/pos/(authenticated)/piutang/`, `apps/backoffice/app/(dashboard)/reports/receivables/`, `apps/backoffice/app/(dashboard)/master-data/customers/` | 2026-12-16 |
 
 
