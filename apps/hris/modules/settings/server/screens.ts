@@ -3,7 +3,7 @@ import { positionSettingProposals, settingValues } from '@petshop/hris-db/schema
 import { db } from '@/lib/db';
 import { can, getOrgLookup, listPositionsWithHolders, type Actor } from '@/modules/access';
 import {
-  MODULE_LABELS, POSITION_SETTING_KEYS, SETTINGS, SETTING_KEYS, type SettingDefinition, type SettingKey, type TargetKind, type ValueType,
+  GENERAL_PAYROLL_KEYS, MODULE_LABELS, POSITION_SETTING_KEYS, SETTINGS, SETTING_KEYS, type SettingDefinition, type SettingKey, type TargetKind, type ValueType,
 } from '../rules/registry';
 import { earliestEffectiveFrom, formatSettingValue, resolveSetting, todayWib, upcomingRows, type IsoDate } from '../rules/resolve';
 
@@ -157,8 +157,8 @@ export type SettingsScreenData = {
 /** BER-L40: pengaturan umum (sasaran ALL) yang boleh dilihat pelaku, dikelompokkan per modul di layar. */
 export async function getSettingsScreen(actor: Actor | null): Promise<SettingsScreenData> {
   const today = todayWib();
-  // Angka Gaji diatur di layar Potongan & Lembur (spec L4b §3.1), tidak di sini.
-  const keys = SETTING_KEYS.filter((k) => !POSITION_SETTING_KEYS.includes(k) && SETTINGS[k].module !== 'payroll' && canView(actor, k));
+  // Angka Gaji diatur di layar Potongan & Lembur (spec L4b §3.1), tidak di sini; kecuali yang tidak punya layar sendiri.
+  const keys = SETTING_KEYS.filter((k) => !POSITION_SETTING_KEYS.includes(k) && (SETTINGS[k].module !== 'payroll' || GENERAL_PAYROLL_KEYS.includes(k)) && canView(actor, k));
   const [{ rows, names, proposals }, positions] = await Promise.all([loadFull(keys), positionNames()]);
   return {
     today,

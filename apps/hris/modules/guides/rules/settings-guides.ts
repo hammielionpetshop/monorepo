@@ -101,10 +101,12 @@ export const SETTINGS_GUIDES: Record<string, SettingsGuide> = {
       'Baca penjelasan di bawah nama pengaturan. Tanda "Menyangkut hitungan" berarti mempengaruhi gaji atau absen.',
       'Tekan pengaturannya, isi nilai baru dan tanggal berlaku.',
       'Simpan. Perubahan tercatat (siapa, kapan, nilai lama dan baru).',
+      'Baru (16 Desember 2026): "Cabang yang menanggung biaya bongkaran" dulu tidak ada di layar ini, sekarang bisa diatur Pemilik atau GM. Letaknya di HRIS › Pengaturan, bagian Gaji: tekan "Ubah", pilih cabang, pilih tanggal mulai (paling cepat besok), lalu tahan "Simpan". Laporan Bongkaran dengan tanggal kerja mulai tanggal itu memakai cabang baru; laporan lama tidak berubah.',
     ],
     mistakes: [
       'Ubah satu per satu, supaya bila ada masalah mudah dicari penyebabnya.',
       'Pengaturan bertanda "Berlaku untuk semua" langsung mengenai semua karyawan aktif.',
+      'Selama cabang penanggung biaya bongkaran "Belum diatur", sistem memakai cabang bernama "Gudang". Bila cabang itu tidak ada, Laporan Bongkaran ditolak sampai pengaturannya diisi.',
     ],
   },
   '/settings/go-live-readiness': {

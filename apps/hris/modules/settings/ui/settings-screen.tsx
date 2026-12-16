@@ -4,8 +4,11 @@ import { useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/field';
 import { Badge, Card, EmptyState } from '@/components/ui/surface';
+import { NewBadge } from '@/components/ui/new-badge';
 import type { SettingsScreenData } from '../server/screens';
 import { ChangeDialog, HistoryDialog, longDate } from './shared';
+
+const COST_BRANCH_KEY = 'payroll.unloading_cost_branch';
 
 type Item = SettingsScreenData['items'][number];
 
@@ -41,12 +44,13 @@ export function SettingsScreen({ data }: { data: SettingsScreenData }) {
                 <div className="min-w-0 flex-1 space-y-1">
                   <p className="font-medium">
                     {item.meta.label}{' '}
+                    {item.meta.key === COST_BRANCH_KEY && <NewBadge feature="fitur/cabang-biaya-bongkaran" />}
                     {item.meta.affectsMoney && <Badge tone="warn">Menyangkut hitungan</Badge>}
                   </p>
                   <p className="text-sm text-ink-muted">{item.meta.explain}</p>
                   <p className="text-sm">
-                    <strong>{item.cell.value}</strong>
-                    <span className="text-ink-muted"> · berlaku sejak {longDate(item.cell.since)}</span>
+                    <strong>{item.cell.since ? item.cell.value : 'Belum diatur'}</strong>
+                    {item.cell.since && <span className="text-ink-muted"> · berlaku sejak {longDate(item.cell.since)}</span>}
                   </p>
                   {item.cell.upcoming.map((u) => (
                     <p key={u.id} className="text-sm text-ink-muted">Berikutnya: <strong className="text-ink">{u.value}</strong> mulai {longDate(u.effectiveFrom)}</p>
@@ -62,7 +66,7 @@ export function SettingsScreen({ data }: { data: SettingsScreenData }) {
         </Card>
       ))}
       {open?.mode === 'change' && (
-        <ChangeDialog key={open.item.meta.key} meta={open.item.meta} cell={open.item.cell} targetLabel="semua" affected={affected} onClose={() => setOpen(null)} />
+        <ChangeDialog key={open.item.meta.key} meta={open.item.meta} cell={open.item.cell} targetLabel="semua" affected={open.item.meta.key === COST_BRANCH_KEY ? 'Laporan Bongkaran mulai tanggal kerja itu' : affected} onClose={() => setOpen(null)} />
       )}
       {open?.mode === 'history' && (
         <HistoryDialog meta={open.item.meta} cell={data.items.find((i) => i.meta.key === open.item.meta.key)?.cell ?? open.item.cell} targetLabel="Berlaku untuk semua" onClose={() => setOpen(null)} />

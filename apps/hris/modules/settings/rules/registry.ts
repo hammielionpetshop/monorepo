@@ -1176,7 +1176,7 @@ export const SETTINGS = {
   'payroll.unloading_cost_branch': {
     label: 'Cabang yang menanggung biaya bongkaran',
     module: 'payroll',
-    explain: 'Disalin ke tiap Laporan Bongkaran saat berlaku; dipakai saat upahnya dibayar (DRV-51).',
+    explain: 'Upah bongkaran dicatat sebagai biaya cabang ini. Cabangnya disalin ke tiap Laporan Bongkaran saat berlaku, menurut tanggal kerjanya (DRV-51). Selama belum diatur, dipakai cabang bernama "Gudang".',
     type: { kind: 'branch' },
     targets: ['ALL'],
     affectsMoney: true, mustAnnounce: false, exemptible: false,
@@ -1535,6 +1535,9 @@ export function isSettingKey(value: string): value is SettingKey {
 export function settingDefinition(key: SettingKey): SettingDefinition {
   return SETTINGS[key];
 }
+
+/** Pengaturan modul Gaji yang tampil di layar Pengaturan umum karena tidak punya layar sendiri. */
+export const GENERAL_PAYROLL_KEYS: readonly SettingKey[] = ['payroll.unloading_cost_branch'];
 
 /** Pengaturan berbentuk tabel per jabatan tampil di layar Pengaturan Jabatan (KAR-L31), bukan di daftar umum. */
 export const POSITION_SETTING_KEYS = SETTING_KEYS.filter((key) => SETTINGS[key].module === 'position');
