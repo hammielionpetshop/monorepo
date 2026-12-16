@@ -5,6 +5,14 @@ Semua perubahan HRIS yang sudah dirilis ke produksi. Ditulis otomatis oleh
 Perubahan yang sudah tayang di staging tetapi belum dirilis tampil di halaman **Apa yang baru**
 sebagai "Sedang diuji".
 
+## [1.41.1] - 2026-12-16
+
+### Added
+- **Pengaturan › Cabang yang menanggung biaya bongkaran**: Pemilik dan GM sekarang bisa melihat dan mengganti cabangnya sendiri. Buku Panduan Pengaturan ikut diperbarui.
+
+### Fixed
+- **Laporan Bongkaran tidak lagi berhenti di langkah foto surat jalan dengan pesan "Permintaan gagal"** saat cabang penanggung biaya belum diatur: sistem memakai cabang Gudang. Bila cabang Gudang tidak ada, pesannya menjelaskan apa yang harus diatur.
+
 ## [1.41.0] - 2026-12-15
 
 ### Added
