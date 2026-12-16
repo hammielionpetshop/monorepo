@@ -3,10 +3,10 @@
 import { Guide, Menu, rp, Spot, type GuideStep } from '@/components/guide'
 
 /**
- * Panduan tab Uang Driver. Tampilan contoh meniru TripCard, CashAction, TransferAction, ReceiveCashModal,
- * ReceiveTransferModal dan ReceivedList di driver-money-panel.tsx — bila susunannya diubah, ubah juga contoh ini.
- * Merah = lebih dari 3 hari (DRIVER_MONEY_RED_DAYS). Angka contoh saling cocok: tunai dibawa 1.750.000, dihitung
- * 1.700.000 → kurang serah 50.000; transfer dicatat 900.000, di mutasi 900.000.
+ * Panduan tab Uang Driver. Tampilan contoh meniru TripCard, CashAction, CashNotes, TransferAction, ReceiveCashModal,
+ * ReceiveTransferModal, PendingHandovers dan ReceivedList di driver-money-panel.tsx — bila susunannya diubah, ubah juga contoh ini.
+ * Merah = lebih dari 3 hari (DRIVER_MONEY_RED_DAYS). Angka contoh saling cocok: titipan 1.750.000 = TRX-001
+ * 1.500.000 + TRX-002 250.000; TRX-001 dihitung 1.450.000 → kurang serah 50.000; transfer dicatat 900.000, di mutasi 900.000.
  */
 function Example({ f, n }: { f: string; n: number }) {
   const s = (id: string) => ({ id, focus: f, n })
@@ -31,8 +31,8 @@ function Example({ f, n }: { f: string; n: number }) {
           </Spot>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-3 py-2">
-          <span className="text-xs text-muted-foreground">Tunai siap diterima: <b className="text-foreground">{rp(1_750_000)}</b></span>
-          <Spot {...s('receive')} className="rounded-md bg-primary px-2 py-1 text-xs font-medium text-primary-foreground">Terima tunai</Spot>
+          <span className="text-xs text-muted-foreground">Tunai belum diterima: <b className="text-foreground">{rp(1_750_000)}</b> · tekan Terima di tiap nota, atau centang beberapa nota yang tujuannya sama</span>
+          <Spot {...s('many')} className="rounded-md bg-primary px-2 py-1 text-xs font-medium text-primary-foreground">Terima 2 nota yang dicentang</Spot>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[620px] text-xs">
@@ -46,7 +46,12 @@ function Example({ f, n }: { f: string; n: number }) {
               <tr className="border-b border-border bg-red-500/10">
                 <td className={`${td} font-medium`}>Toko Contoh A</td>
                 <td className={td}><Spot {...s('method')} className="px-1">Bayar sebagian (titip cash)</Spot></td>
-                <td className={td}><Spot {...s('notes')} as="div" className="px-1"><b>TRX-001</b> · Gudang · {rp(1_500_000)}<br /><b>TRX-002</b> · Gudang · {rp(500_000)}</Spot></td>
+                <td className={td}>
+                  <Spot {...s('notes')} as="div" className="px-1">☑ <b>TRX-001</b> · Gudang · {rp(1_500_000)}<br /><span className="text-muted-foreground">bagian titipan {rp(1_500_000)} (bisa diubah)</span></Spot>
+                  <Spot {...s('receive')} className="my-1 inline-block rounded-md bg-primary px-2 py-1 font-medium text-primary-foreground">Terima</Spot>
+                  <div className="px-1">☑ <b>TRX-002</b> · Gudang · {rp(500_000)}<br /><span className="text-muted-foreground">bagian titipan {rp(250_000)} (bisa diubah)</span></div>
+                  <span className="my-1 inline-block rounded-md bg-primary px-2 py-1 font-medium text-primary-foreground">Terima</span>
+                </td>
                 <td className={`${td} text-right`}><Spot {...s('amount')} className="px-1 font-semibold">{rp(1_750_000)}</Spot><div className="text-muted-foreground">dari {rp(2_000_000)}</div></td>
                 <td className={td}><Spot {...s('age')} className="px-1 font-semibold text-red-600">07 Des 10.15 (4 hari)</Spot></td>
               </tr>
@@ -65,15 +70,25 @@ function Example({ f, n }: { f: string; n: number }) {
         </div>
       </div>
       <Spot {...s('form')} as="div" className="rounded-lg border border-border bg-card p-3 text-xs">
-        <div className="mb-2 font-semibold">Terima tunai TR-261211-1</div>
-        <div className="mb-2 rounded-md bg-muted/50 px-2 py-1">Pembawa uang: <b>Driver Contoh</b> · Tunai yang dibayar toko ke driver: <b>{rp(1_750_000)}</b></div>
+        <div className="mb-2 font-semibold">Terima nota TRX-001</div>
+        <div className="mb-1 font-medium">Uangnya ke mana? *</div>
+        <div className="mb-2 grid grid-cols-2 gap-2">
+          <div className="rounded-md border border-primary bg-primary/10 px-2 py-1">Kas / rekening Finance</div>
+          <Spot {...s('branch')} as="div" className="rounded-md border border-border px-2 py-1">Serahkan ke Gudang</Spot>
+        </div>
+        <div className="mb-2"><div className="mb-1 font-medium">Masuk ke Tempat Uang (dipegang Finance) *</div><div className="rounded-md border border-border bg-background px-2 py-1">Brankas Kantor (Tunai)</div></div>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-          <div><div className="mb-1 font-medium">Masuk ke Tempat Uang (dipegang Finance) *</div><div className="rounded-md border border-border bg-background px-2 py-1">Brankas Kantor (Tunai)</div></div>
-          <div><div className="mb-1 font-medium">Uang yang benar-benar diterima *</div><div className="rounded-md border border-border bg-background px-2 py-1 text-right">1.700.000</div></div>
+          <Spot {...s('share')} as="div" className="p-1"><div className="mb-1 font-medium">Bagian nota ini dari titipan {rp(1_750_000)} *</div><div className="rounded-md border border-border bg-background px-2 py-1 text-right">1.500.000</div></Spot>
+          <div className="p-1"><div className="mb-1 font-medium">Uang yang benar-benar diterima (hitung fisik) *</div><div className="rounded-md border border-border bg-background px-2 py-1 text-right">1.450.000</div></div>
         </div>
         <Spot {...s('short')} as="div" className="mt-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-1 text-amber-800">
-          Kurang serah {rp(50_000)} dicatat atas nama <b>Driver Contoh</b>. Piutang nota toko tetap lunas penuh.
+          Kurang serah {rp(50_000)} dicatat atas nama <b>Driver Contoh</b>.
         </Spot>
+      </Spot>
+      <Spot {...s('waiting')} as="div" className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs">
+        <div className="font-semibold">Diserahkan ke cabang, belum diterima kasir (1)</div>
+        <div><b>UD-261216-02</b> · Toko Contoh Pusat · <b>{rp(471_500)}</b></div>
+        <div className="text-red-600">Laporan kasir Kasir Contoh: Belum terima — uang masih dibawa driver</div>
       </Spot>
       <Spot {...s('transferForm')} as="div" className="rounded-lg border border-border bg-card p-3 text-xs">
         <div className="mb-2 font-semibold">Terima transfer Toko Contoh B</div>
@@ -84,7 +99,7 @@ function Example({ f, n }: { f: string; n: number }) {
         </div>
       </Spot>
       <Spot {...s('hold')} as="div" className="rounded-lg border border-border bg-amber-500/10 px-3 py-2 text-xs text-amber-800">
-        <b>TR-261210-3 · Tunai {rp(400_000)} ditahan — cocokkan dulu:</b> Nota TRX-010 (Toko Contoh C): sisa piutang di kasir {rp(0)}, kurang dari {rp(400_000)} yang dibayar toko — kemungkinan sudah dilunasi di kasir.
+        <b>TRX-010 · Ditahan:</b> Nota TRX-010 (Toko Contoh C): sisa piutang di kasir {rp(0)}, kurang dari {rp(400_000)} yang dibayar toko — kemungkinan sudah dilunasi di kasir.
       </Spot>
       <Spot {...s('self')} as="div" className="rounded-lg border border-border bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
         <b className="text-foreground">AS-261211-2 · Antar sendiri · Toko Contoh</b> — Tunai antar sendiri diserahkan PJ ke laci kasir cabang, lalu ikut Setoran shift cabang itu — tidak diterima di sini.
@@ -140,7 +155,7 @@ const STEPS: GuideStep[] = [
     body: (
       <>
         <p>Tab ini menampilkan uang dari toko pelanggan yang <strong>dibawa driver truk</strong> atau <strong>pengantar antar sendiri</strong>, beserta transfer toko yang dilaporkan driver. Yang mengerjakan: <strong>Finance</strong>, Owner, atau GM.</p>
-        <p><strong>Tunai trip truk</strong> diterima di sini dengan tombol <strong>Terima tunai</strong>: uangnya langsung masuk Tempat Uang yang dipegang Finance (bukan laci toko) dan piutang nota toko lunas.</p>
+        <p><strong>Tunai trip truk</strong> diterima <strong>per nota</strong> dengan tombol <strong>Terima</strong>. Piutang nota langsung dibayar, dan uangnya masuk Tempat Uang Finance atau diserahkan ke toko pemilik nota.</p>
         <p><strong>Transfer</strong> (truk dan antar sendiri) diterima <strong>per toko</strong> dengan tombol <strong>Terima transfer</strong> sesudah dicocokkan dengan mutasi bank. Piutang nota lunas, lalu transfernya ikut dicek rekeningnya di tab <strong>Non-tunai</strong> seperti pelunasan transfer lain.</p>
         <p>Hanya cara bayar yang ada uangnya yang tampil: <strong>Lunas cash</strong>, <strong>Lunas transfer</strong>, dan <strong>Bayar sebagian</strong>. Tempo dan &quot;tidak ada tagihan&quot; tidak tampil.</p>
       </>
@@ -170,7 +185,7 @@ const STEPS: GuideStep[] = [
   {
     focus: 'notes',
     title: 'Nota dan tagihannya',
-    body: <p>Nota kasir yang diantar ke toko itu, cabang kasir pembuat nota, dan sisa piutang nota saat Terkirim. Satu kunjungan bisa membawa beberapa nota.</p>,
+    body: <p>Nota kasir yang diantar ke toko itu, cabang kasir pembuat nota, dan sisa piutang nota saat Terkirim. Satu kunjungan bisa membawa beberapa nota. Nota yang sudah diterima bertanda ✓ beserta nomor UD-nya.</p>,
   },
   {
     focus: 'amount',
@@ -179,23 +194,70 @@ const STEPS: GuideStep[] = [
   },
   {
     focus: 'receive',
-    title: 'Terima tunai (Finance)',
+    title: 'Terima satu nota (Finance)',
     body: (
       <>
-        <p>Bila trip sudah Selesai dan semua notanya cocok, muncul <strong>Tunai siap diterima</strong> dan tombol <strong>Terima tunai</strong>. Satu kali Terima = semua tunai trip itu yang belum diterima (semua toko). Bila sebagian toko sudah diterima, nomor UD-nya disebut di baris itu dan yang diterima tinggal sisanya.</p>
-        <p>Hitung dulu uang yang diserahkan driver, baru tekan tombolnya.</p>
+        <p><strong>Baru (16 Des 2026):</strong> dulu semua tunai satu trip diterima sekaligus ke satu tempat, sekarang diterima per nota dan tiap nota boleh beda tujuan.</p>
+        <ol className="ml-5 list-decimal">
+          <li>Buka <Menu>Back Office › Shift › Setoran › tab Uang Driver</Menu>.</li>
+          <li>Hitung uang dari driver untuk nota itu.</li>
+          <li>Tekan <strong>Terima</strong> di sebelah notanya. Tombol muncul bila trip sudah Selesai dan notanya cocok.</li>
+        </ol>
+        <p>Nota lain tetap menunggu di daftar sampai diterima juga.</p>
       </>
     ),
   },
   {
+    focus: 'many',
+    title: 'Beberapa nota ke tujuan yang sama',
+    body: <p>Centang nota-notanya, lalu tekan <strong>Terima … nota yang dicentang</strong>. Cukup pilih tujuan sekali; uang tiap nota tetap dihitung dan diketik sendiri. Untuk diserahkan ke toko, semua nota yang dicentang harus milik toko yang sama.</p>,
+  },
+  {
     focus: 'form',
-    title: 'Isi jendela Terima tunai',
+    title: 'Isi jendela Terima',
     body: (
       <ol className="ml-5 list-decimal">
-        <li>Pilih <strong>Masuk ke Tempat Uang</strong>: hanya Tunai/Rekening yang dipegang Finance (mis. Brankas Kantor). Laci kasir tidak bisa dipilih.</li>
-        <li>Ketik <strong>Uang yang benar-benar diterima</strong> dari hasil hitung uang di tangan. Tidak boleh lebih dari uang yang dibawa driver; uang lebih dikembalikan ke driver atau dicatat di Arus Kas.</li>
+        <li>Pilih <strong>Uangnya ke mana?</strong></li>
+        <li>Bila ke <strong>Kas / rekening Finance</strong>, pilih Tempat Uangnya, misalnya Brankas Kantor.</li>
+        <li>Ketik <strong>Uang yang benar-benar diterima</strong> dari hasil hitung. Tidak boleh lebih dari uang yang dibawa driver; uang lebih dikembalikan ke driver atau dicatat di Arus Kas.</li>
         <li>Catatan boleh kosong. Tekan <strong>Terima</strong>.</li>
       </ol>
+    ),
+  },
+  {
+    focus: 'branch',
+    title: 'Uangnya diserahkan ke toko pemilik nota',
+    body: (
+      <>
+        <p><strong>Baru (16 Des 2026):</strong> dulu uang driver selalu disimpan Finance, sekarang boleh diserahkan ke toko/cabang pemilik nota.</p>
+        <ol className="ml-5 list-decimal">
+          <li><strong>Finance</strong> memilih <strong>Serahkan ke …</strong> (nama toko pemilik nota), lalu menekan <strong>Serahkan</strong>. Piutang nota langsung dibayar.</li>
+          <li>Finance menyerahkan uang fisiknya ke toko itu.</li>
+          <li><strong>Kasir</strong> toko membuka <Menu>POS Kasir › Shift</Menu>, menghitung uangnya, lalu menekan <strong>Terima</strong>.</li>
+        </ol>
+        <p>Uangnya baru dihitung di laci toko sesudah kasir menekan Terima. Karena itu setoran shift mereka tidak menjadi kurang atau lebih. Uang itu lalu ikut disetor bersama shift kasir tersebut; utang antar cabang dibayar saat setoran itu diverifikasi.</p>
+      </>
+    ),
+  },
+  {
+    focus: 'waiting',
+    title: 'Menunggu diterima kasir',
+    body: (
+      <>
+        <p>Kotak ini berisi uang yang sudah Anda serahkan ke toko tetapi belum diterima kasirnya. Kasir <strong>tidak bisa menutup shift</strong> sebelum menekan <strong>Terima</strong>, atau <strong>Belum terima</strong> / <strong>Jumlah tidak cocok</strong> dengan laporan. Laporannya tampil merah di sini.</p>
+        <p>Uangnya belum sampai: antar uangnya, lalu kasir menekan Terima. Salah serah atau jumlahnya beda: <strong>Owner/GM</strong> menekan <strong>Batalkan</strong> di Sudah diterima, lalu Finance menerima notanya lagi dengan benar.</p>
+        <p>Shift yang ditutup otomatis oleh sistem pada malam hari tidak tertahan; uangnya tetap menunggu kasir shift berikutnya.</p>
+      </>
+    ),
+  },
+  {
+    focus: 'share',
+    title: 'Toko menitip satu uang untuk beberapa nota',
+    body: (
+      <>
+        <p>Bila toko hanya menitip sebagian untuk beberapa nota, sistem mengisi nota paling atas dulu. Anda boleh mengubah <strong>Bagian nota ini</strong>, misalnya supaya nota toko lain yang dilunasi dulu.</p>
+        <p>Nota yang belum terbayar penuh dianggap <strong>dicicil</strong>: sisanya tetap piutang toko dan ditagih seperti biasa.</p>
+      </>
     ),
   },
   {
@@ -203,7 +265,7 @@ const STEPS: GuideStep[] = [
     title: 'Kalau uangnya kurang',
     body: (
       <>
-        <p>Bila uang yang dihitung lebih kecil, selisihnya tercatat sebagai <strong>kurang serah atas nama pembawa uang</strong> (driver). Piutang nota toko tetap <strong>lunas penuh</strong>, karena toko sudah membayar ke driver.</p>
+        <p>Bila uang yang dihitung lebih kecil, selisihnya tercatat sebagai <strong>kurang serah atas nama pembawa uang</strong> (driver). Piutang nota tetap dibayar sebesar yang diserahkan toko ke driver, karena toko sudah membayar.</p>
         <p>Kurang serah otomatis muncul di <strong>HRIS › Logistik › Kurang Serah Uang Driver</strong> dan di Beranda HRIS bagian HR & Finance. Di sana HR mengajukan Potongan Lain (disahkan Owner/GM), Finance mencatat ganti tunai, atau Owner/GM menyatakan tidak dipotong. Gaji <strong>tidak</strong> dipotong otomatis.</p>
       </>
     ),
@@ -213,7 +275,7 @@ const STEPS: GuideStep[] = [
     title: 'Tunai ditahan — cocokkan dulu',
     body: (
       <>
-        <p>Bila sisa piutang sebuah nota di kasir sudah lebih kecil dari yang dibayar toko (biasanya karena pelunasannya sudah diketik di kasir), tunai trip itu <strong>ditahan</strong> supaya uang tidak tercatat dua kali.</p>
+        <p>Bila sisa piutang sebuah nota di kasir sudah lebih kecil dari yang dibayar toko (biasanya karena pelunasannya sudah diketik di kasir), nota itu <strong>ditahan</strong> supaya uang tidak tercatat dua kali. Nota lain di trip yang sama tetap bisa diterima.</p>
         <p>Cek pelunasan nota itu di <Menu>Back Office › Laporan › Riwayat Pelunasan</Menu>. Bila pelunasan kasir itu sebenarnya uang dari driver ini, batalkan pelunasan kasir tersebut (Owner/GM), lalu muat ulang tab ini. Alasan lain (nota dibatalkan, nota tidak tercatat) ikut tertulis di kotak kuning.</p>
       </>
     ),
@@ -272,7 +334,7 @@ const STEPS: GuideStep[] = [
   {
     focus: 'received',
     title: 'Sudah diterima',
-    body: <p>Daftar penerimaan 30 hari terakhir: nomor <strong>UD-…</strong> bertanda <strong>Tunai</strong> atau <strong>Transfer</strong>, trip, pembawa uang, nota yang lunas, uang yang sampai per nota, Tempat Uang tujuan (transfer: metode/rekening), siapa yang menerima. Kurang serah ditulis kuning. Transfer yang masuk kurang dari catatan driver ditulis &quot;sisa tetap piutang toko&quot;. Penerimaan yang dibatalkan tetap tampil dicoret beserta alasannya; bila hanya satu nota yang dibatalkan, tertulis juga nomor penggantinya.</p>,
+    body: <p>Daftar penerimaan 30 hari terakhir: nomor <strong>UD-…</strong> bertanda <strong>Tunai</strong> atau <strong>Transfer</strong>, trip, pembawa uang, nota yang lunas, uang yang sampai per nota, Tempat Uang tujuan (transfer: metode/rekening), siapa yang menerima. Kurang serah ditulis kuning. Uang yang diserahkan ke toko bertanda <strong>Menunggu diterima kasir</strong>, atau ✓ dengan nama kasir dan nomor shift-nya. Transfer yang masuk kurang dari catatan driver ditulis &quot;sisa tetap piutang toko&quot;. Penerimaan yang dibatalkan tetap tampil dicoret beserta alasannya; bila hanya satu nota yang dibatalkan, tertulis juga nomor penggantinya.</p>,
   },
   {
     focus: 'cancelNote',
@@ -285,10 +347,10 @@ const STEPS: GuideStep[] = [
           <li><strong>Owner/GM</strong> menekan <strong>Batalkan nota ini</strong> di sebelah nota itu.</li>
           <li>Tulis alasan, lalu tekan <strong>Batalkan nota ini</strong>.</li>
           <li>Bila catatan driver yang salah, betulkan cara bayarnya di Logistik.</li>
-          <li>Trip muncul lagi di <strong>Belum diterima</strong> dengan nota itu saja. <strong>Finance</strong> menekan <strong>Terima tunai</strong> lagi.</li>
+          <li>Trip muncul lagi di <strong>Belum diterima</strong> dengan nota itu saja. <strong>Finance</strong> menekan <strong>Terima</strong> lagi.</li>
         </ol>
         <p>Nota toko lain <strong>tetap lunas</strong>. Nomor UD lama dicoret, lalu nota lain pindah ke nomor UD baru dengan tanggal, Tempat Uang, dan kurang serah yang sama. Saldo Tempat Uang hanya berkurang sebesar uang nota yang dibatalkan.</p>
-        <p>Bila satu toko membayar beberapa nota sekaligus, tombolnya tertulis <strong>Batalkan 2 nota ini</strong>: nota-nota itu batal bersama, karena driver mencatatnya sebagai satu pembayaran.</p>
+        <p>Bila beberapa nota satu toko diterima sekaligus, tombolnya tertulis <strong>Batalkan 2 nota ini</strong>: nota-nota itu batal bersama, karena driver mencatatnya sebagai satu pembayaran.</p>
       </>
     ),
   },
@@ -301,6 +363,7 @@ const STEPS: GuideStep[] = [
         <p>Penerimaan tunai yang kurang serahnya <strong>sudah ditindaklanjuti di HRIS</strong> (Potongan Lain menunggu/berjalan, ganti tunai, atau tidak dipotong) tidak bisa dibatalkan. Batalkan atau tolak tindak lanjut itu dulu di HRIS, baru tekan Batalkan di sini. Untuk <strong>Batalkan nota ini</strong>, yang diperiksa hanya kurang serah toko itu.</p>
         <p>Selama penerimaan masih berlaku, cara bayar toko itu juga tidak bisa dikoreksi di Logistik HRIS.</p>
         <p>Untuk <strong>transfer</strong>: pelunasan nota dibatalkan dan transfernya keluar dari antrean Non-tunai. Bila baris Non-tunai itu sudah dicek, baris itu bertanda angka berubah — periksa lagi di tab Non-tunai.</p>
+        <p>Untuk uang yang <strong>diserahkan ke toko</strong>: bisa dibatalkan selama kasir belum menerima, atau sudah menerima tetapi shift-nya masih buka (uangnya harus diambil lagi dari laci). Sesudah shift itu ditutup tidak bisa dibatalkan.</p>
         <p>Tidak ada data yang dihapus; semua tercatat di Log Aktivitas.</p>
       </>
     ),
@@ -312,6 +375,7 @@ const STEPS: GuideStep[] = [
       <ul className="ml-5 list-disc">
         <li>Data dicatat driver di <Menu>Logistik › Trip Saya</Menu> dan pengantar di <Menu>Logistik › Antar Sendiri</Menu>. Bila cara bayar salah, dikoreksi di sana (bukan di Back Office); bila uangnya sudah diterima, tekan Batalkan nota ini dulu.</li>
         <li>Sesudah Terima: piutang nota lunas (Laporan › Piutang dan Riwayat Pelunasan, pelunasan bertanda &quot;Uang Driver UD-…&quot;), uang masuk saldo Tempat Uang di Finance, dan seperti setoran cabang pemilik nota uangnya otomatis membayar utang antar cabang. Setoran vs Untung ikut mencatat kurang serah.</li>
+        <li>Uang yang diserahkan ke toko tampil di <Menu>POS Kasir › Shift</Menu> toko itu, lalu masuk <Menu>Setoran › Menunggu Verifikasi</Menu> bersama setoran shift kasir yang menerimanya.</li>
         <li>Transfer yang diterima di sini masuk antrean <Menu>Setoran › Non-tunai</Menu> dan Dana Belum Cair sampai dicek rekeningnya.</li>
         <li>Di HRIS, <Menu>Logistik › Laporan</Menu> membaca penerimaan di tab ini untuk kolom Sudah diterima Finance / Belum diterima Finance.</li>
         <li>Pelunasan dari Uang Driver tidak bisa dibatalkan satu per satu di halaman pelanggan; batalkan lewat tab ini.</li>

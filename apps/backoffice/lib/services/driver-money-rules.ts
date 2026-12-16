@@ -238,22 +238,146 @@ export function planCashReceipt(
   return { lines, expected: lines.reduce((a, l) => a + l.paid, 0), holds }
 }
 
-/**
- * Uang yang benar-benar diterima dibagi ke baris: kurang serah dibebankan dari baris terakhir ke depan, sehingga
- * nota-nota awal tetap utuh. Hasil `cash` per baris (≤ paid); jumlahnya = received.
- */
-export function allocateReceived(paid: number[], received: number): number[] {
-  const total = paid.reduce((a, b) => a + b, 0)
-  if (!Number.isInteger(received) || received < 0) throw new Error('Uang diterima harus rupiah bulat ≥ 0')
-  if (received > total) throw new Error('Uang diterima tidak boleh melebihi uang yang dibawa driver')
-  let short = total - received
-  const cash = [...paid]
-  for (let i = cash.length - 1; i >= 0 && short > 0; i--) {
-    const cut = Math.min(cash[i], short)
-    cash[i] -= cut
-    short -= cut
+// ── Terima tunai per nota (spec 2026-12-16-uang-driver-per-nota) ─────────────
+
+/** Nota dari satu cara bayar tunai yang uangnya belum diterima. */
+export type OpenCashNote = {
+  transactionId: number
+  trxNumber: string
+  branchId: number | null
+  branchName: string | null
+  bill: number
+  debtId: number | null
+  /** Sisa piutang nota di kasir sekarang. */
+  remaining: number
+  /** Bagian nota ini bila uang toko dibagi urut nota (nota paling atas dulu). Bisa 0 untuk titipan. */
+  suggested: number
+  /** Paling banyak yang boleh dibayarkan ke nota ini dari sisa uang toko. */
+  max: number
+  /** Alasan ditahan; null = boleh diterima. */
+  hold: string | null
+}
+
+export type OpenCashPayment = {
+  /** Uang toko yang belum diterima. */
+  left: number
+  /** Masalah seluruh cara bayar (nota tidak tercatat, uang melebihi tagihan). */
+  hold: string | null
+  notes: OpenCashNote[]
+}
+
+type CashPaymentInput = { paymentId: number; store: string; received: number; notes: DriverMoneyNote[] }
+export type ReceivedNote = { transactionId: number; paid: number }
+
+/** Sisa uang satu toko dan nota-nota yang belum diterima, dengan bagian bawaan urut nota. */
+export function openCashPayment(p: CashPaymentInput, received: ReceivedNote[], debts: Map<number, DebtNow>): OpenCashPayment {
+  const left = p.received - received.reduce((a, r) => a + r.paid, 0)
+  const open = p.notes.filter((n) => !received.some((r) => r.transactionId === n.transactionId))
+  let rest = left
+  const notes = open.map((n): OpenCashNote => {
+    const suggested = Math.max(0, Math.min(n.bill, rest))
+    rest -= suggested
+    const debt = debts.get(n.transactionId) ?? null
+    const branchId = debt?.branchId ?? n.branchId
+    const base = {
+      transactionId: n.transactionId, trxNumber: n.number, branchId, branchName: n.branchName, bill: n.bill, debtId: debt?.debtId ?? null,
+      remaining: debt?.remaining ?? 0,
+      suggested, max: Math.max(0, Math.min(n.bill, left)),
+    }
+    if (!debt || debt.status === 'VOIDED') return { ...base, hold: `Nota ${n.number} (${p.store}): piutangnya tidak ada / dibatalkan di kasir.` }
+    if (debt.remaining < suggested || debt.remaining <= 0) {
+      return {
+        ...base,
+        hold: `Nota ${n.number} (${p.store}): sisa piutang di kasir ${rp(debt.remaining)}, kurang dari ${rp(suggested || n.bill)} yang dibayar toko — `
+          + 'kemungkinan sudah dilunasi di kasir. Cek pelunasannya; batalkan yang dobel, lalu muat ulang.',
+      }
+    }
+    if (branchId == null) return { ...base, hold: `Nota ${n.number} (${p.store}): cabang nota tidak diketahui.` }
+    return { ...base, max: Math.min(base.max, debt.remaining), hold: null }
+  })
+  const hold = left <= 0 ? null
+    : p.notes.length === 0 ? `${p.store}: nota tidak tercatat di trip — uang ${rp(left)} tidak bisa dipasangkan ke piutang.`
+      : rest > 0 ? `${p.store}: uang ${rp(p.received)} melebihi tagihan nota-notanya (lebih ${rp(rest)}).`
+        : null
+  return { left, hold, notes }
+}
+
+/** Pilihan Finance untuk satu nota: `paid` = bagian nota dari uang toko, `cash` = uang yang benar-benar dihitung. */
+export type CashNoteChoice = { paymentId: number; transactionId: number; paid: number; cash: number }
+export type CashReceiptLine = CashPlanLine & { cash: number }
+
+/** Periksa pilihan nota terhadap keadaan sekarang. Melempar Error berisi pesan untuk Finance. */
+export function planNoteReceipt(payments: { paymentId: number; store: string; open: OpenCashPayment }[], choices: CashNoteChoice[]): CashReceiptLine[] {
+  if (!choices.length) throw new Error('Pilih minimal satu nota')
+  const seen = new Set<string>()
+  const lines = choices.map((c): CashReceiptLine => {
+    const key = `${c.paymentId}-${c.transactionId}`
+    if (seen.has(key)) throw new Error('Nota yang sama dipilih dua kali')
+    seen.add(key)
+    const payment = payments.find((p) => p.paymentId === c.paymentId)
+    const note = payment?.open.notes.find((n) => n.transactionId === c.transactionId)
+    if (!payment || !note) throw new Error('Nota ini sudah diterima atau berubah — muat ulang')
+    const hold = payment.open.hold ?? note.hold
+    if (hold) throw new Error(`Belum bisa diterima: ${hold}`)
+    if (!Number.isInteger(c.paid) || c.paid <= 0) throw new Error(`Bagian nota ${note.trxNumber} harus rupiah bulat lebih dari 0`)
+    if (c.paid > note.max) throw new Error(`Bagian nota ${note.trxNumber} paling banyak ${rp(note.max)}`)
+    if (!Number.isInteger(c.cash) || c.cash < 0) throw new Error('Uang diterima harus rupiah bulat ≥ 0')
+    if (c.cash > c.paid) throw new Error(`Uang diterima untuk nota ${note.trxNumber} melebihi uang yang dibawa driver (${rp(c.paid)})`)
+    return {
+      paymentId: c.paymentId, store: payment.store, transactionId: c.transactionId, trxNumber: note.trxNumber,
+      debtId: note.debtId!, branchId: note.branchId!, paid: c.paid, cash: c.cash,
+    }
+  })
+  for (const p of payments) {
+    const own = lines.filter((l) => l.paymentId === p.paymentId)
+    if (!own.length) continue
+    const rest = p.open.left - own.reduce((a, l) => a + l.paid, 0)
+    if (rest < 0) throw new Error(`${p.store}: bagian nota-nota melebihi uang toko yang tersisa (${rp(p.open.left)})`)
+    // Sisa uang toko harus masih punya tempat di nota yang belum diterima, supaya tidak menggantung selamanya.
+    const room = p.open.notes.filter((n) => !own.some((l) => l.transactionId === n.transactionId)).reduce((a, n) => a + n.bill, 0)
+    if (rest > room) throw new Error(`${p.store}: sisa ${rp(rest)} tidak punya nota lagi. Naikkan bagian nota yang dipilih.`)
   }
-  return cash
+  // Satu nota boleh muncul di dua kunjungan: jumlahnya tetap tidak boleh melebihi sisa piutang.
+  const perDebt = new Map<number, number>()
+  for (const l of lines) perDebt.set(l.debtId, (perDebt.get(l.debtId) ?? 0) + l.paid)
+  for (const [debtId, total] of perDebt) {
+    const note = payments.flatMap((p) => p.open.notes).find((n) => n.debtId === debtId)!
+    if (total > note.remaining) throw new Error(`Nota ${note.trxNumber} dibayar ${rp(total)}, melebihi sisa piutangnya ${rp(note.remaining)}`)
+  }
+  return lines
+}
+
+// ── Serah ke cabang ──────────────────────────────────────────────────────────
+
+export type HandoverReportKind = 'NOT_RECEIVED' | 'AMOUNT_MISMATCH'
+export const HANDOVER_REPORT_LABEL: Record<HandoverReportKind, string> = {
+  NOT_RECEIVED: 'Belum terima',
+  AMOUNT_MISMATCH: 'Jumlah tidak cocok',
+}
+export const HANDOVER_NOTE_MIN = 5
+export const HANDOVER_NOTE_MAX = 200
+
+/** Uang driver yang diserahkan Finance ke cabang dan belum diterima kasir. */
+export type PendingHandover = {
+  id: number
+  receiptNumber: string
+  amount: number
+  carrierName: string | null
+  handedByName: string | null
+  handedAt: string
+  financeNote: string | null
+  notes: { trxNumber: string; store: string; cash: number }[]
+  /** Laporan terakhir di shift yang sedang diperiksa; null = belum dijawab di shift ini. */
+  report: { kind: HandoverReportKind; note: string; byName: string | null; at: string } | null
+}
+
+export const unansweredHandovers = (list: PendingHandover[]) => list.filter((h) => h.report == null)
+
+/** Baris catatan settlement untuk serahan yang dilaporkan belum diterima. */
+export function handoverSettlementNote(list: PendingHandover[]): string | null {
+  const rows = list.filter((h) => h.report != null)
+    .map((h) => `- ${h.receiptNumber} ${rp(h.amount)}: ${HANDOVER_REPORT_LABEL[h.report!.kind]} — ${h.report!.note}`)
+  return rows.length ? `Uang driver dari Finance yang belum diterima:\n${rows.join('\n')}` : null
 }
 
 export function driverMoneyReceiptPrefix(date: string): string {

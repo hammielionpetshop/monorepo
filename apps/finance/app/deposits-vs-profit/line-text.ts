@@ -44,11 +44,11 @@ export const ORIGIN: Record<BridgeLineKey, { meaning: string; origin: string }> 
     origin: 'tutup shift (kas nyata − kas seharusnya), Setoran tunai terverifikasi bulan ini (diterima − kas shift), verifikasi non-tunai bulan ini (diterima − angka sistem).',
   },
   'cash-undeposited': {
-    meaning: 'tunai shift yang ditutup bulan ini tetapi belum menjadi setoran terverifikasi bulan ini: belum disetor, setorannya menunggu verifikasi, disetor bulan depan, atau diverifikasi cara lama.',
-    origin: 'shift Tutup/Tutup Paksa bulan ini (kas sama dengan Back Office › Setoran) yang tidak masuk setoran tunai terverifikasi bertanggal bulan ini.',
+    meaning: 'tunai shift yang ditutup bulan ini tetapi belum menjadi setoran terverifikasi bulan ini: belum disetor, setorannya menunggu verifikasi, disetor bulan depan, atau diverifikasi cara lama. Termasuk uang driver yang diserahkan Finance ke toko tetapi belum diterima kasirnya sampai akhir bulan.',
+    origin: 'shift Tutup/Tutup Paksa bulan ini (kas sama dengan Back Office › Setoran) yang tidak masuk setoran tunai terverifikasi bertanggal bulan ini, dan Back Office › Setoran › Uang Driver (Menunggu diterima kasir).',
   },
   'cash-prior': {
-    meaning: 'tunai shift bulan lalu yang baru disetor bulan ini: masuk setoran bulan ini, padahal penjualannya ada di laba bulan lalu.',
+    meaning: 'tunai shift bulan lalu yang baru disetor bulan ini: masuk setoran bulan ini, padahal penjualannya ada di laba bulan lalu. Termasuk uang driver yang diserahkan Finance bulan lalu dan baru diterima kasir bulan ini.',
     origin: 'shift yang ditutup sebelum bulan ini di dalam setoran tunai terverifikasi bertanggal bulan ini.',
   },
   'noncash-pending': {
