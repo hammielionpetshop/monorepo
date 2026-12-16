@@ -1,4 +1,4 @@
-<!-- tayang: 2026-12-16 18:00 -->
+<!-- tayang: 2026-12-16 15:52 -->
 ### Added
 - Trip Saya › Terkirim: pertanyaan baru "Toko titip bayar nota lama?". Driver mencatat uang tunai untuk nota lama terpisah dari nota yang diantar, apa pun cara bayarnya (tunai, transfer, sebagian, atau tempo).
 - Kurang Serah Uang Driver: titipan toko yang kurang saat diterima Finance ikut tampil dan bisa ditindaklanjuti.
