@@ -687,6 +687,13 @@
       "when": 1797500006000,
       "tag": "0097_driver_money_marks",
       "breakpoints": true
+    },
+    {
+      "idx": 98,
+      "version": "7",
+      "when": 1797500007000,
+      "tag": "0098_driver_store_deposits",
+      "breakpoints": true
     }
   ]
 }

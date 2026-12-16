@@ -7,11 +7,11 @@ import { reasonProblem, wibClock, wibDate, type IsoDate } from '../rules/trip';
 import { FORBIDDEN, fail, peopleNames } from './data';
 import { kasirRecordHints } from './kasir-records';
 
-// Titipan toko (A1, spec docs/work/specs/2026-11-08-titipan-toko-design.md §11 Tahap 3b). logistics.store_deposits hanya
-// mencatat uang titipan yang dibawa awak (IN) dan pemeriksaannya di Terima Uang. Bukunya Deposit Pelanggan kasir (owner
-// 2026-12-09, AGENTS.md "Tanpa data ganda HRIS–POS"): titipan yang sudah diperiksa dicatat Finance sebagai Isi Deposit di BO,
-// saldo / pakai / kembalikan ada di BO; HRIS hanya membaca logistics.pos_customer_deposits. Baris USE / REFUND = data lama
-// sebelum Tahap 3b (tidak dibuat lagi; yang belum dicatat tetap bisa dicatat atau dibatalkan).
+// Titipan toko (A1, spec docs/work/specs/2026-11-08-titipan-toko-design.md; Uang driver Tahap 2, spec
+// docs/work/specs/2026-12-16-kunci-piutang-lewat-driver-design.md). logistics.store_deposits hanya mencatat uang yang dititip toko ke
+// awak (IN). Sejak Tahap 2 uangnya diterima Finance di Back Office › Setoran › Uang Driver (nota lama dulu, sisa Deposit Pelanggan);
+// HRIS hanya membaca hasilnya (pos_store_deposit_receipts, pos_driver_money_closures). Baris yang sudah diperiksa di HRIS sebelum
+// Tahap 2 tetap diselesaikan lewat Perlu dicatat di kasir. Baris USE / REFUND = data lama sebelum Tahap 3b.
 
 const DO = 'logistics.money_check.do';
 const ids = (values: number[]) => sql.join((values.length ? values : [-1]).map((v) => sql`${v}`), sql`, `);
@@ -22,22 +22,26 @@ type Row = typeof storeDeposits.$inferSelect;
 const IN_TO_RECORD = and(eq(storeDeposits.kind, 'IN'), isNotNull(storeDeposits.checkedAt), gt(storeDeposits.actualAmount, 0), isNull(storeDeposits.recordedAt));
 const USE_TO_RECORD = and(eq(storeDeposits.kind, 'USE'), isNull(storeDeposits.voidedAt), isNull(storeDeposits.recordedAt));
 
-/** Periksa uang titipan (Finance, Terima Uang): Cocok = dilaporkan; selain itu catatan wajib. Trip harus sudah Menuju Garasi. */
-export async function checkDeposit(actor: Actor | null, id: number, input: { actual?: number | null; note?: string | null }): Promise<ServiceResult> {
-  if (!actor || !can(actor, DO)) return fail(403, FORBIDDEN);
-  const actual = input.actual;
-  if (actual == null || !Number.isInteger(actual) || actual < 0) return fail(400, 'Isi uang titipan yang diterima (rupiah).');
-  const note = (input.note ?? '').replace(/\s+/g, ' ').trim().slice(0, 300) || null;
-  const [row] = await db.select().from(storeDeposits).where(eq(storeDeposits.id, id)).limit(1);
-  if (!row || row.kind !== 'IN') return fail(404, 'Titipan tidak ditemukan.');
-  if (actual !== row.amount && (!note || note.length < 5)) return fail(400, 'Uang tidak sama dengan laporan: tulis catatan paling sedikit 5 huruf.');
-  const [trip] = await db.execute<{ ready: boolean }>(sql`
-    select (heading_home_at is not null or status <> 'RUNNING') as ready from logistics.trips where id = ${row.tripId}`);
-  if (!trip?.ready) return fail(409, 'Trip belum Menuju Garasi. Titipan diperiksa sesudah uangnya diserahkan.');
-  const [done] = await db.update(storeDeposits).set({ actualAmount: actual, checkNote: note, checkedByAccountId: actor.accountId, checkedAt: new Date() })
-    .where(and(eq(storeDeposits.id, id), isNull(storeDeposits.checkedAt))).returning({ id: storeDeposits.id });
-  return done ? { ok: true, data: undefined } : fail(409, 'Titipan ini sudah diperiksa.');
+type Outcome = { received: { number: string; expected: number; actual: number } | null; closed: boolean };
+
+/** Titipan yang sudah diterima atau ditutup Finance di Back Office (Uang Driver), per id titipan. */
+async function boOutcomes(): Promise<Map<number, Outcome>> {
+  const [receipts, closures] = await Promise.all([
+    db.execute<{ deposit_id: number; receipt_number: string; expected_amount: number; received_amount: number }>(sql`
+      select deposit_id, receipt_number, expected_amount, received_amount from logistics.pos_store_deposit_receipts`),
+    db.execute<{ payment_id: number }>(sql`select payment_id from logistics.pos_driver_money_closures where source = 'DEPOSIT'`),
+  ]);
+  return new Map<number, Outcome>([
+    ...closures.map((c) => [Number(c.payment_id), { received: null, closed: true }] as const),
+    ...receipts.map((r) => [Number(r.deposit_id), {
+      received: { number: r.receipt_number, expected: Number(r.expected_amount), actual: Number(r.received_amount) }, closed: false,
+    }] as const),
+  ]);
 }
+
+const NO_OUTCOME: Outcome = { received: null, closed: false };
+/** Menunggu diterima Finance di Back Office: belum diterima, belum ditutup, dan tidak diperiksa lewat cara lama. */
+const isWaiting = (r: Row, o: Outcome) => r.kind === 'IN' && !r.checkedAt && !o.received && !o.closed;
 
 /** Data lama: batalkan pemakaian (belum dicatat di kasir) atau pengembalian; alasan wajib. Titipan masuk tidak dibatalkan. */
 export async function voidDeposit(actor: Actor | null, id: number, reason: string): Promise<ServiceResult> {
@@ -68,6 +72,8 @@ export type DepositEntryView = {
   id: number; kind: DepositKind; label: string; amount: number; actual: number | null; checked: boolean; note: string | null; checkNote: string | null;
   trxNumber: string | null; tripId: number | null; tripNumber: string | null; by: string; on: IsoDate; at: string;
   recorded: { ref: string; on: IsoDate; auto: boolean } | null; voided: { reason: string } | null;
+  /** Diterima / ditutup Finance di Back Office › Uang Driver. */
+  received: Outcome['received']; closed: boolean;
 };
 /** Saldo Deposit Pelanggan kasir per cabang (baca saja). */
 export type KasirDepositBalance = { branchId: number; branch: string; balance: number };
@@ -77,11 +83,12 @@ export type DepositStoreView = {
 
 async function entryViews(rows: Row[]) {
   const tripIds = [...new Set(rows.map((r) => r.tripId).filter((id): id is number => id != null))];
-  const [tripRows, accounts, names] = await Promise.all([
+  const [tripRows, accounts, names, outcomes] = await Promise.all([
     tripIds.length ? db.execute<{ id: number; number: string }>(sql`select id, number from logistics.trips where id in (${ids(tripIds)})`) : [],
     db.execute<{ account_id: number; name: string }>(sql`
       select l.account_id, e.name from auth.account_links l join hris.employees e on e.id = l.local_user_id where l.app_code = 'hris'`),
     peopleNames(),
+    boOutcomes(),
   ]);
   const tripOf = new Map(tripRows.map((t) => [Number(t.id), t.number]));
   const accountName = new Map(accounts.map((a) => [Number(a.account_id), a.name]));
@@ -93,20 +100,22 @@ async function entryViews(rows: Row[]) {
     on: wibDate(r.createdAt), at: wibClock(r.createdAt),
     recorded: r.recordedAt ? { ref: r.recordedRef ?? '-', on: wibDate(r.recordedAt), auto: r.recordedAuto } : null,
     voided: r.voidedAt ? { reason: r.voidReason ?? '-' } : null,
+    ...(outcomes.get(r.id) ?? NO_OUTCOME),
   });
 }
 
-/** Halaman Titipan Toko: toko yang pernah menitip, saldo Deposit Pelanggan kasir per cabang, menunggu diperiksa / dicatat. */
+/** Halaman Titipan Toko: toko yang pernah menitip, saldo Deposit Pelanggan kasir per cabang, menunggu diterima / dicatat. */
 export async function depositsScreen(actor: Actor | null) {
   if (!actor || !canSee(actor)) return null;
   const rows = await db.select().from(storeDeposits).orderBy(desc(storeDeposits.id)).limit(2000);
   const customerIds = [...new Set(rows.map((r) => r.customerId))];
-  const [customers, balances, view] = await Promise.all([
+  const [customers, balances, view, outcomes] = await Promise.all([
     customerIds.length ? db.execute<{ id: number; name: string }>(sql`select id, name from logistics.pos_customers where id in (${ids(customerIds)})`) : [],
     customerIds.length ? db.execute<{ customer_id: number; branch_id: number; branch_name: string; balance: number }>(sql`
       select customer_id, branch_id, max(branch_name) as branch_name, sum(amount)::int as balance from logistics.pos_customer_deposits
       where not voided and customer_id in (${ids(customerIds)}) group by customer_id, branch_id having sum(amount) <> 0 order by 3`) : [],
     entryViews(rows),
+    boOutcomes(),
   ]);
   const nameOf = new Map(customers.map((c) => [Number(c.id), c.name]));
   const stores: DepositStoreView[] = customerIds.map((customerId) => {
@@ -115,32 +124,12 @@ export async function depositsScreen(actor: Actor | null) {
       customerId, store: nameOf.get(customerId) ?? `Pelanggan #${customerId}`,
       kasir: balances.filter((b) => Number(b.customer_id) === customerId)
         .map((b) => ({ branchId: Number(b.branch_id), branch: b.branch_name, balance: Number(b.balance) })),
-      waitingCheck: mine.filter((r) => r.kind === 'IN' && !r.checkedAt).reduce((s, r) => s + r.amount, 0),
+      waitingCheck: mine.filter((r) => isWaiting(r, outcomes.get(r.id) ?? NO_OUTCOME)).reduce((s, r) => s + r.amount, 0),
       waitingRecord: mine.filter((r) => r.kind === 'IN' && r.checkedAt && (r.actualAmount ?? 0) > 0 && !r.recordedAt).reduce((s, r) => s + (r.actualAmount ?? 0), 0),
       entries: mine.map(view),
     };
   }).sort((a, b) => b.waitingCheck + b.waitingRecord - (a.waitingCheck + a.waitingRecord) || a.store.localeCompare(b.store));
   return { stores, canAct: can(actor, DO) };
-}
-
-export type PendingDepositView = DepositEntryView & { customerId: number; store: string; ready: boolean };
-
-/** Titipan menunggu diperiksa (Terima Uang): `ready` = trip sudah Menuju Garasi / selesai. */
-export async function pendingDeposits(actor: Actor | null): Promise<{ rows: PendingDepositView[]; canCheck: boolean } | null> {
-  if (!actor || !canSee(actor)) return null;
-  const rows = await db.select().from(storeDeposits).where(and(eq(storeDeposits.kind, 'IN'), isNull(storeDeposits.checkedAt))).orderBy(storeDeposits.id);
-  if (!rows.length) return { rows: [], canCheck: can(actor, DO) };
-  const [view, customers, ready] = await Promise.all([
-    entryViews(rows),
-    db.execute<{ id: number; name: string }>(sql`select id, name from logistics.pos_customers where id in (${ids([...new Set(rows.map((r) => r.customerId))])})`),
-    db.execute<{ id: number }>(sql`select id from logistics.trips where id in (${ids(rows.map((r) => r.tripId!))}) and (heading_home_at is not null or status <> 'RUNNING')`),
-  ]);
-  const nameOf = new Map(customers.map((c) => [Number(c.id), c.name]));
-  const readySet = new Set(ready.map((t) => Number(t.id)));
-  return {
-    rows: rows.map((r) => ({ ...view(r), customerId: r.customerId, store: nameOf.get(r.customerId) ?? '-', ready: readySet.has(r.tripId!) })),
-    canCheck: can(actor, DO),
-  };
 }
 
 export type DepositUseView = DepositEntryView & { customerId: number; store: string; hint: string | null };
@@ -171,20 +160,14 @@ export async function depositsToRecord(actor: Actor | null): Promise<{ waiting: 
   return { waiting: waiting.map(map), done: done.map(map) };
 }
 
-/** Angka Beranda Finance: titipan menunggu diperiksa + titipan / pemakaian lama belum dicatat di kasir. */
+/** Angka Beranda Finance: titipan menunggu diterima di Back Office + titipan / pemakaian lama belum dicatat di kasir. */
 export async function depositAttention(actor: Actor | null): Promise<{ toCheck: number; toRecord: number }> {
   if (!actor || !can(actor, DO)) return { toCheck: 0, toRecord: 0 };
   const [row] = await db.execute<{ to_check: number; to_record: number }>(sql`
-    select count(*) filter (where kind = 'IN' and checked_at is null)::int as to_check,
+    select count(*) filter (where kind = 'IN' and checked_at is null
+        and not exists (select 1 from logistics.pos_store_deposit_receipts b where b.deposit_id = d.id)
+        and not exists (select 1 from logistics.pos_driver_money_closures c where c.source = 'DEPOSIT' and c.payment_id = d.id))::int as to_check,
       count(*) filter (where recorded_at is null and ((kind = 'USE' and voided_at is null) or (kind = 'IN' and checked_at is not null and actual_amount > 0)))::int as to_record
-    from logistics.store_deposits`);
+    from logistics.store_deposits d`);
   return { toCheck: Number(row?.to_check ?? 0), toRecord: Number(row?.to_record ?? 0) };
-}
-
-/** Titipan yang dicatat bersama Terkirim kunjungan ini (ringkasan kartu kunjungan). */
-export async function visitDeposits(visitIds: number[]): Promise<Map<number, number>> {
-  if (!visitIds.length) return new Map();
-  const rows = await db.select({ visitId: storeDeposits.visitId, amount: storeDeposits.amount }).from(storeDeposits)
-    .where(and(eq(storeDeposits.kind, 'IN'), inArray(storeDeposits.visitId, visitIds)));
-  return new Map(rows.map((r) => [r.visitId!, r.amount]));
 }

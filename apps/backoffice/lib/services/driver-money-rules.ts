@@ -370,7 +370,8 @@ export function openCashPayment(p: CashPaymentInput, received: ReceivedNote[], d
 
 /** Pilihan Finance untuk satu nota: `paid` = bagian nota dari uang toko, `cash` = uang yang benar-benar dihitung. */
 export type CashNoteChoice = { paymentId: number; transactionId: number; paid: number; cash: number }
-export type CashReceiptLine = CashPlanLine & { cash: number }
+/** `transactionId` kosong hanya untuk piutang manual yang dibayar titipan toko. */
+export type CashReceiptLine = Omit<CashPlanLine, 'transactionId'> & { transactionId: number | null; cash: number }
 
 /** Periksa pilihan nota terhadap keadaan sekarang. Melempar Error berisi pesan untuk Finance. */
 export function planNoteReceipt(payments: { paymentId: number; store: string; open: OpenCashPayment }[], choices: CashNoteChoice[]): CashReceiptLine[] {
@@ -463,7 +464,7 @@ export function splitDriverAnswer(hits: DriverMoneyHit[], payments: { debtId: nu
   return out
 }
 
-export type DriverMoneyMarkKind = 'DIRECT_CUSTOMER' | 'DIRECT_DRIVER' | 'SAME' | 'OTHER' | 'NOT_ARRIVED' | 'TO_TRANSFER' | 'TO_CASH' | 'TO_OLD_NOTE'
+export type DriverMoneyMarkKind = 'DIRECT_CUSTOMER' | 'DIRECT_DRIVER' | 'SAME' | 'OTHER' | 'NOT_ARRIVED' | 'TO_TRANSFER' | 'TO_CASH' | 'TO_OLD_NOTE' | 'DEPOSIT_WRONG'
 export const DRIVER_MONEY_MARK_LABEL: Record<DriverMoneyMarkKind, string> = {
   DIRECT_CUSTOMER: 'Kasir/BO: uang dari konsumen',
   DIRECT_DRIVER: 'Dibayar lewat kasir/BO, uangnya dari driver',
@@ -473,9 +474,10 @@ export const DRIVER_MONEY_MARK_LABEL: Record<DriverMoneyMarkKind, string> = {
   TO_TRANSFER: 'Ternyata transfer',
   TO_CASH: 'Ternyata tunai',
   TO_OLD_NOTE: 'Uangnya untuk nota lama',
+  DEPOSIT_WRONG: 'Titipan salah catat',
 }
 /** Yang dibatalkan langsung; yang membuat penerimaan (UD) batal lewat Batalkan penerimaannya. */
-export const CANCELLABLE_MARKS: readonly DriverMoneyMarkKind[] = ['DIRECT_DRIVER', 'SAME', 'OTHER', 'NOT_ARRIVED']
+export const CANCELLABLE_MARKS: readonly DriverMoneyMarkKind[] = ['DIRECT_DRIVER', 'SAME', 'OTHER', 'NOT_ARRIVED', 'DEPOSIT_WRONG']
 
 export const CORRECTION_REASON_MIN = 5
 
@@ -498,6 +500,27 @@ export function spreadCash<T extends { paid: number }>(lines: T[], cash: number)
     short -= cut
     return { ...l, cash: l.paid - cut }
   }).reverse()
+}
+
+// ── Titipan toko untuk nota lama (Tahap 2) ──────────────────────────────────
+
+/** Uang tunai yang dititip toko ke driver di luar tagihan nota yang diantar (logistics.store_deposits). */
+export type StoreDeposit = {
+  id: number; customerId: number; store: string; amount: number; recordedAt: string; days: number; red: boolean
+  tripId: number; tripNumber: string; tripDone: boolean; carrierName: string | null
+  /** Cabang nota yang diantar di kunjungan itu; tempat sisa uang menjadi Deposit Pelanggan. */
+  branches: { id: number; name: string }[]
+}
+
+type OpenNote = { trxNumber: string; branchId: number; remaining: number; carried: boolean }
+
+/** Deposit dan piutang tidak hidup bersamaan di satu cabang (keputusan owner 5 Des): sebab sisa titipan belum boleh jadi deposit. */
+export function depositLeftoverProblem(branchId: number, left: OpenNote[]): string | null {
+  const open = left.find((n) => n.branchId === branchId && n.remaining > 0)
+  if (!open) return null
+  return open.carried
+    ? `Nota ${open.trxNumber} masih menunggu uang yang dibawa driver. Terima nota itu dulu, baru titipan ini.`
+    : `Nota ${open.trxNumber} di cabang yang sama masih terbuka Rp${open.remaining.toLocaleString('id-ID')}. Lunasi nota itu dulu sebelum sisanya masuk deposit.`
 }
 
 // ── Serah ke cabang ──────────────────────────────────────────────────────────

@@ -1,7 +1,7 @@
 import { db, sql } from '@/lib/db'
 import {
-  DRIVER_MONEY_SETTINGS_KEY, applyClosures, parseDriverMoneySettings,
-  type DebtNow, type DriverMoneyClosure, type DriverMoneyRow, type DriverMoneySettings, type ReceivedNote,
+  DRIVER_MONEY_RED_DAYS, DRIVER_MONEY_SETTINGS_KEY, applyClosures, parseDriverMoneySettings,
+  type DebtNow, type DriverMoneyClosure, type DriverMoneyRow, type DriverMoneySettings, type ReceivedNote, type StoreDeposit,
 } from './driver-money-rules'
 
 // Pintu baca Uang Driver: catatan driver dari view logistics.bo_driver_money, piutang kasir, penerimaan yang berlaku, dan bagian
@@ -146,4 +146,34 @@ export async function receiptOfNote(executor: Executor, source: string, paymentI
     WHERE l.source = ${source} AND l.payment_id = ${paymentId} AND l.released_at IS NULL AND r.status = 'ACTIVE' AND NOT l.is_correction
       AND (l.transaction_id = ${transactionId} OR r.kind = 'TRANSFER') LIMIT 1`)) as Record<string, unknown>[]
   return row ? String(row.receipt_number) : null
+}
+
+/**
+ * Titipan toko yang belum diterima dan belum ditutup. Tidak dibatasi tanggal mulai Uang Driver: sejak Tahap 2 ini satu-satunya pintu
+ * penerimaannya. Di dalam transaksi, panggil sesudah titipannya dikunci (`store_deposit:<id>`).
+ */
+export async function openStoreDeposits(
+  executor: Executor, filter: { branchId?: number | null; customerId?: number; depositId?: number },
+): Promise<(StoreDeposit & { carrierEmployeeId: number | null })[]> {
+  const rows = (await executor.execute(sql`
+    SELECT d.deposit_id, d.customer_id, d.store, d.amount, d.recorded_at, d.trip_id, d.trip_number, d.trip_done, d.carrier_employee_id, e.name AS carrier_name,
+      COALESCE((SELECT json_agg(json_build_object('id', b.id, 'name', b.name) ORDER BY b.name) FROM petshop.branches b WHERE b.id = ANY(d.branch_ids)), '[]'::json) AS branches
+    FROM logistics.bo_store_deposits d
+    LEFT JOIN hris.employees e ON e.id = d.carrier_employee_id
+    WHERE NOT EXISTS (SELECT 1 FROM petshop.driver_money_receipts r WHERE r.source = 'DEPOSIT' AND r.payment_id = d.deposit_id AND r.status = 'ACTIVE')
+      AND NOT EXISTS (SELECT 1 FROM petshop.driver_money_active_marks m WHERE m.source = 'DEPOSIT' AND m.payment_id = d.deposit_id)
+      ${filter.branchId == null ? sql`` : sql`AND ${filter.branchId} = ANY(d.branch_ids)`}
+      ${filter.customerId == null ? sql`` : sql`AND d.customer_id = ${filter.customerId}`}
+      ${filter.depositId == null ? sql`` : sql`AND d.deposit_id = ${filter.depositId}`}
+    ORDER BY d.recorded_at`)) as Record<string, unknown>[]
+  return rows.map((r) => {
+    const recordedAt = new Date(r.recorded_at as string).toISOString()
+    const days = Math.max(0, Math.floor((Date.now() - Date.parse(recordedAt)) / 86_400_000))
+    return {
+      id: Number(r.deposit_id), customerId: Number(r.customer_id), store: String(r.store), amount: Number(r.amount), recordedAt, days,
+      red: days > DRIVER_MONEY_RED_DAYS, tripId: Number(r.trip_id), tripNumber: String(r.trip_number), tripDone: Boolean(r.trip_done),
+      carrierName: (r.carrier_name as string | null) ?? null, carrierEmployeeId: r.carrier_employee_id == null ? null : Number(r.carrier_employee_id),
+      branches: (typeof r.branches === 'string' ? JSON.parse(r.branches) : r.branches) as StoreDeposit['branches'],
+    }
+  })
 }

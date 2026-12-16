@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  applyClosures, buildDriverMoneyTrips, driverMoneyStartProblem, oldestFirst, openCashPayment, parseDriverMoneySettings, planCashReceipt, planNoteReceipt,
+  applyClosures, buildDriverMoneyTrips, depositLeftoverProblem, driverMoneyStartProblem, oldestFirst, openCashPayment, parseDriverMoneySettings, planCashReceipt, planNoteReceipt,
   splitDriverAnswer, spreadCash, type DriverMoneyHit, type DriverMoneyRow,
 } from './driver-money-rules'
 
@@ -147,5 +147,15 @@ describe('tanya + tandai', () => {
   it('nota tertua dulu, sisanya deposit; kurang serah dipotong dari baris terakhir', () => {
     expect(oldestFirst(100, [{ debtId: 1, remaining: 60 }, { debtId: 2, remaining: 30 }])).toEqual({ lines: [{ debtId: 1, amount: 60 }, { debtId: 2, amount: 30 }], deposit: 10 })
     expect(spreadCash([{ paid: 60 }, { paid: 30 }], 50).map((l) => l.cash)).toEqual([50, 0])
+  })
+})
+
+describe('depositLeftoverProblem', () => {
+  const note = { trxNumber: 'TRX-1', branchId: 1, remaining: 5_000, carried: false }
+  it('sisa titipan boleh jadi deposit hanya bila cabang itu tidak punya nota terbuka', () => {
+    expect(depositLeftoverProblem(1, [])).toBeNull()
+    expect(depositLeftoverProblem(1, [{ ...note, remaining: 0 }, { ...note, branchId: 2 }])).toBeNull()
+    expect(depositLeftoverProblem(1, [note])).toMatch(/masih terbuka Rp5.000/)
+    expect(depositLeftoverProblem(1, [{ ...note, carried: true }])).toMatch(/Terima nota itu dulu/)
   })
 })

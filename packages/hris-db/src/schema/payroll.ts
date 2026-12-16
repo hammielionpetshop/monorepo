@@ -511,7 +511,7 @@ export const otherDeductions = hrisSchema.table(
   (t) => [
     index('other_deductions_employee_idx').on(t.employeeId),
     index('other_deductions_money_check_idx').on(t.moneyCheckSource, t.moneyCheckPaymentId).where(sql`${t.moneyCheckPaymentId} is not null`),
-    check('other_deductions_money_check_pair', sql`(${t.moneyCheckSource} is null) = (${t.moneyCheckPaymentId} is null) and (${t.moneyCheckSource} is null or ${t.moneyCheckSource} in ('TRUCK', 'SELF'))`),
+    check('other_deductions_money_check_pair', sql`(${t.moneyCheckSource} is null) = (${t.moneyCheckPaymentId} is null) and (${t.moneyCheckSource} is null or ${t.moneyCheckSource} in ('TRUCK', 'SELF', 'DEPOSIT'))`),
     check('other_deductions_write_off_complete', sql`(${t.writtenOffAt} is null) = (${t.writeOffReason} is null)`),
     uniqueIndex('other_deductions_request_unique').on(t.requestId).where(sql`${t.requestId} is not null`),
     check('other_deductions_amount_positive', sql`${t.amount} > 0`),
@@ -544,7 +544,7 @@ export const shortHandoverSettlements = hrisSchema.table(
   (t) => [
     index('short_handover_settlements_payment_idx').on(t.source, t.paymentId),
     uniqueIndex('short_handover_settlements_waived_current').on(t.source, t.paymentId).where(sql`${t.kind} = 'WAIVED' and ${t.voidedAt} is null`),
-    check('short_handover_settlements_source', sql`${t.source} in ('TRUCK', 'SELF')`),
+    check('short_handover_settlements_source', sql`${t.source} in ('TRUCK', 'SELF', 'DEPOSIT')`),
     check('short_handover_settlements_kind', sql`(${t.kind} = 'CASH_REPLACED' and ${t.amount} > 0) or (${t.kind} = 'WAIVED' and ${t.amount} is null)`),
     check('short_handover_settlements_note_not_blank', sql`btrim(${t.note}) <> ''`),
     check('short_handover_settlements_void_complete', sql`(${t.voidedAt} is null) = (${t.voidReason} is null)`),

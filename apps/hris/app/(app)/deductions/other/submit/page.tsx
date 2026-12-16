@@ -9,9 +9,9 @@ export const dynamic = 'force-dynamic';
 export default async function OtherDeductionFormPage({ searchParams }: { searchParams: Promise<{ 'kurang-serah'?: string }> }) {
   const actor = await requirePageAnyAction(['other_deduction.propose', 'deduction.approve']);
   if (!actor) return <NoAccess />;
-  const match = /^(TRUCK|SELF)-(\d+)$/.exec((await searchParams)['kurang-serah'] ?? '');
+  const match = /^(TRUCK|SELF|DEPOSIT)-(\d+)$/.exec((await searchParams)['kurang-serah'] ?? '');
   if (match) {
-    const data = await shortDeductionFormScreen(actor, { source: match[1] as 'TRUCK' | 'SELF', paymentId: Number(match[2]) });
+    const data = await shortDeductionFormScreen(actor, { source: match[1] as 'TRUCK' | 'SELF' | 'DEPOSIT', paymentId: Number(match[2]) });
     if (!data) return <NoAccess />;
     return (
       <>

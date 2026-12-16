@@ -5,6 +5,8 @@ import Link from 'next/link'
 import { ArrowLeft, ChevronLeft, HandCoins, Loader2, Search } from 'lucide-react'
 import { formatRupiahInput, parseRupiahInput } from '@/lib/number-input'
 import { useDriverMoneyQuestion } from '@/components/driver-money-question'
+import { DriverDepositNotice } from '@/components/driver-deposit-notice'
+import { PosDebtGuide } from '@/components/debt-payment-guide'
 import { NewBadge } from '@/components/ui/new-badge'
 import type {
   PayAtPosResult,
@@ -205,6 +207,7 @@ export default function PiutangClient({ paymentMethods, hasOpenShift, initialCus
             Piutang &amp; Deposit Pelanggan <NewBadge feature="fitur/deposit-pelanggan" className="ml-1" />
           </h1>
           <p className="text-xs text-muted-foreground">Hanya cabang ini · cari nama untuk Isi Deposit pelanggan lain</p>
+          <div className="mt-2"><PosDebtGuide /></div>
           <div className="relative mt-2">
             <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
             <input
@@ -390,6 +393,8 @@ export default function PiutangClient({ paymentMethods, hasOpenShift, initialCus
                       ? 'Pembayaran dialokasikan ke nota paling lama lebih dulu. Uang lebih masuk deposit pelanggan.'
                       : 'Uang titipan pelanggan disimpan sebagai deposit cabang ini dan otomatis dipakai saat belanja dengan metode Hutang.'}
                   </p>
+
+                  <DriverDepositNotice customerId={detail.customer.id} />
 
                   {!hasOpenShift && (
                     <div className="rounded-md bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">

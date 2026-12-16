@@ -239,10 +239,11 @@ export async function cancelDriverMoneyMark(id: number, reason: string, actor: D
     }
     if (actor.branchScope !== 'ALL' && mark.branchId !== actor.branchId) throw new DepositError('Nota cabang lain — minta Finance pusat', 403)
     // Kunci yang sama dengan penerimaan dan pelunasan, supaya sisa catatan driver tidak berubah di tengah jalan.
-    await debtsOf(tx, [mark.transactionId], true)
+    if (mark.transactionId == null) await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`store_deposit:${mark.paymentId}`}))`)
+    else await debtsOf(tx, [mark.transactionId], true)
     const [active] = (await tx.execute(sql`SELECT id FROM petshop.driver_money_active_marks WHERE id = ${id}`)) as Record<string, unknown>[]
     if (!active) throw new DepositError('Catatan ini sudah dibatalkan — muat ulang', 409)
-    const receipt = await receiptOfNote(tx, mark.source, mark.paymentId, mark.transactionId)
+    const receipt = mark.transactionId == null ? null : await receiptOfNote(tx, mark.source, mark.paymentId, mark.transactionId)
     if (receipt) throw new DepositError(`Uang nota ini sudah diterima (${receipt}). Batalkan penerimaan itu dulu.`, 409)
     await tx.update(driverMoneyMarks).set({ voidedAt: new Date(), voidedBy: actor.userId, voidReason: cleanReason }).where(eq(driverMoneyMarks.id, id))
     await tx.insert(auditLogs).values({

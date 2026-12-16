@@ -34,10 +34,10 @@ export {
 export { VehicleRentalScreen } from './ui/vehicle-rental-screen';
 export { VehicleRentalPanel } from './ui/vehicle-rental-panel';
 export {
-  checkDeposit, depositAttention, depositsToRecord, depositsScreen, pendingDeposits, recordDeposit, voidDeposit,
+  depositAttention, depositsToRecord, depositsScreen, recordDeposit, voidDeposit,
   type DepositStoreView,
 } from './server/store-deposits';
-export { DepositChecks, DepositsToRecord, DepositsScreen } from './ui/deposits-ui';
+export { DepositsToRecord, DepositsScreen } from './ui/deposits-ui';
 export { droppedAttention, droppedToRecord, keepDroppedNote, moneyToRecord } from './server/to-record-kasir';
 export { KasirFollowups } from './ui/to-record-kasir';
 export {

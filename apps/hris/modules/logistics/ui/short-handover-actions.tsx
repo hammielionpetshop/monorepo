@@ -10,7 +10,7 @@ import { useToast } from '@/components/ui/toast';
 import { postJson } from '@/lib/post-json';
 import { rupiah } from '../rules/rates';
 
-type Target = { source: 'TRUCK' | 'SELF'; paymentId: number; store: string; left: number };
+type Target = { source: 'TRUCK' | 'SELF' | 'DEPOSIT'; paymentId: number; store: string; left: number };
 
 /** Sudah diganti tunai (Finance) / Tidak dipotong (Pemilik/GM) — spec B3 butir 4. */
 export function ShortSettleButton({ target, kind }: { target: Target; kind: 'CASH_REPLACED' | 'WAIVED' }) {

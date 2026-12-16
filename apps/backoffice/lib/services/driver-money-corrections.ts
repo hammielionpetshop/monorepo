@@ -1,4 +1,4 @@
-import { db, auditLogs, customerDepositEntries, driverMoneyMarks, driverMoneyReceiptLines, driverMoneyReceipts, sql } from '@/lib/db'
+import { db, auditLogs, driverMoneyMarks, driverMoneyReceipts, sql } from '@/lib/db'
 import { todayWibDate } from '../payment-date'
 import { lockCustomerDeposit } from './customer-deposit-service'
 import { DepositError } from './deposit-error'
@@ -6,8 +6,7 @@ import { CORRECTION_REASON_MIN, spreadCash, type CashReceiptLine, type DriverMon
 import { utcIso, type Executor } from './driver-money-source'
 import { findDriverMoneyHits, lockDriverNote, markBase, type LockedDriverNote, type NoteKey } from './driver-money-marks'
 import {
-  audit, cashMethodId, financePlace, handoverBranch, nextReceiptNumber, payCashLine, payTransferLine, postBranchCash, transferMethod,
-  type DriverMoneyActor,
+  audit, nextReceiptNumber, payTransferLine, receiveCashParts, transferMethod, type DepositPart, type DriverMoneyActor,
 } from './driver-money'
 
 // Koreksi Finance atas catatan driver (spec docs/work/specs/2026-12-16-kunci-piutang-lewat-driver-design.md §B dan §C). Catatan asli
@@ -113,58 +112,22 @@ export async function correctDriverNote(input: CorrectNoteInput, actor: DriverMo
   })
 }
 
-type DepositPart = { customerId: number; branchId: number; amount: number; cash: number }
-
-/** Penerimaan tunai koreksi: pelunasan per nota, sisa ke deposit, tujuan Tempat Uang Finance atau laci cabang pemilik nota. */
+/** Penerimaan tunai untuk satu nota yang dikoreksi, beserta penandanya. */
 async function receiveCash(
   tx: Tx, locked: LockedDriverNote,
   input: { kind: 'TO_CASH' | 'TO_OLD_NOTE'; lines: CashReceiptLine[]; deposit: DepositPart | null; moneyPlaceId: number | null; reason: string; label: string },
   actor: DriverMoneyActor,
 ) {
   const { payment, trip, note } = locked
-  const { deposit } = input
-  const targets = [
-    ...input.lines.map((l) => ({ branchId: l.branchId, trxNumber: l.trxNumber, paid: l.paid, cash: l.cash })),
-    ...(deposit ? [{ branchId: deposit.branchId, trxNumber: 'deposit', paid: deposit.amount, cash: deposit.cash }] : []),
-  ]
-  const place = input.moneyPlaceId == null ? null : await financePlace(tx, input.moneyPlaceId)
-  const branch = place ? null : await handoverBranch(tx, targets)
-  const expected = targets.reduce((a, l) => a + l.paid, 0)
-  const received = targets.reduce((a, l) => a + l.cash, 0)
-  const today = todayWibDate()
-  const receiptNumber = await nextReceiptNumber(tx, today)
-  const [receipt] = await tx.insert(driverMoneyReceipts).values({
-    ...receiptBase(locked, receiptNumber, today, input.reason, actor.userId), kind: 'CASH',
-    moneyPlaceId: place?.id ?? null, heldBy: place?.heldBy ?? null, handoverBranchId: branch?.id ?? null,
-    expectedAmount: expected, receivedAmount: received, shortfallAmount: expected - received,
-  }).returning()
-  const methodId = await cashMethodId(tx)
-  const moneyNote = `Uang Driver ${receiptNumber} · ${input.label} · trip ${trip.tripNumber}${branch ? ` · diserahkan ke ${branch.name}` : ''}`.slice(0, 255)
-  for (const line of input.lines) {
-    await payCashLine(tx, {
-      receiptId: receipt.id, source: payment.source, methodId, note: moneyNote, toBranch: branch != null, isCorrection: true, userId: actor.userId,
-    }, line)
-  }
-  if (deposit) {
-    // Tanpa shift, sama dengan pelunasannya: uang di Finance, atau baru masuk laci saat kasir menekan Terima.
-    const [entry] = await tx.insert(customerDepositEntries).values({
-      customerId: deposit.customerId, branchId: deposit.branchId, kind: 'TOPUP', amount: deposit.amount, paymentMethodId: methodId, shiftId: null,
-      note: moneyNote, createdBy: actor.userId,
-    }).returning({ id: customerDepositEntries.id })
-    await tx.insert(driverMoneyReceiptLines).values({
-      receiptId: receipt.id, source: payment.source, paymentId: payment.paymentId, store: payment.store.slice(0, 200), transactionId: note.transactionId,
-      trxNumber: 'Deposit Pelanggan', branchId: deposit.branchId, paidAmount: deposit.amount, cashAmount: deposit.cash, depositEntryId: entry.id,
-      isCorrection: true,
-    })
-  }
-  await insertMark(tx, locked, input.kind, expected, receipt.id, input.reason, actor)
-  const settlements = place ? await postBranchCash(tx, receipt, targets.map((l) => ({ branchId: l.branchId, cashAmount: l.cash })), actor) : []
+  const { receipt, ...result } = await receiveCashParts(tx, {
+    source: payment.source, paymentId: payment.paymentId, store: payment.store, tripId: trip.tripId, tripNumber: trip.tripNumber,
+    carrierEmployeeId: locked.carrierEmployeeId, carrierName: trip.carrierName, depositTransactionId: note.transactionId,
+  }, input, actor)
+  await insertMark(tx, locked, input.kind, receipt.expectedAmount, receipt.id, input.reason, actor)
   await audit(tx, actor, 'DRIVER_MONEY_CORRECT', receipt.id, null, {
-    kind: input.kind, receiptNumber, trxNumber: note.trxNumber, store: payment.store, trip: trip.tripNumber, driver: trip.carrierName, expected, received,
-    moneyPlaceId: place?.id ?? null, handoverBranchId: branch?.id ?? null,
-    lines: input.lines.map((l) => ({ trxNumber: l.trxNumber, paid: l.paid, cash: l.cash })), deposit: deposit?.amount ?? 0, reason: input.reason, settlements,
+    kind: input.kind, trxNumber: note.trxNumber, store: payment.store, trip: trip.tripNumber, driver: trip.carrierName, ...result.summary, reason: input.reason,
   })
-  return { receiptNumber, depositEntered: deposit?.amount ?? 0 }
+  return { receiptNumber: receipt.receiptNumber, depositEntered: input.deposit?.amount ?? 0 }
 }
 
 // ── C. Uang ini untuk nota lama ──────────────────────────────────────────────
@@ -174,7 +137,7 @@ export type OldNote = {
 }
 
 /** Nota terbuka pelanggan selain nota baru ini, tertua dulu. Nota yang uangnya sendiri masih dibawa driver tidak ikut. */
-async function oldNotesOf(executor: Executor, customerId: number, exceptTransactionId: number): Promise<{ notes: OldNote[]; carried: OldNote[] }> {
+export async function oldNotesOf(executor: Executor, customerId: number, exceptTransactionId: number | null): Promise<{ notes: OldNote[]; carried: OldNote[] }> {
   const rows = (await executor.execute(sql`
     SELECT d.id, d.transaction_id, COALESCE(t.trx_number, 'Piutang manual #' || d.id) AS trx_number, d.branch_id, b.name AS branch_name,
       d.remaining_amount, d.created_at

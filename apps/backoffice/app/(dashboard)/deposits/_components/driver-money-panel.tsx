@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { formatRupiah, formatWIB } from '@petshop/shared'
 import { formatRupiahInput, parseRupiahInput } from '@/lib/number-input'
 import {
-  DRIVER_MONEY_MARK_LABEL, DRIVER_MONEY_RED_DAYS, HANDOVER_REPORT_LABEL, type DriverMoneyNote, type DriverMoneyPayment, type DriverMoneySettings, type DriverMoneyTrip, type OpenCashNote,
+  DRIVER_MONEY_MARK_LABEL, DRIVER_MONEY_RED_DAYS, HANDOVER_REPORT_LABEL, type DriverMoneyNote, type DriverMoneyPayment, type DriverMoneySettings, type DriverMoneyTrip, type OpenCashNote, type StoreDeposit,
 } from '@/lib/services/driver-money-rules'
 import type { DriverMoneyCashState, DriverMoneyTransferState, ReceivedReceipt, TransferMethodChoice } from '@/lib/services/driver-money'
 import type { DriverMoneyMarkRow } from '@/lib/services/driver-money-marks'
@@ -15,6 +15,7 @@ import {
   CancelMarkModal, MarkList, MarksHeading, MoneyTargetField, NoteDialogs, NoteExtras, initialMoneyTarget, moneyTargetPlace, moneyTargetReady,
   type MoneyTarget, type NoteDialog,
 } from './driver-money-corrections'
+import { StoreDepositDialogs, StoreDepositList, type DepositDialog } from './driver-money-deposits'
 
 // Tab Uang Driver. Terima tunai trip truk per nota, ke Tempat Uang Finance atau diserahkan ke laci kasir cabang pemilik nota
 // (kasir menerimanya di POS, components/pos/driver-money-handovers.tsx), dan Batalkan per toko / semua (Owner/GM).
@@ -24,7 +25,7 @@ import {
 type ReadyTrip = DriverMoneyTrip & { cash: Record<string, DriverMoneyCashState>; transfers: Record<string, DriverMoneyTransferState> }
 type Data = {
   ready: ReadyTrip[]; running: DriverMoneyTrip[]; received: ReceivedReceipt[]; transferMethods: TransferMethodChoice[]; drawerBranchIds: number[]
-  settings: DriverMoneySettings; marks: DriverMoneyMarkRow[]
+  settings: DriverMoneySettings; marks: DriverMoneyMarkRow[]; deposits: StoreDeposit[]
 }
 
 const dayLabel = (iso: string) => new Date(`${iso}T00:00:00+07:00`).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Jakarta' })
@@ -550,7 +551,7 @@ function ReceivedList({ receipts, canCorrect, onCancel }: { receipts: ReceivedRe
               <td className="px-3 py-2">
                 <p className={`font-medium ${r.status === 'CANCELLED' ? 'line-through' : ''}`}>
                   {r.receiptNumber}
-                  <span className="ml-1 rounded border border-border px-1 text-[10px] font-normal text-muted-foreground">{r.kind === 'TRANSFER' ? 'Transfer' : 'Tunai'}</span>
+                  <span className="ml-1 rounded border border-border px-1 text-[10px] font-normal text-muted-foreground">{r.kind === 'TRANSFER' ? 'Transfer' : r.source === 'DEPOSIT' ? 'Titipan' : 'Tunai'}</span>
                 </p>
                 <p className="text-xs text-muted-foreground">{r.tripNumber} · {r.carrierName ?? '-'}</p>
                 {r.status === 'CANCELLED' && <p className="text-xs text-red-600">Dibatalkan{r.cancelledAt ? ` ${formatWIB(r.cancelledAt)}` : ''}: {r.cancelReason}</p>}
@@ -644,6 +645,7 @@ export function DriverMoneyPanel({ branchFilter, destinations, canCorrect, onErr
   const [transfer, setTransfer] = useState<{ trip: ReadyTrip; payment: DriverMoneyPayment; branchIds: number[] } | null>(null)
   const [noteDialog, setNoteDialog] = useState<NoteDialog | null>(null)
   const [cancellingMark, setCancellingMark] = useState<DriverMoneyMarkRow | null>(null)
+  const [depositDialog, setDepositDialog] = useState<DepositDialog | null>(null)
   const [editingStart, setEditingStart] = useState(false)
   const financePlaces = destinations.filter((d) => d.heldBy === 'FINANCE')
 
@@ -711,6 +713,8 @@ export function DriverMoneyPanel({ branchFilter, destinations, canCorrect, onErr
         </p>
       </section>
 
+      <StoreDepositList deposits={data.deposits} onOpen={setDepositDialog} />
+
       <section>
         <h2 className="mb-2 text-sm font-semibold">Trip belum selesai — terkunci ({data.running.length})</h2>
         {data.running.length === 0 ? (
@@ -730,6 +734,10 @@ export function DriverMoneyPanel({ branchFilter, destinations, canCorrect, onErr
         <MarkList marks={data.marks} onCancel={setCancellingMark} />
       </section>
 
+      {depositDialog && (
+        <StoreDepositDialogs dialog={depositDialog} destinations={financePlaces} drawerBranchIds={data.drawerBranchIds}
+          onClose={() => setDepositDialog(null)} onDone={(text) => { setDepositDialog(null); onSuccess(text); load() }} />
+      )}
       {noteDialog && (
         <NoteDialogs dialog={noteDialog} methods={data.transferMethods} destinations={financePlaces} drawerBranchIds={data.drawerBranchIds}
           onClose={() => setNoteDialog(null)} onDone={(text) => { setNoteDialog(null); onSuccess(text); load() }} />

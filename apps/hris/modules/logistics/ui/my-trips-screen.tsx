@@ -561,9 +561,9 @@ function longDay(iso: string) {
  * jenis + barang nota + catatan → Periksa lalu Simpan. Simpan = Terkirim dulu, lalu laporan masalah; laporan gagal → Kirim
  * ulang atau Lewati (lapor nanti lewat tombol Lapor masalah di kartu toko), jadi driver tidak macet.
  */
-type DeliverPage = 'PHOTO' | 'PAY' | 'PROOF' | 'ASK' | 'PROBLEM' | 'SUMMARY';
+type DeliverPage = 'PHOTO' | 'PAY' | 'PROOF' | 'DEPOSIT' | 'ASK' | 'PROBLEM' | 'SUMMARY';
 const DELIVER_TITLES: Record<DeliverPage, string> = {
-  PHOTO: 'Foto barang yang diturunkan', PAY: 'Cara bayar toko', PROOF: 'Foto bukti transfer', ASK: 'Ada masalah dengan barangnya?',
+  PHOTO: 'Foto barang yang diturunkan', PAY: 'Cara bayar toko', PROOF: 'Foto bukti transfer', DEPOSIT: 'Toko titip bayar nota lama?', ASK: 'Ada masalah dengan barangnya?',
   PROBLEM: 'Masalahnya apa?', SUMMARY: 'Periksa lalu simpan',
 };
 const DELIVER_SHOOT: Partial<Record<DeliverPage, string>> = {
@@ -585,11 +585,9 @@ function DeliverFlow({ step, onDone }: { step: Extract<Step, { kind: 'deliver' }
   const [method, setMethod] = useState<ChosenMethod | null>(null);
   const [partial, setPartial] = useState('');
   const [promise, setPromise] = useState(defaultPromise);
-  // Titipan toko (A1): Lunas + titip (uang tunai > tagihan) atau Titip saja (tagihan 0).
-  const [plus, setPlus] = useState(false);
-  const [total, setTotal] = useState('');
-  const [titip, setTitip] = useState(false);
-  const [titipAmount, setTitipAmount] = useState('');
+  // Titip bayar nota lama (Uang driver Tahap 2): terpisah dari cara bayar nota yang diantar. null = belum dijawab.
+  const [hasDeposit, setHasDeposit] = useState<boolean | null>(null);
+  const [depositAmount, setDepositAmount] = useState('');
   const [sure, setSure] = useState(false);
   // Ada masalah? (Tahap 4): null = belum dijawab.
   const [hasProblem, setHasProblem] = useState<boolean | null>(null);
@@ -602,15 +600,13 @@ function DeliverFlow({ step, onDone }: { step: Extract<Step, { kind: 'deliver' }
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const clean = cleanPayment(bill, method, partial ? Number(partial) : null);
-  const deposit = plus ? Math.max(0, Number(total || 0) - bill) : bill === 0 && titip ? Number(titipAmount || 0) : 0;
-  const depositProblem = plus && Number(total || 0) <= bill ? `Uang tunai harus lebih dari tagihan ${rupiah(bill)}.`
-    : bill === 0 && titip && deposit <= 0 ? 'Isi uang yang dititipkan toko.' : null;
+  const deposit = hasDeposit ? Number(depositAmount || 0) : 0;
   // Janji bayar sisa wajib untuk Bayar sebagian / Tempo (spec LT1 §14.2 butir 5).
   const promiseCheck = clean.ok ? cleanPromise(clean.method, promise, wibDate(new Date())) : null;
   // Urutan langkah layar ini (P9 "Langkah x dari y"); Cara bayar hanya bila ada tagihan, bukti hanya untuk transfer.
   const pages: DeliverPage[] = [
     'PHOTO', ...(bill > 0 ? ['PAY' as const] : []), ...(bill > 0 && method === 'TRANSFER' ? ['PROOF' as const] : []),
-    'ASK', ...(hasProblem ? ['PROBLEM' as const] : []), 'SUMMARY',
+    'DEPOSIT', 'ASK', ...(hasProblem ? ['PROBLEM' as const] : []), 'SUMMARY',
   ];
   const go = (to: DeliverPage) => { setError(null); setPage(to); };
   const back = () => go(pages[Math.max(0, pages.indexOf(page) - 1)]);
@@ -679,17 +675,10 @@ function DeliverFlow({ step, onDone }: { step: Extract<Step, { kind: 'deliver' }
           <p className="text-sm text-ink-muted">Tanya toko cara bayarnya, lalu tekan salah satu.</p>
           <div className="grid grid-cols-2 gap-2" data-required data-filled={method ? 'true' : 'false'} data-required-message="Pilih cara bayar toko.">
             {CHOSEN_METHODS.map((m) => (
-              <Button key={m} className="min-h-12" variant={method === m && !plus ? 'primary' : 'secondary'} onClick={() => { setMethod(m); setPlus(false); setError(null); }}>{PAYMENT_LABELS[m]}</Button>
+              <Button key={m} className="min-h-12" variant={method === m ? 'primary' : 'secondary'} onClick={() => { setMethod(m); setError(null); }}>{PAYMENT_LABELS[m]}</Button>
             ))}
-            <Button className="min-h-12" variant={plus ? 'primary' : 'secondary'} onClick={() => { setMethod('CASH'); setPlus(true); setSure(false); setError(null); }}>Lunas + titip</Button>
           </div>
-          {method && !plus && <p className="text-sm text-ink-muted">{PAYMENT_HINTS[method]}</p>}
-          {plus && (
-            <Field id="plus-total" label="Seluruh uang tunai yang diterima (Rp)" hint={`Lebih dari tagihan ${rupiah(bill)}; kelebihannya jadi titipan toko.`} required>
-              <Input id="plus-total" inputMode="numeric" required value={total} onChange={(e) => { setTotal(e.target.value.replace(/\D/g, '').slice(0, 12)); setSure(false); }} />
-            </Field>
-          )}
-          {plus && total && depositProblem && <p className="text-xs text-danger-fg">{depositProblem}</p>}
+          {method && <p className="text-sm text-ink-muted">{PAYMENT_HINTS[method]}</p>}
           {method === 'PARTIAL' && (
             <Field id="partial-amount" label="Uang cash yang diterima (Rp)" hint={`Kurang dari tagihan ${rupiah(bill)}.`} required>
               <Input id="partial-amount" inputMode="numeric" required value={partial} onChange={(e) => setPartial(e.target.value.replace(/\D/g, '').slice(0, 12))} />
@@ -704,7 +693,7 @@ function DeliverFlow({ step, onDone }: { step: Extract<Step, { kind: 'deliver' }
               block className="min-h-12" data-check-required
               onClick={() => {
                 if (!method) return;
-                const why = !clean.ok ? clean.error : !promiseCheck?.ok ? promiseCheck?.error : depositProblem;
+                const why = !clean.ok ? clean.error : !promiseCheck?.ok ? promiseCheck?.error : null;
                 if (why) return setError(why);
                 next();
               }}
@@ -727,6 +716,38 @@ function DeliverFlow({ step, onDone }: { step: Extract<Step, { kind: 'deliver' }
           <Button variant="secondary" block onClick={back}>Kembali</Button>
         </>
       ))}
+      {page === 'DEPOSIT' && (
+        <>
+          <p className="text-sm text-ink-muted">
+            Tanya toko: ada uang tunai untuk membayar <b>nota lama</b>? {bill > 0 && <>Jangan masukkan uang untuk nota yang diantar sekarang (tagihan {rupiah(bill)}).</>} <NewBadge feature="fitur/titip-bayar-nota-lama" />
+          </p>
+          <div className="grid grid-cols-2 gap-2">
+            <Button className="min-h-14" variant={hasDeposit === false ? 'primary' : 'secondary'} onClick={() => { setHasDeposit(false); next(); }}>Tidak ada titipan</Button>
+            <Button className="min-h-14" variant={hasDeposit === true ? 'primary' : 'secondary'} onClick={() => { setHasDeposit(true); setError(null); }}>Ada titipan</Button>
+          </div>
+          {hasDeposit && (
+            <>
+              <Field id="deposit-amount" label="Uang tunai titipan untuk nota lama (Rp)" hint="Hitung uangnya di depan toko, lalu ketik jumlahnya." required>
+                <Input id="deposit-amount" inputMode="numeric" required value={depositAmount} onChange={(e) => { setDepositAmount(e.target.value.replace(/\D/g, '').slice(0, 12)); setSure(false); }} />
+              </Field>
+              {deposit > 0 && (
+                <label className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" required checked={sure} onChange={(e) => setSure(e.target.checked)} data-required-message="Centang bila jumlahnya sudah benar." /> Benar, toko menitipkan {rupiah(deposit)}
+                </label>
+              )}
+            </>
+          )}
+          <div className="flex gap-2">
+            <Button variant="secondary" className="min-h-12" onClick={back}>Kembali</Button>
+            {hasDeposit && (
+              <Button block className="min-h-12" data-check-required onClick={() => {
+                if (deposit <= 0) return setError('Isi uang yang dititipkan toko.');
+                if (sure) next();
+              }}>Lanjut</Button>
+            )}
+          </div>
+        </>
+      )}
       {page === 'ASK' && (
         <>
           <p className="text-sm text-ink-muted">Cek bersama toko: barang salah, kurang, rusak, dibawa pulang (retur), harga beda, atau nota salah?</p>
@@ -760,7 +781,7 @@ function DeliverFlow({ step, onDone }: { step: Extract<Step, { kind: 'deliver' }
           <dl className="space-y-1 rounded-lg border border-line p-2 text-sm">
             <div className="flex justify-between gap-2"><dt>Foto bongkar</dt><dd className="font-medium">{photos.length} foto</dd></div>
             <div className="flex justify-between gap-2"><dt>Cara bayar</dt><dd className="font-medium">{PAYMENT_LABELS[clean.method]}</dd></div>
-            <div className="flex justify-between gap-2"><dt>Uang diterima</dt><dd className="font-medium tabular-nums">{rupiah(clean.received + deposit)}{clean.method === 'TRANSFER' ? ' (transfer)' : clean.received + deposit ? ' (cash)' : ''}</dd></div>
+            <div className="flex justify-between gap-2"><dt>Uang untuk nota ini</dt><dd className="font-medium tabular-nums">{rupiah(clean.received)}{clean.method === 'TRANSFER' ? ' (transfer)' : clean.received ? ' (cash)' : ''}</dd></div>
             {leftToCollect(clean.method, bill, clean.received) > 0 && (
               <div className="flex justify-between gap-2"><dt>Sisa ditagih kantor</dt><dd className="font-medium tabular-nums">{rupiah(leftToCollect(clean.method, bill, clean.received))}</dd></div>
             )}
@@ -768,32 +789,17 @@ function DeliverFlow({ step, onDone }: { step: Extract<Step, { kind: 'deliver' }
               <div className="flex justify-between gap-2"><dt>Janji bayar sisa</dt><dd className="font-medium tabular-nums">{promise}</dd></div>
             )}
             {deposit > 0 && (
-              <div className="flex justify-between gap-2"><dt>Titipan toko (cash)</dt><dd className="font-medium tabular-nums">{rupiah(deposit)}</dd></div>
+              <>
+                <div className="flex justify-between gap-2"><dt>Titipan nota lama (cash)</dt><dd className="font-medium tabular-nums">{rupiah(deposit)}</dd></div>
+                <div className="flex justify-between gap-2"><dt>Semua uang tunai dibawa</dt><dd className="font-medium tabular-nums">{rupiah(deposit + (clean.method === 'TRANSFER' ? 0 : clean.received))}</dd></div>
+              </>
             )}
             <div className="flex justify-between gap-2">
               <dt>Masalah</dt>
               <dd className="text-right font-medium">{hasProblem && draft.kind ? `${REPORT_LABELS[draft.kind]}${draft.note.trim() ? `: ${draft.note.trim()}` : ''}` : 'Tidak ada'}</dd>
             </div>
           </dl>
-          {bill === 0 && !delivered && (
-            <div className="space-y-2 rounded-lg border border-line p-2">
-              <label className="flex items-center gap-2 text-sm">
-                <input type="checkbox" checked={titip} onChange={(e) => { setTitip(e.target.checked); setSure(false); }} /> Toko menitipkan uang (Titip saja)
-              </label>
-              {titip && (
-                <Field id="titip-amount" label="Uang tunai yang dititipkan (Rp)" required>
-                  <Input id="titip-amount" inputMode="numeric" required value={titipAmount} onChange={(e) => { setTitipAmount(e.target.value.replace(/\D/g, '').slice(0, 12)); setSure(false); }} />
-                </Field>
-              )}
-            </div>
-          )}
-          {deposit > 0 && !delivered && (
-            <Alert tone="warn" title={`Uang ${rupiah(deposit)} lebih dari tagihan`}>
-              <label className="mt-1 flex items-center gap-2"><input type="checkbox" required checked={sure} onChange={(e) => setSure(e.target.checked)} data-required-message="Centang bila toko memang menitipkan kelebihannya." /> Benar, toko menitipkan kelebihannya</label>
-              <span className="block text-xs">Bila salah ketik, tekan Kembali dan betulkan angkanya.</span>
-            </Alert>
-          )}
-          <p className="text-xs text-ink-muted">Salah tekan cara bayar bisa dikoreksi (alasan wajib) selama trip belum Menuju Garasi. Masalah lain yang ketahuan belakangan: tekan Lapor masalah di kartu toko.</p>
+          <p className="text-xs text-ink-muted">Salah tekan cara bayar bisa dikoreksi (alasan wajib) selama trip belum Menuju Garasi.{deposit > 0 && ' Titipan yang salah ketik: beri tahu Finance saat menyerahkan uang.'} Masalah lain yang ketahuan belakangan: tekan Lapor masalah di kartu toko.</p>
           {delivered ? (
             <div className="flex gap-2">
               <Button block className="min-h-12" loading={busy} onClick={send}>Kirim ulang laporan</Button>
@@ -802,7 +808,7 @@ function DeliverFlow({ step, onDone }: { step: Extract<Step, { kind: 'deliver' }
           ) : (
             <div className="flex gap-2">
               <Button variant="secondary" className="min-h-12" disabled={busy} onClick={back}>Kembali</Button>
-              <Button block className="min-h-12" loading={busy} data-check-required disabled={!!depositProblem && !(titip && !titipAmount)} onClick={() => (deposit > 0 && !sure ? undefined : send())}>Simpan Terkirim</Button>
+              <Button block className="min-h-12" loading={busy} onClick={send}>Simpan Terkirim</Button>
             </div>
           )}
         </>

@@ -4,6 +4,7 @@
 - Uang Driver: tombol Catatan driver salah (ternyata transfer, katanya transfer tetapi uangnya belum ada, atau ternyata tunai), dengan alasan wajib.
 - Uang Driver: tombol Untuk nota lama, memakai uang tunai yang dicatat di nota baru untuk membayar nota lama toko itu; sisanya menjadi Deposit Pelanggan.
 - Uang Driver: daftar Catatan driver yang ditutup / dikoreksi 30 hari terakhir, bisa dibatalkan dengan alasan. Panduan tab Uang Driver ikut diperbarui.
+- Tombol Panduan di layar pelunasan piutang: POS Kasir › Piutang, Laporan Piutang, dan halaman Pelanggan.
 
 ### Changed
 - Pelunasan di kasir yang dibatalkan otomatis membuka lagi catatan driver yang ditutupnya.
