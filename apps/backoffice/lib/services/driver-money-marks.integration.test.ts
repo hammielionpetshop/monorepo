@@ -7,6 +7,7 @@ import {
 import { cancelDriverMoneyReceipt, listDriverMoney, receiveDriverCash, receiveDriverTransfer, type DriverMoneyActor } from './driver-money'
 import { cancelDriverMoneyMark, decideDirectPayment, DriverMoneyQuestion, receiptBlockingPaymentVoid } from './driver-money-marks'
 import { correctDriverNote, oldNoteOptions, redirectToOldNotes } from './driver-money-corrections'
+import { closeWrongStoreDeposit, customerStoreDeposits, receiveStoreDeposit, storeDepositOptions } from './driver-money-deposits'
 import type { DriverMoneyAnswer } from './driver-money-rules'
 import { acceptDriverMoneyHandover } from './driver-money-handover'
 import { applyDepositToOpenDebtsInTx, customerDepositBalance, topUpCustomerDepositInTx, voidCustomerDepositTopUpInTx } from './customer-deposit-service'
@@ -449,5 +450,107 @@ describe('C. Uang ini untuk nota lama', () => {
     const options = await oldNoteOptions(fresh.trxId, finance)
     expect(options.notes).toEqual([])
     expect(options.carried.map((n) => n.debtId)).toEqual([old.debtId])
+  }))
+})
+
+describe('D. Titipan toko untuk nota lama', () => {
+  const withCustomer = async (fn: () => Promise<void>) => {
+    const saved = customerId
+    customerId = (await db.insert(customers).values({ name: `Toko Titip ${randomUUID().slice(0, 6)}` }).returning())[0].id
+    try { await fn() } finally { customerId = saved }
+  }
+  /** Trip yang mengantar nota baru (tempo) cabang A dan B, dengan titipan tunai dari tokonya. */
+  async function makeDeposit(amount: number, done = true) {
+    const tripId = await makeTrip([], done)
+    const [visit] = (await db.execute(sql`SELECT id FROM logistics.trip_visits WHERE trip_id = ${tripId}`)) as { id: number }[]
+    await db.execute(sql`DELETE FROM logistics.visit_payments WHERE trip_id = ${tripId}`)
+    for (const branchId of [branchA, branchB]) {
+      const [note] = (await db.execute(sql`
+        INSERT INTO logistics.delivery_notes (kind, doc_id, number, origin_branch_id, customer_id, status)
+        VALUES ('SALE', ${900_000_000 + Math.floor(Math.random() * 9e7)}, ${`SJ${randomUUID().slice(0, 8)}`}, ${branchId}, ${customerId}, 'DELIVERED') RETURNING id`)) as { id: number }[]
+      await db.execute(sql`INSERT INTO logistics.trip_visit_notes (visit_id, note_id) VALUES (${visit.id}, ${note.id})`)
+    }
+    const [row] = (await db.execute(sql`
+      INSERT INTO logistics.store_deposits (customer_id, kind, amount, visit_id, trip_id, created_by_employee_id, created_by_account_id)
+      VALUES (${customerId}, 'IN', ${amount}, ${visit.id}, ${tripId}, ${employeeId}, 1) RETURNING id`)) as { id: number }[]
+    return Number(row.id)
+  }
+  const inList = async (id: number) => (await listDriverMoney({ branchId: null })).deposits.find((d) => d.id === id)
+  const receiptOf = async (number: string) => (await listDriverMoney({ branchId: null })).received.find((r) => r.receiptNumber === number)!
+
+  it('membayar nota lama dua cabang; tidak bisa diterima dua kali; Batalkan membuka lagi', () => withCustomer(async () => {
+    const old1 = await makeNota(branchA, 50_000)
+    const old2 = await makeNota(branchB, 80_000)
+    const depositId = await makeDeposit(100_000)
+    expect(await inList(depositId)).toMatchObject({ amount: 100_000, tripDone: true })
+    expect(await customerStoreDeposits(customerId)).toMatchObject([{ id: depositId, amount: 100_000 }])
+    expect((await storeDepositOptions(depositId, finance)).notes.map((n) => n.debtId)).toEqual([old1.debtId, old2.debtId])
+    const input = {
+      depositId, amount: 100_000, cash: 100_000, moneyPlaceId: brankas, depositBranchId: null,
+      allocations: [{ debtId: old1.debtId, amount: 50_000 }, { debtId: old2.debtId, amount: 50_000 }],
+    }
+    const results = await Promise.allSettled([receiveStoreDeposit(input, finance), receiveStoreDeposit(input, finance)])
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1)
+    const done = (results.find((r) => r.status === 'fulfilled') as PromiseFulfilledResult<{ receiptNumber: string }>).value
+    expect(await debtOf(old1.debtId)).toMatchObject({ status: 'PAID' })
+    expect(await debtOf(old2.debtId)).toMatchObject({ remainingAmount: 30_000, status: 'PARTIAL' })
+    expect(await inList(depositId)).toBeUndefined()
+    expect(await customerStoreDeposits(customerId)).toEqual([])
+    const receipt = await receiptOf(done.receiptNumber)
+    expect((await movementsOf(receipt.id)).map((m) => m.amount).sort()).toEqual([50_000, 50_000])
+    await cancelDriverMoneyReceipt(receipt.id, 'salah nota', owner)
+    expect(await debtOf(old1.debtId)).toMatchObject({ status: 'UNPAID', remainingAmount: 50_000 })
+    expect(await debtOf(old2.debtId)).toMatchObject({ status: 'UNPAID', remainingAmount: 80_000 })
+    expect(await inList(depositId)).toMatchObject({ amount: 100_000 })
+  }))
+
+  it('sisa masuk deposit hanya bila nota cabang itu habis; kurangnya jadi kurang serah driver', () => withCustomer(async () => {
+    const old = await makeNota(branchA, 30_000)
+    const depositId = await makeDeposit(100_000)
+    const base = { depositId, amount: 100_000, cash: 95_000, moneyPlaceId: brankas, depositBranchId: branchA, allocations: [{ debtId: old.debtId, amount: 30_000 }] }
+    await expect(receiveStoreDeposit({ ...base, depositBranchId: null }, finance)).rejects.toThrow(/Pilih cabang/)
+    await expect(receiveStoreDeposit({ ...base, allocations: [{ debtId: old.debtId, amount: 10_000 }] }, finance)).rejects.toThrow(/masih terbuka/)
+    await expect(receiveStoreDeposit({ ...base, allocations: [{ debtId: old.debtId, amount: 40_000 }] }, finance)).rejects.toThrow(/paling banyak/)
+    const done = await receiveStoreDeposit(base, finance)
+    expect(done).toMatchObject({ depositEntered: 70_000, shortfall: 5_000 })
+    expect(await debtOf(old.debtId)).toMatchObject({ status: 'PAID' })
+    expect(await customerDepositBalance(db, customerId, branchA)).toBe(70_000)
+    const receipt = await receiptOf(done.receiptNumber)
+    expect((await movementsOf(receipt.id)).reduce((a, m) => a + m.amount, 0)).toBe(95_000)
+    const [short] = (await db.execute(sql`SELECT sum(expected_amount - received_amount)::int AS short FROM logistics.pos_store_deposit_receipts WHERE deposit_id = ${depositId}`)) as { short: number }[]
+    expect(short.short).toBe(5_000)
+  }))
+
+  it('angka beda dengan catatan driver wajib beralasan; trip belum Selesai terkunci', () => withCustomer(async () => {
+    const old = await makeNota(branchA, 80_000)
+    const depositId = await makeDeposit(50_000)
+    const input = { depositId, amount: 80_000, cash: 80_000, moneyPlaceId: brankas, depositBranchId: null, allocations: [{ debtId: old.debtId, amount: 80_000 }] }
+    await expect(receiveStoreDeposit(input, finance)).rejects.toThrow(/alasan wajib/)
+    expect((await receiveStoreDeposit({ ...input, reason: REASON }, finance)).shortfall).toBe(0)
+    const running = await makeDeposit(20_000, false)
+    expect(await inList(running)).toMatchObject({ tripDone: false })
+    await expect(closeWrongStoreDeposit(running, REASON, finance)).rejects.toThrow(/belum Selesai/)
+  }))
+
+  it('salah catat: tertutup dan terbaca HRIS; dibatalkan = terbuka lagi', () => withCustomer(async () => {
+    const depositId = await makeDeposit(25_000)
+    await expect(closeWrongStoreDeposit(depositId, 'x', finance)).rejects.toThrow(/Alasan/)
+    await closeWrongStoreDeposit(depositId, REASON, finance)
+    expect(await inList(depositId)).toBeUndefined()
+    expect(await db.execute(sql`SELECT amount FROM logistics.pos_driver_money_closures WHERE source = 'DEPOSIT' AND payment_id = ${depositId}`)).toMatchObject([{ amount: 25_000 }])
+    const mark = (await listDriverMoney({ branchId: null })).marks.find((m) => m.kind === 'DEPOSIT_WRONG' && m.amount === 25_000 && m.store === `Toko ${run}`)!
+    await cancelDriverMoneyMark(mark.id, REASON, finance)
+    expect(await inList(depositId)).toMatchObject({ amount: 25_000 })
+  }))
+
+  it('nota yang uangnya sendiri masih dibawa driver tidak bisa dipilih dan menahan sisa ke deposit', () => withCustomer(async () => {
+    const carried = await makeNota(branchA, 40_000)
+    await makeTrip([inA(carried, 40_000)])
+    const depositId = await makeDeposit(60_000)
+    const options = await storeDepositOptions(depositId, finance)
+    expect([options.notes, options.carried.map((n) => n.debtId)]).toEqual([[], [carried.debtId]])
+    const base = { depositId, amount: 60_000, cash: 60_000, moneyPlaceId: brankas, depositBranchId: branchA }
+    await expect(receiveStoreDeposit({ ...base, allocations: [{ debtId: carried.debtId, amount: 40_000 }] }, finance)).rejects.toThrow(/masih dibawa driver/)
+    await expect(receiveStoreDeposit({ ...base, allocations: [] }, finance)).rejects.toThrow(/Terima nota itu dulu/)
   }))
 })

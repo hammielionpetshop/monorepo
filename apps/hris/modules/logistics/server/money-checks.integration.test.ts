@@ -250,7 +250,7 @@ describe.skipIf(!ADMIN_URL)('LT4a: Terima Uang', () => {
     expect(pending).toMatchObject({ state: 'PENDING', summary: { replaced: 5000, pending: 15000, left: 0 } });
 
     // Pemeriksaan Terima Uang tidak bisa dibatalkan selama kurang serahnya ditindaklanjuti.
-    expect(await lg.voidMoneyCheck(finance, { ...key, reason: 'salah periksa' })).toMatchObject({ ok: false, status: 409 });
+    expect(await lg.voidMoneyCheck(finance, { source: 'TRUCK', paymentId: key.paymentId, reason: 'salah periksa' })).toMatchObject({ ok: false, status: 409 });
 
     // Usulan ditolak → sisa terbuka lagi; Pemilik menyatakan Tidak dipotong.
     await sql`update hris.other_deductions set status = 'REJECTED' where money_check_payment_id = ${key.paymentId}`;
