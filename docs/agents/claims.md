@@ -38,7 +38,6 @@ pengambil = sudah dipetakan, belum dikerjakan.
 
 | Branch | Siapa | Domain | Path utama | Mulai |
 |---|---|---|---|---|
-| feat/bo-filter-uang-driver-tier | Claude (sesi owner) | Filter Setoran › Uang Driver; filter Tier + Panduan Riwayat Transaksi (tanpa migrasi) | `apps/backoffice/app/(dashboard)/deposits/_components/driver-money-*`, `apps/backoffice/app/(dashboard)/transactions/{page.tsx,_components/}`, `apps/backoffice/app/api/bo/{transactions,deposits/driver-money}/route.ts`, `apps/backoffice/lib/{transaction-search,services/driver-money,services/driver-money-marks}.ts` | 2026-12-16 |
 
 
 Cegah pelunasan dobel uang driver Tahap 1 (`feat/bo-kunci-piutang-driver`: tanya + tandai saat pelunasan, uang yang sama/lain, catatan driver salah, uang untuk nota lama; migrasi petshop `0097` + logistics `0037`) terintegrasi ke staging (2026-12-16), menunggu uji owner; klaim dan kunci `petshop` + `logistics` dilepas.
@@ -50,6 +49,8 @@ Deposit Pelanggan Tahap 4b (`feat/deposit-pelanggan-pakai`: deposit dipakai otom
 Deposit Pelanggan Tahap 4c (`feat/deposit-pelanggan-kembali`: tombol Kembalikan Deposit Owner/GM — tunai dari laci atau non-tunai, boleh sebagian, alasan wajib — dan Batalkan pengembalian; uang keluar ikut laci, verifikasi non-tunai, dashboard, Finance; migrasi petshop `0084`) terintegrasi ke staging (2026-12-05), menunggu uji owner; klaim dan kunci `petshop` dilepas. Rilis produksi bersama Tahap 2–4b (migrasi 0078–0084).
 
 ## Riwayat — bukan aturan development
+
+Filter Uang Driver + filter Tier dan Panduan Riwayat Transaksi (`feat/bo-filter-uang-driver-tier`; tanpa migrasi) terintegrasi ke staging (2026-12-16), menunggu uji owner; klaimnya dilepas.
 
 HRIS cabang penanggung biaya bongkaran (`fix/hris-unloading-cost-branch`: Laporan Bongkaran tidak error saat cabangnya belum diatur, pengaturannya tampil di Pengaturan; tanpa migrasi) terintegrasi ke staging (2026-12-16), menunggu uji owner; klaimnya dilepas.
 
