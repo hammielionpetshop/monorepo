@@ -126,9 +126,9 @@ export const NEW_FEATURES: Record<string, string> = {
   'fitur/bebaskan-hutang-supplier': '2026-11-11', // tombol Bebaskan Hutang + tab Dihapus di Hutang Supplier (samakan dengan tanggal rilis saat merge)
   'fitur/po-dokumen-harga': '2026-11-11', // centang Tampilkan harga di PDF/foto PO Supplier (samakan dengan tanggal rilis saat merge)
   'fitur/saldo-awal-tempat-uang': '2026-11-12', // kolom Saldo awal 1 Nov 2026 di Tempat Uang, F2-6a-1 (rilis 1.107.132)
-  'fitur/koreksi-bulan-lalu': '2026-11-14', // Koreksi bulan lalu di Arus Kas, F2-6f-3 (ganti tanggal rilis produksi saat merge)
-  'fitur/kelola-kategori-kasir': '2026-11-14', // tambah/ganti nama/nonaktifkan kategori Pengeluaran Kasir di Kategori Kas (ganti tanggal rilis produksi saat merge)
-  'fitur/biaya-rutin-nominal-berubah': '2026-11-14', // centang Nominal berubah tiap bulan di Biaya Rutin (ganti tanggal rilis produksi saat merge)
+  'fitur/koreksi-bulan-lalu': '2026-11-14', // Koreksi bulan lalu di Arus Kas, F2-6f-3
+  'fitur/kelola-kategori-kasir': '2026-11-14', // tambah/ganti nama/nonaktifkan kategori Pengeluaran Kasir di Kategori Kas
+  'fitur/biaya-rutin-nominal-berubah': '2026-11-14', // centang Nominal berubah tiap bulan di Biaya Rutin
   'fitur/so-bulanan': '2026-12-04', // SO Bulanan dari penjaga produk HRIS: halaman periksa + Hitung Ulang (SO-3)
   'fitur/hitung-kantor': '2026-12-08', // SO Bulanan: Hitung Kantor disaksikan (verifikasi kantor Tahap 2a)
   'fitur/promo-paket': '2026-12-03', // bentuk Paket Harga Spesial + kartu slot di form Promo, S3 promo slot
@@ -137,12 +137,12 @@ export const NEW_FEATURES: Record<string, string> = {
   '/reports/month-end-position': '2026-12-09', // Posisi Akhir Bulan (rilis 1.107.160)
   '/purchase-orders/supplier-payables/reconcile': '2026-12-09', // Cocokkan Hutang Supplier (rilis 1.107.161)
   'fitur/uang-driver-batal-nota': '2026-12-14', // Uang Driver: Batalkan per nota/toko (rilis produksi 1.107.171)
-  'fitur/uang-driver-tanya-tandai': '2026-12-16', // pertanyaan uang dari konsumen/driver saat pelunasan + koreksi catatan driver (ganti tanggal rilis produksi saat merge)
-  'fitur/titip-bayar-nota-lama': '2026-12-16', // Uang Driver Tahap 2: titipan toko untuk nota lama + peringatan di layar pelunasan (GANTI ke tanggal rilis produksi)
-  'fitur/uang-driver-per-nota': '2026-12-16', // Uang Driver: Terima per nota + serahkan ke laci cabang (ganti tanggal rilis produksi saat merge)
-  'fitur/uang-driver': '2026-12-11', // tab Uang Driver di Setoran, tahap 1 baca-saja (ganti tanggal rilis produksi saat merge)
+  'fitur/uang-driver-tanya-tandai': '2026-12-16', // pertanyaan uang dari konsumen/driver saat pelunasan + koreksi catatan driver
+  'fitur/titip-bayar-nota-lama': '2026-12-16', // Uang Driver Tahap 2: titipan toko untuk nota lama + peringatan di layar pelunasan
+  'fitur/uang-driver-per-nota': '2026-12-16', // Uang Driver: Terima per nota + serahkan ke laci cabang
+  'fitur/uang-driver': '2026-12-11', // tab Uang Driver di Setoran, tahap 1 baca-saja
   'fitur/salin-harga-ke-cabang': '2026-12-14', // Manajemen Harga: salin harga jual satu produk ke cabang lain (rilis 1.107.170)
-  'fitur/po-internal-ikut-driver': '2026-12-14', // PO Internal truk: Dalam Pengiriman dari driver + tandai manual beralasan (ganti tanggal rilis produksi saat merge)
+  'fitur/po-internal-ikut-driver': '2026-12-14', // PO Internal truk: Dalam Pengiriman dari driver + tandai manual beralasan
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000
