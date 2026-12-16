@@ -17,7 +17,7 @@ import {
 import {
   activePayments, beforeStart, debtsOf, getDriverMoneySettings, openRows, openStoreDeposits, receiptOfNote, receivedNotes, selectRows, transactionIdsOf, utcIso, type Executor,
 } from './driver-money-source'
-import { attachDirectPayments, listDriverMoneyMarks, type DriverMoneyMarkRow } from './driver-money-marks'
+import { attachDirectPayments, historyPeriod, listDriverMoneyMarks, type DriverMoneyMarkRow, type DriverMoneyPeriod } from './driver-money-marks'
 
 // Uang Driver (Setoran; spec docs/work/specs/2026-12-11-uang-driver-setoran-design.md).
 // Tahap 1 baca-saja dari view `logistics.bo_driver_money` (migrasi logistics 0031). bo_app tidak membaca tabel logistics lain.
@@ -109,7 +109,7 @@ export type DriverMoneyList = {
   /** Cabang yang punya laci kasir aktif (boleh menerima serahan). */
   drawerBranchIds: number[]
   settings: DriverMoneySettings
-  /** Catatan driver yang ditutup / dikoreksi 30 hari terakhir. */
+  /** Catatan driver yang ditutup / dikoreksi (bawaan 30 hari terakhir). */
   marks: DriverMoneyMarkRow[]
   /** Titipan toko untuk nota lama yang belum diterima (Tahap 2). */
   deposits: StoreDeposit[]
@@ -121,9 +121,9 @@ export function handoverReportOf(raw: unknown): { kind: HandoverReportKind; note
   return v ? { kind: v.kind, note: v.note, byName: v.byName, at: utcIso(v.at)! } : null
 }
 
-/** Penerimaan 30 hari terakhir (berlaku dan batal), terbaru di atas. */
-async function listReceipts(branchId: number | null): Promise<ReceivedReceipt[]> {
-  const since = todayWibDate(new Date(Date.now() - 30 * 86_400_000))
+/** Penerimaan (berlaku dan batal) pada rentang tanggal, terbaru di atas; tanpa rentang = 30 hari terakhir. */
+async function listReceipts(branchId: number | null, period: DriverMoneyPeriod): Promise<ReceivedReceipt[]> {
+  const { from, to } = historyPeriod(period)
   const rows = (await db.execute(sql`
     SELECT r.*, COALESCE(mp.name, pm.name, 'Laci kasir ' || hb.name) AS place_name, u.name AS created_by_name,
       hb.name AS handover_branch_name, hu.name AS handover_accepted_by_name, hs.shift_number AS handover_shift_number,
@@ -145,8 +145,8 @@ async function listReceipts(branchId: number | null): Promise<ReceivedReceipt[]>
     LEFT JOIN petshop.branches hb ON hb.id = r.handover_branch_id
     LEFT JOIN petshop.users hu ON hu.id = r.handover_accepted_by
     LEFT JOIN petshop.shifts hs ON hs.id = r.handover_shift_id
-    -- Serahan yang belum diterima kasir tetap tampil walau sudah lewat 30 hari.
-    WHERE r.received_on >= ${since}::date
+    -- Serahan yang belum diterima kasir tetap tampil walau di luar rentang.
+    WHERE (${from == null ? sql`TRUE` : sql`r.received_on >= ${from}::date`} AND ${to == null ? sql`TRUE` : sql`r.received_on <= ${to}::date`})
       OR (r.status = 'ACTIVE' AND r.handover_branch_id IS NOT NULL AND r.handover_accepted_at IS NULL)
     ORDER BY r.created_at DESC, r.id DESC`)) as Record<string, unknown>[]
   const list: ReceivedReceipt[] = []
@@ -177,17 +177,17 @@ async function listReceipts(branchId: number | null): Promise<ReceivedReceipt[]>
 }
 
 /** Uang driver truk & antar sendiri: siap diterima, trip belum selesai (terkunci), dan yang sudah diterima. */
-export async function listDriverMoney(params: { branchId: number | null; now?: Date }): Promise<DriverMoneyList> {
+export async function listDriverMoney(params: { branchId: number | null; now?: Date } & DriverMoneyPeriod): Promise<DriverMoneyList> {
   const settings = await getDriverMoneySettings(db)
   const [rows, branchRows, received, transferMethods, active, notesDone, drawers, marks, deposits] = await Promise.all([
     selectRows(db, null, settings.startDate).then((raw) => openRows(db, raw, 'ALL')),
     db.select({ id: branches.id, name: branches.name }).from(branches),
-    listReceipts(params.branchId),
+    listReceipts(params.branchId, params),
     listTransferMethods(db),
     activePayments(db),
     receivedNotes(db),
     db.selectDistinct({ branchId: moneyPlaces.branchId }).from(moneyPlaces).where(and(eq(moneyPlaces.kind, 'DRAWER'), eq(moneyPlaces.isActive, true))),
-    listDriverMoneyMarks(params.branchId),
+    listDriverMoneyMarks(params.branchId, params),
     openStoreDeposits(db, { branchId: params.branchId }),
   ])
   const urls = webUrlsFromEnv()

@@ -2,6 +2,32 @@
 
 # Changelog
 
+## [1.107.172] - 2026-12-16
+
+### Added
+- Pelunasan piutang (POS Kasir › Piutang, Bayar & Ambil grooming, Laporan Piutang, halaman Pelanggan): bila driver sudah mencatat menerima uang nota itu, muncul pertanyaan "Uang ini dari siapa?" dengan jawaban Dari konsumen langsung atau Dari driver. Pelunasan tetap tersimpan; jawaban Dari driver menutup catatan driver supaya uangnya tidak ditagih dua kali.
+- Uang Driver (Back Office › Shift › Setoran › tab Uang Driver): pembayaran di kasir/BO untuk nota yang dicatat driver tampil di bawah notanya. Finance memilih Uang yang sama atau Uang lain sebelum menerima nota itu.
+- Uang Driver: tombol Catatan driver salah (ternyata transfer, katanya transfer tetapi uangnya belum ada, atau ternyata tunai), dengan alasan wajib.
+- Uang Driver: tombol Untuk nota lama, memakai uang tunai yang dicatat di nota baru untuk membayar nota lama toko itu; sisanya menjadi Deposit Pelanggan.
+- Uang Driver: daftar Catatan driver yang ditutup / dikoreksi 30 hari terakhir, bisa dibatalkan dengan alasan. Panduan tab Uang Driver ikut diperbarui.
+- Tombol Panduan di layar pelunasan piutang: POS Kasir › Piutang, Laporan Piutang, dan halaman Pelanggan.
+- Uang Driver (Back Office › Shift › Setoran › tab Uang Driver): tunai driver bisa diserahkan ke toko/cabang pemilik nota. Piutang nota langsung dibayar, dan uangnya baru masuk hitungan laci saat kasir menekan Terima di POS Kasir › Shift.
+- POS Kasir › Shift dan Settlement: kotak "Uang driver dari Finance". Shift tidak bisa ditutup sebelum tiap uang diterima atau dilaporkan (Belum terima / Jumlah tidak cocok, laporan wajib diisi). Laporan kasir tampil di tab Uang Driver. Ada Panduan di kotaknya.
+- Uang Driver (Back Office › Shift › Setoran › tab Uang Driver): bagian "Titipan toko untuk nota lama". Finance menerima uang yang dititip toko ke driver; uangnya membayar nota tertua dulu, sisanya menjadi Deposit Pelanggan. Uang yang kurang tercatat sebagai kurang serah driver.
+- Uang Driver: tombol Titipan salah catat, dengan alasan wajib, bila toko ternyata tidak menitip uang.
+- Layar pelunasan piutang (POS Kasir › Piutang, Laporan Piutang, halaman Pelanggan): peringatan bila toko itu menitip uang lewat driver dan Finance belum menerimanya. Panduan layar pelunasan dan tab Uang Driver ikut diperbarui.
+
+### Changed
+- Pelunasan di kasir yang dibatalkan otomatis membuka lagi catatan driver yang ditutupnya.
+- Uang Driver: tunai diterima per nota, bukan satu trip sekaligus. Tiap nota boleh beda tujuan uang; beberapa nota dengan tujuan sama bisa dicentang bersama. Bila toko menitip satu uang untuk beberapa nota, pembagiannya bisa diubah dan sisa nota tetap menjadi piutang (dicicil). Panduan tab Uang Driver ikut diperbarui.
+- Titipan toko tidak lagi diperiksa di HRIS lalu dicatat ulang sebagai Isi Deposit di kasir; cukup diterima satu kali di Uang Driver.
+
+### Fixed
+- Shift yang ditutup sistem jam 23.59: Kas Harus Ada kini ikut menghitung pelunasan piutang tunai serta isi dan pengembalian Deposit Pelanggan tunai, sama seperti tutup shift biasa. Dulu uang itu tidak dihitung, sehingga angka di Setoran terlalu kecil. Shift lama tidak berubah. Panduan Belum Disetor dan Terima Setoran ikut diperbarui.
+
+### Removed
+- Pintu lama tutup paksa shift secara manual. Tutup paksa hanya dilakukan sistem jam 23.59.
+
 ## [1.107.171] - 2026-12-14
 
 ### Changed

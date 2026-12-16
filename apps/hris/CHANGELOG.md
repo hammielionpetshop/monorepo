@@ -5,6 +5,29 @@ Semua perubahan HRIS yang sudah dirilis ke produksi. Ditulis otomatis oleh
 Perubahan yang sudah tayang di staging tetapi belum dirilis tampil di halaman **Apa yang baru**
 sebagai "Sedang diuji".
 
+## [1.42.0] - 2026-12-16
+
+### Added
+- Trip Saya › Terkirim: pertanyaan baru "Toko titip bayar nota lama?". Driver mencatat uang tunai untuk nota lama terpisah dari nota yang diantar, apa pun cara bayarnya (tunai, transfer, sebagian, atau tempo).
+- Kurang Serah Uang Driver: titipan toko yang kurang saat diterima Finance ikut tampil dan bisa ditindaklanjuti.
+- Panduan Titipan Toko.
+
+### Changed
+- Titipan Toko: uangnya sekarang diterima Finance di Back Office › Setoran › Uang Driver, tidak lagi diperiksa di HRIS lalu dicatat ulang di kasir. Titipan yang sudah diperiksa sebelumnya tetap diselesaikan di Perlu dicatat di kasir.
+- Logistik › Laporan: uang toko yang catatannya sudah ditutup Finance di Back Office (sudah dibayar lewat kasir, transfer ternyata tidak ada, atau cara bayar dibetulkan) tidak lagi dihitung Belum diterima Finance.
+- Logistik: cara bayar toko yang catatannya sudah ditutup di Back Office tidak bisa dikoreksi sebelum Finance membatalkan penutupannya.
+
+### Removed
+- Tombol Lunas + titip dan Titip saja di Terkirim, diganti pertanyaan titipan di atas.
+
+## [1.41.1] - 2026-12-16
+
+### Added
+- **Pengaturan › Cabang yang menanggung biaya bongkaran**: Pemilik dan GM sekarang bisa melihat dan mengganti cabangnya sendiri. Buku Panduan Pengaturan ikut diperbarui.
+
+### Fixed
+- **Laporan Bongkaran tidak lagi berhenti di langkah foto surat jalan dengan pesan "Permintaan gagal"** saat cabang penanggung biaya belum diatur: sistem memakai cabang Gudang. Bila cabang Gudang tidak ada, pesannya menjelaskan apa yang harus diatur.
+
 ## [1.41.0] - 2026-12-15
 
 ### Added
