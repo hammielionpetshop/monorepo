@@ -208,7 +208,7 @@ export const driverMoneyReceipts = petshop.table('driver_money_receipts', {
   carrierName: varchar('carrier_name', { length: 120 }),
   /** TRANSFER: cara bayar logistics (visit_payments.id truk / self_trip_payments.id antar sendiri). CASH kosong. */
   paymentId: integer('payment_id'),
-  /** CASH: Tempat Uang tujuan. TRANSFER kosong (rekening ditentukan saat dicek di antrean Non-tunai). */
+  /** CASH: Tempat Uang Finance tujuan; kosong bila diserahkan ke cabang. TRANSFER kosong (rekening ditentukan saat dicek di antrean Non-tunai). */
   moneyPlaceId: integer('money_place_id').references(() => moneyPlaces.id),
   /** CASH: salinan `money_places.held_by` saat diterima (selalu FINANCE). TRANSFER kosong. */
   heldBy: varchar('held_by', { length: 10 }),
@@ -231,6 +231,12 @@ export const driverMoneyReceipts = petshop.table('driver_money_receipts', {
   cancelReason: varchar('cancel_reason', { length: 255 }),
   /** Pengganti penerimaan ini (batal satu toko): nota yang tetap benar pindah ke sini; tanggal, penerima, Tempat Uang sama. */
   replacesReceiptId: integer('replaces_receipt_id').references((): AnyPgColumn => driverMoneyReceipts.id),
+  /** CASH diserahkan ke laci kasir cabang pemilik nota (migrasi 0096), pengganti money_place_id. */
+  handoverBranchId: integer('handover_branch_id').references(() => branches.id),
+  /** Terisi saat kasir menekan Terima: sejak itu uangnya masuk hitungan laci shift ini. */
+  handoverShiftId: integer('handover_shift_id').references(() => shifts.id),
+  handoverAcceptedBy: integer('handover_accepted_by').references(() => users.id),
+  handoverAcceptedAt: timestamp('handover_accepted_at'),
 }, (t) => [
   uniqueIndex('uq_driver_money_receipts_replaces').on(t.replacesReceiptId),
   index('idx_driver_money_receipts_trip').on(t.source, t.tripId),
@@ -257,9 +263,28 @@ export const driverMoneyReceiptLines = petshop.table('driver_money_receipt_lines
   paidAmount: integer('paid_amount').notNull(),
   cashAmount: integer('cash_amount').notNull(),
   debtPaymentId: integer('debt_payment_id').references(() => debtPayments.id).notNull(),
+  /** Serah ke cabang dengan uang kurang: pelunasan sebesar kurang serah, tanpa shift (tidak pernah masuk laci). */
+  shortDebtPaymentId: integer('short_debt_payment_id').references(() => debtPayments.id),
   releasedAt: timestamp('released_at'),
 }, (t) => [
   index('idx_driver_money_receipt_lines_receipt').on(t.receiptId),
   uniqueIndex('uq_driver_money_receipt_lines_active').on(t.source, t.paymentId, t.transactionId).where(sql`${t.releasedAt} IS NULL`),
   uniqueIndex('uq_driver_money_receipt_lines_debt_payment_active').on(t.debtPaymentId).where(sql`${t.releasedAt} IS NULL`),
+]);
+
+/**
+ * Laporan kasir "Belum terima" / "Jumlah tidak cocok" atas uang driver yang diserahkan Finance ke cabang. Satu shift tidak bisa
+ * ditutup sebelum tiap serahan diterima atau dilaporkan di shift itu. Hanya ditambah, tidak diubah.
+ */
+export const driverMoneyHandoverReports = petshop.table('driver_money_handover_reports', {
+  id: serial('id').primaryKey(),
+  receiptId: integer('receipt_id').references(() => driverMoneyReceipts.id).notNull(),
+  shiftId: integer('shift_id').references(() => shifts.id).notNull(),
+  /** NOT_RECEIVED · AMOUNT_MISMATCH. */
+  kind: varchar('kind', { length: 20 }).notNull(),
+  note: varchar('note', { length: 255 }).notNull(),
+  reportedBy: integer('reported_by').references(() => users.id).notNull(),
+  reportedAt: timestamp('reported_at').defaultNow().notNull(),
+}, (t) => [
+  index('idx_driver_money_handover_reports_receipt').on(t.receiptId, t.shiftId),
 ]);

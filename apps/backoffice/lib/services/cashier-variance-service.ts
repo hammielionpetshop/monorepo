@@ -169,12 +169,15 @@ export async function getCashierVarianceReport(params: {
           FROM petshop.shift_cashier_breakdown scb
           WHERE scb.shift_id IN ${idList}
           UNION ALL
-          SELECT dp.shift_id, dp.created_by AS cashier_id, SUM(dp.amount)::bigint AS amount
+          -- Uang driver yang diserahkan Finance ke cabang dipegang kasir yang menerimanya, bukan pencatatnya di Finance.
+          SELECT dp.shift_id, COALESCE(hr.handover_accepted_by, dp.created_by) AS cashier_id, SUM(dp.amount)::bigint AS amount
           FROM petshop.debt_payments dp
           JOIN petshop.payment_methods pm ON pm.id = dp.payment_method_id
+          LEFT JOIN petshop.driver_money_receipt_lines hl ON hl.debt_payment_id = dp.id AND hl.released_at IS NULL
+          LEFT JOIN petshop.driver_money_receipts hr ON hr.id = hl.receipt_id
           WHERE dp.shift_id IN ${idList}
             AND dp.voided_at IS NULL AND pm.type = 'CASH' AND dp.created_by IS NOT NULL
-          GROUP BY dp.shift_id, dp.created_by
+          GROUP BY dp.shift_id, COALESCE(hr.handover_accepted_by, dp.created_by)
           UNION ALL
           -- Isi Deposit Pelanggan tunai (Tahap 4a) = uang laci seperti pelunasan tunai.
           SELECT de.shift_id, de.created_by AS cashier_id, SUM(de.amount)::bigint AS amount

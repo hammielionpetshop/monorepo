@@ -177,7 +177,16 @@ async function cashItems(sql: Sql, month: string): Promise<BridgeItem[]> {
         where cds.shift_id = s.id and cds.released_at is null limit 1
       ) dep on true
       where s.status in ('CLOSED', 'FORCE_CLOSED') and ${sql.unsafe(CLOSED_ON)} between ${from}::date and ${to}::date
-        and not (dep.status is not distinct from 'VERIFIED' and dep.deposit_date <= ${to}::date)`,
+        and not (dep.status is not distinct from 'VERIFIED' and dep.deposit_date <= ${to}::date)
+      union all
+      -- Uang Driver diserahkan ke cabang (migrasi 0096): piutang sudah lunas, uangnya baru masuk kas shift saat kasir menerima.
+      select r.handover_branch_id, -r.received_amount, to_char(r.received_on, 'YYYY-MM-DD'),
+        'Uang driver ' || r.receipt_number || ' diserahkan ke cabang — ' ||
+          case when r.handover_accepted_at is null then 'belum diterima kasir, belum disetor' else 'diterima kasir bulan berikutnya' end,
+        'udh:' || r.id
+      from petshop.driver_money_receipts r
+      where r.status = 'ACTIVE' and r.handover_branch_id is not null and r.received_on between ${from}::date and ${to}::date
+        and (r.handover_accepted_at is null or ${sql.unsafe(WIB_DATE('r.handover_accepted_at'))} > ${to}::date)`,
     sql<Row[]>`
       select s.branch_id, cds.cash_amount as amount, to_char(cd.deposit_date, 'YYYY-MM-DD') as date,
         'Shift ' || s.shift_number || ' ditutup ' || ${sql.unsafe(CLOSED_ON)}::text || ' disetor ' || cd.deposit_number as label, 'sh:' || s.id as ref
@@ -185,7 +194,13 @@ async function cashItems(sql: Sql, month: string): Promise<BridgeItem[]> {
       join petshop.cash_deposits cd on cd.id = cds.deposit_id and cd.status = 'VERIFIED'
       join petshop.shifts s on s.id = cds.shift_id
       where cds.released_at is null and cd.deposit_date between ${from}::date and ${to}::date
-        and ${sql.unsafe(CLOSED_ON)} < ${from}::date`,
+        and ${sql.unsafe(CLOSED_ON)} < ${from}::date
+      union all
+      select r.handover_branch_id, r.received_amount, ${sql.unsafe(WIB_TEXT('r.handover_accepted_at'))},
+        'Uang driver ' || r.receipt_number || ' diserahkan Finance bulan lalu, diterima kasir', 'udh:' || r.id
+      from petshop.driver_money_receipts r
+      where r.status = 'ACTIVE' and r.handover_branch_id is not null and r.received_on < ${from}::date
+        and ${sql.unsafe(WIB_DATE('r.handover_accepted_at'))} between ${from}::date and ${to}::date`,
     sql<Row[]>`
       select s.branch_id, (s.total_closing_cash_real - s.total_closing_cash_expected) as amount, ${sql.unsafe(CLOSED_ON)}::text as date,
         'Selisih kas shift ' || s.shift_number || ' (nyata − seharusnya)' as label, 'shv:' || s.id as ref

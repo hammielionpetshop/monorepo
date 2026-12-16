@@ -100,6 +100,8 @@ export const AUDIT_ACTION_GROUPS: { group: string; actions: ActionOption[] }[] =
       { value: 'DRIVER_MONEY_RECEIVE', label: 'Uang Driver diterima (tunai trip truk)' },
       { value: 'DRIVER_MONEY_CANCEL', label: 'Penerimaan Uang Driver dibatalkan' },
       { value: 'DRIVER_MONEY_CANCEL_NOTE', label: 'Uang Driver: satu nota/toko dibatalkan' },
+      { value: 'DRIVER_MONEY_HANDOVER_ACCEPT', label: 'Uang Driver dari Finance diterima kasir' },
+      { value: 'DRIVER_MONEY_HANDOVER_REPORT', label: 'Uang Driver dari Finance dilaporkan belum diterima' },
       { value: 'DRIVER_MONEY_START_DATE', label: 'Tanggal mulai Uang Driver diubah' },
       { value: 'NONCASH_AWAITING_FUNDS', label: 'Non-tunai: dana belum cair' },
       { value: 'NONCASH_VERIFY', label: 'Non-tunai diverifikasi' },

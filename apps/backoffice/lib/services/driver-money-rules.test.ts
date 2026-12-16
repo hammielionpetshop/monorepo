@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  allocateReceived, buildDriverMoneyTrips, driverMoneyStartProblem, parseDriverMoneySettings, planCashReceipt, type DriverMoneyRow,
+  buildDriverMoneyTrips, driverMoneyStartProblem, openCashPayment, parseDriverMoneySettings, planCashReceipt, planNoteReceipt, type DriverMoneyRow,
 } from './driver-money-rules'
 
 const base: DriverMoneyRow = {
@@ -78,15 +78,35 @@ describe('planCashReceipt (tahap 2)', () => {
   })
 })
 
-describe('allocateReceived (tahap 2)', () => {
-  it('kurang serah dipotong dari baris terakhir', () => {
-    expect(allocateReceived([100, 50, 30], 120)).toEqual([100, 20, 0])
+describe('terima tunai per nota', () => {
+  // Contoh nyata owner: Diva menitip 500.000 untuk nota 1.792.623 (Toko Pusat) dan 280.000 (Gudang).
+  const note = (transactionId: number, bill: number, branchId: number) => ({ transactionId, number: `TRX-${transactionId}`, bill, branchId, branchName: null })
+  const diva = { paymentId: 9, store: 'Diva', received: 500_000, notes: [note(1, 1_792_623, 1), note(2, 280_000, 2)] }
+  const debts = (r1 = 1_792_623, r2 = 280_000) => new Map([
+    [1, { debtId: 11, branchId: 1, remaining: r1, status: 'UNPAID' }], [2, { debtId: 12, branchId: 2, remaining: r2, status: 'UNPAID' }],
+  ])
+  const state = (received: { transactionId: number; paid: number }[] = [], d = debts()) => [{ paymentId: 9, store: 'Diva', open: openCashPayment(diva, received, d) }]
+  const pick = (transactionId: number, paid: number, cash = paid) => ({ paymentId: 9, transactionId, paid, cash })
+
+  it('bagian bawaan urut nota, dan boleh dipindah ke nota lain', () => {
+    expect(state()[0].open.notes.map((n) => [n.suggested, n.max])).toEqual([[500_000, 500_000], [0, 280_000]])
+    expect(planNoteReceipt(state(), [pick(2, 280_000)])).toMatchObject([{ debtId: 12, branchId: 2, paid: 280_000 }])
+    // Sisanya menunggu di nota pertama.
+    expect(state([{ transactionId: 2, paid: 280_000 }])[0].open).toMatchObject({ left: 220_000, notes: [{ transactionId: 1, suggested: 220_000 }] })
   })
-  it('utuh bila tidak kurang', () => {
-    expect(allocateReceived([100, 50], 150)).toEqual([100, 50])
+  it('menolak bagian berlebih, uang lebih, nota dobel, dan sisa titipan yang menggantung', () => {
+    expect(() => planNoteReceipt(state(), [pick(2, 280_001)])).toThrow(/paling banyak/)
+    expect(() => planNoteReceipt(state(), [pick(1, 500_000), pick(2, 1)])).toThrow(/melebihi uang toko/)
+    expect(() => planNoteReceipt(state(), [pick(1, 400_000, 400_001)])).toThrow(/melebihi uang yang dibawa/)
+    expect(() => planNoteReceipt(state(), [pick(1, 1), pick(1, 1)])).toThrow(/dua kali/)
+    expect(() => planNoteReceipt(state([{ transactionId: 2, paid: 1 }]), [pick(1, 100_000)])).toThrow(/tidak punya nota lagi/)
   })
-  it('menolak uang lebih', () => {
-    expect(() => allocateReceived([100], 101)).toThrow()
+  it('hanya menahan nota yang bermasalah, nota lain tetap bisa diterima', () => {
+    const s = state([], debts(1_792_623, 0))
+    expect(s[0].open.notes[0].hold).toBeNull()
+    expect(s[0].open.notes[1].hold).toMatch(/sudah dilunasi di kasir/)
+    expect(() => planNoteReceipt(s, [pick(2, 1)])).toThrow(/sudah dilunasi di kasir/)
+    expect(planNoteReceipt(s, [pick(1, 500_000)])).toHaveLength(1)
   })
 })
 

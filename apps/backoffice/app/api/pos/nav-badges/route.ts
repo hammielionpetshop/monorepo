@@ -34,7 +34,7 @@ export async function GET() {
 
     // Digabung jadi satu query agar satu kali muat sidebar hanya memakai satu
     // koneksi — lihat catatan yang sama di /api/bo/nav-badges.
-    const rows = await db.execute<{ open_bills: number; incoming: number }>(sql`
+    const rows = await db.execute<{ open_bills: number; incoming: number; driver_money: number }>(sql`
       SELECT
         (SELECT CAST(COUNT(*) AS INTEGER) FROM ${openBills}
           WHERE ${eq(openBills.branchId, branchId)}) AS open_bills,
@@ -42,7 +42,9 @@ export async function GET() {
           WHERE ${and(
             eq(interBranchTransfers.destinationBranchId, branchId),
             eq(interBranchTransfers.status, 'IN_TRANSIT'),
-          )}) AS incoming
+          )}) AS incoming,
+        (SELECT CAST(COUNT(*) AS INTEGER) FROM petshop.driver_money_receipts r
+          WHERE r.status = 'ACTIVE' AND r.handover_branch_id = ${branchId} AND r.handover_accepted_at IS NULL) AS driver_money
     `)
 
     const row = rows[0]
@@ -50,6 +52,7 @@ export async function GET() {
     return NextResponse.json({
       '/pos': Number(row?.open_bills ?? 0),
       '/pos/incoming-transfers': Number(row?.incoming ?? 0),
+      '/pos/shift': Number(row?.driver_money ?? 0),
     })
   } catch (error) {
     console.error('GET /api/pos/nav-badges error:', error)

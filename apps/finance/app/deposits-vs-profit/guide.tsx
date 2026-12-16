@@ -125,7 +125,7 @@ const STEPS: GuideStep[] = [
     title: 'Kelompok C: uang penjualan yang belum (atau lebih dulu) disetor',
     body: (
       <>
-        <p>Penjualan yang uangnya belum sampai: nota kredit (piutang pelanggan), penjualan ke toko sendiri, QRIS/transfer yang belum dicek Finance, tunai shift yang belum disetor, Pengeluaran Kasir yang diambil dari laci, serta selisih kas shift.</p>
+        <p>Penjualan yang uangnya belum sampai: nota kredit (piutang pelanggan), penjualan ke toko sendiri, QRIS/transfer yang belum dicek Finance, tunai shift yang belum disetor, uang driver yang diserahkan Finance ke toko tetapi belum diterima kasirnya (baru 16 Des 2026), Pengeluaran Kasir yang diambil dari laci, serta selisih kas shift.</p>
         <p>Plus bila uang bulan lalu baru disetor bulan ini, atau pelanggan melunasi piutang lama. Asal: <Menu>Back Office › Shift › Riwayat Shift</Menu> dan <Menu>Back Office › Shift › Setoran</Menu>.</p>
       </>
     ),

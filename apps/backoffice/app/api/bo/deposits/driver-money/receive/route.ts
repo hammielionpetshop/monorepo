@@ -7,12 +7,18 @@ export const dynamic = 'force-dynamic'
 
 const schema = z.object({
   tripId: z.number().int().positive('Trip tidak valid'),
-  moneyPlaceId: z.number({ message: 'Pilih Tempat Uang tujuan' }).int().positive('Pilih Tempat Uang tujuan'),
-  receivedAmount: z.number({ message: 'Uang diterima wajib diisi' }).int('Uang diterima harus rupiah bulat').min(0, 'Uang diterima tidak boleh negatif'),
+  // null = diserahkan ke laci kasir cabang pemilik nota.
+  moneyPlaceId: z.number({ message: 'Pilih tujuan uang' }).int().positive('Pilih tujuan uang').nullable(),
+  lines: z.array(z.object({
+    paymentId: z.number().int().positive(),
+    transactionId: z.number().int().positive(),
+    paid: z.number({ message: 'Bagian nota wajib diisi' }).int('Bagian nota harus rupiah bulat').positive('Bagian nota harus lebih dari 0'),
+    cash: z.number({ message: 'Uang diterima wajib diisi' }).int('Uang diterima harus rupiah bulat').min(0, 'Uang diterima tidak boleh negatif'),
+  })).min(1, 'Pilih minimal satu nota').max(100),
   note: z.string().trim().max(255, 'Catatan maksimal 255 karakter').nullable().optional(),
 })
 
-/** Uang Driver tahap 2: Terima tunai satu trip truk Selesai (Owner, GM, Finance). */
+/** Uang Driver: terima tunai nota pilihan dari trip truk Selesai, ke Tempat Uang Finance atau ke cabang (Owner, GM, Finance). */
 export async function POST(req: NextRequest) {
   try {
     const gate = await requireDepositVerifier()
