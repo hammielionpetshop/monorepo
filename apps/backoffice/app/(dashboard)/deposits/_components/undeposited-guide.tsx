@@ -122,7 +122,7 @@ const STEPS: GuideStep[] = [
       <>
         <p>Satu baris = satu shift: tanggal, nomor shift, uangnya, dan umurnya. Toko dengan 2 laci menampilkan nama lacinya.</p>
         <ul className="ml-5 list-disc">
-          <li><span className="text-amber-700">tutup paksa · kas sistem</span> — shift ditutup paksa, kasir tidak sempat menghitung, jadi angkanya kas menurut sistem. Hitung teliti saat diterima.</li>
+          <li><span className="text-amber-700">tutup paksa · kas sistem</span> — kasir lupa tutup shift, jadi sistem menutupnya sendiri jam 23.59. Uangnya belum dihitung kasir; angkanya kas menurut sistem: penjualan tunai − pengeluaran + pelunasan piutang tunai + isi Deposit Pelanggan tunai − pengembaliannya. Hitung teliti saat diterima. <strong>Baru (16 Des 2026):</strong> dulu pelunasan piutang dan Deposit Pelanggan tidak ikut dihitung, sekarang ikut. Shift yang ditutup sistem sebelum tanggal itu angkanya tidak berubah.</li>
           <li><span className="text-blue-700">Bulk Sale</span> — tunai penjualan Bulk Sale yang dicatat di Back Office (biasanya Gudang).</li>
           <li><strong>(lama)</strong> — shift sebelum tanggal mulai Setoran.</li>
         </ul>
