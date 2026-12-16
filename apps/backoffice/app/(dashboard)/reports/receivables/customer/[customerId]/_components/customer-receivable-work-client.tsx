@@ -12,6 +12,7 @@ import { digitsOnly, formatRupiahInput } from '@/lib/number-input'
 import { alokasiPembayaranHutang } from '@/lib/debt-payment-alloc'
 import { isOverdue } from '../../../_lib/group-by-customer'
 import type { ReceivableRow, PaymentMethod } from '../../../_components/types'
+import { useDriverMoneyQuestion } from '@/components/driver-money-question'
 import { NewBadge } from '@/components/ui/new-badge'
 import CustomerDepositPanel, { type DepositEntry } from './customer-deposit-panel'
 
@@ -73,6 +74,7 @@ export default function CustomerReceivableWorkClient({
   depositBalance,
   depositEntries,
 }: Props) {
+  const driverQuestion = useDriverMoneyQuestion()
   const router = useRouter()
 
   // Nota paling lama di atas: urutan yang sama dengan pembagian uang.
@@ -265,20 +267,17 @@ export default function CustomerReceivableWorkClient({
     setSubmitting(true)
     setFormError(null)
     try {
-      const res = await fetch(`/api/bo/customers/${customerId}/debts/pay-bulk`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          amount: amountNum,
-          paymentMethodId: Number(methodId),
-          note: note.trim() || undefined,
-          proofPhotoUrl: showsPhoto ? photo ?? undefined : undefined,
-          debtIds: selected.map((n) => n.id),
-          writeOffRemainder: writeOffRemainder ? { reason: writeOffReason.trim() } : undefined,
-          overpayToDeposit: overBy > 0 && branchId !== null ? { branchId } : undefined,
-        }),
+      const res = await driverQuestion.send(`/api/bo/customers/${customerId}/debts/pay-bulk`, {
+        amount: amountNum,
+        paymentMethodId: Number(methodId),
+        note: note.trim() || undefined,
+        proofPhotoUrl: showsPhoto ? photo ?? undefined : undefined,
+        debtIds: selected.map((n) => n.id),
+        writeOffRemainder: writeOffRemainder ? { reason: writeOffReason.trim() } : undefined,
+        overpayToDeposit: overBy > 0 && branchId !== null ? { branchId } : undefined,
       })
-      const data = await res.json().catch(() => ({}))
+      if (!res) return
+      const data = res.data
       if (!res.ok) {
         const msg = typeof data.error === 'string' ? data.error : 'Terjadi kesalahan'
         if (writeOffRemainder) setWriteOffError(msg)
@@ -319,6 +318,7 @@ export default function CustomerReceivableWorkClient({
 
   return (
     <div className="space-y-6">
+      {driverQuestion.dialog}
       {successMsg && (
         <div role="status" aria-live="polite" className="px-4 py-3 rounded-md text-sm bg-green-50 border border-green-200 text-green-800">
           {successMsg}

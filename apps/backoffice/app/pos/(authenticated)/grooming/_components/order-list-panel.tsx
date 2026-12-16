@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { RequiredChoiceDialog } from '@/components/ui/required-choice-dialog'
 import type { BootstrapPaymentMethod } from '@/components/pos/pos-client'
 import { formatPetAge } from '@/lib/pet-age'
+import { useDriverMoneyQuestion } from '@/components/driver-money-question'
 import { NewBadge } from '@/components/ui/new-badge'
 import { formatDateTime, formatRp, type GroomingHold, type GroomingOrder } from './types'
 
@@ -37,6 +38,7 @@ export default function OrderListPanel({ view, paymentMethods, hasOpenShift, can
   const [error, setError] = useState<string | null>(null)
   const [search, setSearch] = useState('')
   const [date, setDate] = useState(todayWib())
+  const driverQuestion = useDriverMoneyQuestion()
   const [action, setAction] = useState<Action | null>(null)
   const [busy, setBusy] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
@@ -114,17 +116,14 @@ export default function OrderListPanel({ view, paymentMethods, hasOpenShift, can
         }
         // Pelunasan lewat jalur piutang yang sudah ada — diarahkan ke nota ini saja — baru
         // kemudian kucing ditandai diambil. Uangnya masuk shift kasir yang sedang berjalan.
-        const res = await fetch(`/api/pos/customers/${action.order.owner.id}/debts/pay`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            amount: action.order.debtRemaining,
-            paymentMethodId: action.methodId,
-            transactionId: action.order.transactionId,
-            note: `Grooming ${action.order.ticketNumber}`,
-          }),
+        const res = await driverQuestion.send(`/api/pos/customers/${action.order.owner.id}/debts/pay`, {
+          amount: action.order.debtRemaining,
+          paymentMethodId: action.methodId,
+          transactionId: action.order.transactionId,
+          note: `Grooming ${action.order.ticketNumber}`,
         })
-        const data = await res.json().catch(() => ({}))
+        if (!res) return
+        const data = res.data
         if (!res.ok) {
           setActionError((data as { error?: string }).error ?? 'Gagal mencatat pembayaran')
           return
@@ -151,6 +150,7 @@ export default function OrderListPanel({ view, paymentMethods, hasOpenShift, can
 
   return (
     <div>
+      {driverQuestion.dialog}
       {action?.kind === 'cancelHold' && (
         <RequiredChoiceDialog
           title={`Batalkan tahanan TAHAN-${action.hold.id}?`}

@@ -9,6 +9,7 @@ import { usePersistedFilterState } from '@/components/ui/use-persisted-filter-st
 import TransactionDetailModal from '../../../transactions/_components/transaction-detail-modal'
 import { ProofPhotoField } from '@/components/ui/proof-photo-field'
 import { isNonCashMethod } from '@/lib/proof-photo'
+import { useDriverMoneyQuestion } from '@/components/driver-money-question'
 import { NewBadge } from '@/components/ui/new-badge'
 import type { ReceivableRow, BranchOption, PaymentMethod } from './types'
 import { digitsOnly, formatRupiahInput } from '@/lib/number-input'
@@ -74,6 +75,7 @@ export default function ReceivablesClient({ rows: initialRows, writtenOff, depos
 
   const [selectedTrxNumber, setSelectedTrxNumber] = useState<string | null>(null)
 
+  const driverQuestion = useDriverMoneyQuestion()
   const [payingRow, setPayingRow] = useState<ReceivableRow | null>(null)
   const [payAmount, setPayAmount] = useState('')
   const [payMethodId, setPayMethodId] = useState<number | ''>('')
@@ -246,12 +248,14 @@ export default function ReceivablesClient({ rows: initialRows, writtenOff, depos
     setSubmitting(true)
     setFormError(null)
     try {
-      const res = await fetch(`/api/bo/customers/${payingRow.customerId}/debts/${payingRow.id}/pay`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ amount: amountNum, paymentMethodId: Number(payMethodId), note: payNote || undefined, proofPhotoUrl: showsPhoto ? payPhoto ?? undefined : undefined }),
+      const res = await driverQuestion.send(`/api/bo/customers/${payingRow.customerId}/debts/${payingRow.id}/pay`, {
+        amount: amountNum, paymentMethodId: Number(payMethodId), note: payNote || undefined, proofPhotoUrl: showsPhoto ? payPhoto ?? undefined : undefined,
       })
-      const data = await res.json()
+      if (!res) {
+        setSubmitting(false)
+        return
+      }
+      const data = res.data
       if (!res.ok) {
         // Hutang sudah lunas dari sesi/tab lain, kasir lain, atau submit ganda: daftar ini
         // basi, bukan kegagalan pembayaran. Buang barisnya dan beri tahu tanpa alarm merah.
@@ -476,6 +480,7 @@ export default function ReceivablesClient({ rows: initialRows, writtenOff, depos
 
   return (
     <div>
+      {driverQuestion.dialog}
       <div className="mb-4 inline-flex rounded-md border border-border p-0.5 bg-muted/40" role="group" aria-label="Tampilan daftar piutang">
         <button
           type="button"

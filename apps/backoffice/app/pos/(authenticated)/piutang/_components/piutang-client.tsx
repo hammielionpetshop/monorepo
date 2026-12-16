@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { ArrowLeft, ChevronLeft, HandCoins, Loader2, Search } from 'lucide-react'
 import { formatRupiahInput, parseRupiahInput } from '@/lib/number-input'
+import { useDriverMoneyQuestion } from '@/components/driver-money-question'
 import { NewBadge } from '@/components/ui/new-badge'
 import type {
   PayAtPosResult,
@@ -38,6 +39,7 @@ interface PiutangClientProps {
 }
 
 export default function PiutangClient({ paymentMethods, hasOpenShift, initialCustomerId }: PiutangClientProps) {
+  const driverQuestion = useDriverMoneyQuestion()
   const [query, setQuery] = useState('')
   const [debtors, setDebtors] = useState<PosDebtor[]>([])
   const [listLoading, setListLoading] = useState(true)
@@ -139,15 +141,15 @@ export default function PiutangClient({ paymentMethods, hasOpenShift, initialCus
     try {
       // Nominal ≤ piutang: pelunasan biasa. Lebih dari itu: Isi Deposit (melunasi semua nota dulu, sisanya saldo).
       const viaDeposit = toDeposit > 0
-      const res = await fetch(
+      const res = await driverQuestion.send(
         viaDeposit ? `/api/pos/customers/${detail.customer.id}/deposit` : `/api/pos/customers/${detail.customer.id}/debts/pay`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ amount, paymentMethodId: methodId, note: note.trim() || undefined }),
-        },
+        { amount, paymentMethodId: methodId, note: note.trim() || undefined },
       )
-      const data = await res.json()
+      if (!res) {
+        setConfirming(false)
+        return
+      }
+      const data = res.data
       if (!res.ok) {
         setPayError(data.error ?? 'Gagal mencatat pembayaran')
         setConfirming(false)
@@ -184,6 +186,7 @@ export default function PiutangClient({ paymentMethods, hasOpenShift, initialCus
 
   return (
     <div className="flex flex-col md:flex-row min-h-0 h-full">
+      {driverQuestion.dialog}
       {/* Daftar pelanggan berpiutang */}
       <section
         className={`md:w-80 lg:w-96 md:border-r border-border flex-col min-h-0 ${selectedId !== null ? 'hidden md:flex' : 'flex'}`}

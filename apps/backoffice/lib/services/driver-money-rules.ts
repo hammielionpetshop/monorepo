@@ -45,7 +45,28 @@ export function driverMoneyStartProblem(startDate: string, today: string): strin
   return null
 }
 
-export type DriverMoneyNote = { transactionId: number; number: string; bill: number; branchId: number | null; branchName: string | null }
+/**
+ * Pembayaran nota yang TIDAK lewat Uang Driver, dibuat sesudah driver mencatat uangnya: pelunasan di kasir/BO atau potongan
+ * deposit. `pending` = Finance masih harus memilih "Uang yang sama" atau "Uang lain" sebelum menerima nota ini.
+ */
+export type DirectPayment = {
+  key: string
+  kind: 'PAYMENT' | 'DEPOSIT'
+  id: number
+  amount: number
+  at: string
+  byName: string | null
+  methodName: string
+  /** Jawaban penerima uang di kasir/BO. */
+  answer: 'CUSTOMER' | 'DRIVER' | null
+  /** Pilihan Finance. */
+  choice: 'SAME' | 'OTHER' | null
+  pending: boolean
+}
+
+export type DriverMoneyNote = {
+  transactionId: number; number: string; bill: number; branchId: number | null; branchName: string | null; direct?: DirectPayment[]
+}
 
 export type DriverMoneyPayment = {
   key: string
@@ -59,7 +80,11 @@ export type DriverMoneyPayment = {
   bill: number
   received: number
   recordedAt: string
+  /** Jam pertama driver mencatat uang toko ini (koreksi cara bayar membuat jam baru). */
+  firstRecordedAt: string
   recordedOn: string
+  /** Bagian catatan driver yang sudah ditutup (dibayar lewat kasir / dikoreksi Finance); `received` sudah dikurangi ini. */
+  closed: number
   days: number
   red: boolean
   proofUrl: string | null
@@ -105,6 +130,31 @@ export type DriverMoneyRow = {
   notes: { transactionId: number; number: string; bill: number; branchId: number | null }[] | string
   branch_cash_received_at: string | Date | null
   branch_cash_receiver_name: string | null
+  first_recorded_at?: string | Date | null
+  closed_amount?: number
+}
+
+/** Bagian catatan driver satu nota yang sudah ditutup (petshop.driver_money_active_marks). */
+export type DriverMoneyClosure = { source: string; paymentId: number; transactionId: number; amount: number }
+
+/**
+ * Kurangi catatan driver dengan bagian yang sudah ditutup. Semua hitungan Uang Driver (sisa, bagian nota, penerimaan) berjalan di
+ * atas hasilnya, jadi bagian yang ditutup tidak mungkin diterima lagi. Cara bayar yang habis ditutup dilepas.
+ */
+export function applyClosures<T extends DriverMoneyRow>(rows: T[], closures: DriverMoneyClosure[]): T[] {
+  if (!closures.length) return rows
+  return rows.flatMap((r) => {
+    const own = closures.filter((c) => c.source === r.source && c.paymentId === Number(r.payment_id) && c.amount > 0)
+    if (!own.length) return [r]
+    const closed = own.reduce((a, c) => a + c.amount, 0)
+    const received = Number(r.received_amount) - closed
+    if (received <= 0) return []
+    const raw = typeof r.notes === 'string' ? JSON.parse(r.notes) as Exclude<DriverMoneyRow['notes'], string> : r.notes
+    const notes = (raw ?? [])
+      .map((n) => ({ ...n, bill: Number(n.bill) - own.filter((c) => c.transactionId === Number(n.transactionId)).reduce((a, c) => a + c.amount, 0) }))
+      .filter((n) => n.bill > 0)
+    return [{ ...r, received_amount: received, bill_amount: Number(r.bill_amount) - closed, notes, closed_amount: closed }]
+  })
 }
 
 const iso = (v: string | Date | null) => (v == null ? null : new Date(v).toISOString())
@@ -151,7 +201,8 @@ export function buildDriverMoneyTrips(
     trip.payments.push({
       key: `${r.source}-${r.payment_id}`, source: r.source, paymentId: Number(r.payment_id), store: r.store,
       method: r.method, methodLabel: DRIVER_MONEY_METHOD_LABEL[r.method] ?? r.method, kind,
-      bill: Number(r.bill_amount), received, recordedAt: recorded.toISOString(), recordedOn, days,
+      bill: Number(r.bill_amount), received, closed: r.closed_amount ?? 0, recordedAt: recorded.toISOString(),
+      firstRecordedAt: iso(r.first_recorded_at ?? null) ?? recorded.toISOString(), recordedOn, days,
       red: !!r.trip_done && days > DRIVER_MONEY_RED_DAYS,
       proofUrl: opts.webBase && proofPath ? `${opts.webBase}${proofPath}` : null,
       notes,
@@ -186,13 +237,21 @@ export type CashPlan = { lines: CashPlanLine[]; expected: number; holds: string[
 
 const rp = (n: number) => `Rp${n.toLocaleString('id-ID')}`
 
+/** Nota yang menunggu pilihan Finance (Uang yang sama / Uang lain); null = tidak ada yang perlu dipilih. */
+function choiceHold(note: { number: string; direct?: DirectPayment[] }, store: string): string | null {
+  const pending = (note.direct ?? []).filter((d) => d.pending)
+  if (!pending.length) return null
+  return `Nota ${note.number} (${store}): sudah ada pembayaran ${rp(pending.reduce((a, d) => a + d.amount, 0))} di luar Uang Driver sesudah driver `
+    + 'mencatat. Pilih dulu "Uang yang sama" atau "Uang lain".'
+}
+
 /**
  * Bagi tunai yang dibayar tiap toko ke nota-notanya (urut nota), sebesar tagihan nota, tidak melebihi sisa piutang
  * kasir sekarang. Sisa piutang kurang dari bagiannya = kemungkinan sudah dilunasi di kasir → ditahan, Finance
  * mencocokkan dulu (keputusan owner 2026-12-11), supaya uang tidak tercatat dua kali.
  */
 export function planCashReceipt(
-  payments: { paymentId: number; store: string; received: number; notes: { transactionId: number; number: string; bill: number; branchId: number | null }[] }[],
+  payments: { paymentId: number; store: string; received: number; notes: { transactionId: number; number: string; bill: number; branchId: number | null; direct?: DirectPayment[] }[] }[],
   debts: Map<number, DebtNow>,
 ): CashPlan {
   const lines: CashPlanLine[] = []
@@ -209,6 +268,11 @@ export function planCashReceipt(
       const pay = Math.min(n.bill, left)
       if (pay <= 0) continue
       left -= pay
+      const choice = choiceHold(n, p.store)
+      if (choice) {
+        holds.push(choice)
+        continue
+      }
       const debt = debts.get(n.transactionId) ?? null
       if (!debt || debt.status === 'VOIDED') {
         holds.push(`Nota ${n.number} (${p.store}): piutangnya tidak ada / dibatalkan di kasir.`)
@@ -216,7 +280,7 @@ export function planCashReceipt(
       }
       if (debt.remaining < pay) {
         holds.push(`Nota ${n.number} (${p.store}): sisa piutang di kasir ${rp(debt.remaining)}, kurang dari ${rp(pay)} yang dibayar toko — `
-          + 'kemungkinan sudah dilunasi di kasir. Cek pelunasannya; batalkan yang dobel, lalu muat ulang.')
+          + 'kemungkinan sudah dilunasi di kasir. Cek pelunasannya; bila uangnya tidak ada di mutasi, tekan "Catatan driver salah".')
         continue
       }
       const branchId = debt.branchId ?? n.branchId
@@ -284,12 +348,14 @@ export function openCashPayment(p: CashPaymentInput, received: ReceivedNote[], d
       remaining: debt?.remaining ?? 0,
       suggested, max: Math.max(0, Math.min(n.bill, left)),
     }
+    const choice = choiceHold(n, p.store)
+    if (choice) return { ...base, hold: choice }
     if (!debt || debt.status === 'VOIDED') return { ...base, hold: `Nota ${n.number} (${p.store}): piutangnya tidak ada / dibatalkan di kasir.` }
     if (debt.remaining < suggested || debt.remaining <= 0) {
       return {
         ...base,
         hold: `Nota ${n.number} (${p.store}): sisa piutang di kasir ${rp(debt.remaining)}, kurang dari ${rp(suggested || n.bill)} yang dibayar toko — `
-          + 'kemungkinan sudah dilunasi di kasir. Cek pelunasannya; batalkan yang dobel, lalu muat ulang.',
+          + 'kemungkinan sudah dilunasi di kasir. Cek pelunasannya. Bila uang driver ini memang uang lain, tekan "Untuk nota lama".',
       }
     }
     if (branchId == null) return { ...base, hold: `Nota ${n.number} (${p.store}): cabang nota tidak diketahui.` }
@@ -345,6 +411,93 @@ export function planNoteReceipt(payments: { paymentId: number; store: string; op
     if (total > note.remaining) throw new Error(`Nota ${note.trxNumber} dibayar ${rp(total)}, melebihi sisa piutangnya ${rp(note.remaining)}`)
   }
   return lines
+}
+
+// ── Tanya + tandai (spec 2026-12-16-kunci-piutang-lewat-driver) ──────────────
+
+/** Nota yang akan dibayar di kasir/BO padahal driver mencatat menerima uangnya dan Finance belum menerimanya. */
+export type DriverMoneyHit = {
+  key: string
+  source: DriverMoneySource
+  paymentId: number
+  transactionId: number
+  debtId: number
+  trxNumber: string
+  branchId: number | null
+  store: string
+  tripNumber: string
+  carrierName: string | null
+  methodLabel: string
+  recordedAt: string
+  /** Bagian catatan driver untuk nota ini yang belum diterima. */
+  open: number
+  /** Seluruh uang toko itu yang belum diterima; lebih besar dari `open` bila untuk beberapa nota. */
+  paymentOpen: number
+  /** Uang yang sedang dibayarkan ke nota ini. */
+  paying: number
+}
+
+export type DriverMoneyAnswer = 'CUSTOMER' | 'DRIVER'
+/** `keys` = nota yang dilihat penerima uang saat menjawab; bila keadaannya berubah, pertanyaan diulang. */
+export type DriverMoneyAnswerInput = { answer: DriverMoneyAnswer; keys: string[] }
+export const DRIVER_MONEY_QUESTION_CODE = 'DRIVER_MONEY_QUESTION'
+
+/**
+ * Jawaban "Dari driver": bagi uang yang dibayarkan ke catatan driver nota itu, tidak melebihi bagian nota maupun uang toko yang
+ * belum diterima. `payments` = pelunasan yang baru disimpan per piutang.
+ */
+export function splitDriverAnswer(hits: DriverMoneyHit[], payments: { debtId: number; id: number; amount: number }[]): { hit: DriverMoneyHit; debtPaymentId: number; amount: number }[] {
+  const storeLeft = new Map(hits.map((h) => [`${h.source}-${h.paymentId}`, h.paymentOpen]))
+  const out: { hit: DriverMoneyHit; debtPaymentId: number; amount: number }[] = []
+  for (const p of payments) {
+    let left = p.amount
+    for (const hit of hits.filter((h) => h.debtId === p.debtId)) {
+      const store = `${hit.source}-${hit.paymentId}`
+      const amount = Math.min(left, hit.open, storeLeft.get(store) ?? 0)
+      if (amount <= 0) continue
+      left -= amount
+      storeLeft.set(store, (storeLeft.get(store) ?? 0) - amount)
+      out.push({ hit, debtPaymentId: p.id, amount })
+    }
+  }
+  return out
+}
+
+export type DriverMoneyMarkKind = 'DIRECT_CUSTOMER' | 'DIRECT_DRIVER' | 'SAME' | 'OTHER' | 'NOT_ARRIVED' | 'TO_TRANSFER' | 'TO_CASH' | 'TO_OLD_NOTE'
+export const DRIVER_MONEY_MARK_LABEL: Record<DriverMoneyMarkKind, string> = {
+  DIRECT_CUSTOMER: 'Kasir/BO: uang dari konsumen',
+  DIRECT_DRIVER: 'Dibayar lewat kasir/BO, uangnya dari driver',
+  SAME: 'Finance: uang yang sama dengan pembayaran kasir/BO',
+  OTHER: 'Finance: uang lain, tetap diterima',
+  NOT_ARRIVED: 'Katanya transfer, uangnya belum ada',
+  TO_TRANSFER: 'Ternyata transfer',
+  TO_CASH: 'Ternyata tunai',
+  TO_OLD_NOTE: 'Uangnya untuk nota lama',
+}
+/** Yang dibatalkan langsung; yang membuat penerimaan (UD) batal lewat Batalkan penerimaannya. */
+export const CANCELLABLE_MARKS: readonly DriverMoneyMarkKind[] = ['DIRECT_DRIVER', 'SAME', 'OTHER', 'NOT_ARRIVED']
+
+export const CORRECTION_REASON_MIN = 5
+
+/** Pembagian uang ke nota lama: nota tertua dulu, sisanya Deposit Pelanggan. */
+export function oldestFirst(total: number, targets: { debtId: number; remaining: number }[]): { lines: { debtId: number; amount: number }[]; deposit: number } {
+  let left = total
+  const lines = targets.flatMap((t) => {
+    const amount = Math.min(left, t.remaining)
+    left -= amount
+    return amount > 0 ? [{ debtId: t.debtId, amount }] : []
+  })
+  return { lines, deposit: left }
+}
+
+/** Kurang serah dipotong dari baris terakhir ke atas. */
+export function spreadCash<T extends { paid: number }>(lines: T[], cash: number): (T & { cash: number })[] {
+  let short = lines.reduce((a, l) => a + l.paid, 0) - cash
+  return [...lines].reverse().map((l) => {
+    const cut = Math.min(l.paid, short)
+    short -= cut
+    return { ...l, cash: l.paid - cut }
+  }).reverse()
 }
 
 // ── Serah ke cabang ──────────────────────────────────────────────────────────

@@ -1,5 +1,5 @@
 import {
-  db, appSettings, auditLogs, branches, customerDebts, debtPayments, driverMoneyReceiptLines, driverMoneyReceipts, moneyMovements, moneyPlaces,
+  db, appSettings, auditLogs, branches, customerDebts, customerDepositEntries, debtPayments, driverMoneyReceiptLines, driverMoneyReceipts, moneyMovements, moneyPlaces,
   paymentMethodMoneyPlaces, paymentMethods, shifts, and, asc, eq, inArray, isNull, sql,
 } from '@/lib/db'
 import { webUrlsFromEnv } from '@/lib/web-access'
@@ -7,12 +7,17 @@ import { todayWibDate } from '../payment-date'
 import { DepositError } from './deposit-error'
 import { DEPOSIT_CORRECTOR_ROLES } from './deposit-rules'
 import { reverseSettlements, settleFromVerifiedSource } from './deposit-settlement-service'
-import { debtStatusAfterCover } from './customer-deposit-service'
+import { customerDepositBalance, debtStatusAfterCover, lockCustomerDeposit } from './customer-deposit-service'
 import {
   DRIVER_MONEY_SETTINGS_KEY, buildDriverMoneyTrips, driverMoneyReceiptPrefix, driverMoneyStartProblem,
-  openCashPayment, parseDriverMoneySettings, planCashReceipt, planNoteReceipt,
-  type CashNoteChoice, type DebtNow, type HandoverReportKind, type OpenCashPayment, type ReceivedNote, type DriverMoneySettings, type DriverMoneyNote, type DriverMoneyRow, type DriverMoneyTrip,
+  openCashPayment, planCashReceipt, planNoteReceipt,
+  type CashNoteChoice, type CashReceiptLine, type DriverMoneyMarkKind, type HandoverReportKind, type OpenCashPayment, type DriverMoneySettings,
+  type DriverMoneyTrip,
 } from './driver-money-rules'
+import {
+  activePayments, beforeStart, debtsOf, getDriverMoneySettings, openRows, receiptOfNote, receivedNotes, selectRows, transactionIdsOf, utcIso, type Executor,
+} from './driver-money-source'
+import { attachDirectPayments, listDriverMoneyMarks, type DriverMoneyMarkRow } from './driver-money-marks'
 
 // Uang Driver (Setoran; spec docs/work/specs/2026-12-11-uang-driver-setoran-design.md).
 // Tahap 1 baca-saja dari view `logistics.bo_driver_money` (migrasi logistics 0031). bo_app tidak membaca tabel logistics lain.
@@ -25,33 +30,14 @@ import {
 // Per nota (spec 2026-12-16-uang-driver-per-nota): tunai diterima nota demi nota, tujuannya Tempat Uang Finance atau laci
 // kasir cabang pemilik nota. Serah ke cabang: piutang lunas saat itu juga, uang masuk shift saat kasir menekan Terima
 // (driver-money-handover.ts); utang antar cabang baru terpotong saat setoran shift itu diverifikasi.
+// Cegah dobel (spec 2026-12-16-kunci-piutang-lewat-driver): tanya + tandai di driver-money-marks.ts, koreksi catatan driver dan
+// uang untuk nota lama di driver-money-corrections.ts. Bagian yang sudah ditutup dikurangkan lebih dulu oleh `openRows`.
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0]
-type Executor = Pick<typeof db, 'execute'>
-
-/** Kolom `timestamp` (UTC tanpa zona) dari kueri mentah → ISO. */
-export const utcIso = (v: unknown): string | null => {
-  if (v == null) return null
-  if (v instanceof Date) return v.toISOString()
-  const text = String(v).replace(' ', 'T')
-  return new Date(/Z$|[+-]\d\d(:?\d\d)?$/.test(text) ? text : `${text}Z`).toISOString()
-}
 
 export type DriverMoneyActor = { userId: number; branchId: number; role: string; branchScope: string }
 
 const SOURCE = 'DRIVER_MONEY' as const
-
-type RowFilter = { tripId: number } | { source: 'TRUCK' | 'SELF'; paymentId: number } | null
-
-/** Pengaturan Uang Driver (tanggal mulai). */
-export async function getDriverMoneySettings(executor: Executor = db): Promise<DriverMoneySettings> {
-  const rows = (await executor.execute(sql`
-    SELECT value FROM petshop.app_settings WHERE key = ${DRIVER_MONEY_SETTINGS_KEY} LIMIT 1`)) as Record<string, unknown>[]
-  return parseDriverMoneySettings((rows[0]?.value as string | undefined) ?? null)
-}
-
-const beforeStart = (startDate: string | null) =>
-  startDate ? ` (uang yang dicatat sebelum tanggal mulai Uang Driver ${startDate} diurus di kasir)` : ''
 
 export type SetDriverMoneyStartInput = { startDate: string; reason: string }
 
@@ -77,81 +63,6 @@ export async function setDriverMoneyStartDate(input: SetDriverMoneyStartInput, a
   })
 }
 
-function selectRows(executor: Executor, filter: RowFilter, startDate: string | null) {
-  const conditions = [
-    filter == null ? null
-      : 'tripId' in filter ? sql`m.source = 'TRUCK' AND m.trip_id = ${filter.tripId}`
-      : sql`m.source = ${filter.source} AND m.payment_id = ${filter.paymentId} AND m.method = 'TRANSFER'`,
-    // Tanggal mulai Uang Driver: cara bayar yang dicatat sebelumnya diurus cara lama (kasir).
-    startDate == null ? null : sql`(m.recorded_at AT TIME ZONE 'Asia/Jakarta')::date >= ${startDate}::date`,
-  ].filter((c) => c != null)
-  // Nama karyawan dari hris.employees (izin kolom id, name saja; roles.sql).
-  return executor.execute(sql`
-    SELECT m.source, m.payment_id, m.trip_id, m.trip_number, m.trip_done, m.trip_finished_at, m.store, m.kasir_branch_id,
-      m.method, m.bill_amount, m.received_amount, m.proof_file_id, m.stop_id, m.recorded_at, m.notes,
-      m.carrier_employee_id, ce.name AS carrier_name,
-      (SELECT string_agg(e.name, ', ' ORDER BY u.ord) FROM unnest(m.crew_employee_ids) WITH ORDINALITY AS u(id, ord)
-        JOIN hris.employees e ON e.id = u.id) AS crew_names,
-      m.branch_cash_received_at, re.name AS branch_cash_receiver_name
-    FROM logistics.bo_driver_money m
-    LEFT JOIN hris.employees ce ON ce.id = m.carrier_employee_id
-    LEFT JOIN hris.employees re ON re.id = m.branch_cash_receiver_employee_id
-    ${conditions.length ? sql`WHERE ${sql.join(conditions, sql` AND `)}` : sql``}
-    ORDER BY m.recorded_at`) as unknown as Promise<(DriverMoneyRow & { carrier_employee_id: number | null })[]>
-}
-
-/** Piutang kasir sekarang per nota (transaction_id). `lock` = FOR UPDATE di dalam transaksi Terima. */
-async function debtsOf(executor: Executor, transactionIds: number[], lock: boolean): Promise<Map<number, DebtNow>> {
-  const map = new Map<number, DebtNow>()
-  if (!transactionIds.length) return map
-  const rows = (await executor.execute(sql`
-    SELECT id, transaction_id, branch_id, remaining_amount, status FROM petshop.customer_debts
-    WHERE transaction_id IN (${sql.join(transactionIds.map((t) => sql`${t}`), sql`, `)})
-    ORDER BY id ${lock ? sql`FOR UPDATE` : sql``}`)) as Record<string, unknown>[]
-  for (const t of transactionIds) map.set(t, null)
-  for (const r of rows) {
-    // Satu nota satu piutang; bila ada lebih dari satu, yang belum batal dipakai.
-    const cur = map.get(Number(r.transaction_id))
-    if (cur && cur.status !== 'VOIDED') continue
-    map.set(Number(r.transaction_id), {
-      debtId: Number(r.id), branchId: r.branch_id == null ? null : Number(r.branch_id),
-      remaining: Number(r.remaining_amount), status: String(r.status),
-    })
-  }
-  return map
-}
-
-const transferKey = (source: string, paymentId: number) => `${source}-${paymentId}`
-
-type ActivePayment = { receiptId: number; receiptNumber: string; received: number }
-
-/** Cara bayar (toko) yang uangnya sedang berlaku diterima, kunci `${source}-${paymentId}`. Tanpa batas tanggal. */
-async function activePayments(executor: Executor): Promise<Map<string, ActivePayment>> {
-  const rows = (await executor.execute(sql`
-    SELECT DISTINCT l.source, l.payment_id, r.id, r.receipt_number, r.received_amount
-    FROM petshop.driver_money_receipt_lines l JOIN petshop.driver_money_receipts r ON r.id = l.receipt_id
-    WHERE l.released_at IS NULL AND r.status = 'ACTIVE'`)) as Record<string, unknown>[]
-  return new Map(rows.map((r) => [transferKey(String(r.source), Number(r.payment_id)), {
-    receiptId: Number(r.id), receiptNumber: String(r.receipt_number), received: Number(r.received_amount),
-  }]))
-}
-
-/** Nota yang uangnya sedang berlaku diterima per cara bayar, kunci `${source}-${paymentId}`. Tanpa batas tanggal. */
-async function receivedNotes(executor: Executor): Promise<Map<string, (ReceivedNote & { receiptNumber: string })[]>> {
-  const rows = (await executor.execute(sql`
-    SELECT l.source, l.payment_id, l.transaction_id, l.paid_amount, r.receipt_number
-    FROM petshop.driver_money_receipt_lines l JOIN petshop.driver_money_receipts r ON r.id = l.receipt_id
-    WHERE l.released_at IS NULL AND r.status = 'ACTIVE' AND r.kind = 'CASH'`)) as Record<string, unknown>[]
-  const map = new Map<string, (ReceivedNote & { receiptNumber: string })[]>()
-  for (const r of rows) {
-    const key = transferKey(String(r.source), Number(r.payment_id))
-    map.set(key, [...(map.get(key) ?? []), {
-      transactionId: Number(r.transaction_id), paid: Number(r.paid_amount), receiptNumber: String(r.receipt_number),
-    }])
-  }
-  return map
-}
-
 const isTruckCash = (p: DriverMoneyTrip['payments'][number]) => p.source === 'TRUCK' && p.kind === 'CASH' && p.received > 0
 
 export type ReceivedReceipt = {
@@ -166,6 +77,8 @@ export type ReceivedReceipt = {
   lines: { paymentId: number; trxNumber: string; store: string; branchName: string; paid: number; cash: number }[]
   /** Diserahkan ke laci kasir cabang; null = masuk Tempat Uang Finance. */
   handover: ReceiptHandover | null
+  /** Penerimaan dari koreksi Finance; kosong = penerimaan biasa. */
+  correction: { kind: DriverMoneyMarkKind; trxNumber: string; reason: string | null } | null
 }
 
 export type ReceiptHandover = {
@@ -196,6 +109,8 @@ export type DriverMoneyList = {
   /** Cabang yang punya laci kasir aktif (boleh menerima serahan). */
   drawerBranchIds: number[]
   settings: DriverMoneySettings
+  /** Catatan driver yang ditutup / dikoreksi 30 hari terakhir. */
+  marks: DriverMoneyMarkRow[]
 }
 
 /** Laporan kasir dari json_build_object (waktu UTC tanpa zona). */
@@ -213,6 +128,8 @@ async function listReceipts(branchId: number | null): Promise<ReceivedReceipt[]>
       (SELECT json_build_object('kind', p.kind, 'note', p.note, 'byName', pu.name, 'at', p.reported_at)
         FROM petshop.driver_money_handover_reports p JOIN petshop.users pu ON pu.id = p.reported_by
         WHERE p.receipt_id = r.id ORDER BY p.id DESC LIMIT 1) AS handover_report,
+      (SELECT json_build_object('kind', k.kind, 'trxNumber', k.trx_number, 'reason', k.reason)
+        FROM petshop.driver_money_marks k WHERE k.receipt_id = r.id LIMIT 1) AS correction,
       (SELECT n.receipt_number FROM petshop.driver_money_receipts n WHERE n.replaces_receipt_id = r.id) AS replaced_by,
       (SELECT o.receipt_number FROM petshop.driver_money_receipts o WHERE o.id = r.replaces_receipt_id) AS replaces,
       COALESCE((SELECT json_agg(json_build_object('paymentId', l.payment_id, 'trxNumber', l.trx_number, 'store', l.store, 'branchName', b.name,
@@ -251,6 +168,7 @@ async function listReceipts(branchId: number | null): Promise<ReceivedReceipt[]>
         shiftNumber: r.handover_shift_number == null ? null : Number(r.handover_shift_number),
         report: r.handover_accepted_at != null ? null : handoverReportOf(r.handover_report),
       },
+      correction: ((typeof r.correction === 'string' ? JSON.parse(r.correction) : r.correction) as ReceivedReceipt['correction']) ?? null,
     })
   }
   return list
@@ -259,14 +177,15 @@ async function listReceipts(branchId: number | null): Promise<ReceivedReceipt[]>
 /** Uang driver truk & antar sendiri: siap diterima, trip belum selesai (terkunci), dan yang sudah diterima. */
 export async function listDriverMoney(params: { branchId: number | null; now?: Date }): Promise<DriverMoneyList> {
   const settings = await getDriverMoneySettings(db)
-  const [rows, branchRows, received, transferMethods, active, notesDone, drawers] = await Promise.all([
-    selectRows(db, null, settings.startDate),
+  const [rows, branchRows, received, transferMethods, active, notesDone, drawers, marks] = await Promise.all([
+    selectRows(db, null, settings.startDate).then((raw) => openRows(db, raw, 'ALL')),
     db.select({ id: branches.id, name: branches.name }).from(branches),
     listReceipts(params.branchId),
     listTransferMethods(db),
     activePayments(db),
     receivedNotes(db),
     db.selectDistinct({ branchId: moneyPlaces.branchId }).from(moneyPlaces).where(and(eq(moneyPlaces.kind, 'DRAWER'), eq(moneyPlaces.isActive, true))),
+    listDriverMoneyMarks(params.branchId),
   ])
   const urls = webUrlsFromEnv()
   const built = buildDriverMoneyTrips(rows, {
@@ -279,6 +198,8 @@ export async function listDriverMoney(params: { branchId: number | null; now?: D
   const openCash = built.ready.flatMap((t) => t.payments.filter(isTruckCash))
   const trxIds = [...new Set([...openCash, ...openTransfers].flatMap((p) => p.notes.map((n) => n.transactionId)))]
   const debts = await debtsOf(db, trxIds, false)
+  const receivedSum = (key: string) => (notesDone.get(key) ?? []).reduce((a, n) => a + n.paid, 0)
+  await attachDirectPayments(db, [...openTransfers, ...openCash.filter((p) => receivedSum(p.key) < p.received)])
   const ready = built.ready.map((t) => {
     const cash: Record<string, DriverMoneyCashState> = {}
     for (const p of t.payments.filter(isTruckCash)) {
@@ -313,7 +234,7 @@ export async function listDriverMoney(params: { branchId: number | null; now?: D
     const sum = (k: 'CASH' | 'TRANSFER') => payments.filter((p) => p.kind === k).reduce((a, p) => a + leftOf(p), 0)
     return [{ ...t, payments, cashTotal: sum('CASH'), transferTotal: sum('TRANSFER') }]
   })
-  return { ready: open, running: built.running, received, transferMethods, drawerBranchIds: drawers.map((d) => d.branchId), settings }
+  return { ready: open, running: built.running, received, transferMethods, drawerBranchIds: drawers.map((d) => d.branchId), settings, marks }
 }
 
 async function listTransferMethods(executor: Executor): Promise<TransferMethodChoice[]> {
@@ -327,7 +248,7 @@ async function listTransferMethods(executor: Executor): Promise<TransferMethodCh
 }
 
 /** Tempat Uang tujuan: Tunai atau Rekening yang aktif dan dipegang Finance (keputusan owner 2026-12-11). */
-async function financePlace(tx: Tx, id: number) {
+export async function financePlace(tx: Tx, id: number) {
   const [place] = await tx.select().from(moneyPlaces).where(eq(moneyPlaces.id, id)).limit(1)
   if (!place) throw new DepositError('Tempat Uang tujuan tidak ditemukan', 404)
   if (place.kind !== 'CASH' && place.kind !== 'BANK') throw new DepositError('Tujuan uang driver harus Tunai atau Rekening, bukan Laci kasir')
@@ -336,13 +257,13 @@ async function financePlace(tx: Tx, id: number) {
   return place
 }
 
-async function cashMethodId(tx: Tx): Promise<number> {
+export async function cashMethodId(tx: Tx): Promise<number> {
   const [m] = await tx.select({ id: paymentMethods.id }).from(paymentMethods).where(eq(paymentMethods.type, 'CASH')).orderBy(asc(paymentMethods.id)).limit(1)
   if (!m) throw new DepositError('Metode bayar Tunai tidak ditemukan', 500)
   return m.id
 }
 
-async function nextReceiptNumber(tx: Tx, date: string): Promise<string> {
+export async function nextReceiptNumber(tx: Tx, date: string): Promise<string> {
   await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('driver_money_receipt_number'))`)
   const prefix = driverMoneyReceiptPrefix(date)
   const [row] = (await tx.execute(sql`
@@ -351,7 +272,7 @@ async function nextReceiptNumber(tx: Tx, date: string): Promise<string> {
   return `${prefix}${String(Number(row?.last ?? 0) + 1).padStart(2, '0')}`
 }
 
-function audit(tx: Tx, actor: DriverMoneyActor, action: string, recordId: number, oldData: unknown, newData: unknown) {
+export function audit(tx: Tx, actor: DriverMoneyActor, action: string, recordId: number, oldData: unknown, newData: unknown) {
   return tx.insert(auditLogs).values({
     branchId: actor.branchId, userId: actor.userId, action, tableName: 'driver_money_receipts', recordId: String(recordId),
     oldData: oldData == null ? null : JSON.stringify(oldData), newData: newData == null ? null : JSON.stringify(newData),
@@ -378,7 +299,7 @@ function checked<T>(plan: () => T): T {
 }
 
 /** Cabang tujuan serahan: satu cabang untuk semua nota yang dipilih, dan cabangnya punya laci kasir. */
-async function handoverBranch(tx: Tx, lines: { branchId: number; trxNumber: string; cash: number }[]) {
+export async function handoverBranch(tx: Tx, lines: { branchId: number; trxNumber: string; cash: number }[]) {
   const branchIds = [...new Set(lines.map((l) => l.branchId))]
   if (branchIds.length !== 1) throw new DepositError('Nota yang diserahkan sekaligus harus milik satu cabang — serahkan per cabang')
   const empty = lines.find((l) => l.cash <= 0)
@@ -397,18 +318,20 @@ export async function receiveDriverCash(input: ReceiveDriverCashInput, actor: Dr
     return await db.transaction(async (tx) => {
       const place = input.moneyPlaceId == null ? null : await financePlace(tx, input.moneyPlaceId)
       const { startDate } = await getDriverMoneySettings(tx)
-      const rows = await selectRows(tx, { tripId: input.tripId }, startDate)
-      if (!rows.length) throw new DepositError(`Trip tidak ditemukan atau tidak membawa uang${beforeStart(startDate)}`, 404)
+      const raw = await selectRows(tx, { tripId: input.tripId }, startDate)
+      if (!raw.length) throw new DepositError(`Trip tidak ditemukan atau tidak membawa uang${beforeStart(startDate)}`, 404)
+      // Dua penerimaan bersamaan untuk trip yang sama tidak boleh membagi sisa titipan yang sama. Piutang dikunci dulu, baru
+      // bagian yang sudah ditutup dibaca: kasir yang sedang menyimpan "dari driver" memegang kunci piutang yang sama.
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`driver_money_trip:${input.tripId}`}))`)
+      const debts = await debtsOf(tx, transactionIdsOf(raw), true)
+      const rows = await openRows(tx, raw)
       const trips = buildDriverMoneyTrips(rows, { branchNames: new Map(), webBase: null, branchId: null, now: new Date() })
       const trip = trips.ready[0]
-      if (!trip) throw new DepositError('Trip belum Selesai — minta driver menyelesaikan trip (Sampai Garasi) dulu', 409)
+      if (!trip && trips.running.length) throw new DepositError('Trip belum Selesai — minta driver menyelesaikan trip (Sampai Garasi) dulu', 409)
+      if (!trip) throw new DepositError('Uang trip ini sudah diterima atau ditutup — muat ulang', 409)
       const payments = trip.payments.filter(isTruckCash)
       if (!payments.length) throw new DepositError('Trip ini tidak membawa uang tunai', 409)
-
-      // Dua penerimaan bersamaan untuk trip yang sama tidak boleh membagi sisa titipan yang sama.
-      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`driver_money_trip:${trip.tripId}`}))`)
-      const transactionIds = [...new Set(payments.flatMap((p) => p.notes.map((n: DriverMoneyNote) => n.transactionId)))]
-      const debts = await debtsOf(tx, transactionIds, true)
+      await attachDirectPayments(tx, payments)
       const done = await receivedNotes(tx)
       const lines = checked(() => planNoteReceipt(
         payments.map((p) => ({ paymentId: p.paymentId, store: p.store, open: openCashPayment(p, done.get(p.key) ?? [], debts) })),
@@ -433,29 +356,8 @@ export async function receiveDriverCash(input: ReceiveDriverCashInput, actor: Dr
 
       const methodId = await cashMethodId(tx)
       const debtNote = `Uang Driver ${receiptNumber} · trip ${trip.tripNumber}${branch ? ` · diserahkan ke ${branch.name}` : ''}`.slice(0, 255)
-      // Pelunasan tunai tanpa shift: uangnya tidak di laci mana pun (Tempat Uang Finance, atau menunggu kasir cabang).
-      const pay = async (line: (typeof lines)[number], amount: number, text: string) => {
-        const [row] = await tx.insert(debtPayments).values({
-          debtId: line.debtId, branchId: line.branchId, shiftId: null, amount, paymentMethodId: methodId, note: text, createdBy: actor.userId,
-        }).returning({ id: debtPayments.id })
-        return row.id
-      }
       for (const line of lines) {
-        const [debt] = await tx.select().from(customerDebts).where(eq(customerDebts.id, line.debtId)).limit(1)
-        // Serah ke cabang dengan uang kurang: hanya uang yang sampai yang kelak masuk laci, jadi kurang serahnya dipisah.
-        const split = branch != null && line.cash < line.paid
-        const debtPaymentId = await pay(line, split ? line.cash : line.paid, debtNote)
-        const shortDebtPaymentId = split ? await pay(line, line.paid - line.cash, `Kurang serah driver · ${debtNote}`.slice(0, 255)) : null
-        const paid = debt.paidAmount + line.paid
-        const remaining = debt.remainingAmount - line.paid
-        await tx.update(customerDebts)
-          .set({ paidAmount: paid, remainingAmount: remaining, status: debtStatusAfterCover(remaining, paid, debt.depositAppliedAmount) })
-          .where(eq(customerDebts.id, line.debtId))
-        await tx.insert(driverMoneyReceiptLines).values({
-          receiptId: receipt.id, source: 'TRUCK', paymentId: line.paymentId, store: line.store.slice(0, 200), transactionId: line.transactionId,
-          trxNumber: line.trxNumber.slice(0, 60), debtId: line.debtId, branchId: line.branchId, paidAmount: line.paid,
-          cashAmount: line.cash, debtPaymentId, shortDebtPaymentId,
-        })
+        await payCashLine(tx, { receiptId: receipt.id, source: 'TRUCK', methodId, note: debtNote, toBranch: branch != null, isCorrection: false, userId: actor.userId }, line)
       }
 
       const settlements = place ? await postBranchCash(tx, receipt, lines.map((l) => ({ branchId: l.branchId, cashAmount: l.cash })), actor) : []
@@ -471,6 +373,63 @@ export async function receiveDriverCash(input: ReceiveDriverCashInput, actor: Dr
   }
 }
 
+type LineContext = { receiptId: number; source: 'TRUCK' | 'SELF'; methodId: number; note: string; isCorrection: boolean; userId: number }
+
+/** Pelunasan satu piutang dari uang driver, tanpa shift: uangnya tidak di laci mana pun (Finance, rekening, atau menunggu kasir). */
+async function payDebt(tx: Tx, ctx: LineContext, line: Pick<CashReceiptLine, 'debtId' | 'branchId'>, amount: number, note = ctx.note) {
+  const [row] = await tx.insert(debtPayments).values({
+    debtId: line.debtId, branchId: line.branchId, shiftId: null, amount, paymentMethodId: ctx.methodId, note, createdBy: ctx.userId,
+  }).returning({ id: debtPayments.id })
+  return row.id
+}
+
+async function coverDebt(tx: Tx, debtId: number, amount: number) {
+  const [debt] = await tx.select().from(customerDebts).where(eq(customerDebts.id, debtId)).limit(1)
+  const paid = debt.paidAmount + amount
+  const remaining = debt.remainingAmount - amount
+  // Penjaga terakhir: pemeriksaan sisa piutang dilakukan pemanggil sesudah piutangnya dikunci.
+  if (remaining < 0) throw new DepositError('Sisa piutang nota berubah — muat ulang', 409)
+  await tx.update(customerDebts)
+    .set({ paidAmount: paid, remainingAmount: remaining, status: debtStatusAfterCover(remaining, paid, debt.depositAppliedAmount) })
+    .where(eq(customerDebts.id, debtId))
+}
+
+const lineValues = (ctx: LineContext, line: CashReceiptLine) => ({
+  receiptId: ctx.receiptId, source: ctx.source, paymentId: line.paymentId, store: line.store.slice(0, 200), transactionId: line.transactionId,
+  trxNumber: line.trxNumber.slice(0, 60), debtId: line.debtId, branchId: line.branchId, paidAmount: line.paid, cashAmount: line.cash,
+  isCorrection: ctx.isCorrection,
+})
+
+/** Satu nota penerimaan tunai: piutang dibayar sebesar yang diserahkan toko, uang yang sampai dicatat di `cash`. */
+export async function payCashLine(tx: Tx, ctx: LineContext & { toBranch: boolean }, line: CashReceiptLine) {
+  // Serah ke cabang dengan uang kurang: hanya uang yang sampai yang kelak masuk laci, jadi kurang serahnya dipisah.
+  const split = ctx.toBranch && line.cash < line.paid
+  const debtPaymentId = await payDebt(tx, ctx, line, split ? line.cash : line.paid)
+  const shortDebtPaymentId = split ? await payDebt(tx, ctx, line, line.paid - line.cash, `Kurang serah driver · ${ctx.note}`.slice(0, 255)) : null
+  await coverDebt(tx, line.debtId, line.paid)
+  await tx.insert(driverMoneyReceiptLines).values({ ...lineValues(ctx, line), debtPaymentId, shortDebtPaymentId })
+}
+
+/** Satu nota penerimaan transfer: pelunasan non-tunai tanpa shift → baris cabang per hari di antrean Non-tunai. */
+export async function payTransferLine(tx: Tx, ctx: LineContext, line: Omit<CashReceiptLine, 'cash'>) {
+  const debtPaymentId = await payDebt(tx, ctx, line, line.paid)
+  await coverDebt(tx, line.debtId, line.paid)
+  await tx.insert(driverMoneyReceiptLines).values({ ...lineValues(ctx, { ...line, cash: line.paid }), debtPaymentId })
+}
+
+/** Metode bayar non-tunai yang sudah ditautkan ke rekening di semua cabang nota. */
+export async function transferMethod(tx: Tx, id: number, branchIds: number[]) {
+  const [method] = await tx.select().from(paymentMethods).where(eq(paymentMethods.id, id)).limit(1)
+  if (!method) throw new DepositError('Metode bayar tidak ditemukan', 404)
+  if (method.type === 'CASH' || method.type === 'DEBT') throw new DepositError('Pilih metode bayar non-tunai (rekening penerima transfer)')
+  const linked = await tx.select({ branchId: paymentMethodMoneyPlaces.branchId }).from(paymentMethodMoneyPlaces)
+    .where(and(eq(paymentMethodMoneyPlaces.paymentMethodId, method.id), inArray(paymentMethodMoneyPlaces.branchId, branchIds)))
+  if (linked.length !== branchIds.length) {
+    throw new DepositError(`Metode "${method.name}" belum ditautkan ke rekening di cabang nota ini — pilih metode lain atau tautkan dulu di Pengaturan`)
+  }
+  return method
+}
+
 export type ReceiveDriverTransferInput = {
   source: 'TRUCK' | 'SELF'; paymentId: number; paymentMethodId: number; receivedAmount: number; note?: string | null
 }
@@ -484,38 +443,34 @@ export async function receiveDriverTransfer(input: ReceiveDriverTransferInput, a
   const note = input.note?.trim() ? input.note.trim().slice(0, 255) : null
   try {
     return await db.transaction(async (tx) => {
-      const [method] = await tx.select().from(paymentMethods).where(eq(paymentMethods.id, input.paymentMethodId)).limit(1)
-      if (!method) throw new DepositError('Metode bayar tidak ditemukan', 404)
-      if (method.type === 'CASH' || method.type === 'DEBT') throw new DepositError('Pilih metode bayar non-tunai (rekening penerima transfer)')
       const { startDate } = await getDriverMoneySettings(tx)
-      const rows = await selectRows(tx, { source: input.source, paymentId: input.paymentId }, startDate)
-      if (!rows.length) throw new DepositError(`Transfer toko ini tidak ditemukan — muat ulang${beforeStart(startDate)}`, 404)
+      const raw = await selectRows(tx, { source: input.source, paymentId: input.paymentId, method: 'TRANSFER' }, startDate)
+      if (!raw.length) throw new DepositError(`Transfer toko ini tidak ditemukan — muat ulang${beforeStart(startDate)}`, 404)
+      const debts = await debtsOf(tx, transactionIdsOf(raw), true)
+      const rows = await openRows(tx, raw)
       const trips = buildDriverMoneyTrips(rows, { branchNames: new Map(), webBase: null, branchId: null, now: new Date() })
       const trip = trips.ready[0]
-      if (!trip) throw new DepositError('Trip belum Selesai — minta driver menyelesaikan trip dulu', 409)
+      if (!trip && trips.running.length) throw new DepositError('Trip belum Selesai — minta driver menyelesaikan trip dulu', 409)
+      if (!trip) throw new DepositError('Transfer toko ini sudah ditutup — muat ulang', 409)
       const pay = trip.payments[0]
+      await attachDirectPayments(tx, [pay])
       const [done] = await tx.select({ number: driverMoneyReceipts.receiptNumber }).from(driverMoneyReceipts).where(and(
         eq(driverMoneyReceipts.kind, 'TRANSFER'), eq(driverMoneyReceipts.source, input.source),
-        eq(driverMoneyReceipts.paymentId, input.paymentId), eq(driverMoneyReceipts.status, 'ACTIVE'))).limit(1)
+        eq(driverMoneyReceipts.paymentId, input.paymentId), eq(driverMoneyReceipts.status, 'ACTIVE'),
+        eq(driverMoneyReceipts.isCorrection, false))).limit(1)
       if (done) throw new DepositError(`Transfer toko ini sudah diterima (${done.number}) — muat ulang`, 409)
       if (input.receivedAmount > pay.received) {
         throw new DepositError(`Uang masuk melebihi transfer yang dicatat driver (Rp${pay.received.toLocaleString('id-ID')}). Kelebihannya urus di luar Uang Driver.`)
       }
-      const transactionIds = [...new Set(pay.notes.map((n) => n.transactionId))]
       const plan = planCashReceipt(
         [{ paymentId: pay.paymentId, store: pay.store, received: input.receivedAmount, notes: pay.notes }],
-        await debtsOf(tx, transactionIds, true),
+        debts,
       )
       if (plan.holds.length) throw new DepositError(`Belum bisa diterima: ${plan.holds[0]}`, 409, 'HOLD')
       if (actor.branchScope !== 'ALL' && plan.lines.some((l) => l.branchId !== actor.branchId)) {
         throw new DepositError('Ada nota cabang lain di toko ini — minta Finance pusat yang menerima', 403)
       }
-      const branchIds = [...new Set(plan.lines.map((l) => l.branchId))]
-      const linked = await tx.select({ branchId: paymentMethodMoneyPlaces.branchId }).from(paymentMethodMoneyPlaces)
-        .where(and(eq(paymentMethodMoneyPlaces.paymentMethodId, method.id), inArray(paymentMethodMoneyPlaces.branchId, branchIds)))
-      if (linked.length !== branchIds.length) {
-        throw new DepositError(`Metode "${method.name}" belum ditautkan ke rekening di cabang nota ini — pilih metode lain atau tautkan dulu di Pengaturan`)
-      }
+      const method = await transferMethod(tx, input.paymentMethodId, [...new Set(plan.lines.map((l) => l.branchId))])
 
       const today = todayWibDate()
       const receiptNumber = await nextReceiptNumber(tx, today)
@@ -529,22 +484,7 @@ export async function receiveDriverTransfer(input: ReceiveDriverTransferInput, a
 
       const debtNote = `Uang Driver ${receiptNumber} · transfer ${pay.store} · trip ${trip.tripNumber}`.slice(0, 255)
       for (const line of plan.lines) {
-        const [debt] = await tx.select().from(customerDebts).where(eq(customerDebts.id, line.debtId)).limit(1)
-        // Tanpa shift: masuk baris cabang per hari di antrean Non-tunai, sama dengan pelunasan transfer di Back Office.
-        const [payment] = await tx.insert(debtPayments).values({
-          debtId: line.debtId, branchId: line.branchId, shiftId: null, amount: line.paid, paymentMethodId: method.id,
-          note: debtNote, createdBy: actor.userId,
-        }).returning({ id: debtPayments.id })
-        const paid = debt.paidAmount + line.paid
-        const remaining = debt.remainingAmount - line.paid
-        await tx.update(customerDebts)
-          .set({ paidAmount: paid, remainingAmount: remaining, status: debtStatusAfterCover(remaining, paid, debt.depositAppliedAmount) })
-          .where(eq(customerDebts.id, line.debtId))
-        await tx.insert(driverMoneyReceiptLines).values({
-          receiptId: receipt.id, source: input.source, paymentId: pay.paymentId, store: line.store.slice(0, 200),
-          transactionId: line.transactionId, trxNumber: line.trxNumber.slice(0, 60), debtId: line.debtId, branchId: line.branchId,
-          paidAmount: line.paid, cashAmount: line.paid, debtPaymentId: payment.id,
-        })
+        await payTransferLine(tx, { receiptId: receipt.id, source: input.source, methodId: method.id, note: debtNote, isCorrection: false, userId: actor.userId }, line)
       }
       await audit(tx, actor, 'DRIVER_MONEY_RECEIVE', receipt.id, null, {
         receiptNumber, kind: 'TRANSFER', source: input.source, paymentId: pay.paymentId, paymentMethodId: method.id,
@@ -594,12 +534,23 @@ export async function cancelDriverMoneyReceipt(id: number, reason: string, actor
         throw new DepositError(`Uang ini sudah diterima kasir di Shift #${shift?.shiftNumber ?? '?'} yang sudah ditutup, jadi sudah ikut setoran shift itu dan tidak bisa dibatalkan dari sini`, 409)
       }
     }
-    const debtIds = [...new Set(lines.map((l) => l.debtId))]
+    // Deposit dikunci sebelum piutang, sama dengan Isi Deposit.
+    for (const l of lines) if (l.depositEntryId != null) await voidDepositLine(tx, l.depositEntryId, receipt.receiptNumber, cleanReason, actor.userId, now)
+    const debtIds = [...new Set(lines.flatMap((l) => (l.debtId == null ? [] : [l.debtId])))]
+    const marks = !receipt.isCorrection ? [] : (await tx.execute(sql`
+      SELECT source, payment_id, transaction_id FROM petshop.driver_money_active_marks WHERE receipt_id = ${id}`)) as Record<string, unknown>[]
+    if (marks.length) await debtsOf(tx, marks.map((m) => Number(m.transaction_id)), true)
     if (debtIds.length) await tx.select({ id: customerDebts.id }).from(customerDebts).where(inArray(customerDebts.id, debtIds)).for('update')
-    for (const l of lines) {
+    for (const m of marks) {
+      // Catatan driver terbuka lagi sebesar koreksi ini; sisa nota yang sudah diterima membuat bagiannya tidak bisa dihitung ulang.
+      const number = await receiptOfNote(tx, String(m.source), Number(m.payment_id), Number(m.transaction_id))
+      if (number) throw new DepositError(`Sisa uang nota ini sudah diterima (${number}). Batalkan penerimaan itu dulu.`, 409)
+    }
+    const paymentIds = lines.flatMap((l) => [l.debtPaymentId, l.shortDebtPaymentId]).filter((x): x is number => x != null)
+    if (paymentIds.length) {
       await tx.update(debtPayments)
         .set({ voidedAt: now, voidedBy: actor.userId, voidReason: `Batal ${receipt.receiptNumber}: ${cleanReason}`.slice(0, 255) })
-        .where(and(inArray(debtPayments.id, l.shortDebtPaymentId == null ? [l.debtPaymentId] : [l.debtPaymentId, l.shortDebtPaymentId]), isNull(debtPayments.voidedAt)))
+        .where(and(inArray(debtPayments.id, paymentIds), isNull(debtPayments.voidedAt)))
     }
     for (const debtId of debtIds) {
       const [debt] = await tx.select().from(customerDebts).where(eq(customerDebts.id, debtId)).limit(1)
@@ -643,6 +594,18 @@ export async function cancelDriverMoneyReceipt(id: number, reason: string, actor
   })
 }
 
+/** Batalkan Isi Deposit yang lahir dari sisa uang driver, selama saldonya belum terpakai. */
+async function voidDepositLine(tx: Tx, entryId: number, receiptNumber: string, reason: string, userId: number, now: Date) {
+  const [entry] = await tx.select().from(customerDepositEntries).where(eq(customerDepositEntries.id, entryId)).limit(1)
+  if (!entry || entry.voidedAt) return
+  await lockCustomerDeposit(tx, entry.customerId, entry.branchId)
+  if (await customerDepositBalance(tx, entry.customerId, entry.branchId) < entry.amount) {
+    throw new DepositError('Deposit pelanggan dari penerimaan ini sudah terpakai, jadi penerimaannya tidak bisa dibatalkan', 409)
+  }
+  await tx.update(customerDepositEntries)
+    .set({ voidedAt: now, voidedBy: userId, voidReason: `Batal ${receiptNumber}: ${reason}`.slice(0, 255) }).where(eq(customerDepositEntries.id, entryId))
+}
+
 /**
  * Penerimaan pengganti untuk nota yang tetap benar. Penerima, jam, dan tanggal terima disalin karena uangnya memang
  * diterima saat itu (umur kurang serah di HRIS tidak mundur); siapa & kapan membatalkan ada di penerimaan lama.
@@ -672,7 +635,7 @@ async function replaceReceipt(
 }
 
 /** Per cabang nota: uang masuk Tempat Uang + pelunasan otomatis utang antar cabang (seperti setoran cabang itu). */
-async function postBranchCash(
+export async function postBranchCash(
   tx: Tx, receipt: typeof driverMoneyReceipts.$inferSelect, lines: { branchId: number; cashAmount: number }[], actor: DriverMoneyActor, now?: Date,
 ) {
   const byBranch = new Map<number, number>()

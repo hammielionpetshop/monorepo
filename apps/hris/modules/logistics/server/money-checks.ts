@@ -33,14 +33,19 @@ export async function paymentChecked(source: CheckSource, paymentId: number, exe
 
 /**
  * Kunci koreksi cara bayar: pemeriksaan Terima Uang lama, atau (Uang Driver tahap 4) uangnya sudah diterima Finance di
- * BO › Setoran › Uang Driver. `null` = boleh dikoreksi.
+ * BO › Setoran › Uang Driver atau catatannya ditutup di sana (dibayar lewat kasir / dikoreksi). `null` = boleh dikoreksi.
  */
 export async function paymentLock(source: CheckSource, paymentId: number, executor: Executor = db): Promise<string | null> {
   if (await paymentChecked(source, paymentId, executor)) return CHECKED_LOCK;
   const [row] = await executor.execute<{ receipt_number: string }>(sql`
     select receipt_number from logistics.pos_driver_money_lines where source = ${source} and payment_id = ${paymentId} limit 1`);
-  return row
-    ? `Uang cara bayar ini sudah diterima Finance di BO (${row.receipt_number}). Minta Owner/GM membatalkan penerimaannya dulu di Back Office › Shift › Setoran › Uang Driver.`
+  if (row) {
+    return `Uang cara bayar ini sudah diterima Finance di BO (${row.receipt_number}). Minta Owner/GM membatalkan penerimaannya dulu di Back Office › Shift › Setoran › Uang Driver.`;
+  }
+  const [closed] = await executor.execute<{ id: number }>(sql`
+    select id from logistics.pos_driver_money_closures where source = ${source} and payment_id = ${paymentId} limit 1`);
+  return closed
+    ? 'Catatan uang cara bayar ini sudah ditutup di BO (sudah dibayar lewat kasir atau dikoreksi Finance). Minta Finance membatalkan penutupannya dulu di Back Office › Shift › Setoran › Uang Driver.'
     : null;
 }
 
