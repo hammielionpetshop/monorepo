@@ -4,7 +4,7 @@ import { Guide, Menu, rp, Spot, type GuideStep } from '@/components/guide'
 
 /**
  * Panduan tab Uang Driver. Tampilan contoh meniru TripCard, CashAction, CashNotes, TransferAction, ReceiveCashModal,
- * ReceiveTransferModal, PendingHandovers dan ReceivedList di driver-money-panel.tsx, serta NoteExtras, DecideModal, WrongRecordModal,
+ * ReceiveTransferModal, PendingHandovers dan ReceivedList di driver-money-panel.tsx, DriverMoneyFilterBar di driver-money-filter-bar.tsx, serta NoteExtras, DecideModal, WrongRecordModal,
  * OldNoteModal dan MarkList di driver-money-corrections.tsx, dan StoreDepositList, ReceiveDepositModal, CloseDepositModal di
  * driver-money-deposits.tsx — bila susunannya diubah, ubah juga contoh ini.
  * Merah = lebih dari 3 hari (DRIVER_MONEY_RED_DAYS). Angka contoh saling cocok: titipan 1.750.000 = TRX-001
@@ -21,6 +21,21 @@ function Example({ f, n }: { f: string; n: number }) {
       <Spot {...s('start')} as="div" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-border bg-muted/40 px-3 py-2 text-xs">
         <span>Uang Driver mulai <strong>14 Des 2026</strong> · uang yang dicatat driver sebelum tanggal itu diurus di kasir.</span>
         <span className="rounded-md border border-border px-2 py-0.5">Ubah tanggal mulai</span>
+      </Spot>
+      <Spot {...s('filter')} as="div" className="space-y-2 rounded-lg border border-border bg-card p-3 text-xs">
+        <div className="flex flex-wrap items-center gap-2">
+          <b>Filter</b>
+          {['Hari Ini', 'Kemarin', 'Minggu Ini', 'Bulan Ini', 'Bulan Lalu'].map((t) => <span key={t} className="rounded-md border border-border px-2 py-0.5">{t}</span>)}
+        </div>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          {[['Cari', 'Toko Contoh'], ['Driver / pembawa uang', 'Driver Contoh'], ['Dari tanggal', '10/12/2026'], ['Sampai tanggal', '11/12/2026'], ['Cara bayar', 'Semua'], ['Pengantar', 'Semua']].map(([k, v]) => (
+            <div key={k}><div className="text-muted-foreground">{k}</div><div className="rounded-md border border-border bg-background px-2 py-1">{v}</div></div>
+          ))}
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span>☐ Hanya yang merah (terlambat diterima)</span>
+          <span className="rounded-md border border-border px-2 py-0.5">Reset Filter</span>
+        </div>
       </Spot>
       <Spot {...s('section')} as="div" className="text-xs font-semibold">Belum diterima — trip Selesai (1)</Spot>
       <div className="rounded-lg border border-border bg-card">
@@ -195,6 +210,27 @@ const STEPS: GuideStep[] = [
         <p>Owner/GM menekan <strong>Isi tanggal mulai</strong> / <strong>Ubah tanggal mulai</strong>, memilih tanggal (paling jauh 31 hari ke depan), menulis alasan, lalu Simpan. Perubahannya tercatat di Log Aktivitas.</p>
         <p>Selama tanggal belum diisi, baris ini kuning dan semua uang driver sejak Logistik dipakai ikut tampil, termasuk yang mungkin sudah dilunasi di kasir (tampil Ditahan).</p>
         <p>Yang dihitung adalah tanggal driver mencatat cara bayar di toko, bukan tanggal trip dibuat.</p>
+      </>
+    ),
+  },
+  {
+    focus: 'filter',
+    title: 'Mencari dengan Filter',
+    body: (
+      <>
+        <p><strong>Baru (16 Des 2026):</strong> dulu hanya bisa memilih cabang dan harus menggulir daftar, sekarang bisa dicari. Yang memakai: <strong>Finance</strong>, Owner, atau GM.</p>
+        <ol className="ml-5 list-decimal">
+          <li>Buka <Menu>Back Office › Shift › Setoran › tab Uang Driver</Menu>.</li>
+          <li>Ketik di <strong>Cari</strong>: nama toko, nomor nota, nomor trip, atau nomor penerimaan (UD-…). Cukup sebagian nama.</li>
+          <li>Pilih <strong>Driver / pembawa uang</strong>.</li>
+          <li>Isi <strong>Dari tanggal</strong> dan <strong>Sampai tanggal</strong>, atau tekan tombol cepat seperti Hari Ini.</li>
+          <li>Bila perlu, pilih <strong>Cara bayar</strong> (Tunai / Transfer) dan <strong>Pengantar</strong> (Truk / Antar sendiri).</li>
+          <li>Centang <strong>Hanya yang merah</strong> untuk melihat uang yang terlambat diterima saja.</li>
+        </ol>
+        <p>Daftar langsung berubah, tidak perlu menekan tombol lain. Semua isian berlaku bersamaan. Tekan <strong>Reset Filter</strong> untuk melihat semuanya lagi.</p>
+        <p><strong>Arti tanggal:</strong> uang yang belum diterima memakai hari driver mencatat uang. Sudah diterima memakai hari uangnya diterima. Catatan yang ditutup memakai hari ditutupnya.</p>
+        <p>Sudah diterima dan catatan yang ditutup biasanya hanya 30 hari terakhir. Isi tanggal untuk melihat yang lebih lama.</p>
+        <p>Bila hanya sebagian toko di satu trip yang cocok, tertulis <strong>Tampil 2 dari 8 toko</strong>. Uang toko lain tidak hilang, hanya disembunyikan filter. Filter tidak mengubah data apa pun.</p>
       </>
     ),
   },
@@ -508,7 +544,7 @@ const STEPS: GuideStep[] = [
   {
     focus: 'received',
     title: 'Sudah diterima',
-    body: <p>Daftar penerimaan 30 hari terakhir: nomor <strong>UD-…</strong> bertanda <strong>Tunai</strong>, <strong>Transfer</strong>, atau <strong>Titipan</strong>, trip, pembawa uang, nota yang lunas, uang yang sampai per nota, Tempat Uang tujuan (transfer: metode/rekening), siapa yang menerima. Kurang serah ditulis kuning. Uang yang diserahkan ke toko bertanda <strong>Menunggu diterima kasir</strong>, atau ✓ dengan nama kasir dan nomor shift-nya. Transfer yang masuk kurang dari catatan driver ditulis &quot;sisa tetap piutang toko&quot;. Penerimaan yang dibatalkan tetap tampil dicoret beserta alasannya; bila hanya satu nota yang dibatalkan, tertulis juga nomor penggantinya.</p>,
+    body: <p>Daftar penerimaan 30 hari terakhir (isi tanggal di Filter untuk yang lebih lama): nomor <strong>UD-…</strong> bertanda <strong>Tunai</strong>, <strong>Transfer</strong>, atau <strong>Titipan</strong>, trip, pembawa uang, nota yang lunas, uang yang sampai per nota, Tempat Uang tujuan (transfer: metode/rekening), siapa yang menerima. Kurang serah ditulis kuning. Uang yang diserahkan ke toko bertanda <strong>Menunggu diterima kasir</strong>, atau ✓ dengan nama kasir dan nomor shift-nya. Transfer yang masuk kurang dari catatan driver ditulis &quot;sisa tetap piutang toko&quot;. Penerimaan yang dibatalkan tetap tampil dicoret beserta alasannya; bila hanya satu nota yang dibatalkan, tertulis juga nomor penggantinya.</p>,
   },
   {
     focus: 'cancelNote',
@@ -547,7 +583,7 @@ const STEPS: GuideStep[] = [
     title: 'Catatan driver yang ditutup / dikoreksi',
     body: (
       <>
-        <p>Daftar 30 hari terakhir: nota mana yang catatan drivernya ditutup, sebabnya, jumlahnya, nama driver, siapa yang menjawab atau mengoreksi, dan alasannya.</p>
+        <p>Daftar 30 hari terakhir (isi tanggal di Filter untuk yang lebih lama): nota mana yang catatan drivernya ditutup, sebabnya, jumlahnya, nama driver, siapa yang menjawab atau mengoreksi, dan alasannya.</p>
         <p>Salah pilih? <strong>Finance</strong>, Owner, atau GM menekan <strong>Batalkan</strong> dan menulis alasan. Uangnya kembali ke Belum diterima; pembayaran di kasir tidak ikut batal. Yang bernomor <strong>UD-…</strong> dibatalkan Owner/GM lewat Sudah diterima.</p>
         <p>Bila pembayaran di kasir dibatalkan, catatan driver yang ditutupnya <strong>terbuka lagi sendiri</strong>. Bila sisa uang nota itu sudah diterima, penerimaannya harus dibatalkan lebih dulu.</p>
       </>

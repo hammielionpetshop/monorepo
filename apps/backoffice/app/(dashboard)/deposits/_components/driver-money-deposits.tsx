@@ -19,14 +19,14 @@ import {
 export type DepositDialog = { kind: 'RECEIVE' | 'CLOSE'; deposit: StoreDeposit }
 
 /** Titipan yang belum diterima; trip yang belum selesai tampil terkunci. */
-export function StoreDepositList({ deposits, onOpen }: { deposits: StoreDeposit[]; onOpen: (dialog: DepositDialog) => void }) {
+export function StoreDepositList({ deposits, empty, onOpen }: { deposits: StoreDeposit[]; empty: string; onOpen: (dialog: DepositDialog) => void }) {
   return (
     <section>
       <div className="mb-2 flex flex-wrap items-baseline gap-x-4 gap-y-1">
         <h2 className="text-sm font-semibold">Titipan toko untuk nota lama ({deposits.length}) <NewBadge feature="fitur/titip-bayar-nota-lama" /></h2>
         {deposits.length > 0 && <span className="text-xs text-muted-foreground">Tunai {formatRupiah(deposits.reduce((a, d) => a + d.amount, 0))}</span>}
       </div>
-      {deposits.length === 0 ? <p className="text-sm text-muted-foreground">Tidak ada titipan toko yang menunggu diterima.</p> : (
+      {deposits.length === 0 ? <p className="text-sm text-muted-foreground">{empty}</p> : (
         <ul className="divide-y divide-border rounded-lg border border-border bg-card text-sm">
           {deposits.map((d) => (
             <li key={d.id} className={`flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-3 py-2 ${d.red ? 'bg-red-500/10' : ''}`}>

@@ -1,8 +1,11 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { formatRupiah, formatWIB } from '@petshop/shared'
 import { formatRupiahInput, parseRupiahInput } from '@/lib/number-input'
+import {
+  EMPTY_DRIVER_MONEY_FILTER, driverNames, filterMarks, filterReceipts, filterStoreDeposits, filterTrips, isDriverMoneyFilterActive,
+} from '@/lib/driver-money-filter'
 import {
   DRIVER_MONEY_MARK_LABEL, DRIVER_MONEY_RED_DAYS, HANDOVER_REPORT_LABEL, type DriverMoneyNote, type DriverMoneyPayment, type DriverMoneySettings, type DriverMoneyTrip, type OpenCashNote, type StoreDeposit,
 } from '@/lib/services/driver-money-rules'
@@ -15,6 +18,7 @@ import {
   CancelMarkModal, MarkList, MarksHeading, MoneyTargetField, NoteDialogs, NoteExtras, initialMoneyTarget, moneyTargetPlace, moneyTargetReady,
   type MoneyTarget, type NoteDialog,
 } from './driver-money-corrections'
+import { DriverMoneyFilterBar } from './driver-money-filter-bar'
 import { StoreDepositDialogs, StoreDepositList, type DepositDialog } from './driver-money-deposits'
 
 // Tab Uang Driver. Terima tunai trip truk per nota, ke Tempat Uang Finance atau diserahkan ke laci kasir cabang pemilik nota
@@ -410,7 +414,8 @@ function CashNotes({ payment, state, picked, onToggle, onReceive, extras }: {
 }
 
 /** Trip Selesai: pilihan nota tunai disimpan per trip. */
-function ReadyTripCard({ trip, onReceiveCash, onReceiveTransfer, onNote }: {
+function ReadyTripCard({ trip, storeTotal, onReceiveCash, onReceiveTransfer, onNote }: {
+  storeTotal: number
   onNote: (dialog: NoteDialog) => void
   trip: ReadyTrip; onReceiveCash: (picks: CashPick[]) => void; onReceiveTransfer: (p: DriverMoneyPayment, branchIds: number[]) => void
 }) {
@@ -429,7 +434,7 @@ function ReadyTripCard({ trip, onReceiveCash, onReceiveTransfer, onNote }: {
     <NoteExtras target={{ trip, payment, note, share: Math.min(note.bill, left) }} onOpen={onNote} />
   )
   return (
-    <TripCard trip={trip} locked={false}
+    <TripCard trip={trip} storeTotal={storeTotal} locked={false}
       noteExtra={(p, n) => p.kind === 'TRANSFER' && trip.transfers[p.key]?.state !== 'RECEIVED' ? extras(p, p.received, n) : null}
       action={<CashAction trip={trip} picked={picks.length} onReceive={() => onReceiveCash(picks)} />}
       cashNotes={(p) => trip.cash[p.key] && p.notes.length > 0
@@ -443,7 +448,9 @@ function ReadyTripCard({ trip, onReceiveCash, onReceiveTransfer, onNote }: {
   )
 }
 
-function TripCard({ trip, locked, action, cashNotes, paymentAction, noteExtra }: {
+function TripCard({ trip, storeTotal, locked, action, cashNotes, paymentAction, noteExtra }: {
+  /** Jumlah toko di trip ini sebelum disaring. */
+  storeTotal: number
   noteExtra?: (p: DriverMoneyPayment, n: DriverMoneyNote) => React.ReactNode
   trip: DriverMoneyTrip; locked: boolean; action?: React.ReactNode
   cashNotes?: (p: DriverMoneyPayment) => React.ReactNode; paymentAction?: (p: DriverMoneyPayment) => React.ReactNode
@@ -464,6 +471,9 @@ function TripCard({ trip, locked, action, cashNotes, paymentAction, noteExtra }:
             {trip.source === 'TRUCK' && trip.crewNames && <> · Awak: {trip.crewNames}</>}
             {trip.finishedAt && <> · Selesai {formatWIB(trip.finishedAt)}</>}
           </p>
+          {trip.payments.length < storeTotal && (
+            <p className="text-xs font-medium text-amber-800 dark:text-amber-300">Tampil {trip.payments.length} dari {storeTotal} toko sesuai filter; jumlah uang hanya toko yang tampil.</p>
+          )}
         </div>
         <div className="text-right text-sm">
           {trip.cashTotal > 0 && <p>Tunai <span className="font-semibold tabular-nums">{formatRupiah(trip.cashTotal)}</span></p>}
@@ -527,8 +537,8 @@ function TripCard({ trip, locked, action, cashNotes, paymentAction, noteExtra }:
   )
 }
 
-function ReceivedList({ receipts, canCorrect, onCancel }: { receipts: ReceivedReceipt[]; canCorrect: boolean; onCancel: (target: CancelTarget) => void }) {
-  if (receipts.length === 0) return <p className="text-sm text-muted-foreground">Belum ada uang driver yang diterima 30 hari terakhir.</p>
+function ReceivedList({ receipts, empty, canCorrect, onCancel }: { receipts: ReceivedReceipt[]; empty: string; canCorrect: boolean; onCancel: (target: CancelTarget) => void }) {
+  if (receipts.length === 0) return <p className="text-sm text-muted-foreground">{empty}</p>
   return (
     <div className="overflow-x-auto rounded-lg border border-border bg-card">
       <table className="w-full text-sm">
@@ -647,28 +657,51 @@ export function DriverMoneyPanel({ branchFilter, destinations, canCorrect, onErr
   const [cancellingMark, setCancellingMark] = useState<DriverMoneyMarkRow | null>(null)
   const [depositDialog, setDepositDialog] = useState<DepositDialog | null>(null)
   const [editingStart, setEditingStart] = useState(false)
+  const [filter, setFilter] = useState(EMPTY_DRIVER_MONEY_FILTER)
+  const { from, to } = filter
+  const loadNo = useRef(0)
   const financePlaces = destinations.filter((d) => d.heldBy === 'FINANCE')
 
   const load = useCallback(async () => {
+    // Tanggal bisa diganti cepat; jawaban permintaan yang lama tidak boleh menimpa yang baru.
+    const no = ++loadNo.current
     setLoading(true)
     try {
-      const q = branchFilter === '' ? '' : `?branchId=${branchFilter}`
-      const res = await fetch(`/api/bo/deposits/driver-money${q}`)
+      const q = new URLSearchParams()
+      if (branchFilter !== '') q.set('branchId', String(branchFilter))
+      if (from) q.set('from', from)
+      if (to) q.set('to', to)
+      const res = await fetch(`/api/bo/deposits/driver-money?${q}`)
       const body = await res.json().catch(() => ({}))
+      if (no !== loadNo.current) return
       if (!res.ok) throw new Error(body.error ?? `Gagal memuat (${res.status})`)
       setData(body as Data)
     } catch (e) {
-      onError(e instanceof Error ? e.message : 'Gagal memuat Uang Driver')
+      if (no === loadNo.current) onError(e instanceof Error ? e.message : 'Gagal memuat Uang Driver')
     } finally {
-      setLoading(false)
+      if (no === loadNo.current) setLoading(false)
     }
-  }, [branchFilter, onError])
+  }, [branchFilter, from, to, onError])
 
   useEffect(() => { load() }, [load])
 
-  if (!data) return loading ? <p className="text-sm text-muted-foreground">Memuat…</p> : null
+  const shown = useMemo(() => data && {
+    ready: filterTrips(data.ready, filter, (t, p) => t.cash[p.key]?.left ?? p.received),
+    running: filterTrips(data.running, filter),
+    deposits: filterStoreDeposits(data.deposits, filter),
+    received: filterReceipts(data.received, filter),
+    marks: filterMarks(data.marks, filter),
+    drivers: driverNames([data.ready, data.running, data.deposits, data.received, data.marks], filter.driver),
+  }, [data, filter])
 
-  const sum = (trips: DriverMoneyTrip[], k: 'cashTotal' | 'transferTotal') => trips.reduce((a, t) => a + t[k], 0)
+  if (!data || !shown) return loading ? <p className="text-sm text-muted-foreground">Memuat…</p> : null
+
+  const sum = (trips: { trip: DriverMoneyTrip }[], k: 'cashTotal' | 'transferTotal') => trips.reduce((a, t) => a + t.trip[k], 0)
+  const filtered = isDriverMoneyFilterActive(filter)
+  const emptyText = (text: string) => filtered ? 'Tidak ada yang cocok dengan filter.' : text
+  const period = !from && !to ? '30 hari terakhir'
+    : from === to ? dayLabel(from)
+    : [from && `dari ${dayLabel(from)}`, to && `sampai ${dayLabel(to)}`].filter(Boolean).join(' ')
 
   return (
     <div className="space-y-6">
@@ -686,24 +719,26 @@ export function DriverMoneyPanel({ branchFilter, destinations, canCorrect, onErr
         )}
       </div>
 
-      <PendingHandovers receipts={data.received.filter((x) => x.status === 'ACTIVE' && x.handover != null && x.handover.acceptedAt == null)} />
+      <DriverMoneyFilterBar filter={filter} drivers={shown.drivers} loading={loading} onChange={setFilter} />
+
+      <PendingHandovers receipts={shown.received.filter((x) => x.status === 'ACTIVE' && x.handover != null && x.handover.acceptedAt == null)} />
 
       <section>
         <div className="mb-2 flex flex-wrap items-baseline gap-x-4 gap-y-1">
-          <h2 className="text-sm font-semibold">Belum diterima — trip Selesai ({data.ready.length}) <NewBadge feature="fitur/uang-driver-per-nota" /></h2>
-          {data.ready.length > 0 && (
+          <h2 className="text-sm font-semibold">Belum diterima — trip Selesai ({shown.ready.length}) <NewBadge feature="fitur/uang-driver-per-nota" /></h2>
+          {shown.ready.length > 0 && (
             <span className="text-xs text-muted-foreground">
-              Tunai {formatRupiah(sum(data.ready, 'cashTotal'))} · Transfer {formatRupiah(sum(data.ready, 'transferTotal'))}
+              Tunai {formatRupiah(sum(shown.ready, 'cashTotal'))} · Transfer {formatRupiah(sum(shown.ready, 'transferTotal'))}
             </span>
           )}
         </div>
-        {data.ready.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Tidak ada uang driver yang menunggu diterima.</p>
+        {shown.ready.length === 0 ? (
+          <p className="text-sm text-muted-foreground">{emptyText('Tidak ada uang driver yang menunggu diterima.')}</p>
         ) : (
           <div className="space-y-3">
-            {data.ready.map((t) => (
-              <ReadyTripCard key={t.key} trip={t} onReceiveCash={(picks) => setReceiving({ trip: t, picks })}
-                onReceiveTransfer={(payment, branchIds) => setTransfer({ trip: t, payment, branchIds })} onNote={setNoteDialog} />
+            {shown.ready.map(({ trip, full }) => (
+              <ReadyTripCard key={full.key} trip={trip} storeTotal={full.payments.length} onReceiveCash={(picks) => setReceiving({ trip: full, picks })}
+                onReceiveTransfer={(payment, branchIds) => setTransfer({ trip: full, payment, branchIds })} onNote={setNoteDialog} />
             ))}
           </div>
         )}
@@ -713,26 +748,31 @@ export function DriverMoneyPanel({ branchFilter, destinations, canCorrect, onErr
         </p>
       </section>
 
-      <StoreDepositList deposits={data.deposits} onOpen={setDepositDialog} />
+      <StoreDepositList deposits={shown.deposits} empty={emptyText('Tidak ada titipan toko yang menunggu diterima.')} onOpen={setDepositDialog} />
 
       <section>
-        <h2 className="mb-2 text-sm font-semibold">Trip belum selesai — terkunci ({data.running.length})</h2>
-        {data.running.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Tidak ada trip berjalan yang membawa uang.</p>
+        <h2 className="mb-2 text-sm font-semibold">Trip belum selesai — terkunci ({shown.running.length})</h2>
+        {shown.running.length === 0 ? (
+          <p className="text-sm text-muted-foreground">{emptyText('Tidak ada trip berjalan yang membawa uang.')}</p>
         ) : (
-          <div className="space-y-3">{data.running.map((t) => <TripCard key={t.key} trip={t} locked />)}</div>
+          <div className="space-y-3">{shown.running.map(({ trip, full }) => <TripCard key={full.key} trip={trip} storeTotal={full.payments.length} locked />)}</div>
         )}
       </section>
 
+      {filter.redOnly ? (
+        <p className="text-xs text-muted-foreground">Sudah diterima dan catatan yang ditutup disembunyikan karena &quot;Hanya yang merah&quot; dicentang.</p>
+      ) : <>
       <section>
-        <h2 className="mb-2 text-sm font-semibold">Sudah diterima — 30 hari terakhir ({data.received.filter((r) => r.status === 'ACTIVE').length}) <NewBadge feature="fitur/uang-driver-batal-nota" /></h2>
-        <ReceivedList receipts={data.received} canCorrect={canCorrect} onCancel={setCancelling} />
+        <h2 className="mb-2 text-sm font-semibold">Sudah diterima — {period} ({shown.received.filter((r) => r.status === 'ACTIVE').length}) <NewBadge feature="fitur/uang-driver-batal-nota" /></h2>
+        <ReceivedList receipts={shown.received} empty={emptyText('Belum ada uang driver yang diterima 30 hari terakhir.')} canCorrect={canCorrect} onCancel={setCancelling} />
       </section>
 
       <section>
-        <MarksHeading count={data.marks.filter((m) => m.status === 'ACTIVE').length} />
-        <MarkList marks={data.marks} onCancel={setCancellingMark} />
+        <MarksHeading count={shown.marks.filter((m) => m.status === 'ACTIVE').length} period={period} />
+        {filter.kind !== '' && <p className="mb-2 text-xs text-muted-foreground">Filter Cara bayar tidak berlaku di bagian ini.</p>}
+        <MarkList marks={shown.marks} empty={emptyText('Belum ada catatan driver yang ditutup atau dikoreksi 30 hari terakhir.')} onCancel={setCancellingMark} />
       </section>
+      </>}
 
       {depositDialog && (
         <StoreDepositDialogs dialog={depositDialog} destinations={financePlaces} drawerBranchIds={data.drawerBranchIds}

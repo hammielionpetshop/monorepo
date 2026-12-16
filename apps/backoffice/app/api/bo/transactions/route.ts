@@ -2,8 +2,9 @@ import { NextResponse } from 'next/server'
 import { getAuth } from '@/lib/authz'
 import { db, transactions, transactionItems, branches, users, customers, transactionPayments, paymentMethods, returns, eq, and, ilike, gte, lte, desc, sql, count, isNull, isNotNull, inArray } from '@/lib/db'
 import { isSaleDeliveryMethod } from '@/lib/delivery-method'
-import { transactionHasCustomer, transactionHasProduct, transactionSuspectedDouble, doubleInputTwinsQuery } from '@/lib/transaction-search'
+import { transactionHasCustomer, transactionHasProduct, transactionHasTier, transactionSuspectedDouble, doubleInputTwinsQuery } from '@/lib/transaction-search'
 import { orderTiers } from '@/lib/tier-initials'
+import { parseTransactionTiers } from '@/lib/transaction-tier-filter'
 import type { SQL } from 'drizzle-orm'
 
 export const dynamic = 'force-dynamic'
@@ -33,6 +34,9 @@ export async function GET(req: Request) {
     const customerQ = searchParams.get('customerQ')?.trim() ?? ''
     const paymentMethodIdParam = searchParams.get('paymentMethodId') ?? ''
     const suspectDouble = searchParams.get('suspectDouble') === '1'
+    // Tier: satu atau beberapa, dipisah koma. tierOnly=1 → nota yang semua barangnya termasuk tier itu.
+    const tiers = parseTransactionTiers(searchParams.get('tiers') ?? '')
+    const tierOnly = searchParams.get('tierOnly') === '1'
 
     const isPrivileged = payload.branchScope === 'ALL'
     const branchIdParam = searchParams.get('branchId') ?? ''
@@ -56,7 +60,12 @@ export async function GET(req: Request) {
       return NextResponse.json({ error: 'Jenis penjualan tidak valid' }, { status: 400 })
     }
 
+    if (!tiers) {
+      return NextResponse.json({ error: 'Tier tidak valid' }, { status: 400 })
+    }
+
     const conditions: SQL<unknown>[] = []
+    if (tiers.length > 0) conditions.push(transactionHasTier(tiers, tierOnly))
     if (q) conditions.push(ilike(transactions.trxNumber, `%${q}%`))
     if (status) conditions.push(eq(transactions.status, status))
     if (saleType) conditions.push(eq(transactions.saleType, saleType))
@@ -141,11 +150,11 @@ export async function GET(req: Request) {
       .leftJoin(paymentMethods, eq(transactionPayments.paymentMethodId, paymentMethods.id))
       .where(sql`${transactionPayments.transactionId} = ANY(ARRAY[${sql.join(transactionIds.map(id => sql`${id}`), sql`, `)}]::int[])`)
 
-    // Kelas harga unik per nota (ret/res/gro) — tampilan internal di kolom Tier.
+    // Kelas harga unik per nota (ret/res/gro) — tampilan internal di kolom Tier, tanpa barang yang dibuang lewat koreksi.
     const tierRows = await db
       .selectDistinct({ transactionId: transactionItems.transactionId, priceTier: transactionItems.priceTier })
       .from(transactionItems)
-      .where(inArray(transactionItems.transactionId, transactionIds))
+      .where(and(inArray(transactionItems.transactionId, transactionIds), eq(transactionItems.isRemoved, false)))
     const tierMap = new Map<number, string[]>()
     for (const t of tierRows) {
       const arr = tierMap.get(t.transactionId) ?? []
