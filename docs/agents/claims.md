@@ -38,7 +38,6 @@ pengambil = sudah dipetakan, belum dikerjakan.
 
 | Branch | Siapa | Domain | Path utama | Mulai |
 |---|---|---|---|---|
-| fix/bo-auto-close-debt-cash | Claude | Shift & kasir | `lib/services/shift-force-close*.ts`, `lib/services/shift-auto-close.ts`, `api/pos/shifts/[id]/force-close/**`, `(dashboard)/deposits/_components/{receive,undeposited}-guide.tsx` | 2026-12-16 |
 
 
 Cegah pelunasan dobel uang driver Tahap 1 (`feat/bo-kunci-piutang-driver`: tanya + tandai saat pelunasan, uang yang sama/lain, catatan driver salah, uang untuk nota lama; migrasi petshop `0097` + logistics `0037`) terintegrasi ke staging (2026-12-16), menunggu uji owner; klaim dan kunci `petshop` + `logistics` dilepas.
