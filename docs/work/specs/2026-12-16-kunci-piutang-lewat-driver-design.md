@@ -72,6 +72,20 @@ jadi Deposit Pelanggan. Nota baru kembali jadi piutang. Tujuan uang tetap Tempat
 Panduan (Uang Driver, pelunasan POS/BO yang berpanduan), changelog, `NewBadge`, tes uang di DB lokal (tiap aturan A, cicilan dengan nominal sama, semua pintu,
 dobel bersamaan, butir B dan C beserta pembatalannya), kotak wajib.
 
+### Pelaksanaan Tahap 1 (2026-12-16, `feat/bo-kunci-piutang-driver`)
+
+- Jawaban, pilihan Finance, dan koreksi disimpan di `petshop.driver_money_marks` (migrasi `0097`). Yang masih berlaku dibaca dari view
+  `petshop.driver_money_active_marks`: penutupan gugur sendiri bila pelunasan, potongan deposit, atau penerimaan UD yang disandarinya batal.
+- View `logistics.pos_driver_money_closures` dan kolom `first_recorded_at` di `logistics.bo_driver_money` (migrasi `0037`) untuk HRIS dan untuk
+  menentukan pembayaran kasir mana yang dibuat sesudah driver pertama kali mencatat.
+- B1 dan B3 boleh sebagian: hanya jumlah yang dibereskan yang ditutup, sisanya tetap menunggu sesuai catatan driver.
+- B3: bila uang tunai yang dihitung kurang dari yang dibayar toko, selisihnya kurang serah driver, sama dengan Terima tunai biasa.
+- C: sisa ke Deposit Pelanggan hanya bila pelanggan tidak punya nota terbuka lain di cabang yang sama (aturan deposit 5 Des) dan uangnya tidak
+  kurang. Nota lama yang uangnya sendiri masih dibawa driver tidak bisa dipilih.
+- Pelunasan kasir / penutupan tidak bisa dibatalkan selama sisa uang nota itu sudah diterima; penerimaan UD-nya dibatalkan dulu.
+- Panduan tab Uang Driver: langkah baru question, decide, wrong, wrongForm, oldNote, oldNoteForm, marks; diubah hold, transfer, links.
+  Layar pelunasan POS/BO belum punya Panduan; pembuatannya ditawarkan ke owner.
+
 ## Tahap 2 (sesudah Tahap 1; aplikasi driver + BO)
 
 - Driver mengisi "Titip bayar nota lama" terpisah dari nota baru, apa pun cara bayarnya. Sekarang `cleanDeposit` hanya mengizinkan titipan
