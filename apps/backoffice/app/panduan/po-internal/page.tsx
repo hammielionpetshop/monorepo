@@ -380,6 +380,21 @@ export default function PanduanPoInternalPage() {
 
       <section aria-labelledby="kalau" className="space-y-3">
         <h2 id="kalau" className="text-2xl font-black text-foreground">Kalau ada masalah</h2>
+        <KalauMaka kalau="Muncul jendela merah &quot;PO Internal belum terkirim&quot;. Apa artinya?">
+          <p>
+            Permintaanmu <strong>belum masuk</strong> ke sistem. Baca alasannya di jendela itu, lalu klik{' '}
+            <Tombol>Saya mengerti</Tombol>. Isi permintaan di layar tidak hilang.
+          </p>
+          <p>
+            Kalau alasannya <strong>akunmu terdaftar di cabang lain</strong>: misalnya akunmu terdaftar di Toko Raja, tetapi
+            kamu sedang bertugas di Toko Markas. Minta kasir Toko Markas, GM, atau Owner yang membuat permintaannya. Aturan
+            yang sama berlaku saat menerima barang di <Menu>Transfer Masuk</Menu>.
+          </p>
+          <p>
+            <strong>Baru (Desember 2026):</strong> dulu pesan ini hilang sendiri dalam 5 detik, sekarang tetap tampil sampai
+            kamu menekan tombolnya.
+          </p>
+        </KalauMaka>
         <KalauMaka kalau="Saya salah tulis permintaan. Bagaimana?">
           <p>
             Kalau status masih <LabelStatus status="menunggu" />: buka menu <Menu>PO Internal</Menu>, klik{' '}

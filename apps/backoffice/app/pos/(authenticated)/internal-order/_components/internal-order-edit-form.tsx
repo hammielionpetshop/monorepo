@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { BranchStockInfo, ProductSearchResult, TransferDetailItem } from './types'
+import { InternalOrderErrorDialog } from './internal-order-error-dialog'
 
 interface Props {
   transferId: number
@@ -77,13 +78,6 @@ export default function InternalOrderEditForm({
   const debounceRef = useRef<NodeJS.Timeout | null>(null)
 
   const [branchStocks, setBranchStocks] = useState<Record<string, BranchStockInfo>>({})
-
-  useEffect(() => {
-    if (errorMsg) {
-      const t = setTimeout(() => setErrorMsg(''), 6000)
-      return () => clearTimeout(t)
-    }
-  }, [errorMsg])
 
   const doSearch = useCallback(async (q: string) => {
     if (!q.trim()) {
@@ -234,7 +228,7 @@ export default function InternalOrderEditForm({
       }
       onSaved('Perubahan PO Internal berhasil disimpan')
     } catch {
-      setErrorMsg('Terjadi kesalahan. Coba lagi.')
+      setErrorMsg('Tidak ada jawaban yang jelas dari server. Periksa internet, lalu coba simpan lagi.')
     } finally {
       setIsSaving(false)
     }
@@ -248,13 +242,11 @@ export default function InternalOrderEditForm({
       </p>
 
       {errorMsg && (
-        <div
-          role="alert"
-          aria-live="assertive"
-          className="bg-destructive/10 border border-destructive/20 text-destructive px-3 py-2 rounded-md text-sm"
-        >
-          {errorMsg}
-        </div>
+        <InternalOrderErrorDialog
+          title="Perubahan PO belum tersimpan"
+          message={errorMsg}
+          onClose={() => setErrorMsg('')}
+        />
       )}
 
       <div className="relative">

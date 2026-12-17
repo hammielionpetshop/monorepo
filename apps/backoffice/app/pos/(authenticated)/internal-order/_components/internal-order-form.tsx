@@ -11,6 +11,7 @@ import { formatWIB } from '@petshop/shared'
 import type { ItemRow, BranchOption, ProductSearchResult, BranchStockInfo, InvalidUomItem } from './types'
 import { itemUomKey } from './types'
 import ItemRowComponent from './item-row'
+import { InternalOrderErrorDialog } from './internal-order-error-dialog'
 import {
   fetchInternalOrderDraft,
   saveInternalOrderDraft,
@@ -91,13 +92,6 @@ export default function InternalOrderForm({
       return () => clearTimeout(t)
     }
   }, [successMsg])
-
-  useEffect(() => {
-    if (errorMsg) {
-      const t = setTimeout(() => setErrorMsg(''), 5000)
-      return () => clearTimeout(t)
-    }
-  }, [errorMsg])
 
   useEffect(() => {
     itemsRef.current = items
@@ -435,7 +429,9 @@ export default function InternalOrderForm({
       onCreated?.(`Permintaan transfer ${data.ibtNumber ?? ''} berhasil dibuat dan menunggu approval`)
     } catch {
       setShowConfirm(false)
-      setErrorMsg('Terjadi kesalahan. Coba lagi.')
+      setErrorMsg(
+        'Tidak ada jawaban yang jelas dari server. Periksa internet, lalu lihat dulu daftar PO Internal. Kirim ulang hanya jika PO ini belum ada di daftar, supaya tidak dobel.'
+      )
     } finally {
       setIsSubmitting(false)
     }
@@ -471,13 +467,11 @@ export default function InternalOrderForm({
       )}
 
       {errorMsg && (
-        <div
-          role="alert"
-          aria-live="assertive"
-          className="bg-destructive/10 border border-destructive/20 text-destructive px-3 py-2 rounded-md text-sm"
-        >
-          {errorMsg}
-        </div>
+        <InternalOrderErrorDialog
+          title="PO Internal belum terkirim"
+          message={errorMsg}
+          onClose={() => setErrorMsg('')}
+        />
       )}
 
       {/* Header form: cabang pengirim & tujuan */}

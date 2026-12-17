@@ -20,6 +20,7 @@ import {
 import { alias } from 'drizzle-orm/pg-core'
 import type { SQL } from 'drizzle-orm'
 import { ibtTransferValueSql } from '@/lib/ibt-transfer-value'
+import { createTransferBranchDeniedMessage } from '@/lib/internal-transfer-branch-message'
 import { findItemsWithInvalidUom, mergeDuplicateTransferItems } from '@/lib/services/internal-transfer-items-service'
 
 export const dynamic = 'force-dynamic'
@@ -140,8 +141,13 @@ export async function POST(req: NextRequest) {
     // Non-global user hanya boleh meminta transfer masuk ke cabang sendiri
     if (payload.branchScope !== 'ALL') {
       if (destinationBranchId !== payload.branchId) {
+        const [destination] = await db
+          .select({ name: branches.name })
+          .from(branches)
+          .where(eq(branches.id, destinationBranchId))
+          .limit(1)
         return NextResponse.json(
-          { error: 'Anda hanya dapat membuat permintaan transfer ke cabang Anda sendiri' },
+          { error: createTransferBranchDeniedMessage(payload.branchName, destination?.name) },
           { status: 403 }
         )
       }
