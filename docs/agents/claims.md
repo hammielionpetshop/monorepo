@@ -38,6 +38,7 @@ pengambil = sudah dipetakan, belum dikerjakan.
 
 | Branch | Siapa | Domain | Path utama | Mulai |
 |---|---|---|---|---|
+| fix/bo-po-internal-error-message | Claude | POS PO Internal | `pos/(authenticated)/internal-order/_components/{internal-order-form,internal-order-edit-form,internal-order-error-dialog}.tsx`, `api/bo/internal-transfers/route.ts` + `[id]/status/route.ts` (hanya teks pesan tolak cabang), `lib/internal-transfer-branch-message.ts`, `panduan/po-internal/page.tsx`; tanpa migrasi | 2026-12-17 |
 
 
 Cegah pelunasan dobel uang driver Tahap 1 (`feat/bo-kunci-piutang-driver`: tanya + tandai saat pelunasan, uang yang sama/lain, catatan driver salah, uang untuk nota lama; migrasi petshop `0097` + logistics `0037`) terintegrasi ke staging (2026-12-16), menunggu uji owner; klaim dan kunci `petshop` + `logistics` dilepas.
