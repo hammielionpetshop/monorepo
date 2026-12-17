@@ -6,9 +6,11 @@ import * as argon2 from 'argon2'
 import { getAuth, hasPermission } from '@/lib/authz'
 import { DeliveryMethodError, resolveShipDeliveryMethod } from '@/lib/delivery-method'
 import { getDeliverySettings } from '@/lib/delivery-method-server'
+import { receiveTransferBranchDeniedMessage } from '@/lib/internal-transfer-branch-message'
 import type { JWTPayload } from '@petshop/shared'
 import {
   db,
+  branches,
   interBranchTransfers,
   interBranchTransferItems,
   interBranchPayables,
@@ -241,8 +243,13 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
         )
       }
       if (!canAccessBranch(payload, transfer.destinationBranchId)) {
+        const [destination] = await db
+          .select({ name: branches.name })
+          .from(branches)
+          .where(eq(branches.id, transfer.destinationBranchId))
+          .limit(1)
         return NextResponse.json(
-          { error: 'Akses ditolak. Anda hanya dapat menerima transfer yang ditujukan ke cabang Anda.' },
+          { error: receiveTransferBranchDeniedMessage(payload.branchName, destination?.name) },
           { status: 403 }
         )
       }
