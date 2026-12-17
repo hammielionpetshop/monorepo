@@ -38,7 +38,6 @@ pengambil = sudah dipetakan, belum dikerjakan.
 
 | Branch | Siapa | Domain | Path utama | Mulai |
 |---|---|---|---|---|
-| fix/bo-po-internal-error-message | Claude | POS PO Internal | `pos/(authenticated)/internal-order/_components/{internal-order-form,internal-order-edit-form,internal-order-error-dialog}.tsx`, `api/bo/internal-transfers/route.ts` + `[id]/status/route.ts` (hanya teks pesan tolak cabang), `lib/internal-transfer-branch-message.ts`, `panduan/po-internal/page.tsx`; tanpa migrasi | 2026-12-17 |
 
 
 Cegah pelunasan dobel uang driver Tahap 1 (`feat/bo-kunci-piutang-driver`: tanya + tandai saat pelunasan, uang yang sama/lain, catatan driver salah, uang untuk nota lama; migrasi petshop `0097` + logistics `0037`) terintegrasi ke staging (2026-12-16), menunggu uji owner; klaim dan kunci `petshop` + `logistics` dilepas.
@@ -50,6 +49,8 @@ Deposit Pelanggan Tahap 4b (`feat/deposit-pelanggan-pakai`: deposit dipakai otom
 Deposit Pelanggan Tahap 4c (`feat/deposit-pelanggan-kembali`: tombol Kembalikan Deposit Owner/GM — tunai dari laci atau non-tunai, boleh sebagian, alasan wajib — dan Batalkan pengembalian; uang keluar ikut laci, verifikasi non-tunai, dashboard, Finance; migrasi petshop `0084`) terintegrasi ke staging (2026-12-05), menunggu uji owner; klaim dan kunci `petshop` dilepas. Rilis produksi bersama Tahap 2–4b (migrasi 0078–0084).
 
 ## Riwayat — bukan aturan development
+
+Pesan gagal PO Internal kasir (`fix/bo-po-internal-error-message`: pesan tetap tampil sampai ditutup, alasan tolak cabang diperjelas di PO Internal dan Transfer Masuk, Panduan PO Internal; tanpa migrasi) terintegrasi ke staging (2026-12-17), menunggu uji owner; klaimnya dilepas.
 
 Filter Uang Driver + filter Tier dan Panduan Riwayat Transaksi (`feat/bo-filter-uang-driver-tier`; tanpa migrasi) terintegrasi ke staging (2026-12-16), menunggu uji owner; klaimnya dilepas.
 
