@@ -1,6 +1,6 @@
 # WIP
 
-Last updated: 2026-12-17
+Last updated: 2026-12-18
 Owner: repo session state
 
 WIP hanya berisi fokus dan langkah berikutnya. Riwayat rilis ada di `apps/backoffice/CHANGELOG.md`
@@ -9,6 +9,7 @@ dirapikan 2026-11-14 tersimpan di riwayat Git (`git show 265d0f0f:docs/work/WIP.
 
 ## Current Focus
 
+- Backoffice **Pelunasan otomatis Uang Driver bisa dibaca** (`feat/bo-driver-money-settlement-view`, 2026-12-18, dasar `origin/main`, tanpa migrasi; permintaan owner 2026-12-18: tahu uang driver mana yang melunasi utang antar cabang): tab Uang Driver punya kotak Ringkasan uang driver (total, tunai ke Finance, melunasi utang antar cabang, setoran bebas, ke kasir cabang, transfer; rincian per driver/cabang), kolom Pelunasan otomatis per nomor UD, dan label SETORAN DRIVER di Hutang Piutang Internal; Panduan Uang Driver diperbarui (langkah "Baru (18 Des 2026)" dan `fitur/uang-driver-pelunasan` diganti tanggal rilis produksi di branch rilis). **Tayang staging — menunggu uji owner.**
 - Backoffice **1.107.174** (`release/po-internal-pesan-gagal`, 2026-12-17, tanpa migrasi): **Pesan gagal PO Internal jelas dan tidak hilang sendiri** (`fix/bo-po-internal-error-message`; keluhan Mutiara, utama Toko Raja + tambahan Toko Markas, PO untuk Markas ditolak): pesan tampil di jendela sampai ditekan Saya mengerti, alasan tolak cabang menyebut cabang akun dan tujuan (juga Transfer Masuk), Panduan PO Internal diperbarui. Aturan akses **tidak diubah** atas keputusan owner 2026-12-17. Staging abdf1fac; owner 2026-12-17 sesudah menerima langkah uji: "ok sudah aman, push" (skenario tidak dirinci). Status sesudah merge: **tayang produksi**.
 - Backoffice **1.107.173** (`release/filter-uang-driver-tier`, 2026-12-16, tanpa migrasi): **Filter Uang Driver + filter Tier Riwayat Transaksi** (`feat/bo-filter-uang-driver-tier` c6b028cc; permintaan owner 2026-12-16; spec `docs/work/specs/2026-12-16-filter-uang-driver-tier-design.md`): baris Filter di tab Uang Driver, filter Tier boleh beberapa + Tanpa campuran, kolom Tier tanpa barang yang dihapus lewat koreksi, Panduan baru Riwayat Transaksi. Staging 7975a41a; owner 2026-12-16 sesudah menerima langkah uji: "ok aman, lanjutkan" (skenario tidak dirinci). Status sesudah merge: **tayang produksi**.
 - Backoffice **1.107.172** + HRIS **1.42.0** (`release/uang-driver-setoran`, 2026-12-16): **Uang Driver dan Setoran** — (1) Uang Driver per nota + serah ke laci cabang (`feat/bo-uang-driver-per-nota` 19d81b70, migrasi petshop `0096`); (2) cegah pelunasan dobel: tanya + tandai (`feat/bo-kunci-piutang-driver` c70b11ff, petshop `0097` + logistics `0037`; spec `docs/work/specs/2026-12-16-kunci-piutang-lewat-driver-design.md`); (3) titip bayar nota lama lewat driver (`feat/logistics-old-note-deposit` f81b3c25, petshop `0098` + logistics `0038` + hris `0100`, roles.sql bo_app); (4) kas shift tutup otomatis 23.59 ikut menghitung pelunasan piutang & deposit tunai (`fix/bo-auto-close-debt-cash` 0c8103d0). Staging 0ed3e31d; owner 2026-12-16: "termasuk perubahan di setoran tadi sudah saya uji dan aman semua" + perintah push ke produksi (skenario tidak dirinci). Status sesudah merge: **tayang produksi**.
