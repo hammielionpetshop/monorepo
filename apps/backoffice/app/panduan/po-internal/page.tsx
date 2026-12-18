@@ -391,7 +391,7 @@ export default function PanduanPoInternalPage() {
             yang sama berlaku saat menerima barang di <Menu>Transfer Masuk</Menu>.
           </p>
           <p>
-            <strong>Baru (Desember 2026):</strong> dulu pesan ini hilang sendiri dalam 5 detik, sekarang tetap tampil sampai
+            <strong>Baru (17 Des 2026):</strong> dulu pesan ini hilang sendiri dalam 5 detik, sekarang tetap tampil sampai
             kamu menekan tombolnya.
           </p>
         </KalauMaka>

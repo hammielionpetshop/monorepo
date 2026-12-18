@@ -11,6 +11,8 @@ import { Guide, Menu, rp, Spot, type GuideStep } from '@/components/guide'
  * 1.500.000 + TRX-002 250.000; TRX-001 dihitung 1.450.000 → kurang serah 50.000; transfer dicatat 900.000, di mutasi 900.000.
  * TRX-010 dicatat driver 400.000 dan sudah dibayar 400.000 di kasir. Uang 500.000 untuk nota lama = TRX-090 300.000 + TRX-095 200.000.
  * Titipan Toko Contoh F 600.000 = TRX-080 450.000 + deposit 150.000.
+ * Ringkasan (DriverMoneySummary di driver-money-summary.tsx): UD-261210-01 950.000 tunai ke Finance = melunasi 700.000
+ * (Gudang → Pusat, 2 tagihan) + setoran bebas 250.000; ditambah serahan 471.500 dan transfer 900.000 → total 2.321.500.
  */
 function Example({ f, n }: { f: string; n: number }) {
   const s = (id: string) => ({ id, focus: f, n })
@@ -164,6 +166,24 @@ function Example({ f, n }: { f: string; n: number }) {
       <Spot {...s('locked')} as="div" className="rounded-lg border border-dashed border-border bg-amber-500/10 px-3 py-2 text-xs text-amber-800">
         <b>Trip belum selesai — terkunci (1)</b> · TR-261211-2 · 🔒 Trip belum Selesai — uang belum bisa diterima.
       </Spot>
+      <Spot {...s('summary')} as="div" className="space-y-2 rounded-lg border border-border bg-card p-2 text-xs">
+        <div className="font-semibold">Ringkasan uang driver — 30 hari terakhir (3 penerimaan)</div>
+        <div className="grid grid-cols-2 gap-1 sm:grid-cols-3">
+          {([['Total diterima', 2_321_500, ''], ['Tunai ke Finance', 950_000, ''], ['Melunasi utang antar cabang (otomatis)', 700_000, '2 tagihan'],
+            ['Setoran bebas', 250_000, 'tidak ada utang terbuka'], ['Diserahkan ke kasir cabang', 471_500, 'lunas lewat setoran shift'],
+            ['Transfer', 900_000, 'lunas saat dicek di Non-tunai']] as const).map(([k, v, n]) => (
+            <div key={k} className="rounded-md border border-border bg-background px-2 py-1">
+              <div className="text-muted-foreground">{k}</div>
+              <div className={`font-semibold ${k.startsWith('Melunasi') ? 'text-green-700' : ''}`}>{rp(v)}</div>
+              {n && <div className="text-muted-foreground">{n}</div>}
+            </div>
+          ))}
+        </div>
+        <Spot {...s('summaryRows')} as="div" className="flex flex-wrap gap-2">
+          <span className="rounded-md border border-border px-2 py-0.5">▸ Rincian per driver (1)</span>
+          <span className="rounded-md border border-border px-2 py-0.5">▸ Rincian per cabang (2)</span>
+        </Spot>
+      </Spot>
       <Spot {...s('received')} as="div" className="rounded-lg border border-border bg-card p-2 text-xs">
         <div className="mb-1 font-semibold">Sudah diterima — 30 hari terakhir (1)</div>
         <div className="flex flex-wrap items-start justify-between gap-2">
@@ -179,6 +199,12 @@ function Example({ f, n }: { f: string; n: number }) {
             </div>
           </div>
           <div className="text-right"><b>{rp(950_000)}</b><br /><span className="text-amber-700">kurang serah {rp(50_000)}</span></div>
+          <Spot {...s('settle')} as="div" className="max-w-[240px] px-1">
+            <div>Melunasi <b>2 tagihan</b> · <b className="text-green-700">{rp(700_000)}</b> · setoran bebas {rp(250_000)}</div>
+            <div className="text-muted-foreground">Gudang → Pusat IBT-20261205-0003: {rp(500_000)}</div>
+            <div className="text-muted-foreground">Gudang → Pusat IBT-20261207-0001: {rp(200_000)}</div>
+            <div className="text-muted-foreground">Setoran bebas Gudang: {rp(250_000)}</div>
+          </Spot>
           <Spot {...s('cancel')} className="px-1 text-red-600 underline">Batalkan semua</Spot>
         </div>
       </Spot>
@@ -193,7 +219,7 @@ function Example({ f, n }: { f: string; n: number }) {
         <div className="mb-1 font-semibold">Angka di tab ini berasal dari:</div>
         <div>Logistik › Trip Saya (driver) · Logistik › Antar Sendiri (PJ toko)</div>
         <div className="mt-1 font-semibold">Sesudah Terima, uangnya tampil di:</div>
-        <div>Laporan Piutang (nota lunas) · Finance › Saldo Tempat Uang · Utang Antar Cabang · Setoran vs Untung</div>
+        <div>Laporan Piutang (nota lunas) · Finance › Saldo Tempat Uang · Hutang Piutang Internal (SETORAN DRIVER) · Setoran vs Untung</div>
         <div>Transfer: Setoran › tab Non-tunai (dicek rekeningnya) · Dana Belum Cair</div>
       </Spot>
     </div>
@@ -542,9 +568,55 @@ const STEPS: GuideStep[] = [
     ),
   },
   {
+    focus: 'summary',
+    title: 'Ringkasan: uang driver dan pelunasan otomatis',
+    body: (
+      <>
+        <p><strong>Baru (18 Des 2026):</strong> dulu hasil pelunasan otomatis hanya tampil sekali sebagai pesan sesudah Terima, sekarang jumlahnya bisa dibaca kapan saja di kotak ini. Yang membaca: <strong>Finance</strong>, Owner, atau GM.</p>
+        <ol className="ml-5 list-decimal">
+          <li>Buka <Menu>Back Office › Shift › Setoran › tab Uang Driver</Menu>.</li>
+          <li>Pilih tanggal di Filter, misalnya <strong>Bulan Ini</strong>. Tanpa tanggal = 30 hari terakhir.</li>
+          <li>Baca kotak <strong>Ringkasan uang driver</strong> di atas daftar Sudah diterima.</li>
+        </ol>
+        <ul className="ml-5 list-disc">
+          <li><strong>Total diterima</strong>: semua uang driver yang sudah diterima dan tidak dibatalkan.</li>
+          <li><strong>Tunai ke Finance</strong>: tunai yang masuk Tempat Uang Finance. Hanya uang ini yang langsung dipakai melunasi utang antar cabang.</li>
+          <li><strong>Melunasi utang antar cabang (otomatis)</strong>: bagian Tunai ke Finance yang dipakai sistem membayar utang cabang pemilik nota ke cabang pemasoknya (utang transfer internal, paling lama dulu). Tertulis juga berapa tagihan yang dibayar.</li>
+          <li><strong>Setoran bebas</strong>: sisa tunai yang tidak dipakai, karena cabang itu tidak punya utang antar cabang terbuka. Uangnya tetap uang kantor di Tempat Uang Finance.</li>
+          <li><strong>Diserahkan ke kasir cabang</strong>: utangnya dibayar nanti, saat setoran shift kasir itu diverifikasi di tab Menunggu Verifikasi.</li>
+          <li><strong>Transfer</strong>: utangnya dibayar saat transfer dicek di tab Non-tunai.</li>
+        </ul>
+        <p>Cara mengecek: Tunai ke Finance = Melunasi utang antar cabang + Setoran bebas. <strong>+ diteruskan</strong> berarti cabang pemasok yang menerima uang itu ikut membayar utangnya sendiri ke pemasoknya. Ini uang yang sama, jadi tidak ditambahkan ke total.</p>
+        <p>Angka ikut Filter (driver, cari, cara bayar). Kotak ini hanya membaca; tidak ada uang yang berubah.</p>
+      </>
+    ),
+  },
+  {
+    focus: 'summaryRows',
+    title: 'Rincian per driver dan per cabang',
+    body: (
+      <>
+        <p>Tekan <strong>Rincian per driver</strong> untuk melihat uang tiap driver: berapa penerimaan, ke mana uangnya, berapa yang melunasi utang, dan kurang serahnya.</p>
+        <p>Tekan <strong>Rincian per cabang</strong> untuk melihat uang menurut cabang pemilik nota. Kolom <strong>Melunasi utang antar cabang</strong> menunjukkan utang cabang mana yang dibayar. Tekan lagi untuk menutup.</p>
+      </>
+    ),
+  },
+  {
     focus: 'received',
     title: 'Sudah diterima',
     body: <p>Daftar penerimaan 30 hari terakhir (isi tanggal di Filter untuk yang lebih lama): nomor <strong>UD-…</strong> bertanda <strong>Tunai</strong>, <strong>Transfer</strong>, atau <strong>Titipan</strong>, trip, pembawa uang, nota yang lunas, uang yang sampai per nota, Tempat Uang tujuan (transfer: metode/rekening), siapa yang menerima. Kurang serah ditulis kuning. Uang yang diserahkan ke toko bertanda <strong>Menunggu diterima kasir</strong>, atau ✓ dengan nama kasir dan nomor shift-nya. Transfer yang masuk kurang dari catatan driver ditulis &quot;sisa tetap piutang toko&quot;. Penerimaan yang dibatalkan tetap tampil dicoret beserta alasannya; bila hanya satu nota yang dibatalkan, tertulis juga nomor penggantinya.</p>,
+  },
+  {
+    focus: 'settle',
+    title: 'Kolom Pelunasan otomatis per nomor UD',
+    body: (
+      <>
+        <p><strong>Baru (18 Des 2026):</strong> dulu tidak tertulis utang mana yang dibayar oleh satu nomor UD, sekarang tertulis di kolom ini.</p>
+        <p>Isinya: jumlah tagihan dan uang yang melunasi, lalu tiap baris <strong>cabang pemilik nota → cabang pemasok</strong>, nomor transfer internal (IBT-…), dan jumlahnya. Tanda ↳ = diteruskan cabang pemasok ke pemasoknya. <strong>Setoran bebas</strong> = uang yang tidak dipakai melunasi.</p>
+        <p>Uang yang diserahkan ke kasir cabang dan transfer tertulis ke mana pelunasannya terjadi. Bila penerimaan dibatalkan, pelunasannya ikut dibalik: barisnya dicoret dan bertanda <strong>(dibalik)</strong>.</p>
+        <p>Tagihan yang sama bisa dibuka di <Menu>Back Office › Pembelian › Hutang Piutang Internal</Menu>. Di Riwayat pembayarannya tertulis <strong>SETORAN DRIVER</strong> dengan nomor UD yang sama; pelunasan dari setoran shift kasir tetap tertulis SETORAN.</p>
+      </>
+    ),
   },
   {
     focus: 'cancelNote',
@@ -595,7 +667,7 @@ const STEPS: GuideStep[] = [
     body: (
       <ul className="ml-5 list-disc">
         <li>Data dicatat driver di <Menu>Logistik › Trip Saya</Menu> dan pengantar di <Menu>Logistik › Antar Sendiri</Menu>. Cara bayar yang salah dibetulkan dengan <strong>Catatan driver salah</strong> di tab ini, atau dikoreksi di Logistik selama uangnya belum diterima dan catatannya belum ditutup.</li>
-        <li>Sesudah Terima: piutang nota lunas (Laporan › Piutang dan Riwayat Pelunasan, pelunasan bertanda &quot;Uang Driver UD-…&quot;), uang masuk saldo Tempat Uang di Finance, dan seperti setoran cabang pemilik nota uangnya otomatis membayar utang antar cabang. Setoran vs Untung ikut mencatat kurang serah.</li>
+        <li>Sesudah Terima: piutang nota lunas (Laporan › Piutang dan Riwayat Pelunasan, pelunasan bertanda &quot;Uang Driver UD-…&quot;), uang masuk saldo Tempat Uang di Finance, dan seperti setoran cabang pemilik nota uangnya otomatis membayar utang antar cabang (tercatat SETORAN DRIVER di <Menu>Pembelian › Hutang Piutang Internal</Menu>; jumlahnya di Ringkasan uang driver). Setoran vs Untung ikut mencatat kurang serah.</li>
         <li>Uang yang diserahkan ke toko tampil di <Menu>POS Kasir › Shift</Menu> toko itu, lalu masuk <Menu>Setoran › Menunggu Verifikasi</Menu> bersama setoran shift kasir yang menerimanya.</li>
         <li>Transfer yang diterima di sini masuk antrean <Menu>Setoran › Non-tunai</Menu> dan Dana Belum Cair sampai dicek rekeningnya.</li>
         <li>Di HRIS, <Menu>Logistik › Laporan</Menu> membaca penerimaan di tab ini untuk kolom Sudah diterima Finance / Belum diterima Finance. Catatan yang ditutup di tab ini tidak lagi dihitung Belum diterima.</li>
