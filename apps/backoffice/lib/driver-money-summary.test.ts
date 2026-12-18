@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildDriverMoneyReport, paidGroups, settlementTotals } from './driver-money-summary'
+import { allocateUses, buildDriverMoneyReport, paidGroups, settlementTotals, type DriverMoneyItem } from './driver-money-summary'
 import type { ReceivedReceipt } from '@/lib/services/driver-money'
 import type { SettlementLine } from '@/lib/services/deposit-settlement-service'
 
@@ -75,10 +75,36 @@ describe('buildDriverMoneyReport', () => {
     expect(r.drivers.find((d) => d.name === 'Yana')!.items).toEqual([])
   })
 
-  it('daftar utang: yang diteruskan ditandai, yang dibalik tidak tampil', () => {
-    expect(r.debts.map((d) => [d.payer, d.creditor, d.amount, d.forwarded, d.receiptNumber])).toEqual([
-      ['Toko Raja', 'Gudang', 6_750_000, false, 'UD-1'],
-      ['Gudang', 'Pusat', 1_000_000, true, 'UD-1'],
+  it('dipakai untuk: uang toko diambil berurutan dari pelunasan cabangnya; sisanya tetap di Tempat Uang', () => {
+    const edi = r.drivers.find((d) => d.name === 'Edi')!
+    // Urutan nota: Sri Ps Ciamis (TRX-1 + TRX-2 = 7 jt) lalu Maju Pet (3 jt); pelunasan Toko Raja: utang 6,75 jt lalu bebas 3,25 jt.
+    const sri = edi.items.find((i) => i.store === 'Sri Ps Ciamis')!
+    const maju = edi.items.find((i) => i.store === 'Maju Pet')!
+    expect(sri.uses).toEqual([
+      { kind: 'DEBT', creditor: 'Gudang', ibtNumber: 'IBT-1', ibtDate: '2026-12-05', amount: 6_750_000 },
+      { kind: 'KEEP', amount: 250_000 },
+    ])
+    expect(maju.uses).toEqual([{ kind: 'KEEP', amount: 3_000_000 }])
+    expect(r.drivers.find((d) => d.name === 'Yana')!.items).toEqual([])
+  })
+})
+
+describe('allocateUses', () => {
+  const item = (store: string, branchName: string, amount: number): DriverMoneyItem => ({
+    key: store, store, branchName, deliveredOn: null, receivedOn: '2026-12-15', notes: [], amount, receiptNumber: 'UD-1', tripNumber: 'TR-1',
+    destination: 'Brankas', kind: 'FINANCE', uses: [],
+  })
+  it('nota Gudang tanpa pelunasan: tetap di Tempat Uang; satu utang bisa terbagi ke dua toko cabang yang sama', () => {
+    const items = [item('Faiz Ps', 'Toko Pusat', 959_000), item('Berkah Ps', 'Gudang', 6_500_000), item('Sejati Ps', 'Toko Pusat', 342_400)]
+    allocateUses(items, [
+      line(10, 1, 'Toko Pusat', 1_000_000, true),
+      line(11, 1, 'Toko Pusat', 301_400, false),
+      line(12, 1, 'Gudang', 6_500_000, false),
+    ])
+    expect(items.map((i) => i.uses)).toEqual([
+      [{ kind: 'DEBT', creditor: 'Gudang', ibtNumber: 'IBT-10', ibtDate: '2026-12-05', amount: 959_000 }],
+      [{ kind: 'KEEP', amount: 6_500_000 }],
+      [{ kind: 'DEBT', creditor: 'Gudang', ibtNumber: 'IBT-10', ibtDate: '2026-12-05', amount: 41_000 }, { kind: 'KEEP', amount: 301_400 }],
     ])
   })
 })

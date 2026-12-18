@@ -23,6 +23,11 @@ export type DriverMoneyTotals = SettlementTotals & {
   shortfall: number
 }
 
+/** Uang satu toko dipakai untuk apa: melunasi satu utang barang (IBT), atau tetap di Tempat Uang Finance. */
+export type DriverMoneyItemUse =
+  | { kind: 'DEBT'; creditor: string; ibtNumber: string | null; ibtDate: string | null; amount: number }
+  | { kind: 'KEEP'; amount: number }
+
 /** Isi dropdown per driver: satu baris = uang satu toko dalam satu penerimaan. */
 export type DriverMoneyItem = {
   key: string
@@ -37,28 +42,16 @@ export type DriverMoneyItem = {
   tripNumber: string
   /** Ke mana uangnya: nama Tempat Uang Finance, laci kasir toko, atau transfer ke rekening (nama metode bayar). */
   destination: string
+  kind: 'FINANCE' | 'HANDOVER' | 'TRANSFER'
+  /** Hanya FINANCE: pembagian pelunasan ke toko ini (lihat `allocateUses`). */
+  uses: DriverMoneyItemUse[]
 }
 
 export type DriverMoneyDriverRow = DriverMoneyTotals & { name: string; items: DriverMoneyItem[] }
 
-/** Satu utang yang dibayar. `forwarded` = toko penerima meneruskan uang yang sama untuk utangnya sendiri (tidak dijumlah). */
-export type PaidDebtRow = {
-  key: string
-  date: string
-  payer: string
-  creditor: string
-  ibtNumber: string | null
-  ibtDate: string | null
-  driver: string
-  receiptNumber: string
-  amount: number
-  forwarded: boolean
-}
-
 export type DriverMoneyReport = {
   total: DriverMoneyTotals
   drivers: DriverMoneyDriverRow[]
-  debts: PaidDebtRow[]
   /** Nama Tempat Uang Finance yang menerima tunai (mis. Brankas Tunai Kantor). */
   financePlaces: string[]
 }
@@ -97,7 +90,6 @@ export function paidGroups(lines: SettlementLine[]): { payer: string; creditor: 
 export function buildDriverMoneyReport(receipts: ReceivedReceipt[]): DriverMoneyReport {
   const total = zero()
   const drivers = new Map<string, DriverMoneyDriverRow>()
-  const debts: PaidDebtRow[] = []
   const places = new Set<string>()
 
   for (const r of receipts) {
@@ -112,12 +104,14 @@ export function buildDriverMoneyReport(receipts: ReceivedReceipt[]): DriverMoney
       const item = byStore.get(key) ?? {
         key, store: l.store, branchName: l.branchName, deliveredOn: l.deliveredOn, receivedOn: r.receivedOn, notes: [], amount: 0,
         receiptNumber: r.receiptNumber, tripNumber: r.tripNumber, destination,
-      }
+        kind: r.kind === 'TRANSFER' ? 'TRANSFER' : r.handover ? 'HANDOVER' : 'FINANCE', uses: [],
+      } satisfies DriverMoneyItem
       item.notes.push(l.trxNumber)
       item.amount = add(item.amount, l.cash)
       if (l.deliveredOn && (!item.deliveredOn || l.deliveredOn < item.deliveredOn)) item.deliveredOn = l.deliveredOn
       byStore.set(key, item)
     }
+    if (r.kind === 'CASH' && !r.handover) allocateUses([...byStore.values()], r.settlements)
     d.items.push(...byStore.values())
     const s = settlementTotals(r.settlements)
     if (r.kind === 'CASH' && !r.handover) places.add(r.placeName)
@@ -132,22 +126,48 @@ export function buildDriverMoneyReport(receipts: ReceivedReceipt[]): DriverMoney
       t.free = add(t.free, s.free)
       t.bills += s.bills
     }
-    for (const l of r.settlements) {
-      if (l.reversed || !l.paid) continue
-      debts.push({
-        key: `${r.id}:${l.id}`, date: r.receivedOn, payer: l.payerBranchName, creditor: l.creditorBranchName ?? '-',
-        ibtNumber: l.ibtNumber, ibtDate: l.ibtDate, driver: name, receiptNumber: r.receiptNumber, amount: l.amount, forwarded: l.level > 1,
-      })
-    }
   }
-  debts.sort((a, b) => b.date.localeCompare(a.date) || a.key.localeCompare(b.key, undefined, { numeric: true }))
   for (const d of drivers.values()) {
     d.items.sort((a, b) => (b.deliveredOn ?? b.receivedOn).localeCompare(a.deliveredOn ?? a.receivedOn) || a.store.localeCompare(b.store, 'id'))
   }
   return {
     total,
     drivers: [...drivers.values()].sort((a, b) => b.received - a.received || a.name.localeCompare(b.name, 'id')),
-    debts,
     financePlaces: [...places].sort((a, b) => a.localeCompare(b, 'id')),
+  }
+}
+
+/**
+ * Pelunasan dicatat per cabang pemilik nota untuk satu penerimaan, bukan per nota. Untuk dibaca per toko, uang tiap toko
+ * diambilkan berurutan (urutan nota) dari pelunasan cabangnya, juga berurutan (utang paling lama dulu, lalu setoran bebas).
+ * Jumlahnya tetap sama dengan total cabang itu.
+ */
+export function allocateUses(items: DriverMoneyItem[], settlements: SettlementLine[]) {
+  const queues = new Map<string, { line: SettlementLine; left: Big }[]>()
+  for (const l of [...settlements].sort((a, b) => a.id - b.id)) {
+    if (l.reversed || l.level > 1) continue
+    const q = queues.get(l.payerBranchName) ?? []
+    q.push({ line: l, left: new Big(l.amount) })
+    queues.set(l.payerBranchName, q)
+  }
+  for (const item of items) {
+    const q = queues.get(item.branchName) ?? []
+    let need = new Big(item.amount)
+    const keep = (amount: Big) => {
+      const last = item.uses[item.uses.length - 1]
+      if (last?.kind === 'KEEP') last.amount = Number(new Big(last.amount).plus(amount))
+      else item.uses.push({ kind: 'KEEP', amount: Number(amount) })
+    }
+    while (need.gt(0) && q.length > 0) {
+      const head = q[0]
+      const take = head.left.lt(need) ? head.left : need
+      if (head.line.paid) {
+        item.uses.push({ kind: 'DEBT', creditor: head.line.creditorBranchName ?? '-', ibtNumber: head.line.ibtNumber, ibtDate: head.line.ibtDate, amount: Number(take) })
+      } else keep(take)
+      head.left = head.left.minus(take)
+      need = need.minus(take)
+      if (head.left.lte(0)) q.shift()
+    }
+    if (need.gt(0)) keep(need)
   }
 }
