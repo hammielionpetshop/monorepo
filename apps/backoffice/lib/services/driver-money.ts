@@ -6,7 +6,7 @@ import { webUrlsFromEnv } from '@/lib/web-access'
 import { todayWibDate } from '../payment-date'
 import { DepositError } from './deposit-error'
 import { DEPOSIT_CORRECTOR_ROLES } from './deposit-rules'
-import { reverseSettlements, settleFromVerifiedSource } from './deposit-settlement-service'
+import { listSettlementLines, reverseSettlements, settleFromVerifiedSource, type SettlementLine } from './deposit-settlement-service'
 import { customerDepositBalance, debtStatusAfterCover, lockCustomerDeposit } from './customer-deposit-service'
 import {
   DRIVER_MONEY_SETTINGS_KEY, buildDriverMoneyTrips, driverMoneyReceiptPrefix, driverMoneyStartProblem,
@@ -74,11 +74,14 @@ export type ReceivedReceipt = {
   createdAt: string; status: 'ACTIVE' | 'CANCELLED'; cancelReason: string | null; cancelledAt: string | null
   /** Batal satu toko: nomor penggantinya (di penerimaan lama) / nomor yang digantikan (di penerimaan baru). */
   replacedBy: string | null; replaces: string | null
-  lines: { paymentId: number; trxNumber: string; store: string; branchName: string; paid: number; cash: number }[]
+  /** `deliveredOn` = hari driver mencatat uang di toko (WIB `YYYY-MM-DD`); kosong untuk titipan toko. */
+  lines: { paymentId: number; trxNumber: string; store: string; branchName: string; paid: number; cash: number; deliveredOn: string | null }[]
   /** Diserahkan ke laci kasir cabang; null = masuk Tempat Uang Finance. */
   handover: ReceiptHandover | null
   /** Penerimaan dari koreksi Finance; kosong = penerimaan biasa. */
   correction: { kind: DriverMoneyMarkKind; trxNumber: string; reason: string | null } | null
+  /** Pelunasan otomatis utang antar cabang dari uang ini (hanya tunai ke Tempat Uang Finance). */
+  settlements: SettlementLine[]
 }
 
 export type ReceiptHandover = {
@@ -135,7 +138,9 @@ async function listReceipts(branchId: number | null, period: DriverMoneyPeriod):
       (SELECT n.receipt_number FROM petshop.driver_money_receipts n WHERE n.replaces_receipt_id = r.id) AS replaced_by,
       (SELECT o.receipt_number FROM petshop.driver_money_receipts o WHERE o.id = r.replaces_receipt_id) AS replaces,
       COALESCE((SELECT json_agg(json_build_object('paymentId', l.payment_id, 'trxNumber', l.trx_number, 'store', l.store, 'branchName', b.name,
-        'paid', l.paid_amount, 'cash', l.cash_amount, 'branchId', l.branch_id) ORDER BY l.id)
+        'paid', l.paid_amount, 'cash', l.cash_amount, 'branchId', l.branch_id,
+        'deliveredOn', (SELECT to_char(min(m.recorded_at) AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD') FROM logistics.bo_driver_money m
+          WHERE m.source = l.source AND m.payment_id = l.payment_id)) ORDER BY l.id)
         FROM petshop.driver_money_receipt_lines l JOIN petshop.branches b ON b.id = l.branch_id
         WHERE l.receipt_id = r.id), '[]'::json) AS lines
     FROM petshop.driver_money_receipts r
@@ -163,7 +168,10 @@ async function listReceipts(branchId: number | null, period: DriverMoneyPeriod):
       cancelReason: (r.cancel_reason as string | null) ?? null,
       cancelledAt: r.cancelled_at ? new Date(r.cancelled_at as string).toISOString() : null,
       replacedBy: (r.replaced_by as string | null) ?? null, replaces: (r.replaces as string | null) ?? null,
-      lines: lines.map((l) => ({ paymentId: Number(l.paymentId), trxNumber: l.trxNumber, store: l.store, branchName: l.branchName, paid: Number(l.paid), cash: Number(l.cash) })),
+      lines: lines.map((l) => ({
+        paymentId: Number(l.paymentId), trxNumber: l.trxNumber, store: l.store, branchName: l.branchName, paid: Number(l.paid), cash: Number(l.cash),
+        deliveredOn: l.deliveredOn ?? null,
+      })),
       handover: r.handover_branch_id == null ? null : {
         branchName: String(r.handover_branch_name), acceptedAt: utcIso(r.handover_accepted_at),
         acceptedByName: (r.handover_accepted_by_name as string | null) ?? null,
@@ -171,8 +179,11 @@ async function listReceipts(branchId: number | null, period: DriverMoneyPeriod):
         report: r.handover_accepted_at != null ? null : handoverReportOf(r.handover_report),
       },
       correction: ((typeof r.correction === 'string' ? JSON.parse(r.correction) : r.correction) as ReceivedReceipt['correction']) ?? null,
+      settlements: [],
     })
   }
+  const settled = await listSettlementLines(list.map((x) => ({ sourceType: SOURCE, sourceId: x.id })))
+  for (const x of list) x.settlements = settled.get(`${SOURCE}:${x.id}`) ?? []
   return list
 }
 
