@@ -265,6 +265,8 @@ export interface SettlementLine {
   payerBranchName: string
   creditorBranchName: string | null
   ibtNumber: string | null
+  /** Tanggal kiriman barang (transfer internal) yang melahirkan utang, WIB `YYYY-MM-DD`. */
+  ibtDate: string | null
   amount: number
   /** true = melunasi tagihan internal; false = setoran bebas (tidak ada utang terbuka). */
   paid: boolean
@@ -283,6 +285,7 @@ export async function listSettlementLines(
   const rows = (await executor.execute(sql`
     SELECT ds.id, ds.source_type, ds.source_id, ds.level, ds.parent_id, ds.amount, ds.payable_id,
       pb.name AS payer_name, cb.name AS creditor_name, t.ibt_number,
+      to_char(t.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD') AS ibt_date,
       EXISTS (SELECT 1 FROM petshop.deposit_settlements r WHERE r.reversal_of_id = ds.id) AS reversed
     FROM petshop.deposit_settlements ds
     JOIN petshop.branches pb ON pb.id = ds.payer_branch_id
@@ -302,6 +305,7 @@ export async function listSettlementLines(
       payerBranchName: String(r.payer_name),
       creditorBranchName: r.creditor_name != null ? String(r.creditor_name) : null,
       ibtNumber: r.ibt_number != null ? String(r.ibt_number) : null,
+      ibtDate: r.ibt_date != null ? String(r.ibt_date) : null,
       amount: Number(r.amount),
       paid: r.payable_id != null,
       reversed: r.reversed === true,

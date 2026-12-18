@@ -2,17 +2,15 @@ import Big from 'big.js'
 import type { ReceivedReceipt } from '@/lib/services/driver-money'
 import type { SettlementLine } from '@/lib/services/deposit-settlement-service'
 
-// Ringkasan "Sudah diterima" di tab Uang Driver: ke mana uangnya dan berapa yang otomatis melunasi utang antar cabang.
-// Murni di layar, dari penerimaan yang tampil (ikut Filter). Penerimaan yang dibatalkan tidak dihitung.
+// Laporan uang driver di tab Uang Driver (usulan owner 2026-12-18): ke mana uangnya, dan utang toko mana yang
+// otomatis dibayar. Murni di layar, dari penerimaan yang tampil (ikut Filter). Penerimaan yang dibatalkan tidak dihitung.
 
 export type SettlementTotals = {
-  /** Uang cabang penyetor (tingkat 1) yang melunasi tagihan internal. */
+  /** Uang toko pemilik nota (tingkat 1) yang membayar utang antar cabang. */
   settled: number
-  /** Uang tingkat 1 yang tidak dipakai melunasi (tidak ada utang terbuka): tetap uang kantor. */
+  /** Uang tingkat 1 yang tidak dipakai (toko tidak punya utang): tetap di kas. */
   free: number
-  /** Uang yang diteruskan cabang pemasok untuk melunasi utangnya sendiri (tingkat 2 dst). */
-  forwarded: number
-  /** Jumlah baris tagihan yang dilunasi, semua tingkat. */
+  /** Jumlah utang yang dibayar tingkat 1. */
   bills: number
 }
 
@@ -25,82 +23,93 @@ export type DriverMoneyTotals = SettlementTotals & {
   shortfall: number
 }
 
-export type DriverMoneyGroupRow = DriverMoneyTotals & { name: string }
+export type DriverMoneyDriverRow = DriverMoneyTotals & { name: string }
 
-export type DriverMoneySummary = {
+/** Satu utang yang dibayar. `forwarded` = toko penerima meneruskan uang yang sama untuk utangnya sendiri (tidak dijumlah). */
+export type PaidDebtRow = {
+  key: string
+  date: string
+  payer: string
+  creditor: string
+  ibtNumber: string | null
+  ibtDate: string | null
+  driver: string
+  receiptNumber: string
+  amount: number
+  forwarded: boolean
+}
+
+export type DriverMoneyReport = {
   total: DriverMoneyTotals
-  byDriver: DriverMoneyGroupRow[]
-  byBranch: DriverMoneyGroupRow[]
+  drivers: DriverMoneyDriverRow[]
+  debts: PaidDebtRow[]
 }
 
 const zero = (): DriverMoneyTotals => ({
-  receipts: 0, received: 0, cashToFinance: 0, cashToBranch: 0, transfer: 0, shortfall: 0, settled: 0, free: 0, forwarded: 0, bills: 0,
+  receipts: 0, received: 0, cashToFinance: 0, cashToBranch: 0, transfer: 0, shortfall: 0, settled: 0, free: 0, bills: 0,
 })
 
 const add = (a: number, b: number) => Number(new Big(a).plus(b))
 
-/** Pelunasan yang masih berlaku (yang sudah dibalik tidak dihitung). */
+/** Pembayaran tingkat 1 yang masih berlaku (yang sudah dibalik tidak dihitung). */
 export function settlementTotals(lines: SettlementLine[]): SettlementTotals {
-  const t: SettlementTotals = { settled: 0, free: 0, forwarded: 0, bills: 0 }
+  const t: SettlementTotals = { settled: 0, free: 0, bills: 0 }
   for (const l of lines) {
-    if (l.reversed) continue
-    if (l.paid) t.bills += 1
-    if (l.level > 1) { if (l.paid) t.forwarded = add(t.forwarded, l.amount); continue }
-    if (l.paid) t.settled = add(t.settled, l.amount)
-    else t.free = add(t.free, l.amount)
+    if (l.reversed || l.level > 1) continue
+    if (l.paid) { t.settled = add(t.settled, l.amount); t.bills += 1 } else t.free = add(t.free, l.amount)
   }
   return t
 }
 
-function addSettlements(t: DriverMoneyTotals, s: SettlementTotals) {
-  t.settled = add(t.settled, s.settled)
-  t.free = add(t.free, s.free)
-  t.forwarded = add(t.forwarded, s.forwarded)
-  t.bills += s.bills
-}
-
-/** Uang satu penerimaan (atau sebagiannya) dimasukkan ke kelompok tujuannya. */
-function addMoney(t: DriverMoneyTotals, r: ReceivedReceipt, amount: number) {
-  t.received = add(t.received, amount)
-  if (r.kind === 'TRANSFER') t.transfer = add(t.transfer, amount)
-  else if (r.handover) t.cashToBranch = add(t.cashToBranch, amount)
-  else t.cashToFinance = add(t.cashToFinance, amount)
-}
-
-const sorted = (m: Map<string, DriverMoneyGroupRow>) => [...m.values()].sort((a, b) => b.received - a.received || a.name.localeCompare(b.name, 'id'))
-
-export function summarizeDriverMoney(receipts: ReceivedReceipt[]): DriverMoneySummary {
-  const total = zero()
-  const drivers = new Map<string, DriverMoneyGroupRow>()
-  const branches = new Map<string, DriverMoneyGroupRow>()
-  const group = (m: Map<string, DriverMoneyGroupRow>, name: string) => {
-    let row = m.get(name)
-    if (!row) { row = { ...zero(), name }; m.set(name, row) }
-    return row
+/** Untuk kalimat per nomor UD: "Rp … dipakai membayar 2 utang Toko Raja ke Gudang". */
+export function paidGroups(lines: SettlementLine[]): { payer: string; creditor: string; count: number; amount: number }[] {
+  const groups = new Map<string, { payer: string; creditor: string; count: number; amount: number }>()
+  for (const l of lines) {
+    if (l.reversed || l.level > 1 || !l.paid) continue
+    const creditor = l.creditorBranchName ?? '-'
+    const key = `${l.payerBranchName}|${creditor}`
+    const g = groups.get(key) ?? { payer: l.payerBranchName, creditor, count: 0, amount: 0 }
+    g.count += 1
+    g.amount = add(g.amount, l.amount)
+    groups.set(key, g)
   }
+  return [...groups.values()]
+}
+
+export function buildDriverMoneyReport(receipts: ReceivedReceipt[]): DriverMoneyReport {
+  const total = zero()
+  const drivers = new Map<string, DriverMoneyDriverRow>()
+  const debts: PaidDebtRow[] = []
 
   for (const r of receipts) {
     if (r.status !== 'ACTIVE') continue
+    const name = r.carrierName ?? '-'
+    let d = drivers.get(name)
+    if (!d) { d = { ...zero(), name }; drivers.set(name, d) }
     const s = settlementTotals(r.settlements)
-    for (const t of [total, group(drivers, r.carrierName ?? '-')]) {
+    for (const t of [total, d]) {
       t.receipts += 1
-      addMoney(t, r, r.received)
+      t.received = add(t.received, r.received)
+      if (r.kind === 'TRANSFER') t.transfer = add(t.transfer, r.received)
+      else if (r.handover) t.cashToBranch = add(t.cashToBranch, r.received)
+      else t.cashToFinance = add(t.cashToFinance, r.received)
       t.shortfall = add(t.shortfall, r.shortfall)
-      addSettlements(t, s)
-    }
-    // Per cabang: uang per nota menurut cabang pemilik nota; pelunasan menurut cabang yang utangnya dibayar.
-    const seen = new Set<string>()
-    for (const l of r.lines) {
-      const b = group(branches, l.branchName)
-      if (!seen.has(l.branchName)) { b.receipts += 1; seen.add(l.branchName) }
-      addMoney(b, r, l.cash)
-      if (r.kind === 'CASH' && l.paid > l.cash) b.shortfall = add(b.shortfall, Number(new Big(l.paid).minus(l.cash)))
+      t.settled = add(t.settled, s.settled)
+      t.free = add(t.free, s.free)
+      t.bills += s.bills
     }
     for (const l of r.settlements) {
-      if (l.reversed) continue
-      const b = group(branches, l.payerBranchName)
-      addSettlements(b, settlementTotals([l]))
+      if (l.reversed || !l.paid) continue
+      debts.push({
+        key: `${r.id}:${l.id}`, date: r.receivedOn, payer: l.payerBranchName, creditor: l.creditorBranchName ?? '-',
+        ibtNumber: l.ibtNumber, ibtDate: l.ibtDate, driver: name, receiptNumber: r.receiptNumber, amount: l.amount, forwarded: l.level > 1,
+      })
     }
   }
-  return { total, byDriver: sorted(drivers), byBranch: sorted(branches) }
+  debts.sort((a, b) => b.date.localeCompare(a.date) || a.key.localeCompare(b.key, undefined, { numeric: true }))
+  return {
+    total,
+    drivers: [...drivers.values()].sort((a, b) => b.received - a.received || a.name.localeCompare(b.name, 'id')),
+    debts,
+  }
 }
