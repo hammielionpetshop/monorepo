@@ -7,7 +7,7 @@ import { Guide, Menu, rp, Spot, type GuideStep } from '@/components/guide'
  * driver-money-summary.tsx — bila susunannya diubah, ubah juga contoh ini.
  * Angka contoh saling cocok: total 2.321.500 = Brankas Tunai Kantor 950.000 + kasir toko 471.500 + transfer 900.000;
  * Brankas Tunai Kantor 950.000 = lunasi utang barang 700.000 (2 utang barang Toko Pusat → Gudang: 500.000 + 200.000) + tetap di brankas 250.000.
- * Rincian Driver Contoh: Toko Contoh A 600.000 + Toko Contoh B 350.000 (Brankas Tunai Kantor) + Toko Contoh C 471.500 (kasir) + Toko Contoh D 900.000 (transfer).
+ * Rincian Driver Contoh: Toko Contoh A 700.000 (nota Toko Pusat, melunasi 500.000 + 200.000) + Toko Contoh B 250.000 (nota Gudang, tetap) di Brankas Tunai Kantor + Toko Contoh C 471.500 (kasir) + Toko Contoh D 900.000 (transfer).
  */
 function Example({ f, n }: { f: string; n: number }) {
   const s = (id: string) => ({ id, focus: f, n })
@@ -40,22 +40,21 @@ function Example({ f, n }: { f: string; n: number }) {
           <Spot {...s('later')} as="div" className={box}><div className="font-semibold text-muted-foreground">2 · DISERAHKAN KE KASIR TOKO</div><div className="font-bold">{rp(471_500)}</div><div>utang barang dilunasi nanti</div></Spot>
           <div className={box}><div className="font-semibold text-muted-foreground">3 · TRANSFER KE REKENING</div><div className="font-bold">{rp(900_000)}</div><div>utang barang dilunasi nanti</div></div>
         </div>
-        <Spot {...s('debts')} as="div" className={box}>
-          <div className="mb-1 font-semibold">Utang barang toko yang dilunasi dari uang driver</div>
-          <div className="flex justify-between gap-2"><span>10 Des · Utang barang <b>Toko Pusat</b> ke <b>Gudang</b>, dari uang penjualan Toko Pusat · kiriman 2 Des · Driver Contoh</span><b className="text-green-700">{rp(500_000)}</b></div>
-          <div className="flex justify-between gap-2"><span>10 Des · Utang barang <b>Toko Pusat</b> ke <b>Gudang</b>, dari uang penjualan Toko Pusat · kiriman 4 Des · Driver Contoh</span><b className="text-green-700">{rp(200_000)}</b></div>
-          <div className="flex justify-between gap-2 border-t border-border pt-1 font-bold"><span>Jumlah dilunasi otomatis</span><span className="text-green-700">{rp(700_000)}</span></div>
-        </Spot>
         <div className={box}>
           <div className="mb-1 font-semibold">Per driver</div>
           <div className="flex justify-between gap-2">
             <Spot {...s('driver')} className="px-1 font-semibold">▾ Driver Contoh <span className="font-normal text-muted-foreground">4 toko · tutup</span></Spot>
             <span>diserahkan <b>{rp(2_321_500)}</b> · lunasi utang barang <b className="text-green-700">{rp(700_000)}</b></span>
           </div>
-          <Spot {...s('detail')} as="div" className="mt-1 rounded bg-muted/40 p-1">
-            {[['9 Des', 'Toko Contoh A', 'TRX-001, TRX-002', 600_000, 'Brankas Tunai Kantor'], ['9 Des', 'Toko Contoh B', 'TRX-003', 350_000, 'Brankas Tunai Kantor'],
-              ['9 Des', 'Toko Contoh C', 'TRX-004', 471_500, 'Laci kasir Toko Contoh'], ['8 Des', 'Toko Contoh D', 'TRX-005', 900_000, 'Transfer ke BCA']].map(([d, t, nota, v, k]) => (
-              <div key={String(t)} className="flex justify-between gap-2"><span>{d} · <b>{t}</b> · {nota}</span><span>{rp(Number(v))} · {k}</span></div>
+          <Spot {...s('detail')} as="div" className="mt-1 space-y-1 rounded bg-muted/40 p-1">
+            <div className="grid grid-cols-6 gap-1 text-muted-foreground"><span>Dikirim · Toko</span><span>Nota dari</span><span>Nota</span><span>Uang</span><span>Ke mana</span><span>Dipakai untuk</span></div>
+            {([
+              ['9 Des · Toko Contoh A', 'Toko Pusat', 'TRX-001, TRX-002', 700_000, 'Brankas Tunai Kantor', 'Melunasi utang barang Toko Pusat ke Gudang Rp 500.000 (kiriman 2 Des) + Rp 200.000 (kiriman 4 Des)', true],
+              ['9 Des · Toko Contoh B', 'Gudang', 'TRX-003', 250_000, 'Brankas Tunai Kantor', 'Tetap di Brankas Tunai Kantor (Gudang tidak punya utang barang)', false],
+              ['9 Des · Toko Contoh C', 'Toko Pusat', 'TRX-004', 471_500, 'Laci kasir Toko Pusat', 'Dilunasi saat setoran kasir diperiksa', false],
+              ['8 Des · Toko Contoh D', 'Gudang', 'TRX-005', 900_000, 'Transfer ke BCA', 'Dilunasi saat transfer dicek di Non-tunai', false],
+            ] as const).map(([t, from, nota, v, k, use, paid]) => (
+              <div key={t} className="grid grid-cols-6 gap-1"><b>{t}</b><span>{from}</span><span>{nota}</span><span>{rp(v)}</span><span>{k}</span><span className={paid ? 'text-green-700' : ''}>{use}</span></div>
             ))}
           </Spot>
         </div>
@@ -119,18 +118,6 @@ const STEPS: GuideStep[] = [
     body: <p>Uang yang <strong>diserahkan ke kasir toko</strong> melunasi utang barang saat setoran kasir itu diperiksa di tab <strong>Menunggu Verifikasi</strong>. <strong>Transfer</strong> melunasi utang barang saat dicek di tab <strong>Non-tunai</strong>. Uang kurang dari driver ditulis kuning dan sudah tercatat di HRIS.</p>,
   },
   {
-    focus: 'debts',
-    title: 'Utang barang toko yang dilunasi dari uang driver',
-    body: (
-      <>
-        <p>Tiap baris dibaca seperti kalimat: tanggal uang diterima, <strong>utang barang toko mana ke toko mana</strong> yang dilunasi, dari uang penjualan toko mana, untuk kiriman barang tanggal berapa (nomor IBT di bawahnya), uangnya dari driver siapa (nomor UD), dan jumlahnya.</p>
-        <p>Contoh: &quot;Utang barang Toko Pusat ke Gudang, dari uang penjualan Toko Pusat&quot; artinya pelanggan Toko Pusat membayar notanya lewat driver, lalu uang itu melunasi barang kiriman Gudang ke Toko Pusat.</p>
-        <p><strong>Jumlah dilunasi otomatis</strong> sama dengan angka hijau di kotak 1. Baris abu-abu bertuliskan <strong>diteruskan</strong>: toko yang menerima pelunasan itu ikut melunasi utang barangnya sendiri dengan uang yang sama, jadi tidak dijumlah lagi.</p>
-        <p>Utang yang sama bisa dibuka di <Menu>Back Office › Pembelian › Hutang Piutang Internal</Menu>; di riwayat pembayarannya tertulis <strong>Dari uang driver</strong> dengan nomor UD yang sama.</p>
-      </>
-    ),
-  },
-  {
     focus: 'driver',
     title: 'Per driver: buka rinciannya',
     body: <p>Tabel <strong>Per driver</strong> menunjukkan uang tiap driver. Tekan <strong>nama driver</strong> untuk membuka rinciannya; tekan lagi untuk menutup. Driver yang uangnya kurang diberi tulisan kuning <strong>kurang Rp …</strong>.</p>,
@@ -140,13 +127,17 @@ const STEPS: GuideStep[] = [
     title: 'Isi rincian driver',
     body: (
       <>
-        <p>Satu baris = uang dari <strong>satu toko</strong>:</p>
+        <p><strong>Baru (18 Des 2026):</strong> rincian ini menggantikan tabel utang yang terpisah. Satu baris = uang dari <strong>satu toko pelanggan</strong>:</p>
         <ul className="ml-5 list-disc">
           <li><strong>Dikirim</strong>: hari driver mencatat uang di toko itu, dan nomor tripnya. Titipan toko untuk nota lama tertulis &quot;titipan toko&quot;.</li>
-          <li><strong>Toko</strong> dan cabang pemilik notanya, lalu <strong>Nota</strong> yang dibayar pelanggan.</li>
-          <li><strong>Uang</strong> yang benar-benar diterima kantor, dan <strong>Ke mana</strong> uangnya: nama Tempat Uang Finance (misalnya Brankas Tunai Kantor), laci kasir toko, atau transfer ke rekening (misalnya Transfer ke BCA).</li>
+          <li><strong>Toko pelanggan</strong> yang membayar, dan <strong>Nota dari</strong>: barangnya dijual oleh <strong>Gudang</strong> atau oleh <strong>cabang</strong> mana (misalnya Toko Pusat).</li>
+          <li><strong>Nota</strong> yang dibayar pelanggan, dan <strong>Uang</strong> yang benar-benar diterima kantor.</li>
+          <li><strong>Ke mana</strong>: nama Tempat Uang Finance (misalnya Brankas Tunai Kantor), laci kasir toko, atau transfer ke rekening.</li>
+          <li><strong>Dipakai untuk</strong>: bila notanya dari <strong>cabang</strong> dan uangnya masuk Tempat Uang Finance, uang itu otomatis melunasi utang barang cabang itu ke Gudang (atau ke toko pengirim). Tertulis nomor IBT, tanggal kiriman, dan jumlahnya. Bila notanya dari <strong>Gudang</strong>, atau utang cabang sudah lunas, uangnya <strong>tetap di Tempat Uang</strong>. Uang ke laci kasir atau transfer melunasi utang nanti.</li>
           <li><strong>Diterima kantor</strong>: tanggal dan nomor UD.</li>
         </ul>
+        <p>Sistem mencatat pelunasan per cabang untuk satu penerimaan. Pembagian ke tiap toko diurutkan mengikuti urutan nota, jadi jumlah per cabang selalu sama dengan angka hijau di kotak 1.</p>
+        <p>Pelunasan yang sama terlihat di <Menu>Back Office › Pembelian › Hutang Piutang Internal</Menu> dengan tulisan <strong>Dari uang driver</strong> dan nomor UD yang sama.</p>
       </>
     ),
   },
