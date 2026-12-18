@@ -193,7 +193,8 @@ function Example({ f, n }: { f: string; n: number }) {
         <div className="mb-1 font-semibold">Angka di tab ini berasal dari:</div>
         <div>Logistik › Trip Saya (driver) · Logistik › Antar Sendiri (PJ toko)</div>
         <div className="mt-1 font-semibold">Sesudah Terima, uangnya tampil di:</div>
-        <div>Laporan Piutang (nota lunas) · Finance › Saldo Tempat Uang · Utang Antar Cabang · Setoran vs Untung</div>
+        <div>Laporan Piutang (nota lunas) · Finance › Saldo Tempat Uang · Hutang Piutang Internal (Dari uang driver) · Setoran vs Untung</div>
+        <div>Jumlahnya dibaca di tab Ringkasan Uang Driver</div>
         <div>Transfer: Setoran › tab Non-tunai (dicek rekeningnya) · Dana Belum Cair</div>
       </Spot>
     </div>
@@ -595,7 +596,8 @@ const STEPS: GuideStep[] = [
     body: (
       <ul className="ml-5 list-disc">
         <li>Data dicatat driver di <Menu>Logistik › Trip Saya</Menu> dan pengantar di <Menu>Logistik › Antar Sendiri</Menu>. Cara bayar yang salah dibetulkan dengan <strong>Catatan driver salah</strong> di tab ini, atau dikoreksi di Logistik selama uangnya belum diterima dan catatannya belum ditutup.</li>
-        <li>Sesudah Terima: piutang nota lunas (Laporan › Piutang dan Riwayat Pelunasan, pelunasan bertanda &quot;Uang Driver UD-…&quot;), uang masuk saldo Tempat Uang di Finance, dan seperti setoran cabang pemilik nota uangnya otomatis membayar utang antar cabang. Setoran vs Untung ikut mencatat kurang serah.</li>
+        <li>Sesudah Terima: piutang nota lunas (Laporan › Piutang dan Riwayat Pelunasan, pelunasan bertanda &quot;Uang Driver UD-…&quot;), uang masuk saldo Tempat Uang di Finance, dan seperti setoran cabang pemilik nota uangnya otomatis membayar utang antar cabang (tertulis Dari uang driver di <Menu>Pembelian › Hutang Piutang Internal</Menu>). Setoran vs Untung ikut mencatat kurang serah.</li>
+        <li><strong>Baru (18 Des 2026):</strong> jumlah uang driver, utang toko yang dibayar otomatis, dan rincian per driver dibaca di tab <Menu>Setoran › Ringkasan Uang Driver</Menu>. Tab Uang Driver ini hanya untuk menerima uang.</li>
         <li>Uang yang diserahkan ke toko tampil di <Menu>POS Kasir › Shift</Menu> toko itu, lalu masuk <Menu>Setoran › Menunggu Verifikasi</Menu> bersama setoran shift kasir yang menerimanya.</li>
         <li>Transfer yang diterima di sini masuk antrean <Menu>Setoran › Non-tunai</Menu> dan Dana Belum Cair sampai dicek rekeningnya.</li>
         <li>Di HRIS, <Menu>Logistik › Laporan</Menu> membaca penerimaan di tab ini untuk kolom Sudah diterima Finance / Belum diterima Finance. Catatan yang ditutup di tab ini tidak lagi dihitung Belum diterima.</li>

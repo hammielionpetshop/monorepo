@@ -10,6 +10,7 @@
 export const NEW_BADGE_DAYS = 7
 
 export const NEW_FEATURES: Record<string, string> = {
+  'fitur/uang-driver-pelunasan': '2026-12-18', // tab Ringkasan Uang Driver (rilis produksi 2026-12-18)
   'fitur/uang-driver-filter': '2026-12-16', // baris Filter di tab Uang Driver (rilis produksi 1.107.173)
   'fitur/transaksi-filter-tier': '2026-12-16', // filter Tier di Riwayat Transaksi (rilis produksi 1.107.173)
   'fitur/pindah-web': '2026-12-02', // tombol Pindah web F2-7a (hanya mode central; rilis produksi 1.107.142)

@@ -8,6 +8,7 @@ import {
   interBranchPayables,
   interBranchPayments,
   interBranchTransfers,
+  depositSettlements,
   branches,
   paymentMethods,
   users,
@@ -83,8 +84,11 @@ export default async function InterBranchPayablesPage() {
       paidAt: interBranchPayments.paidAt,
       paidByName: users.name,
       reversalOfPaymentId: interBranchPayments.reversalOfPaymentId,
+      // Pelunasan otomatis dari Uang Driver (bukan setoran shift kasir): diberi label sendiri supaya bisa dibedakan.
+      fromDriverMoney: depositSettlements.id,
     })
     .from(interBranchPayments)
+    .leftJoin(depositSettlements, and(eq(depositSettlements.paymentId, interBranchPayments.id), eq(depositSettlements.sourceType, 'DRIVER_MONEY')))
     .leftJoin(paymentMethods, eq(interBranchPayments.paymentMethodId, paymentMethods.id))
     .leftJoin(users, eq(interBranchPayments.paidByUserId, users.id))
     .where(inArray(interBranchPayments.payableId, ids))
@@ -114,7 +118,11 @@ export default async function InterBranchPayablesPage() {
       id: p.id,
       amount: p.amount,
       // Baris otomatis Retur/Saldo Internal tidak punya metode bayar — bukan uang kas.
-      methodName: p.sourceType ? (INTERNAL_PAYMENT_SOURCE_LABELS[p.sourceType] ?? p.sourceType) : p.methodName,
+      methodName: p.sourceType
+        ? (p.fromDriverMoney != null
+          ? (p.sourceType === 'BATAL_SETORAN' ? 'Batal: dari uang driver' : 'Dari uang driver')
+          : (INTERNAL_PAYMENT_SOURCE_LABELS[p.sourceType] ?? p.sourceType))
+        : p.methodName,
       referenceNumber: p.referenceNumber,
       notes: p.notes,
       paidAt: p.paidAt.toISOString(),
