@@ -34,6 +34,11 @@ describe('settlementTotals dan paidGroups', () => {
 describe('buildDriverMoneyReport', () => {
   const finance = receipt({
     id: 1, receivedOn: '2026-12-13', received: 10_000_000, shortfall: 0, carrierName: 'Edi',
+    lines: [
+      { paymentId: 1, trxNumber: 'TRX-1', store: 'Sri Ps Ciamis', branchName: 'Toko Raja', paid: 6_000_000, cash: 6_000_000, deliveredOn: '2026-12-12' },
+      { paymentId: 1, trxNumber: 'TRX-2', store: 'Sri Ps Ciamis', branchName: 'Toko Raja', paid: 1_000_000, cash: 1_000_000, deliveredOn: '2026-12-11' },
+      { paymentId: 2, trxNumber: 'TRX-3', store: 'Maju Pet', branchName: 'Toko Raja', paid: 3_000_000, cash: 3_000_000, deliveredOn: '2026-12-12' },
+    ],
     settlements: [line(1, 1, 'Toko Raja', 6_750_000, true), line(2, 2, 'Gudang', 1_000_000, true, false, 'Pusat'), line(3, 1, 'Toko Raja', 3_250_000, false)],
   })
   const handover = receipt({
@@ -58,6 +63,15 @@ describe('buildDriverMoneyReport', () => {
       ['Edi', 10_000_000, 10_000_000, 6_750_000, 0, 0, 0],
       ['Yana', 4_558_000, 0, 0, 1_553_000, 3_005_000, 50_000],
     ])
+  })
+
+  it('dropdown per driver: per toko, nota digabung, tanggal kirim paling awal, tujuan uang', () => {
+    const edi = r.drivers.find((d) => d.name === 'Edi')!
+    expect(edi.items.map((i) => [i.store, i.notes, i.deliveredOn, i.amount, i.destination])).toEqual([
+      ['Maju Pet', ['TRX-3'], '2026-12-12', 3_000_000, 'Kas kantor'],
+      ['Sri Ps Ciamis', ['TRX-1', 'TRX-2'], '2026-12-11', 7_000_000, 'Kas kantor'],
+    ])
+    expect(r.drivers.find((d) => d.name === 'Yana')!.items).toEqual([])
   })
 
   it('daftar utang: yang diteruskan ditandai, yang dibalik tidak tampil', () => {

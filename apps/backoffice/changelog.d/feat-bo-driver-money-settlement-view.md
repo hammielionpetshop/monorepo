@@ -1,10 +1,9 @@
 ### Added
 
-- Setoran › tab Uang Driver: kotak **Laporan uang driver** paling atas, ditulis dengan bahasa sederhana. Ada satu angka besar (uang yang sudah diserahkan driver), garis berwarna yang membaginya ke 3 tempat (masuk kas kantor, diserahkan ke kasir toko, transfer), dan berapa yang **otomatis dipakai bayar utang toko** serta yang tetap di kas. Ada tombol Minggu Ini / Bulan Ini / Bulan Lalu.
-- Laporan itu memuat tabel **Utang toko yang dibayar dari uang driver** (siapa bayar ke siapa, untuk kiriman tanggal berapa, uangnya dari driver siapa), tabel **Per driver**, dan **Arti kata**.
-- Daftar Sudah diterima punya kolom **Utang toko yang dibayar** berisi kalimat, misalnya "Rp 6.750.000 dipakai membayar 2 utang Toko Raja ke Gudang", dengan tombol Lihat utang yang dibayar.
+- Setoran: tab baru **Ringkasan Uang Driver**, terpisah dari tab Uang Driver (tab Uang Driver tetap hanya untuk menerima uang). Ditulis dengan bahasa sederhana: satu angka besar uang yang sudah diserahkan driver, garis berwarna yang membaginya ke 3 tempat (masuk kas kantor, diserahkan ke kasir toko, transfer), dan berapa yang **otomatis dipakai bayar utang toko** serta yang tetap di kas. Ada tombol Minggu Ini / Bulan Ini / Bulan Lalu, tanggal sendiri, dan pilihan driver.
+- Di tab itu: tabel **Utang toko yang dibayar dari uang driver** (siapa bayar ke siapa, untuk kiriman tanggal berapa, uangnya dari driver siapa), tabel **Per driver** yang bisa dibuka untuk melihat uangnya dari toko mana saja, dikirim kapan, dan nota apa saja, serta daftar **Tiap penerimaan uang (nomor UD)** dengan kalimat "Rp … dipakai membayar 2 utang Toko Raja ke Gudang".
 
 ### Changed
 
 - Hutang Piutang Internal: pembayaran utang otomatis yang berasal dari uang driver tertulis **Dari uang driver** (pembatalannya "Batal: dari uang driver") di riwayat pembayaran, supaya bisa dibedakan dari setoran kasir.
-- Panduan tab Uang Driver ikut diperbarui: langkah Laporan uang driver, memilih periode, bayar utang otomatis, daftar utang yang dibayar, per driver, dan kolom Utang toko yang dibayar.
+- Panduan baru untuk tab Ringkasan Uang Driver; Panduan tab Uang Driver menunjuk ke tab baru itu.

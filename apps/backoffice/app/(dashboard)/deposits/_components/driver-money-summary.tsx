@@ -1,10 +1,10 @@
 'use client'
 
-import { useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { formatRupiah } from '@petshop/shared'
 import { NewBadge } from '@/components/ui/new-badge'
 import { PERIOD_RANGES } from '@/lib/date-ranges'
-import { buildDriverMoneyReport, paidGroups, settlementTotals } from '@/lib/driver-money-summary'
+import { buildDriverMoneyReport, paidGroups, settlementTotals, type DriverMoneyDriverRow, type DriverMoneyTotals } from '@/lib/driver-money-summary'
 import type { ReceivedReceipt } from '@/lib/services/driver-money'
 
 // Laporan uang driver (paling atas tab Uang Driver) + kalimat "utang toko yang dibayar" per nomor UD.
@@ -25,8 +25,8 @@ function Swatch({ color }: { color: string }) {
 }
 
 /** Uang driver yang sudah diterima pada periode Filter: dibagi ke mana, dan utang toko mana yang otomatis dibayar. */
-export function DriverMoneyReport({ receipts, period, from, to, onPeriod }: {
-  receipts: ReceivedReceipt[]; period: string; from: string; to: string; onPeriod: (from: string, to: string) => void
+export function DriverMoneyReport({ receipts, period, from, to, onPeriod, controls }: {
+  receipts: ReceivedReceipt[]; period: string; from: string; to: string; onPeriod: (from: string, to: string) => void; controls?: React.ReactNode
 }) {
   const { total, drivers, debts } = buildDriverMoneyReport(receipts)
   const th = 'px-3 py-2 font-medium text-left'
@@ -51,9 +51,10 @@ export function DriverMoneyReport({ receipts, period, from, to, onPeriod }: {
           })}
         </div>
       </div>
+      {controls}
 
       {total.receipts === 0 ? (
-        <p className="text-sm text-muted-foreground">Belum ada uang driver yang diterima pada periode ini. Pilih periode lain di atas atau di Filter.</p>
+        <p className="text-sm text-muted-foreground">Belum ada uang driver yang diterima pada periode ini. Pilih periode lain di atas.</p>
       ) : <>
         <div className={card}>
           <p className="text-base">Uang yang sudah diserahkan driver dan diterima kantor</p>
@@ -163,46 +164,7 @@ export function DriverMoneyReport({ receipts, period, from, to, onPeriod }: {
           </p>
         </div>
 
-        <div className="space-y-2">
-          <h3 className="text-lg font-bold">Per driver</h3>
-          <div className="overflow-x-auto rounded-lg border border-border">
-            <table className="w-full min-w-[760px] text-sm">
-              <thead className="bg-muted/50 text-xs text-muted-foreground">
-                <tr className="border-b border-border">
-                  <th className={th}>Driver</th><th className={thr}>Uang diserahkan</th><th className={thr}>Masuk kas kantor</th>
-                  <th className={thr}>Dipakai bayar utang</th><th className={thr}>Ke kasir toko</th><th className={thr}>Transfer</th>
-                </tr>
-              </thead>
-              <tbody>
-                {drivers.map((d) => (
-                  <tr key={d.name} className="border-b border-border align-top">
-                    <th scope="row" className="px-3 py-2 text-left font-semibold">
-                      {d.name}
-                      {d.shortfall > 0 && <span className="block text-xs font-normal text-amber-700 dark:text-amber-300">kurang {formatRupiah(d.shortfall)}</span>}
-                    </th>
-                    <td className="px-3 py-2 text-right font-semibold tabular-nums">{formatRupiah(d.received)}</td>
-                    <td className="px-3 py-2 text-right tabular-nums">{formatRupiah(d.cashToFinance)}</td>
-                    <td className={`px-3 py-2 text-right tabular-nums ${GREEN}`}>{formatRupiah(d.settled)}</td>
-                    <td className="px-3 py-2 text-right tabular-nums">{formatRupiah(d.cashToBranch)}</td>
-                    <td className="px-3 py-2 text-right tabular-nums">{formatRupiah(d.transfer)}</td>
-                  </tr>
-                ))}
-              </tbody>
-              {drivers.length > 1 && (
-                <tfoot className="bg-muted/50 font-bold">
-                  <tr>
-                    <th scope="row" className="px-3 py-2 text-left">Jumlah</th>
-                    <td className="px-3 py-2 text-right tabular-nums">{formatRupiah(total.received)}</td>
-                    <td className="px-3 py-2 text-right tabular-nums">{formatRupiah(total.cashToFinance)}</td>
-                    <td className={`px-3 py-2 text-right tabular-nums ${GREEN}`}>{formatRupiah(total.settled)}</td>
-                    <td className="px-3 py-2 text-right tabular-nums">{formatRupiah(total.cashToBranch)}</td>
-                    <td className="px-3 py-2 text-right tabular-nums">{formatRupiah(total.transfer)}</td>
-                  </tr>
-                </tfoot>
-              )}
-            </table>
-          </div>
-        </div>
+        <DriverTable drivers={drivers} total={total} />
       </>}
 
       <details className="rounded-lg border border-border bg-background">
@@ -254,6 +216,193 @@ export function ReceiptStory({ receipt }: { receipt: ReceivedReceipt }) {
             </li>
           ))}
         </ul>
+      )}
+    </div>
+  )
+}
+
+/** Per driver; tiap driver bisa dibuka untuk melihat uangnya dari toko mana, dikirim kapan, nota apa saja. */
+function DriverTable({ drivers, total }: { drivers: DriverMoneyDriverRow[]; total: DriverMoneyTotals }) {
+  const [open, setOpen] = useState<Set<string>>(new Set())
+  const toggle = (name: string) => setOpen((v) => { const n = new Set(v); if (n.has(name)) n.delete(name); else n.add(name); return n })
+  const th = 'px-3 py-2 font-medium text-left'
+  const thr = 'px-3 py-2 font-medium text-right'
+  return (
+    <div className="space-y-2">
+      <h3 className="text-lg font-bold">Per driver</h3>
+      <p className="text-sm text-muted-foreground">Tekan nama driver untuk melihat uangnya dari toko mana saja, dikirim kapan, dan nota apa saja.</p>
+      <div className="overflow-x-auto rounded-lg border border-border">
+        <table className="w-full min-w-[760px] text-sm">
+          <thead className="bg-muted/50 text-xs text-muted-foreground">
+            <tr className="border-b border-border">
+              <th className={th}>Driver</th><th className={thr}>Uang diserahkan</th><th className={thr}>Masuk kas kantor</th>
+              <th className={thr}>Dipakai bayar utang</th><th className={thr}>Ke kasir toko</th><th className={thr}>Transfer</th>
+            </tr>
+          </thead>
+          <tbody>
+            {drivers.map((d) => {
+              const isOpen = open.has(d.name)
+              return (
+                <Fragment key={d.name}>
+                  <tr className="border-b border-border align-top">
+                    <th scope="row" className="px-3 py-2 text-left font-semibold">
+                      <button type="button" aria-expanded={isOpen} onClick={() => toggle(d.name)} className="flex items-start gap-2 text-left hover:text-primary">
+                        <span aria-hidden="true" className="w-3">{isOpen ? '▾' : '▸'}</span>
+                        <span>
+                          {d.name}
+                          <span className="block text-xs font-normal text-muted-foreground">{d.items.length} toko · {isOpen ? 'tutup' : 'lihat rincian'}</span>
+                          {d.shortfall > 0 && <span className="block text-xs font-normal text-amber-700 dark:text-amber-300">kurang {formatRupiah(d.shortfall)}</span>}
+                        </span>
+                      </button>
+                    </th>
+                    <td className="px-3 py-2 text-right font-semibold tabular-nums">{formatRupiah(d.received)}</td>
+                    <td className="px-3 py-2 text-right tabular-nums">{formatRupiah(d.cashToFinance)}</td>
+                    <td className={`px-3 py-2 text-right tabular-nums ${GREEN}`}>{formatRupiah(d.settled)}</td>
+                    <td className="px-3 py-2 text-right tabular-nums">{formatRupiah(d.cashToBranch)}</td>
+                    <td className="px-3 py-2 text-right tabular-nums">{formatRupiah(d.transfer)}</td>
+                  </tr>
+                  {isOpen && (
+                    <tr className="border-b border-border bg-muted/30">
+                      <td colSpan={6} className="px-3 py-3">
+                        {d.items.length === 0 ? <p className="text-xs text-muted-foreground">Tidak ada rincian toko.</p> : (
+                          <table className="w-full text-xs">
+                            <thead className="text-muted-foreground">
+                              <tr className="border-b border-border">
+                                <th className="px-2 py-1.5 text-left font-medium">Dikirim</th><th className="px-2 py-1.5 text-left font-medium">Toko</th>
+                                <th className="px-2 py-1.5 text-left font-medium">Nota</th><th className="px-2 py-1.5 text-right font-medium">Uang</th>
+                                <th className="px-2 py-1.5 text-left font-medium">Ke mana</th><th className="px-2 py-1.5 text-left font-medium">Diterima kantor</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {d.items.map((it) => (
+                                <tr key={it.key} className="border-b border-border last:border-0 align-top">
+                                  <td className="px-2 py-1.5 whitespace-nowrap">{it.deliveredOn ? shortDate(it.deliveredOn) : 'titipan toko'}<span className="block text-muted-foreground">{it.tripNumber}</span></td>
+                                  <td className="px-2 py-1.5"><span className="font-medium">{it.store}</span><span className="block text-muted-foreground">nota {it.branchName}</span></td>
+                                  <td className="px-2 py-1.5">{it.notes.join(', ')}</td>
+                                  <td className="px-2 py-1.5 text-right font-semibold tabular-nums">{formatRupiah(it.amount)}</td>
+                                  <td className="px-2 py-1.5">{it.destination}</td>
+                                  <td className="px-2 py-1.5 whitespace-nowrap">{shortDate(it.receivedOn)}<span className="block text-muted-foreground">{it.receiptNumber}</span></td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        )}
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
+              )
+            })}
+          </tbody>
+          {drivers.length > 1 && (
+            <tfoot className="bg-muted/50 font-bold">
+              <tr>
+                <th scope="row" className="px-3 py-2 text-left">Jumlah</th>
+                <td className="px-3 py-2 text-right tabular-nums">{formatRupiah(total.received)}</td>
+                <td className="px-3 py-2 text-right tabular-nums">{formatRupiah(total.cashToFinance)}</td>
+                <td className={`px-3 py-2 text-right tabular-nums ${GREEN}`}>{formatRupiah(total.settled)}</td>
+                <td className="px-3 py-2 text-right tabular-nums">{formatRupiah(total.cashToBranch)}</td>
+                <td className="px-3 py-2 text-right tabular-nums">{formatRupiah(total.transfer)}</td>
+              </tr>
+            </tfoot>
+          )}
+        </table>
+      </div>
+    </div>
+  )
+}
+
+const dayLabel = (iso: string) =>
+  new Date(`${iso}T00:00:00+07:00`).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Jakarta' })
+
+/** Tab Ringkasan Uang Driver: hanya membaca. Data sama dengan tab Uang Driver (api/bo/deposits/driver-money). */
+export function DriverMoneySummaryTab({ branchFilter, onError }: { branchFilter: number | ''; onError: (msg: string) => void }) {
+  const month = SUMMARY_PERIODS.find((r) => r.label === 'Bulan Ini')!.getRange()
+  const [from, setFrom] = useState(month.start)
+  const [to, setTo] = useState(month.end)
+  const [driver, setDriver] = useState('')
+  const [receipts, setReceipts] = useState<ReceivedReceipt[] | null>(null)
+  const [loading, setLoading] = useState(false)
+  const loadNo = useRef(0)
+
+  const load = useCallback(async () => {
+    const no = ++loadNo.current
+    setLoading(true)
+    try {
+      const q = new URLSearchParams()
+      if (branchFilter !== '') q.set('branchId', String(branchFilter))
+      if (from) q.set('from', from)
+      if (to) q.set('to', to)
+      const res = await fetch(`/api/bo/deposits/driver-money?${q}`)
+      const body = await res.json().catch(() => ({}))
+      if (no !== loadNo.current) return
+      if (!res.ok) throw new Error(body.error ?? `Gagal memuat (${res.status})`)
+      setReceipts((body.received ?? []) as ReceivedReceipt[])
+    } catch (e) {
+      if (no === loadNo.current) onError(e instanceof Error ? e.message : 'Gagal memuat Ringkasan Uang Driver')
+    } finally {
+      if (no === loadNo.current) setLoading(false)
+    }
+  }, [branchFilter, from, to, onError])
+
+  useEffect(() => { load() }, [load])
+
+  // Serahan yang belum diterima kasir ikut dikirim server walau di luar tanggal; ringkasan hanya memakai tanggal terima.
+  const inPeriod = useMemo(() => (receipts ?? []).filter((r) => (!from || r.receivedOn >= from) && (!to || r.receivedOn <= to)), [receipts, from, to])
+  const names = useMemo(() => [...new Set(inPeriod.map((r) => r.carrierName ?? '-'))].sort((a, b) => a.localeCompare(b, 'id')), [inPeriod])
+  const shown = driver ? inPeriod.filter((r) => (r.carrierName ?? '-') === driver) : inPeriod
+  const active = shown.filter((r) => r.status === 'ACTIVE')
+  const period = !from && !to ? 'semua tanggal'
+    : from === to ? dayLabel(from)
+    : [from && `${dayLabel(from)}`, to && `${dayLabel(to)}`].filter(Boolean).join(' – ')
+  const field = 'rounded-md border border-border bg-background px-2 py-1.5 text-sm'
+
+  if (receipts == null) return <p className="text-sm text-muted-foreground">{loading ? 'Memuat…' : ''}</p>
+  return (
+    <div className="space-y-6">
+      <DriverMoneyReport receipts={shown} period={period} from={from} to={to} onPeriod={(a, b) => { setFrom(a); setTo(b) }}
+        controls={
+          <div className="flex flex-wrap items-end gap-3 text-sm">
+            <label><span className="mb-1 block text-xs text-muted-foreground">Dari tanggal</span>
+              <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className={field} /></label>
+            <label><span className="mb-1 block text-xs text-muted-foreground">Sampai tanggal</span>
+              <input type="date" value={to} onChange={(e) => setTo(e.target.value)} className={field} /></label>
+            <label><span className="mb-1 block text-xs text-muted-foreground">Driver</span>
+              <select value={driver} onChange={(e) => setDriver(e.target.value)} className={field}>
+                <option value="">Semua driver</option>
+                {names.map((n) => <option key={n} value={n}>{n}</option>)}
+              </select></label>
+            {loading && <span role="status" className="text-xs text-muted-foreground">Memuat…</span>}
+          </div>
+        } />
+
+      {active.length > 0 && (
+        <section aria-label="Tiap penerimaan" className="space-y-2 rounded-xl border border-border bg-card p-5">
+          <h3 className="text-lg font-bold">Tiap penerimaan uang (nomor UD)</h3>
+          <p className="text-sm text-muted-foreground">Satu baris = satu kali Finance menerima uang dari driver. Untuk menerima atau membatalkan, pakai tab Uang Driver.</p>
+          <div className="overflow-x-auto rounded-lg border border-border">
+            <table className="w-full min-w-[760px] text-sm">
+              <thead className="bg-muted/50 text-xs text-muted-foreground">
+                <tr className="border-b border-border">
+                  <th className="px-3 py-2 text-left font-medium">Diterima</th><th className="px-3 py-2 text-left font-medium">Driver</th>
+                  <th className="px-3 py-2 text-left font-medium">Toko</th><th className="px-3 py-2 text-right font-medium">Uang</th>
+                  <th className="px-3 py-2 text-left font-medium">Utang toko yang dibayar</th>
+                </tr>
+              </thead>
+              <tbody>
+                {active.map((r) => (
+                  <tr key={r.id} className="border-b border-border last:border-0 align-top">
+                    <td className="px-3 py-2 whitespace-nowrap">{shortDate(r.receivedOn)}<span className="block text-xs text-muted-foreground">{r.receiptNumber}</span></td>
+                    <td className="px-3 py-2">{r.carrierName ?? '-'}<span className="block text-xs text-muted-foreground">{r.tripNumber}</span></td>
+                    <td className="px-3 py-2 text-xs">{[...new Set(r.lines.map((l) => l.store))].join(', ')}</td>
+                    <td className="px-3 py-2 text-right font-semibold tabular-nums">{formatRupiah(r.received)}</td>
+                    <td className="max-w-[340px] px-3 py-2 text-xs"><ReceiptStory receipt={r} /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
       )}
     </div>
   )

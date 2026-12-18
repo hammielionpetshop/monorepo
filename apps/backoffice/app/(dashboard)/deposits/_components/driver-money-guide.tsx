@@ -11,8 +11,6 @@ import { Guide, Menu, rp, Spot, type GuideStep } from '@/components/guide'
  * 1.500.000 + TRX-002 250.000; TRX-001 dihitung 1.450.000 → kurang serah 50.000; transfer dicatat 900.000, di mutasi 900.000.
  * TRX-010 dicatat driver 400.000 dan sudah dibayar 400.000 di kasir. Uang 500.000 untuk nota lama = TRX-090 300.000 + TRX-095 200.000.
  * Titipan Toko Contoh F 600.000 = TRX-080 450.000 + deposit 150.000.
- * Laporan uang driver (DriverMoneyReport di driver-money-summary.tsx): UD-261210-01 950.000 masuk kas kantor = bayar utang 700.000
- * (Gudang → Pusat, 2 utang) + tetap di kas 250.000; ditambah ke kasir toko 471.500 dan transfer 900.000 → total 2.321.500.
  */
 function Example({ f, n }: { f: string; n: number }) {
   const s = (id: string) => ({ id, focus: f, n })
@@ -23,39 +21,6 @@ function Example({ f, n }: { f: string; n: number }) {
       <Spot {...s('start')} as="div" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-border bg-muted/40 px-3 py-2 text-xs">
         <span>Uang Driver mulai <strong>14 Des 2026</strong> · uang yang dicatat driver sebelum tanggal itu diurus di kasir.</span>
         <span className="rounded-md border border-border px-2 py-0.5">Ubah tanggal mulai</span>
-      </Spot>
-      <Spot {...s('summary')} as="div" className="space-y-2 rounded-lg border border-border bg-card p-3 text-xs">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div><div className="text-muted-foreground">Laporan uang driver</div><div className="text-sm font-bold">30 hari terakhir</div></div>
-          <Spot {...s('period')} as="div" className="flex gap-1 p-1">
-            {['Minggu Ini', 'Bulan Ini', 'Bulan Lalu'].map((t) => <span key={t} className="rounded-md border border-border px-2 py-0.5">{t}</span>)}
-          </Spot>
-        </div>
-        <div className="rounded-md border border-border bg-background p-2">
-          <div>Uang yang sudah diserahkan driver dan diterima kantor</div>
-          <div className="text-lg font-bold">{rp(2_321_500)}</div>
-          <div className="mt-1 flex h-2.5 overflow-hidden rounded"><div className="w-[30%] bg-green-600" /><div className="w-[11%] bg-green-300" /><div className="w-[20%] bg-amber-500" /><div className="w-[39%] bg-blue-400" /></div>
-        </div>
-        <div className="grid grid-cols-1 gap-1 sm:grid-cols-3">
-          <Spot {...s('office')} as="div" className="rounded-md border border-border bg-background p-2">
-            <div className="font-semibold text-muted-foreground">1 · MASUK KAS KANTOR</div><div className="font-bold">{rp(950_000)}</div>
-            <div className="text-green-700">Dipakai bayar utang toko (otomatis) <b>{rp(700_000)}</b> · 2 utang</div>
-            <div>Tetap di kas <b>{rp(250_000)}</b></div>
-          </Spot>
-          <div className="rounded-md border border-border bg-background p-2"><div className="font-semibold text-muted-foreground">2 · DISERAHKAN KE KASIR TOKO</div><div className="font-bold">{rp(471_500)}</div><div>utang dibayar nanti</div></div>
-          <div className="rounded-md border border-border bg-background p-2"><div className="font-semibold text-muted-foreground">3 · TRANSFER KE REKENING</div><div className="font-bold">{rp(900_000)}</div><div>utang dibayar nanti</div></div>
-        </div>
-        <Spot {...s('debts')} as="div" className="rounded-md border border-border bg-background p-2">
-          <div className="mb-1 font-semibold">Utang toko yang dibayar dari uang driver</div>
-          <div className="flex justify-between gap-2"><span>10 Des · <b>Gudang</b> membayar ke <b>Pusat</b> · kiriman 2 Des · Driver Contoh</span><b className="text-green-700">{rp(500_000)}</b></div>
-          <div className="flex justify-between gap-2"><span>10 Des · <b>Gudang</b> membayar ke <b>Pusat</b> · kiriman 4 Des · Driver Contoh</span><b className="text-green-700">{rp(200_000)}</b></div>
-          <div className="flex justify-between gap-2 border-t border-border pt-1 font-bold"><span>Jumlah dibayar otomatis</span><span className="text-green-700">{rp(700_000)}</span></div>
-        </Spot>
-        <Spot {...s('drivers')} as="div" className="rounded-md border border-border bg-background p-2">
-          <div className="mb-1 font-semibold">Per driver</div>
-          <div className="flex justify-between gap-2"><span>Driver Contoh · diserahkan {rp(2_321_500)} · kas kantor {rp(950_000)}</span><span className="text-green-700">bayar utang {rp(700_000)}</span></div>
-        </Spot>
-        <span className="inline-block rounded-md border border-border px-2 py-0.5">▸ Arti kata</span>
       </Spot>
       <Spot {...s('filter')} as="div" className="space-y-2 rounded-lg border border-border bg-card p-3 text-xs">
         <div className="flex flex-wrap items-center gap-2">
@@ -214,11 +179,6 @@ function Example({ f, n }: { f: string; n: number }) {
             </div>
           </div>
           <div className="text-right"><b>{rp(950_000)}</b><br /><span className="text-amber-700">kurang serah {rp(50_000)}</span></div>
-          <Spot {...s('settle')} as="div" className="max-w-[240px] px-1">
-            <div className="text-green-700">{rp(700_000)} dipakai membayar 2 utang Gudang ke Pusat.</div>
-            <div className="text-muted-foreground">{rp(250_000)} tetap di kas.</div>
-            <div className="text-primary underline">Lihat utang yang dibayar</div>
-          </Spot>
           <Spot {...s('cancel')} className="px-1 text-red-600 underline">Batalkan semua</Spot>
         </div>
       </Spot>
@@ -234,6 +194,7 @@ function Example({ f, n }: { f: string; n: number }) {
         <div>Logistik › Trip Saya (driver) · Logistik › Antar Sendiri (PJ toko)</div>
         <div className="mt-1 font-semibold">Sesudah Terima, uangnya tampil di:</div>
         <div>Laporan Piutang (nota lunas) · Finance › Saldo Tempat Uang · Hutang Piutang Internal (Dari uang driver) · Setoran vs Untung</div>
+        <div>Jumlahnya dibaca di tab Ringkasan Uang Driver</div>
         <div>Transfer: Setoran › tab Non-tunai (dicek rekeningnya) · Dana Belum Cair</div>
       </Spot>
     </div>
@@ -252,59 +213,6 @@ const STEPS: GuideStep[] = [
         <p>Yang dihitung adalah tanggal driver mencatat cara bayar di toko, bukan tanggal trip dibuat.</p>
       </>
     ),
-  },
-  {
-    focus: 'summary',
-    title: 'Laporan uang driver: uangnya ke mana',
-    body: (
-      <>
-        <p><strong>Baru (18 Des 2026):</strong> dulu hasil pembayaran utang otomatis hanya tampil sekali sebagai pesan sesudah Terima, sekarang bisa dibaca kapan saja di kotak paling atas ini. Yang membaca: <strong>Finance</strong>, Owner, atau GM.</p>
-        <ol className="ml-5 list-decimal">
-          <li>Buka <Menu>Back Office › Shift › Setoran › tab Uang Driver</Menu>.</li>
-          <li>Kotak <strong>Laporan uang driver</strong> ada paling atas.</li>
-          <li>Baca angka besar: semua uang yang sudah diserahkan driver dan diterima kantor. Uang yang dibatalkan tidak dihitung.</li>
-          <li>Garis berwarna di bawahnya menunjukkan uang itu dibagi ke 3 tempat. Warnanya sama dengan kotak 1, 2, dan 3.</li>
-        </ol>
-        <p>Kotak ini hanya untuk dibaca. Tidak ada uang yang berubah.</p>
-      </>
-    ),
-  },
-  {
-    focus: 'period',
-    title: 'Memilih periode',
-    body: <p>Tekan <strong>Minggu Ini</strong>, <strong>Bulan Ini</strong>, atau <strong>Bulan Lalu</strong>. Tombol ini sama dengan tombol tanggal di Filter, jadi daftar di bawahnya ikut berubah. Tanpa tanggal = 30 hari terakhir. Pilihan driver, Cari, dan Cara bayar di Filter juga berlaku untuk laporan. Bila <strong>Hanya yang merah</strong> dicentang, laporan disembunyikan.</p>,
-  },
-  {
-    focus: 'office',
-    title: 'Masuk kas kantor dan bayar utang otomatis',
-    body: (
-      <>
-        <p><strong>Masuk kas kantor</strong> = tunai yang diterima Finance ke Tempat Uang kantor. Hanya uang ini yang <strong>langsung</strong> dipakai sistem untuk membayar utang toko. Tidak ada orang yang menekan tombol bayar.</p>
-        <ul className="ml-5 list-disc">
-          <li><strong>Dipakai bayar utang toko (otomatis)</strong>: uang toko pemilik nota yang dipakai membayar barang kiriman dari toko lain atau Gudang. Utang yang paling lama dibayar dulu.</li>
-          <li><strong>Tetap di kas</strong>: sisanya, karena toko itu sedang tidak punya utang. Uangnya tetap di Tempat Uang kantor.</li>
-        </ul>
-        <p>Cara mengecek: Dipakai bayar utang + Tetap di kas = Masuk kas kantor.</p>
-        <p><strong>Diserahkan ke kasir toko</strong> dan <strong>Transfer</strong> belum membayar utang. Utangnya dibayar nanti: saat setoran kasir itu diperiksa di tab Menunggu Verifikasi, atau saat transfer dicek di tab Non-tunai. Uang kurang dari driver ditulis kuning dan sudah tercatat di HRIS.</p>
-      </>
-    ),
-  },
-  {
-    focus: 'debts',
-    title: 'Utang toko yang dibayar dari uang driver',
-    body: (
-      <>
-        <p>Tiap baris dibaca seperti kalimat: tanggal uang diterima, <strong>toko mana membayar ke toko mana</strong>, untuk kiriman barang tanggal berapa (dengan nomor IBT di bawahnya), uangnya dari driver siapa (dengan nomor UD), dan jumlahnya.</p>
-        <p><strong>Jumlah dibayar otomatis</strong> di bawah tabel sama dengan angka hijau di kotak 1.</p>
-        <p>Bila tertulis <strong>meneruskan</strong> dengan angka abu-abu: toko yang baru menerima uang itu ikut membayar utangnya sendiri ke pemasoknya. Ini uang yang sama, jadi tidak dijumlah lagi.</p>
-        <p>Utang yang sama bisa dibuka di <Menu>Back Office › Pembelian › Hutang Piutang Internal</Menu>. Di riwayat pembayarannya tertulis <strong>Dari uang driver</strong> dengan nomor UD yang sama. Pembayaran dari setoran kasir tetap tertulis SETORAN.</p>
-      </>
-    ),
-  },
-  {
-    focus: 'drivers',
-    title: 'Per driver',
-    body: <p>Uang tiap driver: berapa yang diserahkan, masuk kas kantor, dipakai bayar utang, diserahkan ke kasir toko, dan transfer. Driver yang uangnya kurang diberi tulisan kuning <strong>kurang Rp …</strong>. Baris Jumlah sama dengan angka di kotak atas. Tekan <strong>Arti kata</strong> di bawah laporan untuk penjelasan istilah.</p>,
   },
   {
     focus: 'filter',
@@ -640,20 +548,6 @@ const STEPS: GuideStep[] = [
     body: <p>Daftar penerimaan 30 hari terakhir (isi tanggal di Filter untuk yang lebih lama): nomor <strong>UD-…</strong> bertanda <strong>Tunai</strong>, <strong>Transfer</strong>, atau <strong>Titipan</strong>, trip, pembawa uang, nota yang lunas, uang yang sampai per nota, Tempat Uang tujuan (transfer: metode/rekening), siapa yang menerima. Kurang serah ditulis kuning. Uang yang diserahkan ke toko bertanda <strong>Menunggu diterima kasir</strong>, atau ✓ dengan nama kasir dan nomor shift-nya. Transfer yang masuk kurang dari catatan driver ditulis &quot;sisa tetap piutang toko&quot;. Penerimaan yang dibatalkan tetap tampil dicoret beserta alasannya; bila hanya satu nota yang dibatalkan, tertulis juga nomor penggantinya.</p>,
   },
   {
-    focus: 'settle',
-    title: 'Kolom Utang toko yang dibayar',
-    body: (
-      <>
-        <p><strong>Baru (18 Des 2026):</strong> dulu tidak tertulis utang mana yang dibayar oleh satu nomor UD, sekarang tertulis dalam kalimat.</p>
-        <ul className="ml-5 list-disc">
-          <li>Tunai ke kas kantor: &quot;Rp … dipakai membayar 2 utang Gudang ke Pusat&quot; dan &quot;Rp … tetap di kas&quot;. Tekan <strong>Lihat utang yang dibayar</strong> untuk rincian tiap utang; tekan <strong>Tutup</strong> untuk menyembunyikannya.</li>
-          <li>Diserahkan ke kasir toko atau transfer: &quot;Belum membayar utang&quot;, beserta kapan utangnya dibayar.</li>
-          <li>Penerimaan yang dibatalkan: &quot;pembayaran utangnya ikut dibatalkan&quot;.</li>
-        </ul>
-      </>
-    ),
-  },
-  {
     focus: 'cancelNote',
     title: 'Salah satu nota saja: Batalkan nota ini (Owner/GM)',
     body: (
@@ -702,7 +596,8 @@ const STEPS: GuideStep[] = [
     body: (
       <ul className="ml-5 list-disc">
         <li>Data dicatat driver di <Menu>Logistik › Trip Saya</Menu> dan pengantar di <Menu>Logistik › Antar Sendiri</Menu>. Cara bayar yang salah dibetulkan dengan <strong>Catatan driver salah</strong> di tab ini, atau dikoreksi di Logistik selama uangnya belum diterima dan catatannya belum ditutup.</li>
-        <li>Sesudah Terima: piutang nota lunas (Laporan › Piutang dan Riwayat Pelunasan, pelunasan bertanda &quot;Uang Driver UD-…&quot;), uang masuk saldo Tempat Uang di Finance, dan seperti setoran cabang pemilik nota uangnya otomatis membayar utang antar cabang (tercatat Dari uang driver di <Menu>Pembelian › Hutang Piutang Internal</Menu>; jumlahnya di Laporan uang driver). Setoran vs Untung ikut mencatat kurang serah.</li>
+        <li>Sesudah Terima: piutang nota lunas (Laporan › Piutang dan Riwayat Pelunasan, pelunasan bertanda &quot;Uang Driver UD-…&quot;), uang masuk saldo Tempat Uang di Finance, dan seperti setoran cabang pemilik nota uangnya otomatis membayar utang antar cabang (tertulis Dari uang driver di <Menu>Pembelian › Hutang Piutang Internal</Menu>). Setoran vs Untung ikut mencatat kurang serah.</li>
+        <li><strong>Baru (18 Des 2026):</strong> jumlah uang driver, utang toko yang dibayar otomatis, dan rincian per driver dibaca di tab <Menu>Setoran › Ringkasan Uang Driver</Menu>. Tab Uang Driver ini hanya untuk menerima uang.</li>
         <li>Uang yang diserahkan ke toko tampil di <Menu>POS Kasir › Shift</Menu> toko itu, lalu masuk <Menu>Setoran › Menunggu Verifikasi</Menu> bersama setoran shift kasir yang menerimanya.</li>
         <li>Transfer yang diterima di sini masuk antrean <Menu>Setoran › Non-tunai</Menu> dan Dana Belum Cair sampai dicek rekeningnya.</li>
         <li>Di HRIS, <Menu>Logistik › Laporan</Menu> membaca penerimaan di tab ini untuk kolom Sudah diterima Finance / Belum diterima Finance. Catatan yang ditutup di tab ini tidak lagi dihitung Belum diterima.</li>
