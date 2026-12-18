@@ -442,7 +442,8 @@ export function PayablesClient({ payables, canPay, canWaive, canCancelPayment, p
           </ul>
           <p className="mt-1 text-xs text-muted-foreground">
             Sejak {autoStartDate}, utang dilunasi otomatis saat setoran cabang diverifikasi di menu Setoran (paling lama dulu,
-            tercatat sebagai SETORAN di Riwayat). Utang sebelum tanggal itu tetap dibayar manual. Merah = lebih dari {redAgeDays} hari.
+            tercatat sebagai SETORAN di Riwayat; uang driver yang diterima Finance di tab Uang Driver tercatat sebagai SETORAN DRIVER
+            dengan nomor UD-…). Utang sebelum tanggal itu tetap dibayar manual. Merah = lebih dari {redAgeDays} hari.
           </p>
         </div>
       )}

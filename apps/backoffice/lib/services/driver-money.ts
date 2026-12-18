@@ -6,7 +6,7 @@ import { webUrlsFromEnv } from '@/lib/web-access'
 import { todayWibDate } from '../payment-date'
 import { DepositError } from './deposit-error'
 import { DEPOSIT_CORRECTOR_ROLES } from './deposit-rules'
-import { reverseSettlements, settleFromVerifiedSource } from './deposit-settlement-service'
+import { listSettlementLines, reverseSettlements, settleFromVerifiedSource, type SettlementLine } from './deposit-settlement-service'
 import { customerDepositBalance, debtStatusAfterCover, lockCustomerDeposit } from './customer-deposit-service'
 import {
   DRIVER_MONEY_SETTINGS_KEY, buildDriverMoneyTrips, driverMoneyReceiptPrefix, driverMoneyStartProblem,
@@ -79,6 +79,8 @@ export type ReceivedReceipt = {
   handover: ReceiptHandover | null
   /** Penerimaan dari koreksi Finance; kosong = penerimaan biasa. */
   correction: { kind: DriverMoneyMarkKind; trxNumber: string; reason: string | null } | null
+  /** Pelunasan otomatis utang antar cabang dari uang ini (hanya tunai ke Tempat Uang Finance). */
+  settlements: SettlementLine[]
 }
 
 export type ReceiptHandover = {
@@ -171,8 +173,11 @@ async function listReceipts(branchId: number | null, period: DriverMoneyPeriod):
         report: r.handover_accepted_at != null ? null : handoverReportOf(r.handover_report),
       },
       correction: ((typeof r.correction === 'string' ? JSON.parse(r.correction) : r.correction) as ReceivedReceipt['correction']) ?? null,
+      settlements: [],
     })
   }
+  const settled = await listSettlementLines(list.map((x) => ({ sourceType: SOURCE, sourceId: x.id })))
+  for (const x of list) x.settlements = settled.get(`${SOURCE}:${x.id}`) ?? []
   return list
 }
 
