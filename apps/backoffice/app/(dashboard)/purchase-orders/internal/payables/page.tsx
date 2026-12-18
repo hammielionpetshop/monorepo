@@ -119,7 +119,9 @@ export default async function InterBranchPayablesPage() {
       amount: p.amount,
       // Baris otomatis Retur/Saldo Internal tidak punya metode bayar — bukan uang kas.
       methodName: p.sourceType
-        ? `${INTERNAL_PAYMENT_SOURCE_LABELS[p.sourceType] ?? p.sourceType}${p.fromDriverMoney != null ? ' DRIVER' : ''}`
+        ? (p.fromDriverMoney != null
+          ? (p.sourceType === 'BATAL_SETORAN' ? 'Batal: dari uang driver' : 'Dari uang driver')
+          : (INTERNAL_PAYMENT_SOURCE_LABELS[p.sourceType] ?? p.sourceType))
         : p.methodName,
       referenceNumber: p.referenceNumber,
       notes: p.notes,

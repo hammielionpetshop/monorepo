@@ -20,7 +20,7 @@ import {
 } from './driver-money-corrections'
 import { DriverMoneyFilterBar } from './driver-money-filter-bar'
 import { StoreDepositDialogs, StoreDepositList, type DepositDialog } from './driver-money-deposits'
-import { DriverMoneySummary, ReceiptSettlement } from './driver-money-summary'
+import { DriverMoneyReport, ReceiptStory } from './driver-money-summary'
 
 // Tab Uang Driver. Terima tunai trip truk per nota, ke Tempat Uang Finance atau diserahkan ke laci kasir cabang pemilik nota
 // (kasir menerimanya di POS, components/pos/driver-money-handovers.tsx), dan Batalkan per toko / semua (Owner/GM).
@@ -548,7 +548,7 @@ function ReceivedList({ receipts, empty, canCorrect, onCancel }: { receipts: Rec
             <th className="px-3 py-2 text-left font-medium">No. / trip</th>
             <th className="px-3 py-2 text-left font-medium">Nota lunas (cabang · piutang lunas · uang sampai)</th>
             <th className="px-3 py-2 text-right font-medium">Diterima</th>
-            <th className="px-3 py-2 text-left font-medium">Pelunasan otomatis utang antar cabang <NewBadge feature="fitur/uang-driver-pelunasan" /></th>
+            <th className="px-3 py-2 text-left font-medium">Utang toko yang dibayar <NewBadge feature="fitur/uang-driver-pelunasan" /></th>
             <th className="px-3 py-2 text-left font-medium">Ke / oleh</th>
             <th className="px-3 py-2" />
           </tr>
@@ -597,7 +597,7 @@ function ReceivedList({ receipts, empty, canCorrect, onCancel }: { receipts: Rec
                   <p className="text-xs text-muted-foreground">dicatat driver {formatRupiah(r.expected)}; sisa tetap piutang toko</p>
                 )}
               </td>
-              <td className="max-w-[320px] px-3 py-2 text-xs"><ReceiptSettlement receipt={r} /></td>
+              <td className="max-w-[320px] px-3 py-2 text-xs"><ReceiptStory receipt={r} /></td>
               <td className="px-3 py-2 text-xs text-muted-foreground">
                 {r.kind === 'TRANSFER' ? `${r.placeName} · cek di Non-tunai` : r.placeName}
                 {r.handover && r.status === 'ACTIVE' && (r.handover.acceptedAt
@@ -722,6 +722,11 @@ export function DriverMoneyPanel({ branchFilter, destinations, canCorrect, onErr
         )}
       </div>
 
+      {!filter.redOnly && (
+        <DriverMoneyReport receipts={shown.received} period={period} from={from} to={to}
+          onPeriod={(start, end) => setFilter({ ...filter, from: start, to: end })} />
+      )}
+
       <DriverMoneyFilterBar filter={filter} drivers={shown.drivers} loading={loading} onChange={setFilter} />
 
       <PendingHandovers receipts={shown.received.filter((x) => x.status === 'ACTIVE' && x.handover != null && x.handover.acceptedAt == null)} />
@@ -765,8 +770,6 @@ export function DriverMoneyPanel({ branchFilter, destinations, canCorrect, onErr
       {filter.redOnly ? (
         <p className="text-xs text-muted-foreground">Sudah diterima dan catatan yang ditutup disembunyikan karena &quot;Hanya yang merah&quot; dicentang.</p>
       ) : <>
-      <DriverMoneySummary receipts={shown.received} period={period} />
-
       <section>
         <h2 className="mb-2 text-sm font-semibold">Sudah diterima — {period} ({shown.received.filter((r) => r.status === 'ACTIVE').length}) <NewBadge feature="fitur/uang-driver-batal-nota" /></h2>
         <ReceivedList receipts={shown.received} empty={emptyText('Belum ada uang driver yang diterima 30 hari terakhir.')} canCorrect={canCorrect} onCancel={setCancelling} />
