@@ -50,12 +50,13 @@ describe('buildDriverMoneyReport', () => {
 
   const r = buildDriverMoneyReport([finance, handover, transfer, cancelled])
 
-  it('total dibagi tiga tempat; kas kantor = bayar utang + tetap di kas', () => {
+  it('total dibagi tiga tempat; Tempat Uang Finance = bayar utang + tetap di sana', () => {
     expect(r.total).toMatchObject({
       receipts: 3, received: 14_558_000, cashToFinance: 10_000_000, cashToBranch: 1_553_000, transfer: 3_005_000,
       shortfall: 50_000, settled: 6_750_000, free: 3_250_000, bills: 1,
     })
     expect(r.total.settled + r.total.free).toBe(r.total.cashToFinance)
+    expect(r.financePlaces).toEqual(['Brankas'])
   })
 
   it('per driver', () => {
@@ -68,8 +69,8 @@ describe('buildDriverMoneyReport', () => {
   it('dropdown per driver: per toko, nota digabung, tanggal kirim paling awal, tujuan uang', () => {
     const edi = r.drivers.find((d) => d.name === 'Edi')!
     expect(edi.items.map((i) => [i.store, i.notes, i.deliveredOn, i.amount, i.destination])).toEqual([
-      ['Maju Pet', ['TRX-3'], '2026-12-12', 3_000_000, 'Kas kantor'],
-      ['Sri Ps Ciamis', ['TRX-1', 'TRX-2'], '2026-12-11', 7_000_000, 'Kas kantor'],
+      ['Maju Pet', ['TRX-3'], '2026-12-12', 3_000_000, 'Brankas'],
+      ['Sri Ps Ciamis', ['TRX-1', 'TRX-2'], '2026-12-11', 7_000_000, 'Brankas'],
     ])
     expect(r.drivers.find((d) => d.name === 'Yana')!.items).toEqual([])
   })

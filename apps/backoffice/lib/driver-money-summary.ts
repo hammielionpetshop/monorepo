@@ -8,7 +8,7 @@ import type { SettlementLine } from '@/lib/services/deposit-settlement-service'
 export type SettlementTotals = {
   /** Uang toko pemilik nota (tingkat 1) yang membayar utang antar cabang. */
   settled: number
-  /** Uang tingkat 1 yang tidak dipakai (toko tidak punya utang): tetap di kas. */
+  /** Uang tingkat 1 yang tidak dipakai (toko tidak punya utang): tetap di Tempat Uang Finance. */
   free: number
   /** Jumlah utang yang dibayar tingkat 1. */
   bills: number
@@ -35,7 +35,7 @@ export type DriverMoneyItem = {
   amount: number
   receiptNumber: string
   tripNumber: string
-  /** Ke mana uangnya: kas kantor, kasir toko tertentu, atau transfer. */
+  /** Ke mana uangnya: nama Tempat Uang Finance, laci kasir toko, atau transfer ke rekening (nama metode bayar). */
   destination: string
 }
 
@@ -59,6 +59,8 @@ export type DriverMoneyReport = {
   total: DriverMoneyTotals
   drivers: DriverMoneyDriverRow[]
   debts: PaidDebtRow[]
+  /** Nama Tempat Uang Finance yang menerima tunai (mis. Brankas Tunai Kantor). */
+  financePlaces: string[]
 }
 
 const zero = (): DriverMoneyTotals => ({
@@ -96,13 +98,14 @@ export function buildDriverMoneyReport(receipts: ReceivedReceipt[]): DriverMoney
   const total = zero()
   const drivers = new Map<string, DriverMoneyDriverRow>()
   const debts: PaidDebtRow[] = []
+  const places = new Set<string>()
 
   for (const r of receipts) {
     if (r.status !== 'ACTIVE') continue
     const name = r.carrierName ?? '-'
     let d = drivers.get(name)
     if (!d) { d = { ...zero(), name, items: [] }; drivers.set(name, d) }
-    const destination = r.kind === 'TRANSFER' ? 'Transfer' : r.handover ? `Kasir ${r.handover.branchName}` : 'Kas kantor'
+    const destination = r.kind === 'TRANSFER' ? `Transfer ke ${r.placeName}` : r.handover ? `Laci kasir ${r.handover.branchName}` : r.placeName
     const byStore = new Map<string, DriverMoneyItem>()
     for (const l of r.lines) {
       const key = `${r.id}|${l.store}|${l.branchName}`
@@ -117,6 +120,7 @@ export function buildDriverMoneyReport(receipts: ReceivedReceipt[]): DriverMoney
     }
     d.items.push(...byStore.values())
     const s = settlementTotals(r.settlements)
+    if (r.kind === 'CASH' && !r.handover) places.add(r.placeName)
     for (const t of [total, d]) {
       t.receipts += 1
       t.received = add(t.received, r.received)
@@ -144,5 +148,6 @@ export function buildDriverMoneyReport(receipts: ReceivedReceipt[]): DriverMoney
     total,
     drivers: [...drivers.values()].sort((a, b) => b.received - a.received || a.name.localeCompare(b.name, 'id')),
     debts,
+    financePlaces: [...places].sort((a, b) => a.localeCompare(b, 'id')),
   }
 }

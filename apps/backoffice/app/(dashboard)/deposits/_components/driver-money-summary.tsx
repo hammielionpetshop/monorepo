@@ -7,7 +7,7 @@ import { PERIOD_RANGES } from '@/lib/date-ranges'
 import { buildDriverMoneyReport, paidGroups, settlementTotals, type DriverMoneyDriverRow, type DriverMoneyTotals } from '@/lib/driver-money-summary'
 import type { ReceivedReceipt } from '@/lib/services/driver-money'
 
-// Laporan uang driver (paling atas tab Uang Driver) + kalimat "utang toko yang dibayar" per nomor UD.
+// Tab Ringkasan Uang Driver: laporan + kalimat "utang barang toko yang dilunasi" per nomor UD.
 // Usulan tampilan disetujui owner 2026-12-18. Bila susunannya diubah, ubah juga contoh di driver-money-guide.tsx.
 
 const GREEN = 'text-green-700 dark:text-green-400'
@@ -28,7 +28,9 @@ function Swatch({ color }: { color: string }) {
 export function DriverMoneyReport({ receipts, period, from, to, onPeriod, controls }: {
   receipts: ReceivedReceipt[]; period: string; from: string; to: string; onPeriod: (from: string, to: string) => void; controls?: React.ReactNode
 }) {
-  const { total, drivers, debts } = buildDriverMoneyReport(receipts)
+  const { total, drivers, debts, financePlaces } = buildDriverMoneyReport(receipts)
+  // Nama Tempat Uang yang dipilih Finance saat Terima (mis. Brankas Tunai Kantor); lebih dari satu: sebut umum.
+  const place = financePlaces.length === 1 ? financePlaces[0] : 'Tempat Uang Finance'
   const th = 'px-3 py-2 font-medium text-left'
   const thr = 'px-3 py-2 font-medium text-right'
   return (
@@ -57,7 +59,7 @@ export function DriverMoneyReport({ receipts, period, from, to, onPeriod, contro
         <p className="text-sm text-muted-foreground">Belum ada uang driver yang diterima pada periode ini. Pilih periode lain di atas.</p>
       ) : <>
         <div className={card}>
-          <p className="text-base">Uang yang sudah diserahkan driver dan diterima kantor</p>
+          <p className="text-base">Uang pelanggan yang dibawa driver dan sudah diterima kantor</p>
           <p className="mt-1 text-4xl font-bold tabular-nums">{formatRupiah(total.received)}</p>
           <div aria-hidden="true" className="mt-4 flex h-5 overflow-hidden rounded-md bg-muted">
             <div className="bg-green-600" style={{ width: pct(total.settled, total.received) }} />
@@ -70,24 +72,24 @@ export function DriverMoneyReport({ receipts, period, from, to, onPeriod, contro
 
         <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
           <div className={`${card} space-y-3`}>
-            <p className={label}>1 · MASUK KAS KANTOR</p>
+            <p className={label}>1 · MASUK {place.toUpperCase()}</p>
             <p className="text-2xl font-bold tabular-nums">{formatRupiah(total.cashToFinance)}</p>
-            <p className="text-sm">Disimpan Finance di Tempat Uang kantor. Sistem langsung memakainya untuk membayar utang toko.</p>
+            <p className="text-sm">Uang dari pelanggan untuk nota penjualan toko kita, dibawa driver, disimpan Finance di {financePlaces.length > 1 ? joinAnd(financePlaces) : place}. Uang ini milik toko pembuat nota, jadi sistem langsung memakainya untuk melunasi utang barang toko itu.</p>
             <div className="space-y-3 border-t border-border pt-3">
               <div className="flex gap-2">
                 <Swatch color="bg-green-600" />
                 <div>
-                  <p className="text-sm">Dipakai bayar utang toko <strong>(otomatis)</strong></p>
+                  <p className="text-sm">Dipakai melunasi utang barang toko <strong>(otomatis)</strong></p>
                   <p className={`text-xl font-bold tabular-nums ${GREEN}`}>{formatRupiah(total.settled)}</p>
-                  <p className="text-xs text-muted-foreground">{total.bills} utang dibayar · rinciannya di bawah</p>
+                  <p className="text-xs text-muted-foreground">{total.bills} utang dilunasi · rinciannya di bawah</p>
                 </div>
               </div>
               <div className="flex gap-2">
                 <Swatch color="bg-green-300" />
                 <div>
-                  <p className="text-sm">Tetap di kas</p>
+                  <p className="text-sm">Tetap di {place}</p>
                   <p className="text-xl font-bold tabular-nums">{formatRupiah(total.cashToFinance - total.settled)}</p>
-                  <p className="text-xs text-muted-foreground">tokonya sedang tidak punya utang</p>
+                  <p className="text-xs text-muted-foreground">toko pembuat notanya sedang tidak punya utang barang</p>
                 </div>
               </div>
             </div>
@@ -96,13 +98,13 @@ export function DriverMoneyReport({ receipts, period, from, to, onPeriod, contro
             <p className={label}>2 · DISERAHKAN KE KASIR TOKO</p>
             <p className="flex items-center gap-2 text-2xl font-bold tabular-nums"><Swatch color="bg-amber-500" />{formatRupiah(total.cashToBranch)}</p>
             <p className="text-sm">Uangnya dibawa ke laci kasir toko pemilik nota.</p>
-            <p className="border-t border-border pt-3 text-sm text-muted-foreground">Utang toko dibayar <strong className="text-foreground">nanti</strong>, saat setoran kasir itu diperiksa di tab Menunggu Verifikasi.</p>
+            <p className="border-t border-border pt-3 text-sm text-muted-foreground">Utang barang toko dilunasi <strong className="text-foreground">nanti</strong>, saat setoran kasir itu diperiksa di tab Menunggu Verifikasi.</p>
           </div>
           <div className={`${card} space-y-3`}>
             <p className={label}>3 · TRANSFER KE REKENING</p>
             <p className="flex items-center gap-2 text-2xl font-bold tabular-nums"><Swatch color="bg-blue-400" />{formatRupiah(total.transfer)}</p>
-            <p className="text-sm">Toko membayar lewat transfer, bukan uang tunai.</p>
-            <p className="border-t border-border pt-3 text-sm text-muted-foreground">Utang toko dibayar <strong className="text-foreground">nanti</strong>, saat transfernya dicek di tab Non-tunai.</p>
+            <p className="text-sm">Pelanggan membayar nota lewat transfer, bukan uang tunai.</p>
+            <p className="border-t border-border pt-3 text-sm text-muted-foreground">Utang barang toko dilunasi <strong className="text-foreground">nanti</strong>, saat transfernya dicek di tab Non-tunai.</p>
           </div>
         </div>
 
@@ -114,20 +116,21 @@ export function DriverMoneyReport({ receipts, period, from, to, onPeriod, contro
         )}
 
         <div className="space-y-2">
-          <h3 className="text-lg font-bold">Utang toko yang dibayar dari uang driver</h3>
+          <h3 className="text-lg font-bold">Utang barang toko yang dilunasi dari uang driver</h3>
           <p className="text-sm text-muted-foreground">
-            Utang muncul saat satu toko menerima kiriman barang dari toko lain atau dari Gudang. Begitu uang driver masuk kas kantor,
-            sistem membayar utang yang <strong className="text-foreground">paling lama dulu</strong>.
+            Toko kita <strong className="text-foreground">tidak</strong> menyerahkan uang ke driver. Driver membawa uang <strong className="text-foreground">pelanggan</strong> yang membayar
+            nota penjualan toko kita. Uang itu milik toko pembuat nota, jadi sistem memakainya untuk melunasi utang barang toko itu (barang kiriman dari
+            Gudang atau toko lain), yang <strong className="text-foreground">paling lama dulu</strong>.
           </p>
           {debts.length === 0 ? (
-            <p className="text-sm text-muted-foreground">Tidak ada utang yang dibayar pada periode ini.</p>
+            <p className="text-sm text-muted-foreground">Tidak ada utang barang yang dilunasi pada periode ini.</p>
           ) : (
             <div className="overflow-x-auto rounded-lg border border-border">
               <table className="w-full min-w-[760px] text-sm">
                 <thead className="bg-muted/50 text-xs text-muted-foreground">
                   <tr className="border-b border-border">
-                    <th className={th}>Tanggal</th><th className={th}>Siapa bayar ke siapa</th><th className={th}>Untuk kiriman barang</th>
-                    <th className={th}>Uangnya dari</th><th className={thr}>Jumlah</th>
+                    <th className={th}>Tanggal</th><th className={th}>Utang yang dilunasi</th><th className={th}>Untuk kiriman barang</th>
+                    <th className={th}>Uang dibawa driver</th><th className={thr}>Jumlah</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -136,8 +139,8 @@ export function DriverMoneyReport({ receipts, period, from, to, onPeriod, contro
                       <td className="px-3 py-2 whitespace-nowrap">{shortDate(d.date)}</td>
                       <td className="px-3 py-2">
                         {d.forwarded
-                          ? <><strong>{d.payer}</strong> meneruskan ke <strong>{d.creditor}</strong><span className="block text-xs text-muted-foreground">uang yang sama, tidak dijumlah lagi</span></>
-                          : <><strong>{d.payer}</strong> membayar ke <strong>{d.creditor}</strong></>}
+                          ? <>Utang barang <strong>{d.payer}</strong> ke <strong>{d.creditor}</strong><span className="block text-xs text-muted-foreground">diteruskan {d.payer} dari uang yang sama, tidak dijumlah lagi</span></>
+                          : <>Utang barang <strong>{d.payer}</strong> ke <strong>{d.creditor}</strong><span className="block text-xs text-muted-foreground">dari uang penjualan {d.payer} (dibayar pelanggan lewat driver)</span></>}
                       </td>
                       <td className="px-3 py-2">
                         {d.ibtDate ? `Kiriman ${shortDate(d.ibtDate)}` : 'Kiriman barang'}
@@ -151,7 +154,7 @@ export function DriverMoneyReport({ receipts, period, from, to, onPeriod, contro
                 <tfoot className="bg-muted/50 font-bold">
                   <tr>
                     <td className="px-3 py-2" />
-                    <th scope="row" className="px-3 py-2 text-left">Jumlah dibayar otomatis</th>
+                    <th scope="row" className="px-3 py-2 text-left">Jumlah dilunasi otomatis</th>
                     <td className="px-3 py-2" /><td className="px-3 py-2" />
                     <td className={`px-3 py-2 text-right tabular-nums ${GREEN}`}>{formatRupiah(total.settled)}</td>
                   </tr>
@@ -164,15 +167,16 @@ export function DriverMoneyReport({ receipts, period, from, to, onPeriod, contro
           </p>
         </div>
 
-        <DriverTable drivers={drivers} total={total} />
+        <DriverTable drivers={drivers} total={total} place={place} />
       </>}
 
       <details className="rounded-lg border border-border bg-background">
         <summary className="cursor-pointer px-4 py-2 text-sm font-semibold">Arti kata</summary>
         <div className="grid grid-cols-1 gap-2 border-t border-border px-4 py-3 text-sm md:grid-cols-2">
-          <p><strong>Utang toko</strong>: toko yang menerima kiriman barang dari toko lain atau Gudang wajib membayar barang itu.</p>
-          <p><strong>Otomatis</strong>: tidak ada orang yang menekan tombol bayar. Sistem membayar sendiri begitu uang masuk kas kantor.</p>
-          <p><strong>Tetap di kas</strong>: uang toko yang sedang tidak punya utang. Uangnya tetap di Tempat Uang kantor.</p>
+          <p><strong>Utang barang toko</strong>: toko yang menerima kiriman barang dari Gudang atau toko lain wajib membayar barang itu.</p>
+          <p><strong>Uang penjualan toko</strong>: uang dari pelanggan untuk nota yang dibuat kasir toko itu. Driver hanya membawa uangnya ke kantor; toko tidak menyerahkan uang ke driver.</p>
+          <p><strong>Otomatis</strong>: tidak ada orang yang menekan tombol bayar. Sistem melunasi sendiri begitu Finance menerima uangnya.</p>
+          <p><strong>Tetap di {place}</strong>: uang penjualan toko yang sedang tidak punya utang barang. Uangnya tetap di sana, terlihat di Finance › Saldo Tempat Uang.</p>
           <p><strong>UD-…</strong>: nomor bukti setiap kali Finance menerima uang dari driver.</p>
         </div>
       </details>
@@ -180,7 +184,7 @@ export function DriverMoneyReport({ receipts, period, from, to, onPeriod, contro
   )
 }
 
-/** Isi kolom "Utang toko yang dibayar" untuk satu nomor UD, dalam kalimat. */
+/** Isi kolom "Utang barang toko yang dilunasi" untuk satu nomor UD, dalam kalimat. */
 export function ReceiptStory({ receipt }: { receipt: ReceivedReceipt }) {
   const [open, setOpen] = useState(false)
   if (receipt.status === 'CANCELLED') {
@@ -188,8 +192,8 @@ export function ReceiptStory({ receipt }: { receipt: ReceivedReceipt }) {
       ? <p className="text-muted-foreground">Dibatalkan: pembayaran utangnya ikut dibatalkan.</p>
       : <p className="text-muted-foreground">-</p>
   }
-  if (receipt.kind === 'TRANSFER') return <p className="text-amber-700 dark:text-amber-300">Belum membayar utang. Utang dibayar saat transfer ini dicek di tab Non-tunai.</p>
-  if (receipt.handover) return <p className="text-amber-700 dark:text-amber-300">Belum membayar utang. Utang dibayar saat setoran kasir {receipt.handover.branchName} diperiksa.</p>
+  if (receipt.kind === 'TRANSFER') return <p className="text-amber-700 dark:text-amber-300">Belum melunasi utang barang. Dilunasi saat transfer ini dicek di tab Non-tunai.</p>
+  if (receipt.handover) return <p className="text-amber-700 dark:text-amber-300">Belum melunasi utang barang. Dilunasi saat setoran kasir {receipt.handover.branchName} diperiksa.</p>
   const t = settlementTotals(receipt.settlements)
   const groups = paidGroups(receipt.settlements)
   const paid = receipt.settlements.filter((l) => l.paid && !l.reversed)
@@ -197,20 +201,20 @@ export function ReceiptStory({ receipt }: { receipt: ReceivedReceipt }) {
     <div className="space-y-1">
       {groups.length > 0 ? (
         <p className={GREEN}>
-          {formatRupiah(t.settled)} dipakai membayar {joinAnd(groups.map((g) => `${g.count} utang ${g.payer} ke ${g.creditor}`))}.
+          {formatRupiah(t.settled)} uang penjualan {joinAnd([...new Set(groups.map((g) => g.payer))])} dipakai melunasi {joinAnd(groups.map((g) => `${g.count} utang barang ${g.payer} ke ${g.creditor}`))}.
         </p>
-      ) : <p>Tidak ada utang yang dibayar: tokonya sedang tidak punya utang.</p>}
-      {t.free > 0 && <p className="text-muted-foreground">{formatRupiah(t.free)} tetap di kas.</p>}
+      ) : <p>Tidak ada utang barang yang dilunasi: toko pembuat notanya sedang tidak punya utang.</p>}
+      {t.free > 0 && <p className="text-muted-foreground">{formatRupiah(t.free)} tetap di {receipt.placeName}.</p>}
       {paid.length > 0 && (
         <button type="button" onClick={() => setOpen((v) => !v)} className="text-primary hover:underline">
-          {open ? 'Tutup' : 'Lihat utang yang dibayar'}
+          {open ? 'Tutup' : 'Lihat utang yang dilunasi'}
         </button>
       )}
       {open && (
         <ul className="space-y-0.5 text-muted-foreground">
           {paid.map((l) => (
             <li key={l.id}>
-              {l.level > 1 ? `${l.payerBranchName} meneruskan ke ${l.creditorBranchName ?? '-'}` : `${l.payerBranchName} membayar ke ${l.creditorBranchName ?? '-'}`}
+              {`Utang barang ${l.payerBranchName} ke ${l.creditorBranchName ?? '-'}${l.level > 1 ? ' (diteruskan, uang yang sama)' : ''}`}
               {l.ibtDate ? `, kiriman ${shortDate(l.ibtDate)}` : ''}: <span className="tabular-nums">{formatRupiah(l.amount)}</span>
               {l.ibtNumber && <span className="text-xs"> ({l.ibtNumber})</span>}
             </li>
@@ -222,7 +226,7 @@ export function ReceiptStory({ receipt }: { receipt: ReceivedReceipt }) {
 }
 
 /** Per driver; tiap driver bisa dibuka untuk melihat uangnya dari toko mana, dikirim kapan, nota apa saja. */
-function DriverTable({ drivers, total }: { drivers: DriverMoneyDriverRow[]; total: DriverMoneyTotals }) {
+function DriverTable({ drivers, total, place }: { drivers: DriverMoneyDriverRow[]; total: DriverMoneyTotals; place: string }) {
   const [open, setOpen] = useState<Set<string>>(new Set())
   const toggle = (name: string) => setOpen((v) => { const n = new Set(v); if (n.has(name)) n.delete(name); else n.add(name); return n })
   const th = 'px-3 py-2 font-medium text-left'
@@ -235,8 +239,8 @@ function DriverTable({ drivers, total }: { drivers: DriverMoneyDriverRow[]; tota
         <table className="w-full min-w-[760px] text-sm">
           <thead className="bg-muted/50 text-xs text-muted-foreground">
             <tr className="border-b border-border">
-              <th className={th}>Driver</th><th className={thr}>Uang diserahkan</th><th className={thr}>Masuk kas kantor</th>
-              <th className={thr}>Dipakai bayar utang</th><th className={thr}>Ke kasir toko</th><th className={thr}>Transfer</th>
+              <th className={th}>Driver</th><th className={thr}>Uang diserahkan</th><th className={thr}>Masuk {place}</th>
+              <th className={thr}>Dipakai lunasi utang barang</th><th className={thr}>Ke kasir toko</th><th className={thr}>Transfer</th>
             </tr>
           </thead>
           <tbody>
@@ -386,7 +390,7 @@ export function DriverMoneySummaryTab({ branchFilter, onError }: { branchFilter:
                 <tr className="border-b border-border">
                   <th className="px-3 py-2 text-left font-medium">Diterima</th><th className="px-3 py-2 text-left font-medium">Driver</th>
                   <th className="px-3 py-2 text-left font-medium">Toko</th><th className="px-3 py-2 text-right font-medium">Uang</th>
-                  <th className="px-3 py-2 text-left font-medium">Utang toko yang dibayar</th>
+                  <th className="px-3 py-2 text-left font-medium">Utang barang toko yang dilunasi</th>
                 </tr>
               </thead>
               <tbody>
