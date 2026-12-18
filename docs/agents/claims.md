@@ -38,7 +38,6 @@ pengambil = sudah dipetakan, belum dikerjakan.
 
 | Branch | Siapa | Domain | Path utama | Mulai |
 |---|---|---|---|---|
-| feat/bo-driver-money-settlement-view | Claude | Setoran › Uang Driver (tampilan laporan uang driver mudah dibaca, tahap 2 atas persetujuan owner 2026-12-18) | `app/(dashboard)/deposits/_components/{driver-money-panel,driver-money-guide,driver-money-summary,deposit-forms}.tsx`, `lib/driver-money-summary{,.test}.ts`, `lib/services/{driver-money,deposit-settlement-service}.ts` (hanya baca/daftar), `app/(dashboard)/purchase-orders/internal/payables/**` (label), `lib/new-features.ts`; tanpa migrasi | 2026-12-18 |
 
 
 Cegah pelunasan dobel uang driver Tahap 1 (`feat/bo-kunci-piutang-driver`: tanya + tandai saat pelunasan, uang yang sama/lain, catatan driver salah, uang untuk nota lama; migrasi petshop `0097` + logistics `0037`) terintegrasi ke staging (2026-12-16), menunggu uji owner; klaim dan kunci `petshop` + `logistics` dilepas.
