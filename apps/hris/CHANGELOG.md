@@ -5,6 +5,11 @@ Semua perubahan HRIS yang sudah dirilis ke produksi. Ditulis otomatis oleh
 Perubahan yang sudah tayang di staging tetapi belum dirilis tampil di halaman **Apa yang baru**
 sebagai "Sedang diuji".
 
+## [1.42.1] - 2026-12-21
+
+### Fixed
+- Tombol **Tutup slip** kembali bisa dipakai untuk slip gaji bulanan dan slip mingguan driver/kenek. Sejak 8 Desember 2026 tombol ini salah terbaca sebagai "Tutup lebih cepat", sehingga slip gagal ditutup dengan pesan "Tutup lebih cepat hanya untuk slip terakhir orang yang berhenti" atau "hanya oleh Pemilik atau GM". Sesudah slip ditutup, tombol **Cetak** (untuk menyimpan slip sebagai PDF) muncul seperti biasa.
+
 ## [1.42.0] - 2026-12-16
 
 ### Added
