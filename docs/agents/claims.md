@@ -38,6 +38,7 @@ pengambil = sudah dipetakan, belum dikerjakan.
 
 | Branch | Siapa | Domain | Path utama | Mulai |
 |---|---|---|---|---|
+| fix/hris-tutup-slip | Claude | HRIS › Penggajian: Tutup slip biasa terbaca Tutup lebih cepat sejak 8 Des 2026 (hotfix produksi, permintaan owner 2026-12-21) | `apps/hris/app/api/payroll/route.ts`, `apps/hris/modules/payroll/server/payslip.ts`; tanpa migrasi | 2026-12-21 |
 
 
 Cegah pelunasan dobel uang driver Tahap 1 (`feat/bo-kunci-piutang-driver`: tanya + tandai saat pelunasan, uang yang sama/lain, catatan driver salah, uang untuk nota lama; migrasi petshop `0097` + logistics `0037`) terintegrasi ke staging (2026-12-16), menunggu uji owner; klaim dan kunci `petshop` + `logistics` dilepas.
