@@ -32,6 +32,9 @@ const lines = z.array(z.object({ componentTypeId: id, amount: z.number().int() }
 // Tidak dikirim = kosong; layanan yang mewajibkan alasan menolaknya sendiri dengan pesan yang jelas
 // (layar pengaturan gaji tanpa kotak Alasan sejak 7 Des 2026).
 const reason = z.string().max(500).default('');
+// Alasan yang boleh tidak ada: tanpa bawaan, supaya tidak dikirim tetap kosong (null). Dengan bawaan '' zod 4 mengisinya
+// '' sehingga Tutup slip biasa terbaca Tutup lebih cepat (bug 8–21 Des 2026).
+const optionalReason = z.string().max(500).nullable().optional();
 
 const bodySchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('change'), employeeId: id, effectiveFrom: z.string().max(10), lines, reason }),
@@ -39,9 +42,9 @@ const bodySchema = z.discriminatedUnion('kind', [
   // Gaji 2 jenis tahap 1: gaji total + tarif harian uang mingguan banyak orang sekaligus.
   z.object({ kind: z.literal('weekly_setup_save'), effectiveFrom: z.string().max(10), reason, rows: z.array(z.object({ employeeId: id, total: z.number().int().nullable(), dailyRate: z.number().int().nullable() })).min(1).max(500) }),
   // Gaji 2 jenis tahap 2: bayar & batal bayar uang mingguan staf.
-  z.object({ kind: z.literal('weekly_pay'), weekStart: z.string().max(10), employeeIds: z.array(id).min(1).max(300), sourceId: id, moneyDate: z.string().max(10), dateReason: reason.nullable().optional(), proofFileId: z.string().max(64).nullable().optional() }),
+  z.object({ kind: z.literal('weekly_pay'), weekStart: z.string().max(10), employeeIds: z.array(id).min(1).max(300), sourceId: id, moneyDate: z.string().max(10), dateReason: optionalReason, proofFileId: z.string().max(64).nullable().optional() }),
   z.object({ kind: z.literal('weekly_pay_cancel'), id, reason }),
-  z.object({ kind: z.literal('settle_pay'), upTo: z.string().max(10), employeeIds: z.array(id).min(1).max(300), sourceId: id, moneyDate: z.string().max(10), dateReason: reason.nullable().optional(), proofFileId: z.string().max(64).nullable().optional() }),
+  z.object({ kind: z.literal('settle_pay'), upTo: z.string().max(10), employeeIds: z.array(id).min(1).max(300), sourceId: id, moneyDate: z.string().max(10), dateReason: optionalReason, proofFileId: z.string().max(64).nullable().optional() }),
   z.object({ kind: z.literal('settle_cancel'), id, reason }),
   z.object({ kind: z.literal('component_save'), id: id.optional(), name: z.string().max(100), sortOrder: z.number().int() }),
   z.object({ kind: z.literal('component_active'), id, active: z.boolean() }),
@@ -87,16 +90,16 @@ const bodySchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('bonus_type_save'), id: id.optional(), name: z.string().max(100), defaultFund: z.enum(['OFFICE', 'DISCIPLINE_FUND']), active: z.boolean().optional() }),
   z.object({ kind: z.literal('fund_change'), change: z.enum(['OPENING', 'ADJUSTMENT', 'TRANSFER']), fund: z.enum(['DISCIPLINE', 'ABSENCE']).nullable(), amount: z.number().int(), reason }),
   // L4e-1: Tutup slip (spec L4e §3.5). Tanpa slipIds = semua yang siap di periode itu.
-  z.object({ kind: z.literal('payslip_close'), slipIds: z.array(id).min(1).max(500).nullable().optional(), periodStart: z.string().max(11).nullable().optional(), early: reason.nullable().optional() }),
+  z.object({ kind: z.literal('payslip_close'), slipIds: z.array(id).min(1).max(500).nullable().optional(), periodStart: z.string().max(11).nullable().optional(), early: optionalReason }),
   // L4e-2: Buka kembali (Pemilik/GM langsung, HR lewat pengajuan), Hapuskan Piutang Lain dan sisa Potongan Lain (spec L4e §3.7).
   z.object({ kind: z.literal('payslip_reopen'), slipId: id, reason }),
   z.object({ kind: z.literal('receivable_write_off'), id, reason }),
   z.object({ kind: z.literal('other_write_off'), id, reason }),
   // L4f-1: Bayar Slip, Batal bayar, Sumber Uang (spec L4f §3).
-  z.object({ kind: z.literal('payslip_pay'), slipIds: z.array(id).min(1).max(300), sourceId: id, moneyDate: z.string().max(10), dateReason: reason.nullable().optional(), proofFileId: z.string().max(64).nullable().optional() }),
+  z.object({ kind: z.literal('payslip_pay'), slipIds: z.array(id).min(1).max(300), sourceId: id, moneyDate: z.string().max(10), dateReason: optionalReason, proofFileId: z.string().max(64).nullable().optional() }),
   z.object({ kind: z.literal('payslip_pay_cancel'), slipId: id, reason }),
   // L4f-2: Bayar di luar slip dan batal bayarnya (spec L4f §3.7).
-  z.object({ kind: z.literal('off_slip_pay'), claimId: id, sourceId: id.optional(), moneyDate: z.string().max(10).optional(), dateReason: reason.nullable().optional(), proofFileId: z.string().max(64).nullable().optional() }),
+  z.object({ kind: z.literal('off_slip_pay'), claimId: id, sourceId: id.optional(), moneyDate: z.string().max(10).optional(), dateReason: optionalReason, proofFileId: z.string().max(64).nullable().optional() }),
   z.object({ kind: z.literal('off_slip_pay_cancel'), claimId: id, reason }),
   z.object({ kind: z.literal('payment_source_save'), id: id.optional(), name: z.string().max(100), method: z.enum(['CASH', 'TRANSFER']), active: z.boolean().optional(), sortOrder: z.number().int().optional() }),
   z.object({ kind: z.literal('objection_submit'), target: z.enum(['CASH_SHORTAGE', 'MANUAL_CASH_SHORTAGE', 'OTHER_DEDUCTION', 'DRIVER_FINE']), targetId: id, reason, attachmentId: z.string().max(64).nullable() }),
