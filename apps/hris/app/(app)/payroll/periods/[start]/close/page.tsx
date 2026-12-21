@@ -1,4 +1,4 @@
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { PageHeader } from '@/components/ui/surface';
 import { requirePageAnyAction } from '@/lib/authz';
 import { NoAccess } from '@/modules/access';
@@ -14,6 +14,8 @@ export default async function CloseSlipPage({ params, searchParams }: { params: 
   const { slip } = await searchParams;
   if (!/^W?\d{4}-\d{2}-\d{2}$/.test(start) || (slip && !/^\d+$/.test(slip))) notFound();
   const data = await closePreviewScreen(actor, start, slip ? Number(slip) : null);
+  // Slip yang sudah tidak Perkiraan (mis. baru ditutup lalu halaman dimuat ulang): buka slipnya, bukan 404.
+  if (!data && slip) redirect(`/payroll/payslips/${slip}`);
   if (!data) notFound();
   if (!data.can.close) return <NoAccess />;
   return (
