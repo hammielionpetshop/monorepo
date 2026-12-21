@@ -38,6 +38,7 @@ pengambil = sudah dipetakan, belum dikerjakan.
 
 | Branch | Siapa | Domain | Path utama | Mulai |
 |---|---|---|---|---|
+| fix/hris-tutup-slip-404 | Claude | HRIS › Penggajian: sesudah Tutup slip satu slip halaman jadi 404 (hotfix produksi, permintaan owner 2026-12-21) | `apps/hris/modules/payroll/ui/close-slip-flow.tsx`, `apps/hris/app/(app)/payroll/periods/[start]/close/page.tsx`; tanpa migrasi | 2026-12-21 |
 
 
 Cegah pelunasan dobel uang driver Tahap 1 (`feat/bo-kunci-piutang-driver`: tanya + tandai saat pelunasan, uang yang sama/lain, catatan driver salah, uang untuk nota lama; migrasi petshop `0097` + logistics `0037`) terintegrasi ke staging (2026-12-16), menunggu uji owner; klaim dan kunci `petshop` + `logistics` dilepas.
