@@ -5,6 +5,11 @@ Semua perubahan HRIS yang sudah dirilis ke produksi. Ditulis otomatis oleh
 Perubahan yang sudah tayang di staging tetapi belum dirilis tampil di halaman **Apa yang baru**
 sebagai "Sedang diuji".
 
+## [1.42.2] - 2026-12-21
+
+### Fixed
+- Sesudah menutup satu slip lewat **Tutup slip**, halaman tidak lagi berubah menjadi "404 This page could not be found". Hasil penutupan tetap tampil; tombol **Selesai** membuka slipnya (status Ditutup, tombol **Cetak** tersedia). Membuka ulang halaman tutup untuk slip yang sudah ditutup juga langsung membuka slipnya.
+
 ## [1.42.1] - 2026-12-21
 
 ### Fixed
