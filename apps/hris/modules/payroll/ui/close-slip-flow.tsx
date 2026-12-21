@@ -1,7 +1,6 @@
 'use client';
 
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { useQueueHold } from '@/components/queue';
 import { Button, buttonClass } from '@/components/ui/button';
@@ -22,7 +21,6 @@ export function CloseSlipFlow({ period, ready, held, totalNet, zeroNet, withCarr
   ready: Ready[]; held: { slipId: number; name: string; holds: SlipHold[] }[];
   totalNet: number; zeroNet: string[]; withCarry: { name: string; carried: number }[]; single: boolean; objectionsWaiting?: number;
 }) {
-  const router = useRouter();
   const [step, setStep] = useState(1);
   const [busy, setBusy] = useState(false);
   useQueueHold(); // langkah bertahap (spec F3-4 §2 butir 5)
@@ -37,8 +35,9 @@ export function CloseSlipFlow({ period, ready, held, totalNet, zeroNet, withCarr
     setBusy(false);
     if (!result.ok) return setError(result.error ?? 'Gagal menutup slip.');
     setOutcomes((result.data?.outcomes as CloseOutcome[]) ?? []);
+    // Tanpa muat ulang: halaman ini hanya memuat slip Perkiraan, jadi slip yang baru ditutup membuatnya 404.
+    // Selesai membuka halaman yang dimuat baru.
     setStep(4);
-    router.refresh();
   }
 
   if (step === 4 && outcomes) {
