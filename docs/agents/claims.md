@@ -21,7 +21,7 @@ klaimnya mengikuti integrasi aturan ke `staging`, tanpa update langsung ke `main
 
 | Aliran | Pemegang |
 |---|---|
-| `petshop` | `feat/bo-jasa-penitipan` (Hotel Kucing Tahap 1, `0099`) |
+| `petshop` | `feat/bo-jasa-penitipan` (Hotel Kucing Tahap 1, `0099`) lalu `feat/bo-hotel-kucing` (Tahap 2, `0100`) |
 | `auth` | — |
 | `logistics` | — |
 | `hris` | — |
@@ -39,6 +39,7 @@ pengambil = sudah dipetakan, belum dikerjakan.
 | Branch | Siapa | Domain | Path utama | Mulai |
 |---|---|---|---|---|
 | feat/bo-jasa-penitipan | Claude (sesi owner) | Hotel Kucing Tahap 1: jenis produk Jasa Penitipan, HOTEL CAT ditandai jasa dan tetap dijual dari tab Kasir; migrasi petshop `0099` | `apps/backoffice/lib/product-kind.ts`, `packages/db/src/migrations/0099_*` (+ `meta/_journal.json`), komentar `packages/db/src/schema/products.ts`, tes jasa di `apps/backoffice/lib/services/`, `docs/glosarium-bisnis.md` (baris Hotel Cat), `docs/work/specs/2026-12-22-hotel-kucing-design.md` | 2026-12-22 |
+| feat/bo-hotel-kucing | Claude (sesi owner) | Hotel Kucing Tahap 2 (di atas `feat/bo-jasa-penitipan`): catatan menginap, tab Hotel kasir, Keluar & Bayar, Panduan; migrasi petshop `0100` | `apps/backoffice/app/pos/(authenticated)/grooming/`, `apps/backoffice/app/api/pos/{grooming,hotel,transactions,bootstrap,products,open-bills}/`, `apps/backoffice/components/pos/` (keranjang + layar bayar), `apps/backoffice/lib/services/{hotel-*,transaction-service,grooming-order-service,void-service,retur-service}.ts`, `apps/backoffice/lib/print-*ticket.ts`, `packages/db/src/schema/` (berkas hotel baru + index), satu baris di `new-features.ts` | 2026-12-22 |
 
 
 Cegah pelunasan dobel uang driver Tahap 1 (`feat/bo-kunci-piutang-driver`: tanya + tandai saat pelunasan, uang yang sama/lain, catatan driver salah, uang untuk nota lama; migrasi petshop `0097` + logistics `0037`) terintegrasi ke staging (2026-12-16), menunggu uji owner; klaim dan kunci `petshop` + `logistics` dilepas.
