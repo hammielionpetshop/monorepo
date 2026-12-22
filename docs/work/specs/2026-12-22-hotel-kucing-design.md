@@ -2,7 +2,10 @@
 
 # Hotel Kucing (penitipan) — terima, menginap, keluar & bayar
 
-**Status:** disetujui owner 2026-12-22, termasuk usulan U1–U6. Tahap 1 dikerjakan di `feat/bo-jasa-penitipan`.
+**Status:** disetujui owner 2026-12-22, termasuk usulan U1–U6. Tahap 1 (`feat/bo-jasa-penitipan`)
+dan Tahap 2 (`feat/bo-hotel-kucing`, bertumpuk di atas Tahap 1) selesai dibangun; diuji owner bersama.
+Catatan bangun Tahap 2: migrasi `0100`; Panduan baru di tab Hotel (14 langkah); bila nota dibuat ulang, bonus
+groomer jatuh pada hari nota ulang dibuat.
 **Tanggal:** 2026-12-22
 **Domain:** Jasa & grooming (tab Grooming kasir) + POS & transaksi (pembuatan, batal, dan retur nota).
 **Migrasi:** petshop, nomor berikutnya saat spec ditulis `0099` (cek ulang saat klaim).

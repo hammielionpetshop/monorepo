@@ -10,6 +10,11 @@ export const PRODUCT_KIND_LABELS: Record<ProductKind, string> = {
   JASA_PENITIPAN: 'Jasa Penitipan (tanpa stok)',
 }
 
+export const HOTEL_KIND = 'JASA_PENITIPAN' satisfies ProductKind
+
+/** Jasa yang hanya dijual lewat tab Grooming kasir, karena barisnya wajib membawa data kucing. */
+export const GROOMING_TAB_KINDS: ProductKind[] = ['JASA_GROOMING', HOTEL_KIND]
+
 export function isProductKind(value: unknown): value is ProductKind {
   return typeof value === 'string' && (PRODUCT_KINDS as readonly string[]).includes(value)
 }

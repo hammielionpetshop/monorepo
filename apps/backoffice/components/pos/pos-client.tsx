@@ -23,7 +23,7 @@ import HoldBillDialog from './hold-bill-dialog'
 import OpenBillsDrawer from './open-bills-drawer'
 import InternalPoDrawer from './internal-po-drawer'
 import CartPreviewModal from './cart-preview-modal'
-import { useCartStore, calcGrandTotal, calcItemCount, formatRupiah, hasServiceLines } from './cart-store'
+import { useCartStore, calcGrandTotal, calcItemCount, formatRupiah, hasServiceLines, isIntakeGrooming } from './cart-store'
 import { usePromoStore } from './promo-store'
 import { usePromoAwards, cartPromoGrandTotal } from './promo-cart'
 import { newCheckoutRequestId } from './checkout-request-id'
@@ -189,7 +189,7 @@ export default function PosClient({
   // Keranjang berisi baris jasa dari tab Grooming ("Tambah belanja"): tidak bisa ditahan, dan
   // pelanggannya terkunci ke pemilik kucing.
   const cartHasService = hasServiceLines(items)
-  const cartHasGrooming = items.some((i) => i.grooming)
+  const cartHasGrooming = items.some(isIntakeGrooming)
   // Nota grooming yang baru tersimpan dari tab Kasir — karcisnya dicetak di tab Grooming.
   const savedGroomingTrxRef = useRef<number | null>(null)
   const openHold = useCallback(() => {
@@ -198,11 +198,11 @@ export default function PosClient({
     // nota terbit sebagai RETAIL tanpa source_ibt_id — IBT-nya tak pernah tertaut lalu terus
     // muncul di daftar PO Internal walau barangnya sudah terjual.
     if (sourceIbt) setFlashMsg('Keranjang dari PO Internal tidak bisa ditahan — tautannya akan hilang. Selesaikan pembayarannya dulu, atau kosongkan keranjang.')
-    else if (cartHasService) setFlashMsg('Nota berisi grooming tidak bisa ditahan. Selesaikan pembayarannya, atau lepas grooming dari keranjang dulu.')
+    else if (cartHasService) setFlashMsg('Nota berisi grooming atau hotel kucing tidak bisa ditahan. Selesaikan pembayarannya, atau lepas jasanya dari keranjang dulu.')
     else setHoldOpen(true)
   }, [sourceIbt, cartHasService])
   const openCustomerSearch = useCallback(() => {
-    if (cartHasService) setFlashMsg('Pelanggan nota ini = pemilik kucing. Lepas grooming dari keranjang dulu bila ingin mengganti pelanggan.')
+    if (cartHasService) setFlashMsg('Pelanggan nota ini = pemilik kucing. Lepas jasanya dari keranjang dulu bila ingin mengganti pelanggan.')
     else setCustomerSearchOpen(true)
   }, [cartHasService])
   const { isOnline } = useConnection()

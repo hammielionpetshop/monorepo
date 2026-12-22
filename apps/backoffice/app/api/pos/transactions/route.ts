@@ -66,8 +66,12 @@ const transactionSchema = z.object({
             // Grooming Ditahan yang dibuatkan nota. WAJIB tercantum di sini — tanpa field ini Zod
             // membuangnya dan tahanannya tidak pernah tertutup (lihat grooming-hold-service).
             holdId: z.number().int().positive().optional().nullable(),
+            // Grooming yang dikerjakan selama kucing menginap (lihat hotel-stay-service).
+            stayGroomingId: z.number().int().positive().optional().nullable(),
           })
           .optional(),
+        // Baris Hotel Kucing (Keluar & Bayar). Tanpa ini server menolak jasa penitipan.
+        hotel: z.object({ stayId: z.number().int().positive() }).optional().nullable(),
         // Baris ongkir antar (kurir cabang); alamat hanya untuk delivery grooming (tab Grooming). Kurir tahap 3: kasir
         // tidak memilih pengantar — yang mengantar dicatat HRIS Antar Sendiri. Kasir lama yang masih mengirim id diabaikan.
         delivery: z
@@ -321,7 +325,7 @@ export async function POST(req: NextRequest) {
       customerId: result.data.customerId,
       sourceIbtId: result.data.sourceIbtId,
       hasCourierLine: result.data.items.some((i) => i.delivery != null),
-      hasGrooming: result.data.items.some((i) => i.grooming != null),
+      hasGrooming: result.data.items.some((i) => i.grooming != null || i.hotel != null),
       // Kasir POS: semua nota menjawab langkah Pengiriman, termasuk nota Umum.
       everyNota: true,
       requested: result.data.deliveryMethod,

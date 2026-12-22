@@ -701,6 +701,13 @@
       "when": 1797500008000,
       "tag": "0099_product_kind_boarding",
       "breakpoints": true
+    },
+    {
+      "idx": 100,
+      "version": "7",
+      "when": 1797500009000,
+      "tag": "0100_hotel_stays",
+      "breakpoints": true
     }
   ]
 }

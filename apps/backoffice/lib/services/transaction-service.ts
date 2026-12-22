@@ -3,7 +3,8 @@ import { db, transactions, transactionItems, transactionPayments, paymentMethods
 import { StockService } from './stock-service';
 import { lockProductStocks } from './stock-lock'
 import { stockQtyBase, StockConflictError, ServiceProductStockError } from './stock-validation'
-import { isServiceKind } from '../product-kind'
+import { HOTEL_KIND, isServiceKind } from '../product-kind'
+import { completeHotelStayInTx, lockHotelStaysForNotaInTx } from './hotel-stay-service'
 import { isOngkirKind } from '../ongkir'
 import { assertManualDiscounts, recordManualDiscountInTx } from './line-discount-service'
 import { judgeSalePromos, recordPromoDiscountInTx, recordPromoUsageInTx } from './promo-sale-service'
@@ -293,11 +294,18 @@ export class TransactionService {
       let groomingSequence = 0;
       // Nota grooming: pengantarannya = delivery antar-jemput kucing (alamat wajib). Selain itu
       // ongkir = antar barang (tanpa alamat). Pengantar tidak dipilih kasir (kurir tahap 3).
-      const groomingNota = items.some((i: { grooming?: unknown }) => i.grooming != null);
+      // Grooming kucing hotel sudah selesai dan tidak diantar-jemput, jadi tidak dihitung di sini.
+      const groomingNota = items.some((i: { grooming?: { stayGroomingId?: number | null } | null }) =>
+        i.grooming != null && i.grooming.stayGroomingId == null);
       // Grooming Ditahan yang dibuatkan nota: tahanan dikunci & dicocokkan dengan isi nota di sini,
       // lalu ditandai DIBUATKAN_NOTA setelah semua baris tersimpan (transaksi DB yang sama).
       const groomingHold = groomingNota
         ? await lockGroomingHoldForNotaInTx(tx, { items, branchId, customerId: payload.customerId })
+        : null;
+      // Keluar & Bayar Hotel Kucing: catatan menginap dikunci dan dicocokkan (hari dihitung server).
+      const hotelNota = items.some((i: { hotel?: unknown; grooming?: { stayGroomingId?: number | null } | null }) =>
+        i.hotel != null || i.grooming?.stayGroomingId != null)
+        ? await lockHotelStaysForNotaInTx(tx, { items, branchId, customerId: payload.customerId })
         : null;
 
       for (const [itemIndex, item] of items.entries()) {
@@ -322,6 +330,15 @@ export class TransactionService {
               `${product.name} adalah jasa grooming — jual lewat tab Grooming supaya data kucing dan groomer-nya tercatat`,
             );
           }
+          if (product.productKind === HOTEL_KIND && !item.hotel) {
+            throw new GroomingOrderError(
+              'HOTEL_DATA_REQUIRED',
+              `${product.name} dijual lewat Grooming › Hotel (Keluar & Bayar), supaya kucing dan jumlah harinya tercatat. Hapus baris ini dari keranjang.`,
+            );
+          }
+          if (item.hotel && product.productKind !== HOTEL_KIND) {
+            throw new GroomingOrderError('NOT_HOTEL_SERVICE', `${product.name} bukan jasa penitipan`);
+          }
           const [serviceItem] = await tx.insert(transactionItems).values({
             transactionId: trx.id,
             productId: item.productId,
@@ -341,7 +358,14 @@ export class TransactionService {
           await recordPromoDiscountInTx(tx, { transactionId: trx.id, transactionItemId: serviceItem.id, award: promoAwards[itemIndex], cashierId });
           // Baris dari tab Grooming membawa data kucing & groomer → satu grooming_orders per ekor.
           // Datanya tidak sah = seluruh nota batal (lihat attachGroomingOrderInTx).
+          const hotelStay = item.hotel ? hotelNota?.stays.get(item.hotel.stayId) : undefined;
+          if (hotelStay) {
+            await completeHotelStayInTx(tx, {
+              stay: hotelStay, days: Math.round(Number(item.qty)), transactionId: trx.id, transactionItemId: serviceItem.id, branchId, cashierId,
+            });
+          }
           if (item.grooming) {
+            const stayGrooming = item.grooming.stayGroomingId != null ? hotelNota?.groomings.get(item.grooming.stayGroomingId) : undefined;
             groomingSequence += 1;
             await attachGroomingOrderInTx(tx, {
               branchId,
@@ -356,6 +380,7 @@ export class TransactionService {
               cashierId,
               grooming: item.grooming,
               ...(groomingHold ? { receivedAt: groomingHold.heldAt, receivedById: groomingHold.heldById } : {}),
+              ...(stayGrooming ? { receivedAt: stayGrooming.recordedAt, receivedById: stayGrooming.recordedById, alreadyDone: true } : {}),
             });
           }
           // Setiap ongkir wajib bertanda antar kurir cabang (dipasang layar bayar). Yang mengantar dicatat HRIS Antar
@@ -384,7 +409,7 @@ export class TransactionService {
           continue;
         }
 
-        if (item.grooming || item.delivery) {
+        if (item.grooming || item.delivery || item.hotel) {
           throw new GroomingOrderError('NOT_GROOMING_SERVICE', `${product.name} bukan jasa, jadi tidak bisa diberi data kucing atau pengantaran`);
         }
 
