@@ -38,7 +38,7 @@ export default function ProductFormFields({ form, setForm, categories, brands, b
 
       <div>
         <label className="block text-sm font-medium text-foreground mb-1">
-          Jenis <NewBadge feature="fitur/jenis-produk-jasa" />
+          Jenis <NewBadge feature="fitur/jenis-produk-jasa" /> <NewBadge feature="fitur/jasa-penitipan" />
         </label>
         <select
           value={form.productKind}
@@ -52,7 +52,7 @@ export default function ProductFormFields({ form, setForm, categories, brands, b
         <p className="text-xs text-muted-foreground mt-1">
           {isServiceKind(form.productKind)
             ? 'Jasa tidak memotong stok saat dijual dan tidak bisa masuk PO, transfer, stock opname, atau barang rusak. Hanya Owner/GM yang boleh mengubah jenis.'
-            : 'Barang punya stok. Pilih Jasa Grooming untuk layanan yang tidak punya stok. Hanya Owner/GM yang boleh mengubah jenis.'}
+            : 'Barang punya stok. Pilih salah satu Jasa untuk layanan yang tidak punya stok. Hanya Owner/GM yang boleh mengubah jenis.'}
         </p>
       </div>
 

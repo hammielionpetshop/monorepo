@@ -2,7 +2,7 @@
 
 import { useState, useRef, useEffect } from 'react'
 import Big from 'big.js'
-import { CartItem, formatRupiah } from './cart-store'
+import { CartItem, formatRupiah, isIntakeGrooming } from './cart-store'
 import { checkoutTotals, checkoutGrandTotal, toCheckoutItems } from './checkout-payload'
 import { usePromoCart } from './promo-cart'
 import { usePromoStore } from './promo-store'
@@ -163,7 +163,7 @@ export default function CheckoutModal({
     ? null
     : plainOngkirLines.length > 1
       ? 'Ongkos kirim hanya boleh satu baris per nota. Hapus salah satu, lalu gabungkan qty-nya.'
-      : cartItems.some((i) => i.grooming || i.delivery)
+      : cartItems.some((i) => isIntakeGrooming(i) || i.delivery)
         ? 'Nota ini berisi grooming: ongkos kirimnya diatur dari tab Grooming (pilihan Delivery). Hapus baris ongkir ini dari keranjang.'
         : null
   const presetCourier = deliveryChoice?.method === 'BRANCH_COURIER' ? deliveryChoice : null

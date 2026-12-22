@@ -26,7 +26,10 @@ export class GroomingOrderError extends Error {
       | 'PET_INACTIVE' | 'GROOMER_NOT_FOUND' | 'GROOMER_INACTIVE' | 'GROOMER_ROLE' | 'CONDITION_REQUIRED' | 'NOT_FOUND' | 'WRONG_STATUS'
       | 'NOT_DELIVERY_SERVICE' | 'COURIER_NOT_FOUND' | 'COURIER_INACTIVE' | 'COURIER_ROLE' | 'ADDRESS_REQUIRED' | 'DELIVERY_DUPLICATE'
       | 'DELIVERY_WITHOUT_GROOMING' | 'GROOMING_DATA_REQUIRED' | 'REASON_REQUIRED' | 'SAME_GROOMER'
-      | 'COURIER_REQUIRED' | 'FREE_SHIPPING_MISMATCH' | 'HOLD_MISMATCH' | 'HOLD_CLOSED',
+      | 'COURIER_REQUIRED' | 'FREE_SHIPPING_MISMATCH' | 'HOLD_MISMATCH' | 'HOLD_CLOSED'
+      // Hotel Kucing (hotel-stay-service)
+      | 'NOT_HOTEL_SERVICE' | 'HOTEL_DATA_REQUIRED' | 'STAY_MISMATCH' | 'STAY_CLOSED' | 'ALREADY_STAYING' | 'DAYS_CHANGED'
+      | 'DATE_INVALID' | 'FOOD_REQUIRED' | 'GROOMING_PENDING',
     message: string,
     readonly status = 400,
   ) {
@@ -41,6 +44,8 @@ export interface GroomingLineInput {
   condition: string
   /** Grooming Ditahan yang sedang dibuatkan nota (lihat grooming-hold-service). */
   holdId?: number | null
+  /** Grooming yang dikerjakan selama kucing menginap (lihat hotel-stay-service). */
+  stayGroomingId?: number | null
 }
 
 /** Nomor karcis grooming yang diterima lewat Tahan (karcis dicetak sebelum nota ada). */
@@ -69,6 +74,11 @@ export async function attachGroomingOrderInTx(
     /** Dari tahanan: waktu & penerima saat kucing benar-benar datang, bukan saat nota dibuat. */
     receivedAt?: Date
     receivedById?: number | null
+    /**
+     * Grooming kucing hotel: sudah dikerjakan dan kucingnya keluar bersama nota ini, jadi langsung
+     * DIAMBIL (bonus masuk hari itu). Groomer/kucing yang sejak itu dinonaktifkan tidak menghalangi nota.
+     */
+    alreadyDone?: boolean
   },
 ): Promise<void> {
   const { grooming } = params
@@ -91,14 +101,14 @@ export async function attachGroomingOrderInTx(
   if (pet.customerId !== params.customerId) {
     throw new GroomingOrderError('PET_OWNER_MISMATCH', `${pet.name} bukan kucing milik pelanggan pada nota ini`)
   }
-  if (!pet.isActive) throw new GroomingOrderError('PET_INACTIVE', `Data kucing ${pet.name} sudah dinonaktifkan`)
+  if (!pet.isActive && !params.alreadyDone) throw new GroomingOrderError('PET_INACTIVE', `Data kucing ${pet.name} sudah dinonaktifkan`)
 
   const [groomer] = await tx
     .select({ id: groomers.id, name: groomers.name, isActive: groomers.isActive, isGroomer: groomers.isGroomer })
     .from(groomers).where(eq(groomers.id, grooming.groomerId)).limit(1)
   if (!groomer) throw new GroomingOrderError('GROOMER_NOT_FOUND', 'Groomer tidak ditemukan')
-  if (!groomer.isActive) throw new GroomingOrderError('GROOMER_INACTIVE', `Groomer ${groomer.name} sudah dinonaktifkan`)
-  if (!groomer.isGroomer) throw new GroomingOrderError('GROOMER_ROLE', `${groomer.name} tidak terdaftar sebagai groomer`)
+  if (!groomer.isActive && !params.alreadyDone) throw new GroomingOrderError('GROOMER_INACTIVE', `Groomer ${groomer.name} sudah dinonaktifkan`)
+  if (!groomer.isGroomer && !params.alreadyDone) throw new GroomingOrderError('GROOMER_ROLE', `${groomer.name} tidak terdaftar sebagai groomer`)
 
   await tx.insert(groomingOrders).values({
     branchId: params.branchId,
@@ -112,6 +122,7 @@ export async function attachGroomingOrderInTx(
     condition: condition.slice(0, GROOMING_CONDITION_MAX),
     receivedById: params.receivedById !== undefined ? params.receivedById : (params.cashierId ?? null),
     ...(params.receivedAt ? { receivedAt: params.receivedAt } : {}),
+    ...(params.alreadyDone ? { status: GROOMING_STATUS.DIAMBIL, pickedUpAt: new Date(), pickedUpById: params.cashierId ?? null } : {}),
   })
 }
 

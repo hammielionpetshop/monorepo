@@ -3,6 +3,7 @@ import { alias } from 'drizzle-orm/pg-core';
 import type { SQL } from 'drizzle-orm';
 import { StockService } from './stock-service';
 import { cancelGroomingOrdersForReturInTx, restoreGroomingOrdersAfterReturCancelInTx } from './grooming-order-service';
+import { markHotelStaysReturnedInTx, restoreHotelStaysAfterReturCancelInTx } from './hotel-stay-service'
 import { hitungPemotonganPiutang, hitungPengembalianPiutang } from '../retur-debt';
 import { applyDepositToOpenDebtsInTx, lockDepositForTransactionInTx, reapplyDepositForDebtInTx, restoreDepositInTx, restoredDepositForReturn } from './customer-deposit-service';
 import { netLineAmount, netRefundAmount } from '../line-net-value';
@@ -942,6 +943,7 @@ export class ReturService {
       itemsWithDetails.filter((i) => i.isService).map((i) => i.transactionItemId),
       returnNumber,
     );
+    await markHotelStaysReturnedInTx(tx, itemsWithDetails.filter((i) => i.isService).map((i) => i.transactionItemId));
 
     // 8. Record Audit Trail
     await tx.insert(auditLogs).values({
@@ -1145,6 +1147,7 @@ export class ReturService {
 
     // Retur baris jasa dibatalkan → grooming yang batal karena retur ini pulih.
     await restoreGroomingOrdersAfterReturCancelInTx(tx, items.filter((i) => i.isService).map((i) => i.transactionItemId));
+    await restoreHotelStaysAfterReturCancelInTx(tx, items.filter((i) => i.isService).map((i) => i.transactionItemId));
 
     // Kembalikan piutang yang dulu dipotong retur ini — persis sebesar yang tercatat,
     // bukan dihitung ulang dari keadaan sekarang.

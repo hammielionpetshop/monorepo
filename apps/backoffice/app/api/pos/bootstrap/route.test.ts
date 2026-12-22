@@ -73,6 +73,7 @@ vi.mock("@/lib/db", () => ({
   suppliers: {},
   eq,
   ne,
+  notInArray: vi.fn(),
   and,
   sql: vi.fn(() => "sql"),
 }));

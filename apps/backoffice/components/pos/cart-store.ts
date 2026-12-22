@@ -45,7 +45,9 @@ export interface CartItem {
   // Baris jasa dari tab Grooming (diteruskan apa adanya ke server oleh layar bayar):
   // kucing, groomer & kondisi; atau penanda antar & alamat pada baris ongkir delivery.
   // `holdId` = baris dari Grooming Ditahan yang sedang dibuatkan nota (server menutup tahanannya).
-  grooming?: { petId: number; groomerId: number; condition: string; holdId?: number }
+  grooming?: { petId: number; groomerId: number; condition: string; holdId?: number; stayGroomingId?: number }
+  // Baris Hotel Kucing dari Keluar & Bayar; qty = jumlah hari, dihitung ulang server.
+  hotel?: { stayId: number }
   // `courierId` hanya ada di daftar tunggu lama (sebelum kurir tahap 3); server mengabaikannya.
   delivery?: { courierId?: number; address?: string; freeShipping?: boolean }
   // Baris hadiah gratis (beli X gratis Y, P4d) yang DITAMBAHKAN otomatis oleh mesin promo — bukan
@@ -135,8 +137,13 @@ export function calcManualDiscountTotal(items: CartItem[]): string {
  * Baris ini TIDAK PERNAH digabung dengan baris lain dan tidak bisa diubah dari tab Kasir —
  * qty, tier, dan hapus per baris hanya berlaku untuk barang biasa.
  */
-export function isServiceLine(item: Pick<CartItem, 'grooming' | 'delivery'>): boolean {
-  return Boolean(item.grooming || item.delivery)
+export function isServiceLine(item: Pick<CartItem, 'grooming' | 'delivery' | 'hotel'>): boolean {
+  return Boolean(item.grooming || item.delivery || item.hotel)
+}
+
+/** Grooming dari Terima Kucing / Tahan. Grooming kucing hotel tidak termasuk: sudah dikerjakan dan karcisnya sudah tercetak. */
+export function isIntakeGrooming(item: Pick<CartItem, 'grooming'>): boolean {
+  return item.grooming != null && item.grooming.stayGroomingId == null
 }
 
 export function hasServiceLines(items: CartItem[]): boolean {

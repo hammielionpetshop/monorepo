@@ -19,6 +19,7 @@ import {
 } from '@/lib/db'
 import { StockService } from './stock-service'
 import { cancelGroomingOrdersForVoidInTx } from './grooming-order-service'
+import { reopenHotelStaysForVoidInTx } from './hotel-stay-service'
 import { reversePromoUsageInTx } from './promo-sale-service'
 import { applyDepositToOpenDebtsInTx, lockDepositForTransactionInTx, restoreDepositInTx } from './customer-deposit-service'
 
@@ -358,6 +359,8 @@ export async function performVoidWithinTx(
 
   // Grooming di nota ini ikut batal (bonus groomer gugur, kucing keluar dari "Sedang Dikerjakan").
   const groomingCancelled = await cancelGroomingOrdersForVoidInTx(tx, txId)
+  // Hotel Kucing: catatan menginapnya menunggu nota ulang, jumlah harinya tetap.
+  const hotelReopened = await reopenHotelStaysForVoidInTx(tx, txId, actorUserId)
 
   // 4. Audit log
   await tx.insert(auditLogs).values({
@@ -371,6 +374,7 @@ export async function performVoidWithinTx(
       voidedBy: actorUserId,
       ...(linkedIbt ? { ibtReset: { id: linkedIbt.id, ibtNumber: linkedIbt.ibtNumber } } : {}),
       ...(groomingCancelled > 0 ? { groomingCancelled } : {}),
+      ...(hotelReopened > 0 ? { hotelReopened } : {}),
       ...(params.auditNewData ?? {}),
     }),
   })
