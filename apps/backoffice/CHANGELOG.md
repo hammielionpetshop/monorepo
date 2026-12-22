@@ -2,6 +2,27 @@
 
 # Changelog
 
+## [1.107.176] - 2026-12-22
+
+### Added
+- **Hotel Kucing di kasir.** Tab Hotel di POS › Grooming sekarang bisa dipakai untuk menerima, mencatat, dan membayar kucing yang menginap.
+  - Terima Kucing mencatat pemilik, kucing, rencana keluar, kondisi, makanan, dan permintaan grooming, lalu mencetak bukti titip dan kartu kandang. Tidak perlu shift terbuka.
+  - Sedang Menginap menampilkan jumlah hari dan perkiraan biaya. Kucing yang belum dijemput sesudah rencana keluar bertanda merah.
+  - Keluar & Bayar menghitung hari sendiri: per malam, paling sedikit 1 hari. Beberapa kucing milik satu orang bisa satu nota, bersama grooming dan belanjaan.
+  - Bila notanya dibatalkan, kucing bertanda "Perlu nota ulang" dan jumlah harinya tidak bertambah.
+  - Tombol Panduan di tab Hotel menjelaskan langkahnya.
+- **Jenis produk "Jasa Penitipan (tanpa stok)".** Owner/GM bisa memilihnya di Back Office › Data Produk untuk layanan menginap lain.
+- **Riwayat Hotel Kucing di Back Office.** Menu baru di Laporan untuk Owner, GM, dan Manager.
+  - Pendapatan Hotel menampilkan jumlah kucing, hari, dan uang per cabang dan jasa menurut tanggal nota, sesudah diskon dan retur. Nomor nota bisa diklik.
+  - Sedang Menginap menampilkan kucing yang ada di toko sekarang, termasuk yang lewat jadwal dan yang perlu nota ulang.
+  - Dibatalkan menampilkan catatan yang batal beserta alasannya.
+  - Panduan halaman ini dan Panduan tab Hotel di kasir ikut diperbarui.
+
+### Changed
+- **Hotel Cat sekarang jasa dan hanya dijual dari tab Hotel.** Hotel Cat tidak tampil lagi di tab Kasir, dan menjualnya tidak lagi membuat stok minus atau utang stok.
+  - Karena jasa, Hotel Cat tidak bisa dijual lewat Bulk Sale dan tidak tampil di portal pesanan.
+  - Stok minus dan utang stok lama Hotel Cat tidak diubah.
+
 ## [1.107.175] - 2026-12-18
 
 ### Added
