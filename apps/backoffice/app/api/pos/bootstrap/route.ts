@@ -8,7 +8,7 @@ import {
   customers,
   db,
   eq,
-  ne,
+  notInArray,
   expenseCategories,
   paymentMethods,
   productPrices,
@@ -21,6 +21,7 @@ import {
   unitsOfMeasure,
 } from "@/lib/db";
 import { getPosBranchId } from "@/lib/pos-branch";
+import { GROOMING_TAB_KINDS } from "@/lib/product-kind";
 
 export const dynamic = "force-dynamic";
 
@@ -72,8 +73,8 @@ export async function GET(req: NextRequest) {
           eq(productStocks.uomId, products.baseUomId),
         ),
       )
-      // Jasa grooming hanya dijual lewat tab Grooming (lihat /api/pos/products).
-      .where(and(eq(products.isActive, true), ne(products.productKind, 'JASA_GROOMING')));
+      // Jasa grooming & hotel hanya dijual lewat tab Grooming (lihat /api/pos/products).
+      .where(and(eq(products.isActive, true), notInArray(products.productKind, GROOMING_TAB_KINDS)));
 
     const conversions = await db
       .select({

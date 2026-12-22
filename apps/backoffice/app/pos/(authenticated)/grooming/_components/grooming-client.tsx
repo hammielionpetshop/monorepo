@@ -11,6 +11,7 @@ import IntakePanel from './intake-panel'
 import OrderListPanel from './order-list-panel'
 import GroomingTicketPrint from './grooming-ticket-print'
 import HoldNotaDialog from './hold-nota-dialog'
+import HotelPanel from './hotel-panel'
 import { holdToTicketData, toTicketData, type GroomingHold, type GroomingOrder, type PersonOption, type ServiceOption } from './types'
 
 type Tab = 'terima' | 'aktif' | 'hotel' | 'selesai'
@@ -31,6 +32,7 @@ interface Props {
 export default function GroomingClient(props: Props) {
   const [tab, setTab] = useState<Tab>('terima')
   const [services, setServices] = useState<ServiceOption[]>([])
+  const [hotelServices, setHotelServices] = useState<ServiceOption[]>([])
   const [ongkir, setOngkir] = useState<ServiceOption | null>(null)
   const [freeShippingValue, setFreeShippingValue] = useState<number | null>(null)
   const [groomers, setGroomers] = useState<PersonOption[]>([])
@@ -38,6 +40,8 @@ export default function GroomingClient(props: Props) {
   const [loaded, setLoaded] = useState(false)
   const [refreshKey, setRefreshKey] = useState(0)
   const [activeCount, setActiveCount] = useState<number | null>(null)
+  const [stayingCount, setStayingCount] = useState(0)
+  const refreshCounts = useCallback(() => setRefreshKey((k) => k + 1), [])
   // Karcis yang sedang dicetak lewat jalur cadangan browser (window.print).
   const [browserTickets, setBrowserTickets] = useState<GroomingTicketData[]>([])
   // Grooming Ditahan yang sedang dibuatkan nota.
@@ -56,9 +60,10 @@ export default function GroomingClient(props: Props) {
           if (!cancelled) setLoadError((data as { error?: string }).error ?? 'Gagal memuat data grooming')
           return
         }
-        const svcData = (await svc.json()) as { services: ServiceOption[]; ongkir: ServiceOption | null; freeShippingValue?: number }
+        const svcData = (await svc.json()) as { services: ServiceOption[]; hotelServices: ServiceOption[]; ongkir: ServiceOption | null; freeShippingValue?: number }
         if (cancelled) return
         setServices(svcData.services)
+        setHotelServices(svcData.hotelServices)
         setOngkir(svcData.ongkir)
         setFreeShippingValue(svcData.freeShippingValue ?? null)
         setGroomers(await gr.json())
@@ -83,6 +88,12 @@ export default function GroomingClient(props: Props) {
       .then(([orders, holds]) => {
         if (cancelled || !Array.isArray(orders) || !Array.isArray(holds)) return
         setActiveCount(orders.length + (holds as GroomingHold[]).reduce((sum, h) => sum + h.lines.length, 0))
+      })
+      .catch(() => undefined)
+    fetch('/api/pos/hotel/stays?view=aktif')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((stays) => {
+        if (!cancelled && Array.isArray(stays)) setStayingCount(stays.filter((s: { status: string }) => s.status === 'MENGINAP').length)
       })
       .catch(() => undefined)
     return () => {
@@ -168,7 +179,7 @@ export default function GroomingClient(props: Props) {
   const tabs: { id: Tab; label: string }[] = [
     { id: 'terima', label: 'Terima Kucing' },
     { id: 'aktif', label: activeCount != null && activeCount > 0 ? `Sedang Dikerjakan (${activeCount})` : 'Sedang Dikerjakan' },
-    { id: 'hotel', label: 'Hotel' },
+    { id: 'hotel', label: stayingCount > 0 ? `Hotel (${stayingCount})` : 'Hotel' },
     { id: 'selesai', label: 'Sudah Selesai' },
   ]
 
@@ -223,7 +234,7 @@ export default function GroomingClient(props: Props) {
             }`}
           >
             {t.label}
-            {t.id === 'hotel' && <span className="ml-1 text-xs font-normal opacity-80">· Segera hadir</span>}
+            {t.id === 'hotel' && <NewBadge feature="fitur/hotel-kucing" />}
           </button>
         ))}
       </div>
@@ -289,12 +300,22 @@ export default function GroomingClient(props: Props) {
         />
       )}
 
-      {tab === 'hotel' && (
-        <div className="rounded-lg border border-dashed border-border px-4 py-12 text-center">
-          <p className="text-3xl">🏨</p>
-          <p className="mt-2 text-lg font-semibold">Hotel Kucing</p>
-          <p className="text-sm text-muted-foreground">Segera hadir</p>
-        </div>
+      {tab === 'hotel' && loaded && (
+        <HotelPanel
+          sale={{
+            paymentMethods: props.paymentMethods,
+            shiftId: canIntake ? props.shiftId : null,
+            cashierId: props.cashierId,
+            cashierName: props.cashierName,
+            branchId: props.branchId,
+            branchName: props.branchName,
+            storeInfo: props.storeInfo,
+          }}
+          hotelServices={hotelServices}
+          groomingServices={services}
+          groomers={groomers}
+          onChanged={refreshCounts}
+        />
       )}
     </div>
   )

@@ -5,6 +5,7 @@ import { z } from "zod";
 import { verifyAccessToken } from "@/lib/auth";
 import { and, db, desc, eq, inArray, openBills, products } from "@/lib/db";
 import { getPosBranchId } from "@/lib/pos-branch";
+import { GROOMING_TAB_KINDS } from "@/lib/product-kind";
 
 export const dynamic = "force-dynamic";
 // Ikut terpanggil saat POS dibuka, jadi ikut kena antrean pool yang sama.
@@ -32,14 +33,14 @@ const openBillSchema = z.object({
 // baris yang membawa data kucing / pengantaran dari tab Grooming, dan produk berjenis jasa
 // grooming. Ongkir biasa (antar barang) tetap boleh ditahan.
 const HOLD_SERVICE_MESSAGE =
-  "Nota berisi grooming tidak bisa ditahan. Selesaikan pembayarannya, atau lepas grooming dari keranjang dulu.";
+  "Nota berisi grooming atau hotel kucing tidak bisa ditahan. Selesaikan pembayarannya, atau lepas jasanya dari keranjang dulu.";
 
 async function containsGroomingService(items: unknown[]): Promise<boolean> {
   const productIds = new Set<number>();
   for (const item of items) {
     if (!item || typeof item !== "object") continue;
-    const line = item as { grooming?: unknown; delivery?: unknown; productId?: unknown };
-    if (line.grooming != null || line.delivery != null) return true;
+    const line = item as { grooming?: unknown; hotel?: unknown; delivery?: unknown; productId?: unknown };
+    if (line.grooming != null || line.hotel != null || line.delivery != null) return true;
     const productId = Number(line.productId);
     if (Number.isInteger(productId) && productId > 0) productIds.add(productId);
   }
@@ -47,7 +48,7 @@ async function containsGroomingService(items: unknown[]): Promise<boolean> {
   const rows = await db
     .select({ id: products.id })
     .from(products)
-    .where(and(inArray(products.id, [...productIds]), eq(products.productKind, "JASA_GROOMING")))
+    .where(and(inArray(products.id, [...productIds]), inArray(products.productKind, GROOMING_TAB_KINDS)))
     .limit(1);
   return rows.length > 0;
 }

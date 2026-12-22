@@ -19,8 +19,11 @@ export async function printGroomingTickets(
   printViaBrowser: () => void,
 ): Promise<GroomingTicketPrintRoute> {
   if (tickets.length === 0) return 'failed'
-  const escpos = buildGroomingTicketsEscpos(tickets)
+  return printTicketEscpos(buildGroomingTicketsEscpos(tickets), printViaBrowser)
+}
 
+/** Kirim karcis ESC/POS yang sudah jadi (dipakai juga karcis Hotel Kucing). */
+export async function printTicketEscpos(escpos: string, printViaBrowser: () => void): Promise<GroomingTicketPrintRoute> {
   if (isBluetoothPrinterConfigured()) {
     try {
       await printEscposViaBluetooth(escpos)

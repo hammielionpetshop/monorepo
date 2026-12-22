@@ -146,6 +146,9 @@ export const NEW_FEATURES: Record<string, string> = {
   'fitur/uang-driver': '2026-12-11', // tab Uang Driver di Setoran, tahap 1 baca-saja
   'fitur/salin-harga-ke-cabang': '2026-12-14', // Manajemen Harga: salin harga jual satu produk ke cabang lain (rilis 1.107.170)
   'fitur/po-internal-ikut-driver': '2026-12-14', // PO Internal truk: Dalam Pengiriman dari driver + tandai manual beralasan
+  'fitur/jasa-penitipan': '2026-12-22', // Data Produk: jenis Jasa Penitipan (tanggal diganti tanggal rilis produksi)
+  '/reports/hotel': '2026-12-22', // Laporan › Riwayat Hotel Kucing (tanggal diganti tanggal rilis produksi)
+  'fitur/hotel-kucing': '2026-12-22', // Grooming › tab Hotel (tanggal diganti tanggal rilis produksi)
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000

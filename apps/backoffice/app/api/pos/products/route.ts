@@ -3,6 +3,7 @@ import { cookies } from 'next/headers'
 import { verifyAccessTokenCached } from '@/lib/auth-cache'
 import { getPosBranchId } from '@/lib/pos-branch'
 import { ONGKIR_KIND } from '@/lib/ongkir'
+import { GROOMING_TAB_KINDS } from '@/lib/product-kind'
 import {
   db,
   products,
@@ -17,6 +18,7 @@ import {
   or,
   ne,
   inArray,
+  notInArray,
   sql,
   count,
 } from '@/lib/db'
@@ -57,7 +59,7 @@ export async function GET(req: NextRequest) {
 
   // `stockOnly=1` dipakai layar dokumen stok (PO Internal, transfer, koreksi nota) supaya produk
   // jasa tidak bisa dipilih. Tab Kasir tidak mengirimnya: ongkir tetap dijual dari sana (antar
-  // barang), tetapi jasa grooming tidak pernah tampil — hanya dijual lewat tab Grooming
+  // barang), tetapi jasa grooming & hotel tidak pernah tampil — hanya dijual lewat tab Grooming
   // (/api/pos/grooming/services), karena tiap barisnya wajib membawa data kucing & groomer.
   const stockOnly = searchParams.get('stockOnly') === '1'
   // `excludeOngkir=1` dipakai tab Kasir: ongkos kirim kini diisi di langkah Pengiriman (pilih pengantar
@@ -65,7 +67,7 @@ export async function GET(req: NextRequest) {
   const excludeOngkir = searchParams.get('excludeOngkir') === '1'
   const whereCondition = and(
     eq(products.isActive, true),
-    stockOnly ? eq(products.productKind, 'BARANG') : ne(products.productKind, 'JASA_GROOMING'),
+    stockOnly ? eq(products.productKind, 'BARANG') : notInArray(products.productKind, GROOMING_TAB_KINDS),
     excludeOngkir ? ne(products.productKind, ONGKIR_KIND) : undefined,
     searchWhere,
   )
