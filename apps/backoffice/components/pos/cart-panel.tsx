@@ -55,7 +55,9 @@ export default function CartPanel({ onCheckout, onOpenCustomerSearch, onHold, on
     ? items.find((i) => !isServiceLine(i) && i.productId === discountKey.productId && i.uomId === discountKey.uomId && i.priceTier === discountKey.priceTier)
     : undefined
   // Baris jasa dari tab Grooming ("Tambah belanja"): terkunci di sini, pelanggan = pemilik kucing.
+  const hasHotel = items.some((i) => i.hotel)
   const groomingCount = items.filter((i) => i.grooming).length
+  const serviceLabel = hasHotel ? 'hotel kucing' : 'grooming'
   const hasService = items.some(isServiceLine)
   const grandTotal = cartPromoGrandTotal(items, promoAwards)
   const isEmpty = items.length === 0
@@ -207,7 +209,7 @@ export default function CartPanel({ onCheckout, onOpenCustomerSearch, onHold, on
       {hasService && (
         <div className="px-4 py-2 bg-sky-50 dark:bg-sky-950/40 border-b border-sky-200 dark:border-sky-900 flex items-center justify-between gap-2">
           <span className="text-xs text-sky-900 dark:text-sky-100 leading-snug">
-            Nota ini berisi grooming{groomingCount > 0 ? ` (${groomingCount} kucing)` : ''}. Pelanggan = pemilik kucing.
+            Nota ini berisi {serviceLabel}{!hasHotel && groomingCount > 0 ? ` (${groomingCount} kucing)` : ''}. Pelanggan = pemilik kucing.
             Tambahkan barang belanjaannya, lalu Bayar.
           </span>
           <button
@@ -215,7 +217,7 @@ export default function CartPanel({ onCheckout, onOpenCustomerSearch, onHold, on
             onClick={() => setReleaseOpen(true)}
             className="text-xs font-medium text-sky-800 dark:text-sky-200 hover:underline flex-shrink-0"
           >
-            Lepas grooming
+            Lepas {serviceLabel}
           </button>
         </div>
       )}
@@ -246,7 +248,7 @@ export default function CartPanel({ onCheckout, onOpenCustomerSearch, onHold, on
                     {item.productName}
                   </span>
                   <span className="text-xs text-muted-foreground">
-                    {item.grooming ? 'Jasa grooming' : 'Delivery antar-jemput'} · {item.qty} × {formatRupiah(item.unitPrice)} · {item.priceTier}
+                    {item.hotel ? 'Hotel kucing' : item.grooming ? 'Jasa grooming' : 'Delivery antar-jemput'} · {item.qty} × {formatRupiah(item.unitPrice)} · {item.priceTier}
                   </span>
                   {award ? (
                     <span className="block text-xs font-medium text-green-600">
@@ -477,12 +479,12 @@ export default function CartPanel({ onCheckout, onOpenCustomerSearch, onHold, on
 
       {releaseOpen && (
         <RequiredChoiceDialog
-          title="Lepas grooming dari keranjang?"
+          title={`Lepas ${serviceLabel} dari keranjang?`}
           tone="warning"
           actions={[
             { label: 'Tidak, biarkan', variant: 'secondary', onClick: () => setReleaseOpen(false) },
             {
-              label: 'Ya, lepas grooming',
+              label: `Ya, lepas ${serviceLabel}`,
               variant: 'destructive',
               onClick: () => {
                 removeServiceLines()
@@ -492,10 +494,14 @@ export default function CartPanel({ onCheckout, onOpenCustomerSearch, onHold, on
           ]}
         >
           <p>
-            Semua baris grooming{items.some((i) => i.delivery) ? ' dan ongkos kirim delivery-nya' : ''} keluar dari keranjang ini.
+            Semua baris {hasHotel ? 'hotel dan grooming-nya' : 'grooming'}{items.some((i) => i.delivery) ? ' dan ongkos kirim delivery-nya' : ''} keluar dari keranjang ini.
             Barang belanjaan tetap ada.
           </p>
-          <p>Belum ada nota yang tersimpan. Data kucingnya diisi ulang dari tab Grooming.</p>
+          <p>
+            Belum ada nota yang tersimpan. {hasHotel
+              ? 'Kucingnya tetap tercatat di Grooming › Hotel; tekan Keluar & Bayar lagi di sana.'
+              : 'Data kucingnya diisi ulang dari tab Grooming.'}
+          </p>
         </RequiredChoiceDialog>
       )}
     </div>

@@ -28,6 +28,7 @@ interface CheckoutItem {
   promo?: { promoId: number; amount: number; gift?: boolean }
   grooming?: CartItem['grooming']
   delivery?: CartItem['delivery']
+  hotel?: CartItem['hotel']
 }
 
 export function toCheckoutItems(items: CartItem[], awards: (PromoLineResult | null)[] = []): CheckoutItem[] {
@@ -68,6 +69,7 @@ export function toCheckoutItems(items: CartItem[], awards: (PromoLineResult | nu
     else if (item.manualDiscount) line.manualDiscount = toManualDiscountInput(item.manualDiscount, Number(item.discountAmount))
     if (item.grooming) line.grooming = item.grooming
     if (item.delivery) line.delivery = item.delivery
+    if (item.hotel) line.hotel = item.hotel
     return line
   })
 }

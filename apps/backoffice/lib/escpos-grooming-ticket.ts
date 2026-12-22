@@ -55,7 +55,7 @@ function fmtDateTime(date: Date | string): string {
   return formatWIB(date, { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
 }
 
-function field(label: string, value: string): string[] {
+export function ticketField(label: string, value: string): string[] {
   const lines = wrap(value, COLUMNS - LABEL_WIDTH - 2)
   if (lines.length === 0) lines.push('-')
   return lines.map((line, i) => (i === 0 ? `${label.padEnd(LABEL_WIDTH)}: ${line}` : `${' '.repeat(LABEL_WIDTH + 2)}${line}`))
@@ -65,22 +65,22 @@ function field(label: string, value: string): string[] {
 export function groomingTicketLines(data: GroomingTicketData, copy: GroomingTicketCopy): string[] {
   const pet = `${data.petName} (${data.petSpecies}, ${data.petColor}, ${data.petAge})`
   const lines: string[] = [
-    ...field('No', data.ticketNumber),
-    ...field('Masuk', fmtDateTime(data.receivedAt)),
-    ...field('Kucing', pet),
-    ...field('Jasa', data.serviceName),
+    ...ticketField('No', data.ticketNumber),
+    ...ticketField('Masuk', fmtDateTime(data.receivedAt)),
+    ...ticketField('Kucing', pet),
+    ...ticketField('Jasa', data.serviceName),
   ]
   if (copy === 'KONSUMEN') {
-    lines.push(...field('Pemilik', data.ownerPhone ? `${data.ownerName} ${data.ownerPhone}` : data.ownerName))
-    lines.push(...field('Status', data.held ? 'BELUM ADA NOTA - nota menyusul' : data.isPaid ? 'LUNAS' : 'BELUM BAYAR - bayar saat ambil'))
+    lines.push(...ticketField('Pemilik', data.ownerPhone ? `${data.ownerName} ${data.ownerPhone}` : data.ownerName))
+    lines.push(...ticketField('Status', data.held ? 'BELUM ADA NOTA - nota menyusul' : data.isPaid ? 'LUNAS' : 'BELUM BAYAR - bayar saat ambil'))
   } else {
-    lines.push(...field('Groomer', data.groomerName))
-    lines.push(...field('Pemilik', data.ownerName))
-    lines.push(...field('Kondisi', data.condition))
+    lines.push(...ticketField('Groomer', data.groomerName))
+    lines.push(...ticketField('Pemilik', data.ownerName))
+    lines.push(...ticketField('Kondisi', data.condition))
   }
   if (data.delivery) {
-    lines.push(...field('Delivery', 'antar-jemput'))
-    lines.push(...field('Alamat', data.delivery.address))
+    lines.push(...ticketField('Delivery', 'antar-jemput'))
+    lines.push(...ticketField('Alamat', data.delivery.address))
   }
   return lines.map(toPrintableAscii)
 }

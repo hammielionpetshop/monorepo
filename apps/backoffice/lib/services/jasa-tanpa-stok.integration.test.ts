@@ -211,6 +211,12 @@ describe('Jasa tidak memotong stok (DB lokal)', () => {
     expect(await stockState(jasa)).toEqual(NOL)
   })
 
+  it('jasa penitipan tanpa catatan menginap (tab Kasir) ditolak dan notanya batal', async () => {
+    const [hotel] = await db.insert(products).values({ name: `Hotel Uji ${run}`, baseUomId: pcs, productKind: 'JASA_PENITIPAN' }).returning()
+    await expect(sale([{ productId: hotel.id, qty: 3, unitPrice: 30000 }])).rejects.toMatchObject({ code: 'HOTEL_DATA_REQUIRED' })
+    expect(await stockState(hotel.id)).toEqual(NOL)
+  })
+
   it('jasa tidak bisa dijual lewat Bulk Sale — seluruh nota dibatalkan', async () => {
     const jasa = await newService('Grooming Bulk')
     const pakan = await newGoods('Pakan Bulk')
