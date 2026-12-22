@@ -3,7 +3,7 @@
 # Hotel Kucing (penitipan) — terima, menginap, keluar & bayar
 
 **Status:** disetujui owner 2026-12-22, termasuk usulan U1–U6. Tahap 1 (`feat/bo-jasa-penitipan`)
-dan Tahap 2 (`feat/bo-hotel-kucing`, bertumpuk di atas Tahap 1) selesai dibangun; diuji owner bersama.
+Tahap 2 (`feat/bo-hotel-kucing`), dan Tahap 3 (`feat/bo-laporan-hotel`) selesai dibangun, bertumpuk; ketiganya diuji owner bersama.
 Catatan bangun Tahap 2: migrasi `0100`; Panduan baru di tab Hotel (14 langkah); bila nota dibuat ulang, bonus
 groomer jatuh pada hari nota ulang dibuat.
 **Tanggal:** 2026-12-22
@@ -160,6 +160,17 @@ Akibat Tahap 1: HOTEL CAT tidak lagi bisa dijual lewat Bulk Sale (berlaku untuk 
 - `pnpm typecheck`, `pnpm migrations:check`, `pnpm changelog:check`.
 - Layar diuji owner di staging.
 
-## 11. Di luar lingkup
+## 11. Rancangan Tahap 3: Riwayat Hotel Kucing
+
+Back Office › Laporan › Riwayat Hotel Kucing (`/reports/hotel`), baca-saja, tanpa migrasi. Izin `grooming.report.view`
+(Owner/GM/Manager), dibatasi cabang akun.
+
+- **Pendapatan Hotel**: catatan `SELESAI` dan `DIRETUR` menurut tanggal nota. Pendapatan = baris hotel sesudah diskon (`netLineAmount`) − uang retur yang masih berlaku. Retur mengurangi tanggal nota asalnya, sama dengan Riwayat Grooming. Kucing yang diretur penuh tidak dihitung ekornya. Ada jumlah per cabang dan per jasa.
+- **Sedang Menginap**: `MENGINAP` dan `PERLU_NOTA` saat ini, tanpa saringan tanggal.
+- **Dibatalkan**: menurut tanggal batal, dengan alasannya.
+- Grooming selama menginap hanya disebut namanya; uang dan bonusnya tetap di Riwayat Grooming & Bonus.
+- Panduan baru 9 langkah; langkah terakhir Panduan tab Hotel ditambah kaitan ke halaman ini.
+
+## 12. Di luar lingkup
 
 Pesan tempat sebelum datang, DP, nomor/kapasitas kandang, pesan otomatis ke pemilik, alur antar-jemput hotel, dan pembersihan utang stok lama.

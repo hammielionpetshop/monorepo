@@ -181,6 +181,7 @@ const STEPS: GuideStep[] = [
         <p><strong>Riwayat</strong> berisi kucing yang sudah keluar atau dibatalkan, menurut tanggal masuk. Bisa juga dicari dengan nomor nota.</p>
         <ul className="ml-5 list-disc">
           <li>Notanya ada di Riwayat Transaksi seperti nota lain.</li>
+          <li>Owner, GM, dan Manager melihat pendapatannya di <Menu>Back Office › Laporan › Riwayat Hotel Kucing</Menu>, menurut tanggal nota.</li>
           <li>Hotel adalah jasa: stok tidak berkurang dan tidak ada bonus. Grooming-nya tetap dapat bonus.</li>
           <li>Kucing yang menginap tidak menahan tutup shift.</li>
         </ul>
