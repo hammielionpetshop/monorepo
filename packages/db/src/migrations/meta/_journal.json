@@ -694,6 +694,13 @@
       "when": 1797500007000,
       "tag": "0098_driver_store_deposits",
       "breakpoints": true
+    },
+    {
+      "idx": 99,
+      "version": "7",
+      "when": 1797500008000,
+      "tag": "0099_product_kind_boarding",
+      "breakpoints": true
     }
   ]
 }
