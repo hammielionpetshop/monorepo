@@ -38,6 +38,7 @@ pengambil = sudah dipetakan, belum dikerjakan.
 
 | Branch | Siapa | Domain | Path utama | Mulai |
 |---|---|---|---|---|
+| feat/bo-mutasi-stok-jelas | Claude (owner) | Backoffice: timeline Mutasi Stok menampilkan pihak & pengaju retur dengan bahasa awam (tanpa migrasi) | `apps/backoffice/app/(dashboard)/reports/stock-overview/_components/`, `apps/backoffice/lib/services/{stock-ledger,stock-mutation-summary}*.ts` | 2026-12-23 |
 
 
 Cegah pelunasan dobel uang driver Tahap 1 (`feat/bo-kunci-piutang-driver`: tanya + tandai saat pelunasan, uang yang sama/lain, catatan driver salah, uang untuk nota lama; migrasi petshop `0097` + logistics `0037`) terintegrasi ke staging (2026-12-16), menunggu uji owner; klaim dan kunci `petshop` + `logistics` dilepas.
