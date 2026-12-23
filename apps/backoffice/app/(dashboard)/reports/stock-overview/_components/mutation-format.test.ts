@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 vi.mock('@/lib/db', () => ({ db: {}, sql: () => ({}) }))
 
 import { STOCK_LEDGER_MOVEMENT_TYPES } from '@/lib/services/stock-ledger'
-import { MUTATION_STEPS, eventNote, eventPeople, eventTitle, formatBase, formatPack, inOutTotals, mutationSteps, unitLegend } from './mutation-format'
+import { MUTATION_STEPS, batchOrigin, eventNote, eventPeople, eventTitle, formatBase, formatPack, inOutTotals, mutationSteps, stockGapNote, unitLegend } from './mutation-format'
 
 const units = [{ uomId: 17, code: 'SAK', ratio: 25 }, { uomId: 15, code: 'PCS', ratio: 1 }]
 const pcsOnly = [{ uomId: 15, code: 'PCS', ratio: 1 }]
@@ -65,5 +65,21 @@ describe('kalimat kejadian', () => {
     expect(eventNote({ movementType: 'OPNAME', notes: 'nota belum dicatat', voided: false, opname }, units)).toBe('Catatan −1 sak, hasil hitung 1 sak. Alasan: nota belum dicatat')
     expect(eventNote({ movementType: 'SALE_OUT', notes: null, voided: true, opname: null }, units)).toBe('Nota ini kemudian dibatalkan')
     expect(eventNote({ movementType: 'TRANSFER_OUT', notes: 'Bulk Sale PO Internal', voided: false, opname: null }, units)).toBe('Pesanan dari toko')
+  })
+})
+
+describe('stok per cabang', () => {
+  it('selisih lama, selisih lain, dan stok minus dibedakan', () => {
+    const base = { totalQty: '94', activeShortfallQty: '0', writtenOffQty: '1' }
+    expect(stockGapNote({ ...base, systemQty: 93 }, units)).toBe('Ada 1 pcs selisih lama. Hitung ulang barangnya supaya cocok.')
+    expect(stockGapNote({ ...base, systemQty: 119, writtenOffQty: '0' }, units)).toBe('Sisa ini berbeda 1 sak dari rincian barang masuk. Hitung ulang barangnya supaya cocok.')
+    expect(stockGapNote({ ...base, systemQty: 94, writtenOffQty: '0' }, units)).toBeNull()
+    expect(stockGapNote({ totalQty: '0', activeShortfallQty: '25', writtenOffQty: '0', systemQty: -25 }, units)).toBeNull()
+  })
+
+  it('asal barang masuk', () => {
+    expect(batchOrigin({ poNumber: 'PO-1', sourceBranchName: null })).toBe('Pembelian PO-1')
+    expect(batchOrigin({ poNumber: null, sourceBranchName: 'Gudang' })).toBe('Kiriman dari Gudang')
+    expect(batchOrigin({ poNumber: null, sourceBranchName: null })).toBe('Stok masuk lain')
   })
 })

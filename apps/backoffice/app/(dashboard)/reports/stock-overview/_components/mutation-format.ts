@@ -1,6 +1,6 @@
 import { formatWIB } from '@petshop/shared'
 import { breakdownQty } from '@/lib/uom-breakdown'
-import type { StockMutationMovements, StockMutationTimelineEntry, StockUnit } from './types'
+import type { StockBranchBatch, StockBranchRow, StockMutationMovements, StockMutationTimelineEntry, StockUnit } from './types'
 
 export type MovementKey = keyof StockMutationMovements
 
@@ -169,4 +169,35 @@ export function formatShortDay(isoDate: string): string {
 /** "Sisa sekarang" hanya bila periodenya sampai hari ini; periode lampau menyebut tanggalnya. */
 export function closingLabel(endDate: string): string {
   return endDate >= todayWIB() ? 'Sisa sekarang' : `Sisa ${formatShortDay(endDate)}`
+}
+
+/** Tanggal 1 bulan ini s.d. hari ini (WIB). */
+export function monthToDateRange(): { startDate: string; endDate: string } {
+  const today = todayWIB()
+  return { startDate: `${today.slice(0, 8)}01`, endDate: today }
+}
+
+export function formatRupiah(value: string | number): string {
+  return `Rp${new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(Number(value))}`
+}
+
+export function batchOrigin({ poNumber, sourceBranchName }: Pick<StockBranchBatch, 'poNumber' | 'sourceBranchName'>): string {
+  if (poNumber) return `Pembelian ${poNumber}`
+  return sourceBranchName ? `Kiriman dari ${sourceBranchName}` : 'Stok masuk lain'
+}
+
+type GapBranch = Pick<StockBranchRow, 'systemQty' | 'totalQty' | 'activeShortfallQty' | 'writtenOffQty'>
+
+/**
+ * Catatan bila stok sistem berbeda dari jumlah barang masuk yang tersisa. Stok minus sudah
+ * dijelaskan peringatan merah, jadi tidak diberi catatan lagi.
+ */
+export function stockGapNote({ systemQty, totalQty, activeShortfallQty, writtenOffQty }: GapBranch, units: StockUnit[]): string | null {
+  const gap = Number(totalQty) - systemQty
+  if (gap === 0 || systemQty < 0) return null
+  const amount = formatPack(Math.abs(gap), units)
+  if (Number(activeShortfallQty) === 0 && Number(writtenOffQty) === gap) {
+    return `Ada ${amount} selisih lama. Hitung ulang barangnya supaya cocok.`
+  }
+  return `Sisa ini berbeda ${amount} dari rincian barang masuk. Hitung ulang barangnya supaya cocok.`
 }
