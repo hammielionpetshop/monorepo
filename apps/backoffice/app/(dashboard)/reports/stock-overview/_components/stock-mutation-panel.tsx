@@ -3,13 +3,9 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import type { StockMutationBranchSummary, StockMutationSummary, StockUnit } from './types'
-import { balanceTone, closingLabel, formatBase, formatPack, formatShortDay, inOutTotals, qtyTone, todayWIB, unitLegend } from './mutation-format'
+import { balanceTone, closingLabel, formatBase, formatPack, formatShortDay, inOutTotals, monthToDateRange, qtyTone, unitLegend } from './mutation-format'
+import NegativeStockBanner from './negative-stock-banner'
 import StockMutationTimelineDialog, { type TimelineTarget } from './stock-mutation-timeline-dialog'
-
-function defaultRange(): { startDate: string; endDate: string } {
-  const today = todayWIB()
-  return { startDate: `${today.slice(0, 8)}01`, endDate: today }
-}
 
 function QtyCell({ qty, units, tone, signed = false }: { qty: number; units: StockUnit[]; tone: string; signed?: boolean }) {
   const base = qty === 0 ? null : formatBase(qty, units)
@@ -31,7 +27,7 @@ function HeaderCell({ label, hint, left = false }: { label: string; hint: string
 }
 
 export default function StockMutationPanel({ productId, productName }: { productId: number; productName: string }) {
-  const [range, setRange] = useState(defaultRange)
+  const [range, setRange] = useState(monthToDateRange)
   const [data, setData] = useState<StockMutationSummary | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -54,7 +50,7 @@ export default function StockMutationPanel({ productId, productName }: { product
   }, [productId])
 
   useEffect(() => {
-    const initial = defaultRange()
+    const initial = monthToDateRange()
     load(initial.startDate, initial.endDate)
   }, [load])
 
@@ -111,22 +107,7 @@ export default function StockMutationPanel({ productId, productName }: { product
       {error && <div className="text-sm text-destructive">{error}</div>}
 
       {data && negatives.map((b) => (
-        <div
-          key={b.branchId}
-          className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900 dark:border-red-900 dark:bg-red-950/60 dark:text-red-100"
-        >
-          <span>
-            <strong>Stok {b.branchName} {formatPack(b.closingQty, units)}.</strong> Barang yang keluar lebih banyak dari
-            stok yang tercatat.
-          </span>
-          <button
-            type="button"
-            onClick={() => openTimeline(b)}
-            className="rounded-md bg-red-700 px-3 py-1.5 font-medium text-white hover:bg-red-800"
-          >
-            Lihat penyebabnya
-          </button>
-        </div>
+        <NegativeStockBanner key={b.branchId} branchName={b.branchName} qty={b.closingQty} units={units} onOpen={() => openTimeline(b)} />
       ))}
 
       {data && (
