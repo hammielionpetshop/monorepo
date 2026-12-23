@@ -109,7 +109,7 @@ describe('resolveTimelineLink', () => {
 
 describe('resolveCounterparty', () => {
   it('penjualan, void, koreksi, dan retur memakai nama pelanggan nota', () => {
-    for (const id of ['SALE_1', 'SALEVOID_1', 'TRXEDIT_1', 'RET_1']) {
+    for (const id of ['SALE_1', 'SALEVOID_1', 'TRXEDIT_1', 'RET_1', 'RETC_1']) {
       expect(resolveCounterparty(id, 'Milan Ps')).toBe('Milan Ps')
     }
   })
@@ -123,6 +123,12 @@ describe('resolveCounterparty', () => {
     expect(resolveCounterparty('PO_1', 'PT Supplier')).toBe('PT Supplier')
     expect(resolveCounterparty('IBTOUT_1', 'Toko Pusat')).toBe('Toko Pusat')
     expect(resolveCounterparty('IBTIN_1', null)).toBeNull()
+  })
+
+  it('Retur Internal dan Retur Supplier menampilkan cabang / supplier lawannya', () => {
+    for (const id of ['IRO_1', 'IRI_1', 'IRCI_1', 'IRCO_1', 'SRT_1', 'SRC_1']) {
+      expect(resolveCounterparty(id, 'Toko Markas')).toBe('Toko Markas')
+    }
   })
 
   it('mutasi internal tanpa pihak lawan', () => {

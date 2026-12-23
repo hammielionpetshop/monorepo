@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requirePermission } from '@/lib/authz'
-import { getStockOverviewDetail } from '@/lib/services/report-service'
+import { getStockBranchOverview } from '@/lib/services/stock-branch-overview'
 
 export const dynamic = 'force-dynamic'
 
@@ -18,7 +18,7 @@ export async function GET(
 
   try {
     const scopeBranchId = gate.branchScope === 'ALL' ? null : gate.branchId
-    const detail = await getStockOverviewDetail(Number(productId), scopeBranchId)
+    const detail = await getStockBranchOverview(Number(productId), scopeBranchId)
 
     if (!detail) {
       return NextResponse.json({ error: 'Produk tidak ditemukan' }, { status: 404 })

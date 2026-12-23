@@ -1,6 +1,7 @@
 import { db, sql } from '@/lib/db'
 import {
   counterpartyNameSql,
+  requesterNameSql,
   resolveCounterparty,
   resolveLedgerLink,
   stockLedgerUnion,
@@ -20,9 +21,17 @@ export interface StockMutationBranchSummary {
   movements: StockMutationMovements
 }
 
+/** Satuan produk (termasuk satuan dasar, rasio 1), terbesar dulu — dipakai menulis "1 sak 5 pcs". */
+export interface StockUnit {
+  uomId: number
+  code: string
+  ratio: number
+}
+
 export interface StockMutationSummary {
   productId: number
   baseUomCode: string | null
+  units: StockUnit[]
   startDate: string
   endDate: string
   branches: StockMutationBranchSummary[]
@@ -118,7 +127,7 @@ export async function getStockMutationSummary(params: {
   const { productId, startDate, endDate, branchId } = params
 
   const [product] = (await db.execute(sql`
-    SELECT p.id, u.code AS base_uom_code
+    SELECT p.id, p.base_uom_id, u.code AS base_uom_code
     FROM petshop.products p
     LEFT JOIN petshop.units_of_measure u ON u.id = p.base_uom_id
     WHERE p.id = ${productId}
@@ -130,7 +139,7 @@ export async function getStockMutationSummary(params: {
 
   // qty_change dalam satuan baris (uom_id) → dikali rasio ke satuan dasar.
   // product_stocks sudah satuan dasar, jadi tidak dikonversi.
-  const [movementRows, stockRows, branchRows] = await Promise.all([
+  const [movementRows, stockRows, branchRows, unitRows] = await Promise.all([
     db.execute(sql`
       WITH sm AS (${stockLedgerUnion}),
       mv AS (
@@ -160,6 +169,13 @@ export async function getStockMutationSummary(params: {
       GROUP BY ps.branch_id
     `) as Promise<Record<string, unknown>[]>,
     db.execute(sql`SELECT id, name FROM petshop.branches`) as Promise<Record<string, unknown>[]>,
+    db.execute(sql`
+      SELECT c.uom_id, u.code, c.ratio
+      FROM petshop.product_uom_conversions c
+      JOIN petshop.units_of_measure u ON u.id = c.uom_id
+      WHERE c.product_id = ${productId} AND c.ratio > 1 AND c.uom_id <> ${product.base_uom_id}
+      ORDER BY c.ratio DESC
+    `) as Promise<Record<string, unknown>[]>,
   ])
 
   const summary = summarizeStockMutations(
@@ -176,6 +192,10 @@ export async function getStockMutationSummary(params: {
   return {
     productId,
     baseUomCode: product.base_uom_code != null ? String(product.base_uom_code) : null,
+    units: [
+      ...unitRows.map((u) => ({ uomId: Number(u.uom_id), code: String(u.code), ratio: Number(u.ratio) })),
+      { uomId: Number(product.base_uom_id), code: String(product.base_uom_code ?? 'unit'), ratio: 1 },
+    ],
     startDate,
     endDate,
     ...summary,
@@ -194,6 +214,8 @@ export interface StockMutationTimelineEntry {
   referenceNumber: string
   link: { kind: StockMutationLinkKind; id: string; number: string } | null
   counterparty: string | null
+  /** Pengaju Retur Internal / Retur Supplier; null untuk jenis lain. */
+  requesterName: string | null
   actorName: string
   notes: string | null
   qtyBase: number
@@ -201,6 +223,10 @@ export interface StockMutationTimelineEntry {
   uomCode: string
   isBaseUom: boolean
   balance: number
+  /** Nota penjualan yang kemudian dibatalkan. */
+  voided: boolean
+  /** Angka hitungan yang dipakai opname, dalam satuan dasar; null untuk jenis lain. */
+  opname: { systemQty: number; physicalQty: number; countedBy: string | null } | null
 }
 
 export interface StockMutationDailyEntry {
@@ -219,8 +245,10 @@ interface TimelineHeader {
   branchName: string
   startDate: string
   endDate: string
+  units: StockUnit[]
   openingQty: number
   closingQty: number
+  movements: StockMutationMovements
 }
 
 export type StockMutationTimeline =
@@ -237,9 +265,11 @@ export async function getStockMutationTimeline(params: {
   endDate: string
   mode: 'transaction' | 'daily'
   types?: StockLedgerMovementType[]
+  /** Hanya barang masuk / keluar; kosong = semua. */
+  direction?: 'in' | 'out'
   cursor?: number | null
 }): Promise<StockMutationTimeline | null> {
-  const { productId, branchId, startDate, endDate, mode, types, cursor } = params
+  const { productId, branchId, startDate, endDate, mode, types, direction, cursor } = params
 
   const summary = await getStockMutationSummary({ productId, startDate, endDate, branchId })
   if (!summary) return null
@@ -260,8 +290,10 @@ export async function getStockMutationTimeline(params: {
     branchName: String(info.branch_name),
     startDate,
     endDate,
+    units: summary.units,
     openingQty: branch?.openingQty ?? 0,
     closingQty: branch?.closingQty ?? 0,
+    movements: branch?.movements ?? {},
   }
 
   // Saldo dihitung atas SEMUA mutasi periode (sebelum filter jenis & halaman), jadi saldo
@@ -285,6 +317,9 @@ export async function getStockMutationTimeline(params: {
   const typeFilter = types && types.length > 0
     ? sql`movement_type IN (${sql.join(types.map((t) => sql`${t}`), sql`, `)})`
     : sql`TRUE`
+
+  const directionFilter =
+    direction === 'in' ? sql`qty_base > 0` : direction === 'out' ? sql`qty_base < 0` : sql`TRUE`
 
   if (mode === 'daily') {
     const rows = (await db.execute(sql`
@@ -331,7 +366,7 @@ export async function getStockMutationTimeline(params: {
         ${header.openingQty} + SUM(qty_base) OVER (ORDER BY created_at, id ROWS UNBOUNDED PRECEDING) AS balance
       FROM mv
     ),
-    filtered AS (SELECT * FROM bal WHERE ${typeFilter})
+    filtered AS (SELECT * FROM bal WHERE ${typeFilter} AND ${directionFilter})
     SELECT
       f.seq::int, f.id, f.movement_type, f.reference_number, f.reference_id, f.notes,
       to_char(f.wib, 'YYYY-MM-DD"T"HH24:MI:SS"+07:00"') AS created_at,
@@ -340,12 +375,24 @@ export async function getStockMutationTimeline(params: {
       u.code AS uom_code,
       COALESCE(usr.name, 'Sistem') AS actor_name,
       ${counterpartyNameSql(sql`f`)} AS counterparty_name,
+      ${requesterNameSql(sql`f`)} AS requester_name,
+      (f.id LIKE 'SALE\\_%' AND EXISTS (SELECT 1 FROM petshop.transactions vt
+        WHERE vt.id::text = f.reference_id AND vt.status = 'VOIDED')) AS voided,
+      op.system_qty::float8 AS opname_system, op.physical_qty::float8 AS opname_physical, op.counted_by AS opname_counted_by,
       (SELECT COUNT(*) FROM filtered)::int AS total
     FROM filtered f
     JOIN petshop.units_of_measure u ON u.id = f.uom_id
     LEFT JOIN petshop.users usr ON usr.id = f.actor_id
-    WHERE f.seq > ${cursor ?? 0}
-    ORDER BY f.seq
+    LEFT JOIN LATERAL (
+      SELECT
+        CASE WHEN soi.is_recounted THEN soi.recount_system_qty ELSE soi.system_qty END * f.qty_base / NULLIF(f.qty_change, 0) AS system_qty,
+        CASE WHEN soi.is_recounted THEN soi.recount_physical_qty ELSE soi.physical_qty END * f.qty_base / NULLIF(f.qty_change, 0) AS physical_qty,
+        CASE WHEN soi.is_recounted THEN soi.recounted_by_name ELSE soi.counted_by_name END AS counted_by
+      FROM petshop.stock_opname_items soi
+      WHERE f.movement_type = 'OPNAME' AND 'SO_' || soi.id::text = f.id
+    ) op ON TRUE
+    WHERE ${cursor != null ? sql`f.seq < ${cursor}` : sql`TRUE`}
+    ORDER BY f.seq DESC
     LIMIT ${TIMELINE_PAGE_SIZE + 1}
   `)) as Record<string, unknown>[]
 
@@ -365,6 +412,7 @@ export async function getStockMutationTimeline(params: {
         referenceNumber,
         link: resolveLedgerLink(String(r.id), r.reference_id != null ? String(r.reference_id) : null, referenceNumber),
         counterparty: resolveCounterparty(String(r.id), r.counterparty_name != null ? String(r.counterparty_name) : null),
+        requesterName: r.requester_name != null ? String(r.requester_name) : null,
         actorName: String(r.actor_name),
         notes: r.notes != null ? String(r.notes) : null,
         qtyBase: Number(r.qty_base),
@@ -372,6 +420,15 @@ export async function getStockMutationTimeline(params: {
         uomCode: String(r.uom_code),
         isBaseUom: Boolean(r.is_base_uom),
         balance: Number(r.balance),
+        voided: Boolean(r.voided),
+        opname:
+          r.opname_system != null && r.opname_physical != null
+            ? {
+                systemQty: Number(r.opname_system),
+                physicalQty: Number(r.opname_physical),
+                countedBy: r.opname_counted_by != null ? String(r.opname_counted_by) : null,
+              }
+            : null,
       }
     }),
   }

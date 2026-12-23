@@ -2,72 +2,32 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { Loader2 } from 'lucide-react'
-import type { StockMutationMovements, StockMutationSummary } from './types'
-import { MOVEMENT_LABEL, MUTATION_CATEGORIES, formatQty, qtyTone, type MovementKey } from './mutation-format'
+import type { StockMutationBranchSummary, StockMutationSummary, StockUnit } from './types'
+import { balanceTone, closingLabel, formatBase, formatPack, formatShortDay, inOutTotals, monthToDateRange, qtyTone, unitLegend } from './mutation-format'
+import NegativeStockBanner from './negative-stock-banner'
 import StockMutationTimelineDialog, { type TimelineTarget } from './stock-mutation-timeline-dialog'
 
-const WIB_ISO_DATE = new Intl.DateTimeFormat('en-CA', {
-  timeZone: 'Asia/Jakarta',
-  year: 'numeric',
-  month: '2-digit',
-  day: '2-digit',
-})
-
-function defaultRange(): { startDate: string; endDate: string } {
-  const today = WIB_ISO_DATE.format(new Date())
-  return { startDate: `${today.slice(0, 8)}01`, endDate: today }
-}
-
-function columnTotal(movements: StockMutationMovements, types: MovementKey[]): number {
-  return types.reduce((acc, t) => acc + (movements[t] ?? 0), 0)
-}
-
-function columnTitle(movements: StockMutationMovements, types: MovementKey[], hint?: string): string | undefined {
-  const parts = types
-    .filter((t) => (movements[t] ?? 0) !== 0)
-    .map((t) => `${MOVEMENT_LABEL[t]}: ${formatQty(movements[t]!, true)}`)
-  if (parts.length <= 1) return hint
-  return [hint, ...parts].filter(Boolean).join('\n')
-}
-
-function MovementCells({
-  movements,
-  onOpen,
-}: {
-  movements: StockMutationMovements
-  onOpen?: (category: string) => void
-}) {
+function QtyCell({ qty, units, tone, signed = false }: { qty: number; units: StockUnit[]; tone: string; signed?: boolean }) {
+  const base = qty === 0 ? null : formatBase(qty, units)
   return (
-    <>
-      {MUTATION_CATEGORIES.map((col) => {
-        const value = columnTotal(movements, col.types)
-        const clickable = onOpen != null && col.types.some((t) => (movements[t] ?? 0) !== 0)
-        return (
-          <td
-            key={col.label}
-            title={columnTitle(movements, col.types, col.hint)}
-            className={`px-3 py-2 text-right tabular-nums ${qtyTone(value)}`}
-          >
-            {clickable ? (
-              <button
-                type="button"
-                onClick={() => onOpen(col.label)}
-                className="tabular-nums underline decoration-dotted underline-offset-2 hover:decoration-solid"
-              >
-                {formatQty(value, true)}
-              </button>
-            ) : (
-              formatQty(value, true)
-            )}
-          </td>
-        )
-      })}
-    </>
+    <td className="px-3 py-3 text-right align-top tabular-nums">
+      <span className={`font-semibold ${tone}`}>{formatPack(qty, units, signed)}</span>
+      {base && <span className="block text-xs text-muted-foreground">{base}</span>}
+    </td>
+  )
+}
+
+function HeaderCell({ label, hint, left = false }: { label: string; hint: string; left?: boolean }) {
+  return (
+    <th scope="col" className={`px-3 py-2 align-bottom font-semibold text-foreground ${left ? 'text-left' : 'text-right'}`}>
+      {label}
+      <span className="block text-xs font-normal text-muted-foreground">{hint}</span>
+    </th>
   )
 }
 
 export default function StockMutationPanel({ productId, productName }: { productId: number; productName: string }) {
-  const [range, setRange] = useState(defaultRange)
+  const [range, setRange] = useState(monthToDateRange)
   const [data, setData] = useState<StockMutationSummary | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -80,7 +40,7 @@ export default function StockMutationPanel({ productId, productName }: { product
       const qs = new URLSearchParams({ startDate, endDate })
       const res = await fetch(`/api/bo/reports/stock-overview/${productId}/mutations?${qs}`)
       const json = await res.json()
-      if (!res.ok) throw new Error(json.error ?? 'Gagal memuat ringkasan mutasi')
+      if (!res.ok) throw new Error(json.error ?? 'Gagal memuat ringkasan stok')
       setData(json)
     } catch (e: unknown) {
       setError((e as Error).message)
@@ -90,7 +50,7 @@ export default function StockMutationPanel({ productId, productName }: { product
   }, [productId])
 
   useEffect(() => {
-    const initial = defaultRange()
+    const initial = monthToDateRange()
     load(initial.startDate, initial.endDate)
   }, [load])
 
@@ -100,108 +60,102 @@ export default function StockMutationPanel({ productId, productName }: { product
     load(range.startDate, range.endDate)
   }
 
-  const uom = data?.baseUomCode ?? ''
-  const showCurrent = data?.branches.some((b) => b.closingQty !== b.currentQty) ?? false
+  const units = data?.units ?? []
+  const legend = unitLegend(units)
+  const openTimeline = (b: StockMutationBranchSummary) => setTimeline({ branchId: b.branchId, branchName: b.branchName })
+  const negatives = data?.branches.filter((b) => b.closingQty < 0) ?? []
+  const totals = (data?.branches ?? []).reduce(
+    (sum, b) => {
+      const t = inOutTotals(b.movements)
+      return { qtyIn: sum.qtyIn + t.qtyIn, qtyOut: sum.qtyOut + t.qtyOut }
+    },
+    { qtyIn: 0, qtyOut: 0 },
+  )
 
   return (
     <div className="flex flex-col gap-3">
-      <form onSubmit={apply} className="flex flex-wrap items-end gap-2 text-xs">
+      <form onSubmit={apply} className="flex flex-wrap items-end gap-2 text-sm">
         <label className="flex flex-col gap-1">
-          <span className="font-bold uppercase tracking-widest text-muted-foreground">Dari</span>
+          <span className="text-muted-foreground">Dari tanggal</span>
           <input
             type="date"
+            required
             value={range.startDate}
             max={range.endDate}
             onChange={(e) => setRange((r) => ({ ...r, startDate: e.target.value }))}
-            className="rounded border border-border bg-background px-2 py-1"
+            className="rounded border border-border bg-background px-2 py-1.5"
           />
         </label>
         <label className="flex flex-col gap-1">
-          <span className="font-bold uppercase tracking-widest text-muted-foreground">Sampai</span>
+          <span className="text-muted-foreground">Sampai tanggal</span>
           <input
             type="date"
+            required
             value={range.endDate}
             min={range.startDate}
             onChange={(e) => setRange((r) => ({ ...r, endDate: e.target.value }))}
-            className="rounded border border-border bg-background px-2 py-1"
+            className="rounded border border-border bg-background px-2 py-1.5"
           />
         </label>
-        <button
-          type="submit"
-          disabled={loading}
-          className="rounded-md bg-primary px-3 py-1.5 text-primary-foreground disabled:opacity-50"
-        >
+        <button type="submit" disabled={loading} className="rounded-md bg-primary px-3 py-1.5 text-primary-foreground disabled:opacity-50">
           Terapkan
         </button>
-        {loading && <Loader2 className="mb-1.5 h-4 w-4 animate-spin text-muted-foreground" />}
+        {loading && <Loader2 className="mb-2 h-4 w-4 animate-spin text-muted-foreground" />}
+        {legend && <span className="mb-1.5 ml-auto text-muted-foreground">{legend}</span>}
       </form>
 
       {error && <div className="text-sm text-destructive">{error}</div>}
 
+      {data && negatives.map((b) => (
+        <NegativeStockBanner key={b.branchId} branchName={b.branchName} qty={b.closingQty} units={units} onOpen={() => openTimeline(b)} />
+      ))}
+
       {data && (
-        <div className="rounded-md border border-border bg-card overflow-x-auto">
-          <table className="w-full text-xs">
+        <div className="overflow-x-auto rounded-md border border-border bg-card">
+          <table className="w-full text-sm">
             <thead>
-              <tr className="bg-muted/20 text-muted-foreground">
-                <th className="text-left px-3 py-2 font-bold uppercase tracking-widest">Cabang</th>
-                <th className="text-right px-3 py-2 font-bold uppercase tracking-widest">Stok Awal</th>
-                {MUTATION_CATEGORIES.map((col) => (
-                  <th
-                    key={col.label}
-                    title={col.hint}
-                    className="text-right px-3 py-2 font-bold uppercase tracking-widest whitespace-nowrap"
-                  >
-                    {col.label}
-                  </th>
-                ))}
-                <th className="text-right px-3 py-2 font-bold uppercase tracking-widest">Stok Akhir</th>
+              <tr className="border-b border-border bg-muted/20">
+                <HeaderCell label="Cabang" hint="klik untuk rincian" left />
+                <HeaderCell label="Stok awal" hint={`sebelum ${formatShortDay(data.startDate)}`} />
+                <HeaderCell label="Masuk" hint="barang datang" />
+                <HeaderCell label="Keluar" hint="terjual, dikirim, dll." />
+                <HeaderCell label={closingLabel(data.endDate)} hint={formatShortDay(data.endDate)} />
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
               {data.branches.length === 0 && (
                 <tr>
-                  <td colSpan={MUTATION_CATEGORIES.length + 3} className="px-3 py-4 text-center text-muted-foreground">
-                    Belum ada stok maupun mutasi untuk produk ini.
+                  <td colSpan={5} className="px-3 py-4 text-center text-muted-foreground">
+                    Belum ada stok maupun riwayat untuk produk ini.
                   </td>
                 </tr>
               )}
-              {data.branches.map((b) => (
-                <tr key={b.branchId} className="hover:bg-muted/10">
-                  <td className="px-3 py-2 whitespace-nowrap">
-                    <button
-                      type="button"
-                      onClick={() => setTimeline({ branchId: b.branchId, branchName: b.branchName, categories: [] })}
-                      className="font-semibold text-primary hover:underline"
-                      title="Lihat timeline mutasi cabang ini"
-                    >
-                      {b.branchName}
-                    </button>
-                  </td>
-                  <td className="px-3 py-2 text-right tabular-nums text-card-foreground">{formatQty(b.openingQty)}</td>
-                  <MovementCells
-                    movements={b.movements}
-                    onOpen={(category) =>
-                      setTimeline({ branchId: b.branchId, branchName: b.branchName, categories: [category] })
-                    }
-                  />
-                  <td className="px-3 py-2 text-right tabular-nums font-bold text-card-foreground">
-                    {formatQty(b.closingQty)}
-                    {showCurrent && b.closingQty !== b.currentQty && (
-                      <span className="block text-[10px] font-normal text-muted-foreground">
-                        kini {formatQty(b.currentQty)}
-                      </span>
-                    )}
-                  </td>
-                </tr>
-              ))}
+              {data.branches.map((b) => {
+                const { qtyIn, qtyOut } = inOutTotals(b.movements)
+                return (
+                  <tr key={b.branchId} className="hover:bg-muted/10">
+                    <td className="px-3 py-2 align-top">
+                      <button type="button" onClick={() => openTimeline(b)} className="py-1 text-left font-semibold text-primary">
+                        {b.branchName}
+                        <span className="block text-xs font-medium underline underline-offset-2">Lihat riwayat</span>
+                      </button>
+                    </td>
+                    <QtyCell qty={b.openingQty} units={units} tone={balanceTone(b.openingQty)} />
+                    <QtyCell qty={qtyIn} units={units} tone={qtyTone(qtyIn)} signed />
+                    <QtyCell qty={qtyOut} units={units} tone={qtyTone(qtyOut)} signed />
+                    <QtyCell qty={b.closingQty} units={units} tone={`text-base font-bold ${balanceTone(b.closingQty)}`} />
+                  </tr>
+                )
+              })}
             </tbody>
             {data.branches.length > 1 && (
               <tfoot>
                 <tr className="border-t-2 border-border bg-muted/20 font-bold">
-                  <td className="px-3 py-2 text-card-foreground">Total</td>
-                  <td className="px-3 py-2 text-right tabular-nums text-card-foreground">{formatQty(data.total.openingQty)}</td>
-                  <MovementCells movements={data.total.movements} />
-                  <td className="px-3 py-2 text-right tabular-nums text-card-foreground">{formatQty(data.total.closingQty)}</td>
+                  <td className="px-3 py-3 align-top text-foreground">Semua cabang</td>
+                  <QtyCell qty={data.total.openingQty} units={units} tone={balanceTone(data.total.openingQty)} />
+                  <QtyCell qty={totals.qtyIn} units={units} tone={qtyTone(totals.qtyIn)} signed />
+                  <QtyCell qty={totals.qtyOut} units={units} tone={qtyTone(totals.qtyOut)} signed />
+                  <QtyCell qty={data.total.closingQty} units={units} tone={`text-base font-bold ${balanceTone(data.total.closingQty)}`} />
                 </tr>
               </tfoot>
             )}
@@ -210,10 +164,9 @@ export default function StockMutationPanel({ productId, productName }: { product
       )}
 
       {data && (
-        <p className="text-[11px] text-muted-foreground">
-          Semua angka dalam satuan dasar{uom && <> (<span className="font-semibold">{uom}</span>)</>}. Stok awal &amp; akhir
-          dihitung mundur dari stok sistem saat ini dikurangi mutasi tercatat, jadi perubahan stok yang tidak tercatat
-          di Mutasi Stok ikut terbawa ke stok awal. Klik nama cabang atau angka mutasi untuk melihat timeline-nya.
+        <p className="text-xs text-muted-foreground">
+          Cara membaca: stok awal + masuk − keluar = sisa. Semua angka menurut catatan sistem. Kiriman antar cabang ikut
+          dihitung sebagai keluar di cabang pengirim dan masuk di cabang penerima.
         </p>
       )}
       {timeline && data && (
