@@ -38,7 +38,6 @@ pengambil = sudah dipetakan, belum dikerjakan.
 
 | Branch | Siapa | Domain | Path utama | Mulai |
 |---|---|---|---|---|
-| feat/bo-mutasi-stok-jelas | Claude | Backoffice, laporan stok (lanjutan: Stok per Cabang) | `apps/backoffice/app/(dashboard)/reports/stock-overview/_components/`, `apps/backoffice/app/api/bo/reports/stock-overview/[productId]/route.ts`, `apps/backoffice/lib/services/stock-branch-overview*.ts`, `apps/backoffice/vitest.stock-integration.config.ts`; tanpa migrasi | 2026-12-23 |
 
 
 Cegah pelunasan dobel uang driver Tahap 1 (`feat/bo-kunci-piutang-driver`: tanya + tandai saat pelunasan, uang yang sama/lain, catatan driver salah, uang untuk nota lama; migrasi petshop `0097` + logistics `0037`) terintegrasi ke staging (2026-12-16), menunggu uji owner; klaim dan kunci `petshop` + `logistics` dilepas.
@@ -51,7 +50,7 @@ Deposit Pelanggan Tahap 4c (`feat/deposit-pelanggan-kembali`: tombol Kembalikan 
 
 ## Riwayat — bukan aturan development
 
-Riwayat stok mudah dibaca (`feat/bo-mutasi-stok-jelas`: stok awal/masuk/keluar/sisa dalam satuan besar, kejadian sebagai kalimat, pihak & pengaju retur; tanpa migrasi; juga menyentuh route timeline stock-overview dan `apps/backoffice/vitest.stock-integration.config.ts`) terintegrasi ke staging (2026-12-23), menunggu uji owner; klaimnya dilepas.
+Riwayat stok mudah dibaca (`feat/bo-mutasi-stok-jelas`: stok awal/masuk/keluar/sisa dalam satuan besar, kejadian sebagai kalimat, pihak & pengaju retur; tab Stok per Cabang; tanpa migrasi; juga menyentuh route timeline stock-overview dan `apps/backoffice/vitest.stock-integration.config.ts`) terintegrasi ke staging (2026-12-23), menunggu uji owner; klaimnya dilepas.
 
 Hotel Kucing Tahap 1–3 (`feat/bo-jasa-penitipan`, `feat/bo-hotel-kucing`, `feat/bo-laporan-hotel`: jenis Jasa Penitipan, tab Hotel kasir, Riwayat Hotel Kucing; migrasi petshop `0099` + `0100`) terintegrasi ke staging (2026-12-22), menunggu uji owner; klaim dan kunci `petshop` dilepas.
 
