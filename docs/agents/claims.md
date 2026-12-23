@@ -38,7 +38,6 @@ pengambil = sudah dipetakan, belum dikerjakan.
 
 | Branch | Siapa | Domain | Path utama | Mulai |
 |---|---|---|---|---|
-| feat/bo-mutasi-stok-jelas | Claude (owner) | Backoffice: timeline Mutasi Stok menampilkan pihak & pengaju retur dengan bahasa awam (tanpa migrasi) | `apps/backoffice/app/(dashboard)/reports/stock-overview/_components/`, `apps/backoffice/lib/services/{stock-ledger,stock-mutation-summary}*.ts` | 2026-12-23 |
 
 
 Cegah pelunasan dobel uang driver Tahap 1 (`feat/bo-kunci-piutang-driver`: tanya + tandai saat pelunasan, uang yang sama/lain, catatan driver salah, uang untuk nota lama; migrasi petshop `0097` + logistics `0037`) terintegrasi ke staging (2026-12-16), menunggu uji owner; klaim dan kunci `petshop` + `logistics` dilepas.
@@ -50,6 +49,8 @@ Deposit Pelanggan Tahap 4b (`feat/deposit-pelanggan-pakai`: deposit dipakai otom
 Deposit Pelanggan Tahap 4c (`feat/deposit-pelanggan-kembali`: tombol Kembalikan Deposit Owner/GM — tunai dari laci atau non-tunai, boleh sebagian, alasan wajib — dan Batalkan pengembalian; uang keluar ikut laci, verifikasi non-tunai, dashboard, Finance; migrasi petshop `0084`) terintegrasi ke staging (2026-12-05), menunggu uji owner; klaim dan kunci `petshop` dilepas. Rilis produksi bersama Tahap 2–4b (migrasi 0078–0084).
 
 ## Riwayat — bukan aturan development
+
+Timeline Mutasi Stok mudah dibaca (`feat/bo-mutasi-stok-jelas`: cabang, pengaju, penyetuju, dan alasan retur; penjelasan stok minus; tanpa migrasi) terintegrasi ke staging (2026-12-23), menunggu uji owner; klaimnya dilepas.
 
 Hotel Kucing Tahap 1–3 (`feat/bo-jasa-penitipan`, `feat/bo-hotel-kucing`, `feat/bo-laporan-hotel`: jenis Jasa Penitipan, tab Hotel kasir, Riwayat Hotel Kucing; migrasi petshop `0099` + `0100`) terintegrasi ke staging (2026-12-22), menunggu uji owner; klaim dan kunci `petshop` dilepas.
 
