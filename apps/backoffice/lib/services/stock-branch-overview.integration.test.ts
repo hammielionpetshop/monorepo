@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { beforeAll, expect, it } from 'vitest'
 import {
   db, branches, unitsOfMeasure, products, productUomConversions, productStocks, productStockBatches, stockShortfalls,
+  interBranchTransferItems, interBranchTransfers, purchaseOrders, roles, suppliers, users,
 } from '../db'
 import { getStockBranchOverview } from './stock-branch-overview'
 
@@ -44,4 +45,34 @@ it('memakai stok sistem per cabang, termasuk yang minus dan yang tanpa rincian b
 
 it('pengguna satu cabang hanya melihat cabangnya', async () => {
   expect((await getStockBranchOverview(productId, ids.Sisa))?.branches.map((b) => b.branchId)).toEqual([ids.Sisa])
+})
+
+it('barang masuk menyebut supplier pembelian atau cabang pengirimnya', async () => {
+  const uomId = (await db.insert(unitsOfMeasure).values({ code: `A${run}`, name: 'PCS asal', isBase: true }).returning())[0].id
+  const itemId = (await db.insert(products).values({ name: `Asal ${run}`, baseUomId: uomId, defaultCostPrice: 1000 }).returning())[0].id
+  const roleId = (await db.insert(roles).values({ name: `ASL${run}` }).returning())[0].id
+  const userId = (await db.insert(users).values({ name: `ASL${run}`, roleId, branchId: ids.Gudang }).returning())[0].id
+  const supplierId = (await db.insert(suppliers).values({ name: `Supplier ${run}` }).returning())[0].id
+  const purchaseOrderId = (await db.insert(purchaseOrders).values({
+    poNumber: `PO-ASL-${run}`, branchId: ids.Raja, supplierId, totalAmount: 0, createdById: userId,
+  }).returning())[0].id
+  const transferId = (await db.insert(interBranchTransfers).values({
+    ibtNumber: `IBT-ASL-${run}`, sourceBranchId: ids.Gudang, destinationBranchId: ids.Raja, requestedById: userId, status: 'RECEIVED',
+  }).returning())[0].id
+  const transferItemId = (await db.insert(interBranchTransferItems).values({
+    transferId, productId: itemId, uomId, qtyRequested: 5, costPriceAtTransfer: 1000,
+  }).returning())[0].id
+  const batch = { productId: itemId, branchId: ids.Raja, uomId, qtyReceived: 5, qtyRemaining: 5, costPrice: 1000 }
+  await db.insert(productStockBatches).values([
+    { ...batch, purchaseOrderId, receivedAt: new Date('2026-12-01') },
+    { ...batch, transferItemId, receivedAt: new Date('2026-12-02') },
+    { ...batch, receivedAt: new Date('2026-12-03') },
+  ])
+
+  const batches = (await getStockBranchOverview(itemId))?.branches[0].batches
+  expect(batches?.map((b) => [b.poNumber, b.supplierName, b.sourceBranchName])).toEqual([
+    [`PO-ASL-${run}`, `Supplier ${run}`, null],
+    [null, null, `Gudang ${run}`],
+    [null, null, null],
+  ])
 })

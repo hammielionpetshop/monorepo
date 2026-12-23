@@ -6,7 +6,7 @@ import { ChevronDown, ChevronRight, Loader2, Pencil } from 'lucide-react'
 import { digitsOnly, formatRupiahInput } from '@/lib/number-input'
 import type { StockBranchBatch, StockBranchOverview, StockBranchRow, StockUnit } from './types'
 import {
-  balanceTone, batchOrigin, formatBase, formatPack, formatRupiah, monthToDateRange, stockGapNote, unitLegend,
+  balanceTone, batchOrigin, formatBase, formatPack, formatRupiah, monthToDateRange, packCost, stockGapNote, unitLegend,
 } from './mutation-format'
 import NegativeStockBanner from './negative-stock-banner'
 import StockMutationTimelineDialog, { type TimelineTarget } from './stock-mutation-timeline-dialog'
@@ -21,6 +21,17 @@ function Qty({ qty, units, tone }: { qty: number; units: StockUnit[]; tone: stri
     <>
       <span className={tone}>{formatPack(qty, units)}</span>
       {base && <span className="block text-xs font-normal text-muted-foreground">{base}</span>}
+    </>
+  )
+}
+
+function Cost({ cost, units }: { cost: string; units: StockUnit[] }) {
+  const pack = packCost(cost, units)
+  if (!pack) return <>{formatRupiah(cost)}</>
+  return (
+    <>
+      <span className="font-semibold">{formatRupiah(pack.value)} / {pack.code}</span>
+      <span className="block text-xs text-muted-foreground">{formatRupiah(cost)} / {units[units.length - 1].code.toLowerCase()}</span>
     </>
   )
 }
@@ -168,6 +179,8 @@ function BatchList({ branch, units, canCorrectBatch, onSaved }: {
   }
 
   const hasExpiry = branch.batches.some((b) => b.expiryDate)
+  const baseCode = units[units.length - 1].code.toLowerCase()
+  const editedPack = editing?.costPrice ? packCost(editing.costPrice, units) : null
   const columnCount = 6 + (hasExpiry ? 1 : 0) + (canCorrectBatch ? 1 : 0)
   const batchQty = Number(branch.totalQty)
   const gap = batchQty - branch.systemQty
@@ -209,7 +222,7 @@ function BatchList({ branch, units, canCorrectBatch, onSaved }: {
             <th scope="col" className="px-2 py-2 text-left font-semibold">Asal barang</th>
             <th scope="col" className="px-2 py-2 text-right font-semibold">Jumlah datang</th>
             <th scope="col" className="px-2 py-2 text-right font-semibold">Masih sisa</th>
-            <th scope="col" className="px-2 py-2 text-right font-semibold">Modal per {units[units.length - 1].code.toLowerCase()}</th>
+            <th scope="col" className="px-2 py-2 text-right font-semibold">{units.length > 1 ? 'Modal' : `Modal per ${baseCode}`}</th>
             <th scope="col" className="px-2 py-2 text-right font-semibold">Nilai modal</th>
             {hasExpiry && <th scope="col" className="px-2 py-2 text-left font-semibold">Kedaluwarsa</th>}
             {canCorrectBatch && <th scope="col" className="px-2 py-2"><span className="sr-only">Koreksi modal</span></th>}
@@ -221,12 +234,13 @@ function BatchList({ branch, units, canCorrectBatch, onSaved }: {
               <tr>
                 <td className="whitespace-nowrap px-2 py-2 align-top">{formatDate(batch.receivedAt)}</td>
                 <td className="px-2 py-2 align-top">
-                  {batchOrigin(batch)}
+                  <span className="font-semibold">{batchOrigin(batch)}</span>
+                  {batch.poNumber && <span className="block text-xs text-muted-foreground">{batch.poNumber}</span>}
                   <span className="block text-xs text-muted-foreground">{batch.displayCode}</span>
                 </td>
                 <td className="px-2 py-2 text-right align-top tabular-nums">{formatPack(Number(batch.qtyReceived), units)}</td>
                 <td className="px-2 py-2 text-right align-top tabular-nums"><Qty qty={Number(batch.qtyRemaining)} units={units} tone="font-semibold" /></td>
-                <td className="px-2 py-2 text-right align-top tabular-nums">{formatRupiah(batch.costPrice)}</td>
+                <td className="whitespace-nowrap px-2 py-2 text-right align-top tabular-nums"><Cost cost={batch.costPrice} units={units} /></td>
                 <td className="px-2 py-2 text-right align-top tabular-nums">{formatRupiah(Number(batch.qtyRemaining) * Number(batch.costPrice))}</td>
                 {hasExpiry && <td className="whitespace-nowrap px-2 py-2 align-top">{batch.expiryDate ? formatDate(batch.expiryDate) : '-'}</td>}
                 {canCorrectBatch && (
@@ -247,9 +261,9 @@ function BatchList({ branch, units, canCorrectBatch, onSaved }: {
               {editing?.batchId === batch.id && (
                 <tr>
                   <td colSpan={columnCount} className="px-2 py-3">
-                    <form onSubmit={save} className="flex flex-wrap items-end gap-2">
+                    <form onSubmit={save} className="flex flex-wrap items-start gap-2">
                       <label className="flex flex-col gap-1">
-                        <span className="text-muted-foreground">Modal baru <span className="text-destructive">*</span></span>
+                        <span className="text-muted-foreground">Modal baru per {baseCode} <span className="text-destructive">*</span></span>
                         <input
                           type="text"
                           inputMode="numeric"
@@ -258,8 +272,13 @@ function BatchList({ branch, units, canCorrectBatch, onSaved }: {
                           autoFocus
                           value={formatRupiahInput(editing.costPrice)}
                           onChange={(e) => setEditing({ ...editing, costPrice: digitsOnly(e.target.value) })}
-                          className="w-32 rounded border border-border bg-background px-2 py-1.5 text-right"
+                          className="w-40 rounded border border-border bg-background px-2 py-1.5 text-right"
                         />
+                        {editedPack && (
+                          <span aria-live="polite" className="text-right font-semibold text-primary">
+                            = {formatRupiah(editedPack.value)} per {editedPack.code}
+                          </span>
+                        )}
                       </label>
                       <label className="flex min-w-48 flex-1 flex-col gap-1">
                         <span className="text-muted-foreground">Alasan koreksi <span className="text-destructive">*</span></span>
@@ -272,10 +291,10 @@ function BatchList({ branch, units, canCorrectBatch, onSaved }: {
                           className="rounded border border-border bg-background px-2 py-1.5"
                         />
                       </label>
-                      <button type="submit" disabled={saving} className="rounded-md bg-primary px-3 py-1.5 text-primary-foreground disabled:opacity-50">
+                      <button type="submit" disabled={saving} className="mt-6 rounded-md bg-primary px-3 py-1.5 text-primary-foreground disabled:opacity-50">
                         {saving ? 'Menyimpan...' : 'Simpan'}
                       </button>
-                      <button type="button" disabled={saving} onClick={() => setEditing(null)} className="rounded-md border border-border px-3 py-1.5 disabled:opacity-50">
+                      <button type="button" disabled={saving} onClick={() => setEditing(null)} className="mt-6 rounded-md border border-border px-3 py-1.5 disabled:opacity-50">
                         Batal
                       </button>
                     </form>

@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 vi.mock('@/lib/db', () => ({ db: {}, sql: () => ({}) }))
 
 import { STOCK_LEDGER_MOVEMENT_TYPES } from '@/lib/services/stock-ledger'
-import { MUTATION_STEPS, batchOrigin, eventNote, eventPeople, eventTitle, formatBase, formatPack, inOutTotals, mutationSteps, stockGapNote, unitLegend } from './mutation-format'
+import { MUTATION_STEPS, batchOrigin, eventNote, eventPeople, eventTitle, formatBase, formatPack, inOutTotals, mutationSteps, packCost, stockGapNote, unitLegend } from './mutation-format'
 
 const units = [{ uomId: 17, code: 'SAK', ratio: 25 }, { uomId: 15, code: 'PCS', ratio: 1 }]
 const pcsOnly = [{ uomId: 15, code: 'PCS', ratio: 1 }]
@@ -78,8 +78,16 @@ describe('stok per cabang', () => {
   })
 
   it('asal barang masuk', () => {
-    expect(batchOrigin({ poNumber: 'PO-1', sourceBranchName: null })).toBe('Pembelian PO-1')
-    expect(batchOrigin({ poNumber: null, sourceBranchName: 'Gudang' })).toBe('Kiriman dari Gudang')
-    expect(batchOrigin({ poNumber: null, sourceBranchName: null })).toBe('Stok masuk lain')
+    expect(batchOrigin({ poNumber: 'PO-1', sourceBranchName: null, supplierName: 'KENZIE' })).toBe('Pembelian dari KENZIE')
+    expect(batchOrigin({ poNumber: 'PO-1', sourceBranchName: null, supplierName: null })).toBe('Pembelian')
+    expect(batchOrigin({ poNumber: null, sourceBranchName: 'Gudang', supplierName: null })).toBe('Kiriman dari Gudang')
+    expect(batchOrigin({ poNumber: null, sourceBranchName: null, supplierName: null })).toBe('Stok masuk lain')
+  })
+
+  it('modal per satuan terbesar, kosong bila hanya ada satuan dasar', () => {
+    expect(packCost('16820', units)).toEqual({ value: 420500, code: 'sak' })
+    expect(packCost(500, [{ uomId: 1, code: 'DUS', ratio: 24 }, { uomId: 2, code: 'BOX', ratio: 6 }, { uomId: 15, code: 'PCS', ratio: 1 }]))
+      .toEqual({ value: 12000, code: 'dus' })
+    expect(packCost(500, pcsOnly)).toBeNull()
   })
 })
