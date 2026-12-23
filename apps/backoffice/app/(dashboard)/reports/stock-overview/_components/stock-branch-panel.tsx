@@ -254,6 +254,7 @@ function BatchList({ branch, units, canCorrectBatch, onSaved }: {
                           type="text"
                           inputMode="numeric"
                           required
+                          data-required-message="Isi modal baru (boleh 0)."
                           autoFocus
                           value={formatRupiahInput(editing.costPrice)}
                           onChange={(e) => setEditing({ ...editing, costPrice: digitsOnly(e.target.value) })}
@@ -265,6 +266,7 @@ function BatchList({ branch, units, canCorrectBatch, onSaved }: {
                         <input
                           type="text"
                           required
+                          data-required-message="Tulis alasan koreksi modal."
                           value={editing.reason}
                           onChange={(e) => setEditing({ ...editing, reason: e.target.value })}
                           className="rounded border border-border bg-background px-2 py-1.5"
