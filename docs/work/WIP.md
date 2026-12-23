@@ -1,6 +1,6 @@
 # WIP
 
-Last updated: 2026-12-22
+Last updated: 2026-12-23
 Owner: repo session state
 
 WIP hanya berisi fokus dan langkah berikutnya. Riwayat rilis ada di `apps/backoffice/CHANGELOG.md`
@@ -9,6 +9,7 @@ dirapikan 2026-11-14 tersimpan di riwayat Git (`git show 265d0f0f:docs/work/WIP.
 
 ## Current Focus
 
+- Backoffice **Mutasi Stok mudah dibaca** (`feat/bo-mutasi-stok-jelas` 0d77316d, permintaan owner 2026-12-23, tanpa migrasi): timeline mutasi di Ringkasan Stok per Produk menyebut Dari/Ke cabang, pengaju dan penyetuju retur, alasan dengan kalimat biasa, catatan utuh, dan penjelasan barang masuk saat stok minus. **Tayang staging — menunggu uji owner.** Menu ini belum punya Panduan, ditawarkan ke owner.
 - Backoffice **Hotel Kucing Tahap 1–3** (`feat/bo-laporan-hotel` a1aa8965, bertumpuk di atas `feat/bo-hotel-kucing` dan `feat/bo-jasa-penitipan`, 2026-12-22, migrasi petshop `0099` + `0100`; spec `docs/work/specs/2026-12-22-hotel-kucing-design.md`): HOTEL CAT menjadi jasa tanpa stok, tab Hotel kasir (terima, menginap, Keluar & Bayar), Back Office › Laporan › Riwayat Hotel Kucing. **Tayang staging — menunggu uji owner** (ketiga tahap sekaligus). Sebelum rilis: cek HOTEL CAT pernah lewat Bulk Sale, sisa stok positif, dan harganya di Pusat, Depan, Markas, Raja.
 - Backoffice **1.107.175** (`release/ringkasan-uang-driver`, 2026-12-18, tanpa migrasi): **Ringkasan Uang Driver** (`feat/bo-driver-money-settlement-view` 1112dc35; permintaan owner 2026-12-18): tab baru Setoran › Ringkasan Uang Driver (angka besar, garis 3 tempat, nama Tempat Uang asli, per driver dengan rincian toko/Nota dari Gudang-cabang/Dipakai untuk IBT yang dilunasi, daftar per nomor UD), label "Dari uang driver" di Hutang Piutang Internal, Panduan baru. **Tayang produksi** setelah PR rilis digabung; lolos uji owner di staging `075f8c61` ("ok udah, push ke produksi"). Kolom Dikirim memakai query baru yang hanya dicek di staging.
 - HRIS **1.42.1** (`release/hris-tutup-slip`, 2026-12-21, tanpa migrasi): **hotfix Tutup slip** (`fix/hris-tutup-slip` 7963e377; temuan owner 2026-12-21): sejak 871faf33 (8 Des) skema alasan bawaan `''` membuat setiap Tutup slip biasa masuk jalur Tutup lebih cepat dan gagal (slip bulanan dan mingguan driver). Lolos uji owner di deployment staging `88a62add` (2026-12-21: Tutup slip driver berhasil, Cetak muncul). **Tayang produksi** lewat PR rilis.
