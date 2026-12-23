@@ -1,6 +1,7 @@
 import { db, sql } from '@/lib/db'
 import {
   counterpartyNameSql,
+  requesterNameSql,
   resolveCounterparty,
   resolveLedgerLink,
   stockLedgerUnion,
@@ -194,6 +195,8 @@ export interface StockMutationTimelineEntry {
   referenceNumber: string
   link: { kind: StockMutationLinkKind; id: string; number: string } | null
   counterparty: string | null
+  /** Pengaju Retur Internal / Retur Supplier; null untuk jenis lain. */
+  requesterName: string | null
   actorName: string
   notes: string | null
   qtyBase: number
@@ -340,6 +343,7 @@ export async function getStockMutationTimeline(params: {
       u.code AS uom_code,
       COALESCE(usr.name, 'Sistem') AS actor_name,
       ${counterpartyNameSql(sql`f`)} AS counterparty_name,
+      ${requesterNameSql(sql`f`)} AS requester_name,
       (SELECT COUNT(*) FROM filtered)::int AS total
     FROM filtered f
     JOIN petshop.units_of_measure u ON u.id = f.uom_id
@@ -365,6 +369,7 @@ export async function getStockMutationTimeline(params: {
         referenceNumber,
         link: resolveLedgerLink(String(r.id), r.reference_id != null ? String(r.reference_id) : null, referenceNumber),
         counterparty: resolveCounterparty(String(r.id), r.counterparty_name != null ? String(r.counterparty_name) : null),
+        requesterName: r.requester_name != null ? String(r.requester_name) : null,
         actorName: String(r.actor_name),
         notes: r.notes != null ? String(r.notes) : null,
         qtyBase: Number(r.qty_base),

@@ -8,7 +8,7 @@ import type {
   StockMutationTimeline,
   StockMutationTimelineEntry,
 } from './types'
-import { MOVEMENT_LABEL, MUTATION_CATEGORIES, categoryOf, formatBalance, formatQty, qtyTone, type MovementKey } from './mutation-format'
+import { MOVEMENT_LABEL, MUTATION_CATEGORIES, actorRole, categoryOf, counterpartyText, formatBalance, formatQty, negativeStockNote, qtyTone, type MovementKey } from './mutation-format'
 
 type Mode = 'transaction' | 'daily'
 
@@ -234,7 +234,7 @@ export default function StockMutationTimelineDialog({
           <span>
             {filtered
               ? 'Saldo tetap memperhitungkan semua jenis mutasi, bukan hanya yang difilter.'
-              : 'Saldo = stok awal + mutasi berurutan. Stok awal dihitung mundur dari stok sistem saat ini.'}
+              : 'Saldo = stok awal + mutasi berurutan. Saldo minus artinya barang yang keluar lebih banyak dari stok yang tercatat; barang masuk berikutnya menutup minus itu dulu.'}
           </span>
           {data?.mode === 'transaction' && (
             <div className="flex items-center gap-3">
@@ -326,11 +326,19 @@ function TransactionTable({
                 <span className="text-card-foreground">{e.referenceNumber}</span>
               )}
             </td>
-            <td className="max-w-[12rem] truncate px-4 py-2 text-card-foreground" title={e.counterparty ?? undefined}>
-              {e.counterparty ?? '-'}
+            <td className="max-w-[12rem] px-4 py-2 text-card-foreground">
+              {counterpartyText(e.movementType, e.qtyBase, e.counterparty)}
+              {e.requesterName && (
+                <span className="block text-[10px] text-muted-foreground">Diajukan oleh {e.requesterName}</span>
+              )}
             </td>
-            <td className="whitespace-nowrap px-4 py-2 text-card-foreground">{e.actorName}</td>
-            <td className="max-w-xs truncate px-4 py-2 text-muted-foreground" title={e.notes ?? undefined}>
+            <td className="whitespace-nowrap px-4 py-2 text-card-foreground">
+              {e.actorName}
+              {actorRole(e.movementType) && (
+                <span className="block text-[10px] text-muted-foreground">{actorRole(e.movementType)}</span>
+              )}
+            </td>
+            <td className="min-w-[12rem] max-w-xs whitespace-normal break-words px-4 py-2 text-muted-foreground">
               {e.notes ?? '-'}
             </td>
             <td className={`whitespace-nowrap px-4 py-2 text-right tabular-nums font-semibold ${qtyTone(e.qtyBase)}`}>
@@ -341,8 +349,13 @@ function TransactionTable({
                 </span>
               )}
             </td>
-            <td className={`whitespace-nowrap px-4 py-2 text-right tabular-nums font-bold ${e.balance < 0 ? 'text-destructive' : 'text-foreground'}`}>
+            <td className={`px-4 py-2 text-right tabular-nums font-bold ${e.balance < 0 ? 'text-destructive' : 'text-foreground'}`}>
               {formatBalance(e.balance)}
+              {negativeStockNote(e.qtyBase, e.balance) && (
+                <span className="block min-w-[8rem] text-[10px] font-normal text-muted-foreground">
+                  {negativeStockNote(e.qtyBase, e.balance)}
+                </span>
+              )}
             </td>
           </tr>
         ))}

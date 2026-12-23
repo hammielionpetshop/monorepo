@@ -9,6 +9,7 @@ import {
 import { StockService } from './stock-service'
 import { TransactionService } from './transaction-service'
 import { stockLedgerUnion } from './stock-ledger'
+import { getStockMutationTimeline } from './stock-mutation-summary'
 
 vi.mock('@/lib/authz', () => ({
   requirePermission: async () => ({ userId, branchId: gudang, branchScope: 'ALL' }),
@@ -188,6 +189,22 @@ describe('Retur Internal — Barang Dikembalikan (RI5, DB lokal)', () => {
       ['INTERNAL_RETURN_CANCEL_OUT', -1, gudang],
       ['INTERNAL_RETURN_IN', 1, gudang],
       ['INTERNAL_RETURN_OUT', -1, toko],
+    ])
+    // Timeline Mutasi Stok menyebut cabang lawan, pengaju, dan alasan yang bisa dibaca.
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date())
+    const timeline = async (branchId: number) => {
+      const t = await getStockMutationTimeline({ productId: p, branchId, startDate: today, endDate: today, mode: 'transaction' })
+      return t?.mode === 'transaction' ? t.entries.filter(e => e.referenceNumber === header.returnNumber) : []
+    }
+    const atSender = await timeline(gudang)
+    expect(atSender.map(e => [e.movementType, e.counterparty, e.requesterName])).toEqual([
+      ['INTERNAL_RETURN_IN', `Toko RI5 ${run}`, `RI5${run}`],
+      ['INTERNAL_RETURN_CANCEL_OUT', `Toko RI5 ${run}`, `RI5${run}`],
+    ])
+    expect(atSender[0].notes).toBe(`Barang tidak datang: tes: barang tidak datang (nota retur ${saleReturn.returnNumber})`)
+    expect((await timeline(toko)).map(e => [e.movementType, e.counterparty])).toEqual([
+      ['INTERNAL_RETURN_OUT', `Gudang RI5 ${run}`],
+      ['INTERNAL_RETURN_CANCEL_IN', `Gudang RI5 ${run}`],
     ])
     // Retur nota ini tidak ikut tercatat dua kali sebagai RETURN_IN biasa.
     const plain = await db.execute(sql`WITH sm AS (${stockLedgerUnion}) SELECT 1 FROM sm WHERE movement_type = 'RETURN_IN' AND reference_number = ${saleReturn.returnNumber}`)
