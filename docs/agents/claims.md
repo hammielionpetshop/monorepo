@@ -50,7 +50,7 @@ Deposit Pelanggan Tahap 4c (`feat/deposit-pelanggan-kembali`: tombol Kembalikan 
 
 ## Riwayat — bukan aturan development
 
-Timeline Mutasi Stok mudah dibaca (`feat/bo-mutasi-stok-jelas`: cabang, pengaju, penyetuju, dan alasan retur; penjelasan stok minus; tanpa migrasi) terintegrasi ke staging (2026-12-23), menunggu uji owner; klaimnya dilepas.
+Riwayat stok mudah dibaca (`feat/bo-mutasi-stok-jelas`: stok awal/masuk/keluar/sisa dalam satuan besar, kejadian sebagai kalimat, pihak & pengaju retur; tanpa migrasi; juga menyentuh route timeline stock-overview dan `apps/backoffice/vitest.stock-integration.config.ts`) terintegrasi ke staging (2026-12-23), menunggu uji owner; klaimnya dilepas.
 
 Hotel Kucing Tahap 1–3 (`feat/bo-jasa-penitipan`, `feat/bo-hotel-kucing`, `feat/bo-laporan-hotel`: jenis Jasa Penitipan, tab Hotel kasir, Riwayat Hotel Kucing; migrasi petshop `0099` + `0100`) terintegrasi ke staging (2026-12-22), menunggu uji owner; klaim dan kunci `petshop` dilepas.
 
