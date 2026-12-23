@@ -59,13 +59,13 @@ export function resolveLedgerLink(
   return kind ? { kind, id: referenceId, number: referenceNumber } : null
 }
 
-const SALE_PREFIXES = new Set(['SALE', 'TRXEDIT', 'SALEVOID', 'RET'])
-const PARTY_PREFIXES = new Set(['PO', 'IBTOUT', 'IBTIN'])
+const SALE_PREFIXES = new Set(['SALE', 'TRXEDIT', 'SALEVOID', 'RET', 'RETC'])
+const PARTY_PREFIXES = new Set(['PO', 'IBTOUT', 'IBTIN', 'SRT', 'SRC', 'IRO', 'IRI', 'IRCI', 'IRCO'])
 
 /**
  * Pihak lawan mutasi untuk penelusuran barang: pelanggan nota (penjualan, void, koreksi,
- * retur — nota tanpa pelanggan = "Umum"), supplier/cabang asal PO, dan cabang tujuan/asal
- * transfer. Opname, penyesuaian, rusak, dan pecah satuan tidak punya pihak lawan → null.
+ * retur — nota tanpa pelanggan = "Umum"), supplier/cabang asal PO, supplier Retur Supplier, dan
+ * cabang tujuan/asal transfer & Retur Internal. Opname, penyesuaian, rusak, dan pecah satuan tidak punya pihak lawan → null.
  */
 export function resolveCounterparty(rowId: string, name: string | null): string | null {
   const prefix = rowPrefix(rowId)
@@ -91,6 +91,22 @@ export function counterpartyNameSql(alias: ReturnType<typeof sql>) {
       JOIN petshop.transactions t ON t.id = r.transaction_id
       JOIN petshop.customers c ON c.id = t.customer_id
       WHERE r.id = ${alias}.reference_id::uuid)
+    WHEN 'RETC' THEN (SELECT c.name FROM petshop.returns r
+      JOIN petshop.transactions t ON t.id = r.transaction_id
+      JOIN petshop.customers c ON c.id = t.customer_id
+      WHERE r.id = ${alias}.reference_id::uuid)
+    WHEN 'SRT' THEN (SELECT s.name FROM petshop.supplier_returns sr
+      JOIN petshop.suppliers s ON s.id = sr.supplier_id WHERE sr.id = ${alias}.reference_id::int)
+    WHEN 'SRC' THEN (SELECT s.name FROM petshop.supplier_returns sr
+      JOIN petshop.suppliers s ON s.id = sr.supplier_id WHERE sr.id = ${alias}.reference_id::int)
+    WHEN 'IRO' THEN (SELECT b.name FROM petshop.internal_returns ir
+      JOIN petshop.branches b ON b.id = ir.sender_branch_id WHERE ir.id = ${alias}.reference_id::int)
+    WHEN 'IRCI' THEN (SELECT b.name FROM petshop.internal_returns ir
+      JOIN petshop.branches b ON b.id = ir.sender_branch_id WHERE ir.id = ${alias}.reference_id::int)
+    WHEN 'IRI' THEN (SELECT b.name FROM petshop.internal_returns ir
+      JOIN petshop.branches b ON b.id = ir.receiver_branch_id WHERE ir.id = ${alias}.reference_id::int)
+    WHEN 'IRCO' THEN (SELECT b.name FROM petshop.internal_returns ir
+      JOIN petshop.branches b ON b.id = ir.receiver_branch_id WHERE ir.id = ${alias}.reference_id::int)
     WHEN 'PO' THEN (SELECT COALESCE(s.name, sb.name) FROM petshop.purchase_orders po
       LEFT JOIN petshop.suppliers s ON s.id = po.supplier_id
       LEFT JOIN petshop.branches sb ON sb.id = po.source_branch_id
@@ -103,6 +119,31 @@ export function counterpartyNameSql(alias: ReturnType<typeof sql>) {
       WHERE ibt.id = ${alias}.reference_id::int)
   END`
 }
+
+/**
+ * Nama pengaju Retur Internal / Retur Supplier. Pelaku barisnya adalah penyetuju (stok baru
+ * bergerak saat disetujui), jadi orang yang meminta retur harus diambil terpisah.
+ */
+export function requesterNameSql(alias: ReturnType<typeof sql>) {
+  return sql`CASE
+    WHEN split_part(${alias}.id, '_', 1) IN ('IRO', 'IRI', 'IRCI', 'IRCO') THEN (SELECT ru.name
+      FROM petshop.internal_returns ir JOIN petshop.users ru ON ru.id = ir.requested_by_id
+      WHERE ir.id = ${alias}.reference_id::int)
+    WHEN split_part(${alias}.id, '_', 1) IN ('SRT', 'SRC') THEN (SELECT ru.name
+      FROM petshop.supplier_returns sr JOIN petshop.users ru ON ru.id = sr.requested_by_id
+      WHERE sr.id = ${alias}.reference_id::int)
+  END`
+}
+
+// Alasan retur tersimpan sebagai kode (TIDAK_DATANG, ...); catatan mutasi menampilkannya sebagai kalimat.
+const returnReasonText = (reason: ReturnType<typeof sql>) => sql`CASE ${reason}
+    WHEN 'TIDAK_DATANG' THEN 'Barang tidak datang'
+    WHEN 'SALAH_KIRIM' THEN 'Salah kirim'
+    WHEN 'EXPIRED' THEN 'Kadaluarsa'
+    WHEN 'RUSAK' THEN 'Rusak'
+    WHEN 'LAINNYA' THEN 'Lainnya'
+    ELSE ${reason}
+  END`
 
 export const STOCK_LEDGER_LIMIT = 300
 
@@ -281,7 +322,7 @@ export const stockLedgerUnion = sql`
     sr.resolved_by_id                                 AS actor_id,
     CASE WHEN sri.qty > 0 THEN ROUND(sri.cogs::numeric / sri.qty)::integer END AS unit_price,
     sri.cogs                                          AS cogs,
-    sr.reason || ' — ' || sr.notes                    AS notes,
+    ${returnReasonText(sql`sr.reason`)} || ': ' || sr.notes                    AS notes,
     NULL::varchar AS product_name_snapshot,
     NULL::varchar AS product_sku_snapshot
   FROM petshop.supplier_return_items sri
@@ -329,7 +370,7 @@ export const stockLedgerUnion = sql`
     ir.resolved_by_id                                 AS actor_id,
     CASE WHEN iri.qty > 0 THEN ROUND(iri.cogs::numeric / iri.qty)::integer END AS unit_price,
     iri.cogs                                          AS cogs,
-    ir.reason || ' — ' || ir.notes                    AS notes,
+    ${returnReasonText(sql`ir.reason`)} || ': ' || ir.notes                    AS notes,
     NULL::varchar AS product_name_snapshot,
     NULL::varchar AS product_sku_snapshot
   FROM petshop.internal_return_items iri
@@ -354,7 +395,7 @@ export const stockLedgerUnion = sql`
     r.processed_by_id                                 AS actor_id,
     ri.unit_price,
     ri.cogs,
-    'Retur nota ' || r.return_number || ' — ' || ir.notes AS notes,
+    ${returnReasonText(sql`ir.reason`)} || ': ' || ir.notes || ' (nota retur ' || r.return_number || ')' AS notes,
     NULL::varchar AS product_name_snapshot,
     NULL::varchar AS product_sku_snapshot
   FROM petshop.return_items ri
