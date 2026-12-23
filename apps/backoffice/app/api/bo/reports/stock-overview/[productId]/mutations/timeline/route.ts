@@ -23,6 +23,7 @@ const querySchema = z
       .optional()
       .transform((v) => (v ? v.split(',').filter(Boolean) : []))
       .pipe(z.array(z.enum(STOCK_LEDGER_MOVEMENT_TYPES))),
+    direction: z.enum(['in', 'out']).optional(),
     cursor: z.coerce.number().int().nonnegative().optional(),
   })
   .refine((d) => d.startDate <= d.endDate, { message: 'Tanggal mulai tidak boleh melewati tanggal akhir' })
@@ -46,6 +47,7 @@ export async function GET(
     branchId: searchParams.get('branchId') ?? undefined,
     mode: searchParams.get('mode') ?? undefined,
     types: searchParams.get('types') ?? undefined,
+    direction: searchParams.get('direction') ?? undefined,
     cursor: searchParams.get('cursor') ?? undefined,
   })
   if (!parsed.success) {

@@ -198,13 +198,13 @@ describe('Retur Internal — Barang Dikembalikan (RI5, DB lokal)', () => {
     }
     const atSender = await timeline(gudang)
     expect(atSender.map(e => [e.movementType, e.counterparty, e.requesterName])).toEqual([
-      ['INTERNAL_RETURN_IN', `Toko RI5 ${run}`, `RI5${run}`],
       ['INTERNAL_RETURN_CANCEL_OUT', `Toko RI5 ${run}`, `RI5${run}`],
+      ['INTERNAL_RETURN_IN', `Toko RI5 ${run}`, `RI5${run}`],
     ])
-    expect(atSender[0].notes).toBe(`Barang tidak datang: tes: barang tidak datang (nota retur ${saleReturn.returnNumber})`)
+    expect(atSender[1].notes).toBe(`Barang tidak datang: tes: barang tidak datang (nota retur ${saleReturn.returnNumber})`)
     expect((await timeline(toko)).map(e => [e.movementType, e.counterparty])).toEqual([
-      ['INTERNAL_RETURN_OUT', `Gudang RI5 ${run}`],
       ['INTERNAL_RETURN_CANCEL_IN', `Gudang RI5 ${run}`],
+      ['INTERNAL_RETURN_OUT', `Gudang RI5 ${run}`],
     ])
     // Retur nota ini tidak ikut tercatat dua kali sebagai RETURN_IN biasa.
     const plain = await db.execute(sql`WITH sm AS (${stockLedgerUnion}) SELECT 1 FROM sm WHERE movement_type = 'RETURN_IN' AND reference_number = ${saleReturn.returnNumber}`)

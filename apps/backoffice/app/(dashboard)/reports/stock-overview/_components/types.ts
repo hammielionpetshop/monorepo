@@ -50,6 +50,7 @@ export type {
   StockMutationMovements,
   StockMutationBranchSummary,
   StockMutationSummary,
+  StockUnit,
 } from '@/lib/services/stock-mutation-summary'
 
 export type {
