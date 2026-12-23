@@ -5,6 +5,8 @@ import type { StockUnit } from './stock-mutation-summary'
 export interface StockBranchBatch extends StockOverviewBatchDetail {
   /** Cabang pengirim bila barangnya datang dari kiriman antar cabang. */
   sourceBranchName: string | null
+  /** Supplier bila barangnya datang dari pembelian (PO). */
+  supplierName: string | null
 }
 
 export interface StockBranchRow extends Omit<StockOverviewBranchDetail, 'batches'> {
@@ -56,22 +58,30 @@ export async function getStockBranchOverview(
       GROUP BY ps.branch_id, b.name
     `),
     db.execute(sql`
-      SELECT sb.id, b.name AS branch_name
+      SELECT sb.id, b.name AS branch_name, s.name AS supplier_name
       FROM petshop.product_stock_batches sb
-      JOIN petshop.inter_branch_transfer_items ti ON ti.id = sb.transfer_item_id
-      JOIN petshop.inter_branch_transfers t ON t.id = ti.transfer_id
-      JOIN petshop.branches b ON b.id = t.source_branch_id
+      LEFT JOIN petshop.inter_branch_transfer_items ti ON ti.id = sb.transfer_item_id
+      LEFT JOIN petshop.inter_branch_transfers t ON t.id = ti.transfer_id
+      LEFT JOIN petshop.branches b ON b.id = t.source_branch_id
+      LEFT JOIN petshop.purchase_orders po ON po.id = sb.purchase_order_id
+      LEFT JOIN petshop.suppliers s ON s.id = po.supplier_id
       WHERE sb.product_id = ${productId} AND sb.qty_remaining > 0
     `),
   ])) as unknown as Record<string, unknown>[][]
 
   const systemByBranch = new Map(stockRows.map((r) => [Number(r.branch_id), { name: String(r.branch_name), qty: Number(r.qty) }]))
-  const sourceByBatch = new Map(sourceRows.map((r) => [Number(r.id), String(r.branch_name)]))
+  const sourceByBatch = new Map(sourceRows.map((r) => [Number(r.id), {
+    sourceBranchName: r.branch_name as string | null,
+    supplierName: r.supplier_name as string | null,
+  }]))
 
   const branches: StockBranchRow[] = detail.branches.map((b) => ({
     ...b,
     systemQty: systemByBranch.get(b.branchId)?.qty ?? 0,
-    batches: b.batches.map((batch) => ({ ...batch, sourceBranchName: sourceByBatch.get(batch.id) ?? null })),
+    batches: b.batches.map((batch) => ({
+      ...batch,
+      ...(sourceByBatch.get(batch.id) ?? { sourceBranchName: null, supplierName: null }),
+    })),
   }))
   // Cabang yang catatannya tidak nol tetapi tanpa batch dan tanpa utang stok tetap harus terlihat.
   const listed = new Set(branches.map((b) => b.branchId))
