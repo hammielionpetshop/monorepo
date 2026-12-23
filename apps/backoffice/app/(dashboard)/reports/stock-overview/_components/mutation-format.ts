@@ -1,3 +1,4 @@
+import Big from 'big.js'
 import { formatWIB } from '@petshop/shared'
 import { breakdownQty } from '@/lib/uom-breakdown'
 import type { StockBranchBatch, StockBranchRow, StockMutationMovements, StockMutationTimelineEntry, StockUnit } from './types'
@@ -181,8 +182,16 @@ export function formatRupiah(value: string | number): string {
   return `Rp${new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(Number(value))}`
 }
 
-export function batchOrigin({ poNumber, sourceBranchName }: Pick<StockBranchBatch, 'poNumber' | 'sourceBranchName'>): string {
-  if (poNumber) return `Pembelian ${poNumber}`
+/** Modal satu satuan terbesar (mis. 1 sak) dari modal per satuan dasar; null bila tidak ada satuan besar. */
+export function packCost(baseCost: number | string, units: StockUnit[]): { value: number; code: string } | null {
+  if (units.length < 2) return null
+  return { value: new Big(baseCost).times(units[0].ratio).toNumber(), code: units[0].code.toLowerCase() }
+}
+
+export function batchOrigin(
+  { poNumber, sourceBranchName, supplierName }: Pick<StockBranchBatch, 'poNumber' | 'sourceBranchName' | 'supplierName'>,
+): string {
+  if (poNumber) return supplierName ? `Pembelian dari ${supplierName}` : 'Pembelian'
   return sourceBranchName ? `Kiriman dari ${sourceBranchName}` : 'Stok masuk lain'
 }
 
