@@ -4,7 +4,7 @@ import { Guide, Menu, rp, Spot, type GuideStep } from '@/components/guide'
 
 /**
  * Panduan Riwayat Transaksi. Tampilan contoh meniru baris filter dan tabel di transaction-list-client.tsx — bila susunannya
- * diubah, ubah juga contoh ini. Contoh tier: nota 101 Reseller semua, 102 Retail + Reseller, 103 Reseller + Grosir.
+ * diubah, ubah juga contoh ini. Contoh tier: nota 101 Reseller semua, 102 Retail + Reseller, 103 Reseller + Agen.
  */
 function Example({ f, n }: { f: string; n: number }) {
   const s = (id: string) => ({ id, focus: f, n })
@@ -14,7 +14,7 @@ function Example({ f, n }: { f: string; n: number }) {
   const rows = [
     { no: 'TRX-101', name: 'Toko Contoh A', tiers: ['res'], total: 750_000 },
     { no: 'TRX-102', name: 'Toko Contoh B', tiers: ['ret', 'res'], total: 420_000 },
-    { no: 'TRX-103', name: 'Toko Contoh C', tiers: ['res', 'gro'], total: 1_300_000 },
+    { no: 'TRX-103', name: 'Toko Contoh C', tiers: ['res', 'age'], total: 1_300_000 },
   ]
   return (
     <div className="space-y-3 text-xs">
@@ -31,7 +31,7 @@ function Example({ f, n }: { f: string; n: number }) {
         <div className="flex flex-wrap gap-3">
           <Spot {...s('tier')} className="p-1">
             <span className="block text-muted-foreground">Tier (boleh pilih beberapa)</span>
-            <span className={`block ${box}`}>☐ Retail &nbsp; ☑ Reseller &nbsp; ☐ Grosir</span>
+            <span className={`block ${box}`}>☐ Retail &nbsp; ☑ Reseller &nbsp; ☐ Agen</span>
           </Spot>
           <Spot {...s('only')} className="self-end p-1">☐ Tanpa campuran (semua barang di nota harus tier yang dicentang)</Spot>
         </div>
@@ -101,7 +101,7 @@ const STEPS: GuideStep[] = [
   },
   {
     focus: 'tier',
-    title: 'Filter Tier (harga Retail, Reseller, Grosir)',
+    title: 'Filter Tier (harga Retail, Reseller, Agen)',
     body: (
       <>
         <p><strong>Baru (16 Des 2026):</strong> dulu nota tidak bisa dicari menurut tier, sekarang bisa, dan boleh pilih beberapa.</p>
@@ -122,7 +122,7 @@ const STEPS: GuideStep[] = [
         <p>Satu nota bisa berisi barang dengan tier berbeda. Centang <strong>Tanpa campuran</strong> bila <strong>semua</strong> barang di nota harus memakai tier yang dicentang.</p>
         <ul className="ml-5 list-disc">
           <li>Reseller + Tanpa campuran: hanya TRX-101.</li>
-          <li>Retail + Reseller + Tanpa campuran: TRX-101 dan TRX-102. TRX-103 tidak tampil karena ada Grosir.</li>
+          <li>Retail + Reseller + Tanpa campuran: TRX-101 dan TRX-102. TRX-103 tidak tampil karena ada Agen.</li>
         </ul>
         <p>Pilihan ini baru bisa dicentang sesudah ada tier yang dipilih.</p>
       </>
@@ -141,7 +141,7 @@ const STEPS: GuideStep[] = [
   {
     focus: 'column',
     title: 'Kolom Tier',
-    body: <p><strong>ret</strong> = Retail, <strong>res</strong> = Reseller, <strong>gro</strong> = Grosir. Dua tanda berarti notanya campuran. Barang yang sudah dihapus lewat koreksi nota tidak dihitung. Tanda ini tidak ikut tercetak di struk.</p>,
+    body: <p><strong>ret</strong> = Retail, <strong>res</strong> = Reseller, <strong>age</strong> = Agen. <strong>Baru (24 Des 2026):</strong> dulu namanya Grosir (<strong>gro</strong>), sekarang <strong>Agen</strong>. Harganya tidak berubah, dan nota lama ikut tampil sebagai Agen. Dua tanda berarti notanya campuran. Barang yang sudah dihapus lewat koreksi nota tidak dihitung. Tanda ini tidak ikut tercetak di struk.</p>,
   },
   {
     focus: 'detail',

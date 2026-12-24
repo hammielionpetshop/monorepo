@@ -1,5 +1,6 @@
 'use client'
 
+import { priceTierName } from '@petshop/shared'
 import { useEffect, useMemo } from 'react'
 import { useCartStore } from './cart-store'
 import { useShortcutLock } from './shortcut-lock'
@@ -69,7 +70,7 @@ export default function BulkTierDialog({ onClose }: BulkTierDialogProps) {
                   onClick={() => handlePick(t.tierType)}
                   className="w-full flex items-center justify-between gap-2 px-4 py-3 rounded-lg border border-border bg-background hover:bg-accent hover:border-primary/40 transition-colors min-h-[52px] text-left active:scale-[0.98]"
                 >
-                  <span className="text-sm font-semibold text-foreground">{t.tierType}</span>
+                  <span className="text-sm font-semibold text-foreground">{priceTierName(t.tierType)}</span>
                   <span className={`text-xs ${allCovered ? 'text-muted-foreground' : 'text-amber-600'}`}>
                     {allCovered ? `${t.applicable} item` : `berlaku untuk ${t.applicable}/${totalItems} item`}
                   </span>

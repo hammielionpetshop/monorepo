@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react'
 import Big from 'big.js'
-import { PRICE_TIERS } from '@petshop/shared'
+import { PRICE_TIERS, priceTierName } from '@petshop/shared'
 import { digitsOnly, formatRupiahInput } from '@/lib/number-input'
 
 type TierType = (typeof PRICE_TIERS)[number]
@@ -169,7 +169,7 @@ export default function PriceTierClient({ productId, branches, uomsForPricing }:
         changes.push({ uomId, tierType: tier, price: p.toString() })
       } catch {
         const uomName = uomsForPricing.find((u) => u.id === uomId)?.name ?? uomId
-        setErrorMsg(`Harga tidak valid: UOM ${uomName} - ${tier}`)
+        setErrorMsg(`Harga tidak valid: UOM ${uomName} - ${priceTierName(tier)}`)
         setSuccessMsg(null)
         return
       }
@@ -277,7 +277,7 @@ export default function PriceTierClient({ productId, branches, uomsForPricing }:
                         key={tier}
                         className="text-left px-4 py-3 font-medium text-muted-foreground"
                       >
-                        {tier}
+                        {priceTierName(tier)}
                       </th>
                     ))}
                   </tr>

@@ -1,3 +1,4 @@
+import { priceTierLabel } from '@petshop/shared'
 import Big from 'big.js'
 
 /**
@@ -88,17 +89,10 @@ export interface SalesByProductTierRow {
   returnRevenue: string
 }
 
-export const TIER_LABELS: Record<string, string> = {
-  RETAIL: 'Retail',
-  RESELLER: 'Reseller',
-  GROSIR: 'Grosir',
-  MEMBER: 'Member',
-}
-
 const TIER_ORDER = ['RETAIL', 'RESELLER', 'GROSIR', 'MEMBER']
 
 export function tierLabel(tier: string): string {
-  return TIER_LABELS[tier] ?? tier
+  return priceTierLabel(tier)
 }
 
 export interface SalesByProductData {

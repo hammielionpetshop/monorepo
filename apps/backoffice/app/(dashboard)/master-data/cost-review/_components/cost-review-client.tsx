@@ -1,5 +1,6 @@
 'use client'
 
+import { PRICE_TIER_LABELS, priceTierLabel } from '@petshop/shared'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import Big from 'big.js'
@@ -38,15 +39,6 @@ const SOURCE_LABELS: Record<CostSyncSourceType, string> = {
   IBT_RECEIVE: 'Terima transfer internal',
   STOCK_ADJUSTMENT: 'Penambahan stok',
   PO_REVERSAL: 'Batal terima PO',
-}
-
-const TIER_LABELS: Record<string, string> = {
-  RETAIL: 'Retail',
-  RESELLER: 'Reseller',
-  GROSIR: 'Grosir',
-  MEMBER: 'Member',
-  DISTRIBUTOR: 'Distributor',
-  PROMO: 'Promo',
 }
 
 const MARGIN_STATUS_LABELS: Record<MarginAlertStatus, string> = {
@@ -348,7 +340,7 @@ export default function CostReviewClient({ initialReviews, initialPriceReviews, 
   ]
   const marginPrintFilters: PrintFilter[] = [
     { label: 'Cabang', value: branchLabel(marginApplied.branchId) },
-    { label: 'Jenis harga', value: marginApplied.tierType ? TIER_LABELS[marginApplied.tierType] : 'Semua' },
+    { label: 'Jenis harga', value: marginApplied.tierType ? priceTierLabel(marginApplied.tierType) : 'Semua' },
     { label: 'Kondisi', value: marginApplied.status ? MARGIN_STATUS_LABELS[marginApplied.status as MarginAlertStatus] : 'Rugi & menipis' },
     ...(marginApplied.q.trim() ? [{ label: 'Pencarian', value: `"${marginApplied.q.trim()}"` }] : []),
   ]
@@ -563,7 +555,7 @@ export default function CostReviewClient({ initialReviews, initialPriceReviews, 
                 className={selectClass}
               >
                 <option value="">Semua</option>
-                {Object.entries(TIER_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                {Object.entries(PRICE_TIER_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
               </select>
             </div>
             <div>
@@ -674,7 +666,7 @@ export default function CostReviewClient({ initialReviews, initialPriceReviews, 
                               return (
                                 <tr key={key} className={`align-top ${saved !== undefined ? 'bg-emerald-500/5' : r.alert ? 'bg-amber-500/5' : ''}`}>
                                   <td className="px-4 py-2">{r.uomCode}</td>
-                                  <td className="px-4 py-2">{TIER_LABELS[r.tierType] ?? r.tierType}</td>
+                                  <td className="px-4 py-2">{priceTierLabel(r.tierType)}</td>
                                   <td className="px-4 py-2 text-right">{r.costPrice !== null ? formatNumber(r.costPrice) : '—'}</td>
                                   <td className="px-4 py-2 text-right">{formatNumber(r.price)}</td>
                                   <td className="px-4 py-2 text-right whitespace-nowrap">
@@ -709,7 +701,7 @@ export default function CostReviewClient({ initialReviews, initialPriceReviews, 
                                       }}
                                       disabled={savingPrices === gKey || savingPrices === 'ALL'}
                                       placeholder={saved !== undefined ? formatNumber(saved) : ''}
-                                      aria-label={`Harga jual baru ${g.productName} ${r.uomCode} ${TIER_LABELS[r.tierType] ?? r.tierType}`}
+                                      aria-label={`Harga jual baru ${g.productName} ${r.uomCode} ${priceTierLabel(r.tierType)}`}
                                       className={`w-full border rounded px-2 py-1 text-right bg-background ${
                                         below ? 'border-destructive text-destructive' : 'border-input'
                                       }`}

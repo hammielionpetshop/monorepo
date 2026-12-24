@@ -1,5 +1,6 @@
 'use client'
 
+import { priceTierName } from '@petshop/shared'
 import { useState, useEffect, useRef, useMemo } from 'react'
 import Big from 'big.js'
 import type { BootstrapProduct, BootstrapPrice, BootstrapConversion, BootstrapUom } from './pos-client'
@@ -250,7 +251,7 @@ export default function UomPriceDialog({
           </p>
           {customerName && customerTier && customerTier !== 'RETAIL' && (
             <p className="text-xs text-muted-foreground mt-0.5 truncate">
-              {customerName} · <span className="font-semibold text-primary">{customerTier}</span>
+              {customerName} · <span className="font-semibold text-primary">{priceTierName(customerTier)}</span>
             </p>
           )}
         </div>
@@ -331,7 +332,7 @@ export default function UomPriceDialog({
                           : 'bg-background text-foreground border-border hover:bg-accent'
                       }`}
                     >
-                      <span className="font-medium">{tier.tierType}</span>
+                      <span className="font-medium">{priceTierName(tier.tierType)}</span>
                       {customerTier === tier.tierType && (
                         <span className="ml-1.5 text-[10px] font-bold uppercase tracking-wide opacity-70">
                           pelanggan

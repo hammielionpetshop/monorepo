@@ -1,5 +1,6 @@
 'use client'
 
+import { priceTierName } from '@petshop/shared'
 import { useState, useEffect, useRef } from 'react'
 import { useCartStore } from './cart-store'
 import type { SelectedCustomer } from './cart-store'
@@ -292,7 +293,7 @@ export default function CustomerSearchDialog({ onClose }: CustomerSearchDialogPr
                           {customer.name}
                           {customer.defaultTierType && customer.defaultTierType !== 'RETAIL' && (
                             <span className="px-1.5 py-0.5 rounded bg-primary/10 text-primary text-[10px] font-bold tracking-wide">
-                              {customer.defaultTierType}
+                              {priceTierName(customer.defaultTierType)}
                             </span>
                           )}
                         </p>

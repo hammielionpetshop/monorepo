@@ -1,5 +1,6 @@
 'use client'
 
+import { priceTierName } from '@petshop/shared'
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import { Copy, Trash2, Download, Upload, ChevronDown, History } from 'lucide-react'
 import {
@@ -910,7 +911,7 @@ export default function PricesClient({ branches, categories, defaultBranchId, in
                   </th>
                   {DISPLAY_TIERS.map(tier => (
                     <th key={tier} className="text-right px-3 py-2.5 font-medium text-muted-foreground w-[130px] border-b border-border">
-                      {tier}
+                      {priceTierName(tier)}
                     </th>
                   ))}
                   <th className="px-2 py-2.5 w-[64px] border-b border-border" />

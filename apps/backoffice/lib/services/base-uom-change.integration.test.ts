@@ -59,7 +59,7 @@ describe('ganti satuan dasar SAK → PCS', () => {
     expect(plan.value.before).toBe(4 * 250_010 + 10 * 240_000)
     expect(plan.value.after).toBe(100 * 10_000 + 250 * 9_600)
     expect(plan.value.difference).toBe(-40) // 250.010/25 = 10.000,4 → 10.000
-    expect(plan.missingPrices).toEqual([{ branchId: toko, branchName: `Toko BU ${run}`, tiers: ['Retail', 'Grosir'] }])
+    expect(plan.missingPrices).toEqual([{ branchId: toko, branchName: `Toko BU ${run}`, tiers: ['Retail', 'Agen'] }])
 
     const [prod] = await db.select().from(products).where(eq(products.id, productId))
     expect(prod.baseUomId).toBe(sak)

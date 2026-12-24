@@ -7,6 +7,29 @@ export type PriceTier = 'RETAIL' | 'GROSIR' | 'MEMBER' | 'DISTRIBUTOR' | 'RESELL
 
 export const PRICE_TIERS = ['RETAIL', 'GROSIR', 'MEMBER', 'DISTRIBUTOR', 'RESELLER', 'PROMO'] as const satisfies readonly PriceTier[];
 
+/**
+ * Nama tier yang tampil di layar. Kode (GROSIR dst.) tetap tersimpan di DB dan dipakai logika;
+ * hanya namanya yang boleh diganti di sini. GROSIR tampil "Agen" (keputusan owner 2026-12-24).
+ */
+export const PRICE_TIER_LABELS: Record<PriceTier, string> = {
+  RETAIL: 'Retail',
+  RESELLER: 'Reseller',
+  GROSIR: 'Agen',
+  MEMBER: 'Member',
+  DISTRIBUTOR: 'Distributor',
+  PROMO: 'Promo',
+};
+
+/** GROSIR → "Agen"; kode yang tidak dikenal tampil apa adanya. */
+export function priceTierLabel(tier: string): string {
+  return (PRICE_TIER_LABELS as Record<string, string>)[tier] ?? tier;
+}
+
+/** Bentuk huruf besar untuk layar yang menampilkan kode tier: GROSIR → "AGEN". */
+export function priceTierName(tier: string): string {
+  return priceTierLabel(tier).toUpperCase();
+}
+
 export interface PriceLookup {
   productId: number;
   branchId: number;

@@ -1,5 +1,6 @@
 'use client'
 
+import { priceTierName } from '@petshop/shared'
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { useCartStore } from './cart-store'
 import type { BootstrapUom, PosProduct } from './pos-client'
@@ -368,7 +369,7 @@ export default function ProductSearchPanel({ uoms, branchId, refreshKey }: Produ
                         ? `/${uomMap.get(displayPrice.uomId) ?? '?'}`
                         : null,
                       displayPrice.tierType !== 'RETAIL' || isTierFallback
-                        ? displayPrice.tierType
+                        ? priceTierName(displayPrice.tierType)
                         : null,
                     ]
                       .filter(Boolean)
@@ -407,7 +408,7 @@ export default function ProductSearchPanel({ uoms, branchId, refreshKey }: Produ
                                 }`}
                                 title={
                                   isTierFallback
-                                    ? `Harga ${customerTier} belum diisi — memakai ${displayPrice?.tierType}`
+                                    ? `Harga ${priceTierName(customerTier ?? '')} belum diisi — memakai ${priceTierName(displayPrice?.tierType ?? '')}`
                                     : undefined
                                 }
                               >

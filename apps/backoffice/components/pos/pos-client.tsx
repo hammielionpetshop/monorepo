@@ -519,7 +519,7 @@ export default function PosClient({
           ]}
         >
           <p className="text-sm text-muted-foreground">
-            Nota ini memakai harga Reseller/Grosir, padahal laci ini untuk pelanggan retail. Lanjutkan di laci ini?
+            Nota ini memakai harga Reseller/Agen, padahal laci ini untuk pelanggan retail. Lanjutkan di laci ini?
           </p>
         </RequiredChoiceDialog>
       )}

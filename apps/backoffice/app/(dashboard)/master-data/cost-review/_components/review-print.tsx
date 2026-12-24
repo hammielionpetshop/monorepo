@@ -1,5 +1,6 @@
 'use client'
 
+import { priceTierLabel } from '@petshop/shared'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import type { CostReviewEntry, CostReviewTab, MarginGroup } from '@/lib/services/cost-sync-service'
@@ -55,15 +56,6 @@ const PRINT_STYLES = `
 export interface PrintFilter {
   label: string
   value: string
-}
-
-const TIER_LABELS: Record<string, string> = {
-  RETAIL: 'Retail',
-  RESELLER: 'Reseller',
-  GROSIR: 'Grosir',
-  MEMBER: 'Member',
-  DISTRIBUTOR: 'Distributor',
-  PROMO: 'Promo',
 }
 
 export const SOURCE_LABELS: Record<string, string> = {
@@ -255,7 +247,7 @@ export function PriceReviewPrint({
                   return (
                     <tr key={`${line.uomId}:${line.tierType}`}>
                       <td className="l">{line.uomCode ?? '-'}</td>
-                      <td className="l">{TIER_LABELS[line.tierType] ?? line.tierType}</td>
+                      <td className="l">{priceTierLabel(line.tierType)}</td>
                       <td className="g">{rupiah(line.oldUnitCost)}</td>
                       <td className="b">{rupiah(line.unitCost)}</td>
                       <td className="g">{rupiah(line.price)}</td>
@@ -434,7 +426,7 @@ export function MarginPrint({
                 return (
                   <tr key={`${line.uomId}:${line.tierType}`}>
                     <td className="l">{line.uomCode}</td>
-                    <td className="l">{TIER_LABELS[line.tierType] ?? line.tierType}</td>
+                    <td className="l">{priceTierLabel(line.tierType)}</td>
                     <td className="g">{rupiah(line.costPrice)}</td>
                     <td>{rupiah(line.price)}</td>
                     <td className={`g ${line.alert ? 'b' : ''} ${loss ? 'loss' : ''}`}>

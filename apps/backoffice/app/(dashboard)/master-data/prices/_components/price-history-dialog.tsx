@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { X } from 'lucide-react'
-import { formatWIB } from '@petshop/shared'
+import { formatWIB, priceTierLabel } from '@petshop/shared'
 import type { PriceHistoryEntry, PriceHistoryChange } from '@/lib/services/price-service'
 
 interface Props {
@@ -15,16 +15,9 @@ interface Props {
   onClose: () => void
 }
 
-const TIER_LABELS: Record<string, string> = {
-  RETAIL: 'Retail',
-  RESELLER: 'Reseller',
-  GROSIR: 'Grosir',
-  MEMBER: 'Member',
-}
-
 function changeLabel(c: PriceHistoryChange) {
   if (c.kind === 'COST') return 'Modal'
-  return c.tier ? (TIER_LABELS[c.tier] ?? c.tier) : '-'
+  return c.tier ? priceTierLabel(c.tier) : '-'
 }
 
 function formatValue(v: number | null) {
