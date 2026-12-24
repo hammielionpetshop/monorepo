@@ -38,7 +38,6 @@ pengambil = sudah dipetakan, belum dikerjakan.
 
 | Branch | Siapa | Domain | Path utama | Mulai |
 |---|---|---|---|---|
-| `feat/bo-nama-tier-agen` | Claude | Nama tampilan tier harga GROSIR → AGEN (kode DB tetap, tanpa migrasi) | `packages/shared/src/utils/pricing.ts`, `apps/backoffice/lib/tier-initials.ts`, layar yang menampilkan tier di `apps/backoffice/{app,components,lib}`: POS, pelanggan, harga, review modal, penjualan grosir, riwayat transaksi, laporan, panduan | 2026-12-24 |
 
 
 Cegah pelunasan dobel uang driver Tahap 1 (`feat/bo-kunci-piutang-driver`: tanya + tandai saat pelunasan, uang yang sama/lain, catatan driver salah, uang untuk nota lama; migrasi petshop `0097` + logistics `0037`) terintegrasi ke staging (2026-12-16), menunggu uji owner; klaim dan kunci `petshop` + `logistics` dilepas.
@@ -50,6 +49,8 @@ Deposit Pelanggan Tahap 4b (`feat/deposit-pelanggan-pakai`: deposit dipakai otom
 Deposit Pelanggan Tahap 4c (`feat/deposit-pelanggan-kembali`: tombol Kembalikan Deposit Owner/GM — tunai dari laci atau non-tunai, boleh sebagian, alasan wajib — dan Batalkan pengembalian; uang keluar ikut laci, verifikasi non-tunai, dashboard, Finance; migrasi petshop `0084`) terintegrasi ke staging (2026-12-05), menunggu uji owner; klaim dan kunci `petshop` dilepas. Rilis produksi bersama Tahap 2–4b (migrasi 0078–0084).
 
 ## Riwayat — bukan aturan development
+
+Nama tier harga Grosir menjadi Agen (`feat/bo-nama-tier-agen`: hanya nama tampilan, kode `GROSIR` di DB dan kolom Excel `harga_grosir` tetap; tanpa migrasi) terintegrasi ke staging (2026-12-24), menunggu uji owner; klaimnya dilepas.
 
 Modal per sak dan supplier di Stok per Cabang (`feat/bo-modal-per-sak`; tanpa migrasi) terintegrasi ke staging (2026-12-23), menunggu uji owner; klaimnya dilepas.
 
