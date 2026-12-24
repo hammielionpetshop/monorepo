@@ -1,5 +1,6 @@
 'use client'
 
+import { priceTierName } from '@petshop/shared'
 import { useState, useEffect, useRef } from 'react'
 import { X, Search } from 'lucide-react'
 
@@ -246,7 +247,7 @@ export default function CopyProductModal({
                       </th>
                       {displayTiers.map((tier) => (
                         <th key={tier} className="text-right px-3 py-2 font-medium text-muted-foreground border-b border-border">
-                          {tier}
+                          {priceTierName(tier)}
                         </th>
                       ))}
                     </tr>

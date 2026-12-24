@@ -3,7 +3,7 @@
 import { ongkirCartFields } from '@/lib/ongkir'
 import { useState, useEffect } from 'react'
 import Link from 'next/link'
-import { formatWIB } from '@petshop/shared'
+import { formatWIB, priceTierName } from '@petshop/shared'
 import ReceiptPrint from '@/components/pos/receipt-print'
 import type { CartItem } from '@/components/pos/cart-store'
 import BulkSaleDeliveryNotePrint from '../bulk-sale/_components/bulk-sale-delivery-note-print'
@@ -503,9 +503,9 @@ export default function TransactionDetailModal({
                                 {item.priceTier && (
                                   <span
                                     className="rounded bg-muted px-1 py-0.5 text-[10px] font-semibold uppercase text-muted-foreground"
-                                    title={`Kelas harga: ${item.priceTier} (hanya tampilan internal)`}
+                                    title={`Kelas harga: ${priceTierName(item.priceTier)} (hanya tampilan internal)`}
                                   >
-                                    {item.priceTier.slice(0, 3)}
+                                    {priceTierName(item.priceTier).slice(0, 3)}
                                   </span>
                                 )}
                                 {formatRupiahInt(item.totalPrice)}

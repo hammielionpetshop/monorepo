@@ -1,5 +1,7 @@
+import { priceTierLabel } from '@petshop/shared'
+
 /**
- * Inisial kelas harga (ret/res/gro/mem) untuk tampilan internal — dipakai di Detail Transaksi,
+ * Inisial kelas harga (ret/res/age/mem) untuk tampilan internal — dipakai di Detail Transaksi,
  * popup Transaksi per kasir (Riwayat Shift), dan daftar Riwayat Transaksi. Bukan untuk konsumen.
  */
 const TIER_ORDER = ['RETAIL', 'RESELLER', 'GROSIR', 'MEMBER']
@@ -16,7 +18,7 @@ export function orderTiers(tiers: (string | null | undefined)[]): string[] {
   })
 }
 
-/** 3 huruf depan, huruf kecil: RETAIL → "ret". Aturan owner: tier baru pun cukup 3 huruf depannya. */
+/** 3 huruf depan nama tampilan, huruf kecil: RETAIL → "ret", GROSIR → "age". Aturan owner: tier baru pun cukup 3 huruf depannya. */
 export function tierInitial(tier: string): string {
-  return tier.slice(0, 3).toLowerCase()
+  return priceTierLabel(tier).slice(0, 3).toLowerCase()
 }

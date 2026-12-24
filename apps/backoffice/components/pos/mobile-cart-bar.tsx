@@ -1,5 +1,6 @@
 'use client'
 
+import { priceTierName } from '@petshop/shared'
 import { formatRupiah } from './cart-store'
 import { useConnection } from '@/components/connection/connection-provider'
 
@@ -45,7 +46,7 @@ export default function MobileCartBar({
               <span className="text-foreground font-medium truncate max-w-[200px]">{selectedCustomerName}</span>
               {selectedCustomerTier && selectedCustomerTier !== 'RETAIL' && (
                 <span className="px-1.5 py-0.5 rounded bg-primary/10 text-primary text-[10px] font-bold tracking-wide flex-shrink-0">
-                  {selectedCustomerTier}
+                  {priceTierName(selectedCustomerTier)}
                 </span>
               )}
             </span>

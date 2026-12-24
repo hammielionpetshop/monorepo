@@ -45,7 +45,7 @@ const COLUMNS: ColumnSpec[] = [
   },
   {
     key: 'masterPricePerBase', label: 'Harga Master', align: 'right', numeric: true, className: 'px-3',
-    hint: 'Harga jual di Manajemen Harga sesuai tier nota (Retail/Reseller/Grosir), rentang min–maks antar cabang & tier',
+    hint: 'Harga jual di Manajemen Harga sesuai tier nota (Retail/Reseller/Agen), rentang min–maks antar cabang & tier',
   },
   { key: 'transactionCount', label: 'Jml Transaksi', align: 'right', numeric: true, className: 'px-3' },
   { key: 'revenue', label: 'Pendapatan', align: 'right', numeric: true, className: 'px-3' },

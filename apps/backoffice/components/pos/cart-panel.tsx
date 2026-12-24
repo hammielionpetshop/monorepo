@@ -1,5 +1,6 @@
 'use client'
 
+import { priceTierName } from '@petshop/shared'
 import { useState, useEffect } from 'react'
 import Big from 'big.js'
 import Link from 'next/link'
@@ -224,7 +225,7 @@ export default function CartPanel({ onCheckout, onOpenCustomerSearch, onHold, on
 
       {fallbackItemCount > 0 && (
         <div className="px-4 py-2 bg-amber-50 dark:bg-amber-950/40 border-b border-amber-200 dark:border-amber-900 text-xs text-amber-800 dark:text-amber-200 leading-snug">
-          {fallbackItemCount} item belum punya harga {customerTier} — memakai tier lain (lihat label
+          {fallbackItemCount} item belum punya harga {priceTierName(customerTier ?? '')} — memakai tier lain (lihat label
           tiap item).
         </div>
       )}
@@ -248,7 +249,7 @@ export default function CartPanel({ onCheckout, onOpenCustomerSearch, onHold, on
                     {item.productName}
                   </span>
                   <span className="text-xs text-muted-foreground">
-                    {item.hotel ? 'Hotel kucing' : item.grooming ? 'Jasa grooming' : 'Delivery antar-jemput'} · {item.qty} × {formatRupiah(item.unitPrice)} · {item.priceTier}
+                    {item.hotel ? 'Hotel kucing' : item.grooming ? 'Jasa grooming' : 'Delivery antar-jemput'} · {item.qty} × {formatRupiah(item.unitPrice)} · {priceTierName(item.priceTier)}
                   </span>
                   {award ? (
                     <span className="block text-xs font-medium text-green-600">
@@ -278,7 +279,7 @@ export default function CartPanel({ onCheckout, onOpenCustomerSearch, onHold, on
                           aria-label={`Ubah tier harga ${item.productName}`}
                           title={
                             customerTier && item.priceTier !== customerTier
-                              ? `Harga ${customerTier} belum diisi — memakai ${item.priceTier}`
+                              ? `Harga ${priceTierName(customerTier)} belum diisi — memakai ${priceTierName(item.priceTier)}`
                               : 'Ubah tier harga item ini'
                           }
                           className={`bg-transparent border-none p-0 pr-3.5 text-xs font-medium focus:outline-none focus:ring-1 focus:ring-primary/50 rounded cursor-pointer ${
@@ -290,7 +291,7 @@ export default function CartPanel({ onCheckout, onOpenCustomerSearch, onHold, on
                           {Object.keys(item.tierPrices)
                             .sort((a, b) => tierRank(a) - tierRank(b))
                             .map((t) => (
-                              <option key={t} value={t}>{t}</option>
+                              <option key={t} value={t}>{priceTierName(t)}</option>
                             ))}
                         </select>
                       ) : (
@@ -302,11 +303,11 @@ export default function CartPanel({ onCheckout, onOpenCustomerSearch, onHold, on
                           }
                           title={
                             customerTier && item.priceTier !== customerTier
-                              ? `Harga ${customerTier} belum diisi — memakai ${item.priceTier}`
+                              ? `Harga ${priceTierName(customerTier)} belum diisi — memakai ${priceTierName(item.priceTier)}`
                               : undefined
                           }
                         >
-                          {item.priceTier}
+                          {priceTierName(item.priceTier)}
                         </span>
                       )}
                     </span>

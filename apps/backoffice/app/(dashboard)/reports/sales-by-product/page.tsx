@@ -256,7 +256,7 @@ export default async function SalesByProductPage({
             <div className="flex-shrink-0 px-6 py-2 border-b border-border bg-primary/5 text-xs text-muted-foreground flex items-center gap-2">
               <NewBadge feature="fitur/penjualan-per-tier" />
               <span>
-                Klik nama produk untuk melihat rincian per kelas harga (Retail / Reseller / Grosir) beserta laba &amp; margin tiap kelas.
+                Klik nama produk untuk melihat rincian per kelas harga (Retail / Reseller / Agen) beserta laba &amp; margin tiap kelas.
               </span>
             </div>
             <div className={`overflow-auto ${productSelected ? '' : 'flex-1 min-h-0'}`}>

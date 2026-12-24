@@ -2,7 +2,7 @@
 
 import { createRef, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { formatWIB } from '@petshop/shared'
+import { formatWIB, priceTierName } from '@petshop/shared'
 import ReceiptPrint from '@/components/pos/receipt-print'
 import type { CartItem } from '@/components/pos/cart-store'
 import { OrderPreviewModal } from '@/components/pos/cart-preview-modal'
@@ -1126,7 +1126,7 @@ export default function BulkSaleClient({ currentUser, branches, paymentMethods }
           const price = pricesForUom(product.prices, item.uomId).find((option) => option.priceTier === item.priceTier)
           if (!price) {
             const uomLabel = product.availableUoms.find((uom) => uom.uomId === item.uomId)?.uomCode ?? item.uomCode
-            skipped.push(`${product.name} (harga ${uomLabel} tier ${item.priceTier} belum tersedia di cabang ini)`)
+            skipped.push(`${product.name} (harga ${uomLabel} tier ${priceTierName(item.priceTier)} belum tersedia di cabang ini)`)
             continue
           }
           const id = String(nextRowId++)
@@ -1632,7 +1632,7 @@ export default function BulkSaleClient({ currentUser, branches, paymentMethods }
           {retailRowCount > 0 && (
             <div className="mt-2 rounded border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-xs text-amber-800">
               {retailRowCount} item memakai harga <strong>RETAIL</strong> (ditandai kuning di tabel). PO Internal biasanya
-              memakai GROSIR/RESELLER — pastikan memang disengaja, atau lengkapi harga grosirnya di master produk.
+              memakai AGEN/RESELLER — pastikan memang disengaja, atau lengkapi harga agennya di master produk.
             </div>
           )}
           {prefillSkipped.length > 0 && (
@@ -1940,7 +1940,7 @@ export default function BulkSaleClient({ currentUser, branches, paymentMethods }
           onPick={(tier) => {
             setRows((previous) => applyTierToRows(previous, tier))
             setShowTierDialog(false)
-            setSuccessMsg(`Tier harga diubah ke ${tier}`)
+            setSuccessMsg(`Tier harga diubah ke ${priceTierName(tier)}`)
           }}
           onClose={() => setShowTierDialog(false)}
         />

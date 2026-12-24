@@ -193,7 +193,7 @@ describe("internalRetailWarning", () => {
   });
 
   it("RETAIL karena GROSIR/RESELLER belum diisi", () => {
-    expect(internalRetailWarning([{ uomId: 1, priceTier: "RETAIL", price: 10000 }], 1, "RETAIL")).toMatch(/GROSIR\/RESELLER kosong/);
+    expect(internalRetailWarning([{ uomId: 1, priceTier: "RETAIL", price: 10000 }], 1, "RETAIL")).toMatch(/AGEN\/RESELLER kosong/);
   });
 
   it("RETAIL dipilih manual padahal ada yang lebih murah", () => {
@@ -201,6 +201,6 @@ describe("internalRetailWarning", () => {
       { uomId: 1, priceTier: "RETAIL", price: 10000 },
       { uomId: 1, priceTier: "GROSIR", price: 8000 },
     ];
-    expect(internalRetailWarning(prices, 1, "RETAIL")).toBe("ada GROSIR lebih murah");
+    expect(internalRetailWarning(prices, 1, "RETAIL")).toBe("ada AGEN lebih murah");
   });
 });

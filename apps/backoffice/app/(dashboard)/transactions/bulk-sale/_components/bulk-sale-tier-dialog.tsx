@@ -1,5 +1,6 @@
 'use client'
 
+import { priceTierName } from '@petshop/shared'
 import { useEffect, useMemo } from 'react'
 import { compareTier, pricesForUom } from './bulk-sale-pricing'
 import type { BulkSaleRow } from './types'
@@ -70,7 +71,7 @@ export default function BulkSaleTierDialog({ rows, onPick, onClose }: BulkSaleTi
                   onClick={() => onPick(tier.tierType)}
                   className="flex min-h-[52px] w-full items-center justify-between gap-2 rounded-lg border border-border bg-background px-4 py-3 text-left transition-colors hover:border-primary/40 hover:bg-accent focus:outline-none focus:ring-2 focus:ring-primary/50"
                 >
-                  <span className="text-sm font-semibold text-foreground">{tier.tierType}</span>
+                  <span className="text-sm font-semibold text-foreground">{priceTierName(tier.tierType)}</span>
                   <span className={`text-xs ${allCovered ? 'text-muted-foreground' : 'text-amber-600'}`}>
                     {allCovered ? `${tier.applicable} item` : `berlaku untuk ${tier.applicable}/${rows.length} item`}
                   </span>

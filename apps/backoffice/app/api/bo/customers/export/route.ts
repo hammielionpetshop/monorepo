@@ -1,3 +1,4 @@
+import { priceTierName } from '@petshop/shared'
 import { NextRequest, NextResponse } from 'next/server'
 import { cookies } from 'next/headers'
 import { verifyAccessToken } from '@/lib/auth'
@@ -66,7 +67,7 @@ export async function GET(req: NextRequest) {
         c.phone ?? '',
         c.email ?? '',
         c.address ?? '',
-        c.defaultTierType,
+        priceTierName(c.defaultTierType),
         c.isActive ? 'Aktif' : 'Nonaktif',
         new Date(c.createdAt).toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' }),
       ]),

@@ -1,3 +1,4 @@
+import { priceTierLabel } from '@petshop/shared'
 import Big from 'big.js'
 import {
   db, products, unitsOfMeasure, branches, productStocks, productStockBatches, productUomConversions,
@@ -71,8 +72,6 @@ export function divideCost(cost: number, ratio: number): number {
 }
 
 const TIER_ORDER = ['RETAIL', 'RESELLER', 'GROSIR', 'MEMBER']
-const TIER_LABEL: Record<string, string> = { RETAIL: 'Retail', RESELLER: 'Reseller', GROSIR: 'Grosir', MEMBER: 'Member' }
-const tierLabel = (t: string) => TIER_LABEL[t] ?? t
 
 type Reader = Tx | typeof db
 
@@ -195,7 +194,7 @@ async function buildPlan(r: Reader, input: BaseUomChangeInput): Promise<BaseUomC
   const missingPrices = [...missing.entries()]
     .map(([branchId, set]) => ({
       branchId, branchName: nameOf(branchId),
-      tiers: [...set].sort((a, b) => (TIER_ORDER.indexOf(a) + 99) % 99 - (TIER_ORDER.indexOf(b) + 99) % 99).map(tierLabel),
+      tiers: [...set].sort((a, b) => (TIER_ORDER.indexOf(a) + 99) % 99 - (TIER_ORDER.indexOf(b) + 99) % 99).map(priceTierLabel),
     }))
     .sort((a, b) => a.branchName.localeCompare(b.branchName))
 

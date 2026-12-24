@@ -1,5 +1,6 @@
 'use client'
 
+import { priceTierName } from '@petshop/shared'
 import { useEffect, useState } from 'react'
 import { formatPetAge } from '@/lib/pet-age'
 import type { Owner, OwnerPet } from './types'
@@ -132,7 +133,7 @@ export default function OwnerPetPicker({ owner, pet, onChange }: {
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-green-500/20 bg-green-500/10 px-3 py-2 text-sm">
           <span>
             <b>{owner.name}</b>{owner.phone ? ` · ${owner.phone}` : ''}
-            {owner.tierType !== 'RETAIL' && <span className="ml-2 rounded bg-muted px-1.5 py-0.5 text-xs">{owner.tierType}</span>}
+            {owner.tierType !== 'RETAIL' && <span className="ml-2 rounded bg-muted px-1.5 py-0.5 text-xs">{priceTierName(owner.tierType)}</span>}
           </span>
           <button type="button" onClick={reset} className="text-xs font-medium text-primary hover:underline">Ganti pemilik</button>
         </div>

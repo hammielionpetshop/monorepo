@@ -1,3 +1,4 @@
+import { priceTierName } from '@petshop/shared'
 import Big from 'big.js'
 import type { PriceTier } from '@petshop/shared'
 import {
@@ -236,11 +237,11 @@ function checkPrices(lines: PriceReviewLine[], prices: { uomId: number; tierType
   for (const l of lines) {
     const price = sent.get(key(l.uomId, l.tierType))!
     if (!Number.isInteger(price) || price <= 0 || new Big(price).gt(MAX_PRICE)) {
-      throw new PriceReviewError(`Harga ${productName} (${l.uomCode ?? ''} ${l.tierType}) tidak valid`)
+      throw new PriceReviewError(`Harga ${productName} (${l.uomCode ?? ''} ${priceTierName(l.tierType)}) tidak valid`)
     }
     if (l.unitCost !== null && price < l.unitCost) {
       throw new PriceReviewError(
-        `Harga ${productName} (${l.uomCode ?? ''} ${l.tierType}) Rp ${price.toLocaleString('id-ID')} di bawah modal Rp ${l.unitCost.toLocaleString('id-ID')}`,
+        `Harga ${productName} (${l.uomCode ?? ''} ${priceTierName(l.tierType)}) Rp ${price.toLocaleString('id-ID')} di bawah modal Rp ${l.unitCost.toLocaleString('id-ID')}`,
       )
     }
   }
@@ -315,7 +316,7 @@ export async function keepPriceReview(tx: Tx, input: { id: number; userId: numbe
   const below = lines.find(l => l.unitCost !== null && l.price < l.unitCost)
   if (below) {
     throw new PriceReviewError(
-      `Harga lama ${product?.name ?? ''} (${below.uomCode ?? ''} ${below.tierType}) di bawah modal baru — ubah harganya, tidak bisa dipertahankan`,
+      `Harga lama ${product?.name ?? ''} (${below.uomCode ?? ''} ${priceTierName(below.tierType)}) di bawah modal baru — ubah harganya, tidak bisa dipertahankan`,
     )
   }
   await approvePendingCost(tx, review, input.userId)
