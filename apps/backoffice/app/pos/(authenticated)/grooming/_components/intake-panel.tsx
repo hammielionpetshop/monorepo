@@ -1,5 +1,6 @@
 'use client'
 
+import { priceTierName } from '@petshop/shared'
 import { useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import CheckoutModal from '@/components/pos/checkout-modal'
@@ -424,7 +425,7 @@ export default function IntakePanel(props: Props) {
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-green-500/20 bg-green-500/10 px-3 py-2">
             <div className="text-sm">
               <b>{owner.name}</b> {owner.phone ? `— ${owner.phone}` : ''}
-              {owner.tierType !== 'RETAIL' && <span className="ml-2 rounded bg-muted px-1.5 py-0.5 text-xs">{owner.tierType}</span>}
+              {owner.tierType !== 'RETAIL' && <span className="ml-2 rounded bg-muted px-1.5 py-0.5 text-xs">{priceTierName(owner.tierType)}</span>}
             </div>
             <button type="button" onClick={resetAll} className="text-xs font-medium text-primary hover:underline">
               Ganti pemilik (mulai ulang)

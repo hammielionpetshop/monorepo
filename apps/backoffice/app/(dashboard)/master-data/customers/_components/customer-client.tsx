@@ -1,5 +1,6 @@
 'use client'
 
+import { priceTierName } from '@petshop/shared'
 import React, { useState, useEffect, useRef } from 'react'
 import type { ColumnDef } from '@tanstack/react-table'
 import Link from 'next/link'
@@ -218,7 +219,7 @@ export default function CustomerClient({ customers: initialCustomers, canManageO
               tier === 'RETAIL' ? 'bg-muted text-muted-foreground' : 'bg-primary/10 text-primary'
             }`}
           >
-            {tier}
+            {priceTierName(tier)}
           </span>
         )
       },

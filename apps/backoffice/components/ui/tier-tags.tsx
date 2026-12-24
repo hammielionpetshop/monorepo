@@ -1,3 +1,4 @@
+import { priceTierName } from '@petshop/shared'
 import { tierInitial } from '@/lib/tier-initials'
 
 /**
@@ -12,7 +13,7 @@ export function TierTags({ tiers, className = '' }: { tiers: string[]; className
         <span
           key={t}
           className="rounded bg-muted px-1 py-0.5 text-[10px] font-semibold uppercase text-muted-foreground"
-          title={`Kelas harga: ${t} (tampilan internal)`}
+          title={`Kelas harga: ${priceTierName(t)} (tampilan internal)`}
         >
           {tierInitial(t)}
         </span>

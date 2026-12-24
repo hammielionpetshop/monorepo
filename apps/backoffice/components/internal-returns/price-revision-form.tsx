@@ -253,7 +253,7 @@ export function PriceRevisionForm({
               data-required-message="Tulis penjelasan (minimal 5 huruf)."
               maxLength={500}
               rows={2}
-              placeholder="Contoh: Gudang memakai harga retail, seharusnya harga grosir"
+              placeholder="Contoh: Gudang memakai harga retail, seharusnya harga agen"
               className="w-full resize-none rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
             />
           </div>

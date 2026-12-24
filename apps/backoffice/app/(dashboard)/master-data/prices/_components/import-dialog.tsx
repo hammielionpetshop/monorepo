@@ -191,7 +191,7 @@ export default function ImportDialog({ branches, defaultBranchId, onClose, onSuc
                 <p className="font-medium text-foreground">Aturan impor</p>
                 <ul className="list-disc ml-4 space-y-0.5">
                   <li>Kolom wajib: <code className="text-foreground">sku, satuan</code> atau <code className="text-foreground">nama_produk, satuan</code></li>
-                  <li>Kolom nilai: <code className="text-foreground">modal, harga_retail, harga_reseller, harga_grosir, harga_member</code></li>
+                  <li>Kolom nilai: <code className="text-foreground">modal, harga_retail, harga_reseller, harga_grosir, harga_member</code> (<code className="text-foreground">harga_grosir</code> = harga Agen)</li>
                   <li>Sel kosong = lewati. Harga &gt; 0. Modal ≥ 0.</li>
                   <li>Produk dicari berdasarkan SKU dulu, jika kosong pakai nama produk (harus unik).</li>
                 </ul>
@@ -382,7 +382,7 @@ function fieldLabel(field: string): string {
     case 'modal': return 'Modal'
     case 'harga_retail': return 'Retail'
     case 'harga_reseller': return 'Reseller'
-    case 'harga_grosir': return 'Grosir'
+    case 'harga_grosir': return 'Agen'
     case 'harga_member': return 'Member'
     default: return field
   }

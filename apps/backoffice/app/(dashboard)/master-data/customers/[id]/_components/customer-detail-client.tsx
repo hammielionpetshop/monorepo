@@ -3,7 +3,7 @@
 import { useState, useEffect, useMemo, useCallback, Fragment } from 'react'
 import Link from 'next/link'
 import type { ColumnDef } from '@tanstack/react-table'
-import { formatWIB } from '@petshop/shared'
+import { formatWIB, priceTierName } from '@petshop/shared'
 import { DataTable } from '@/components/ui/data-table'
 import { formatRupiahInput, parseRupiahInput } from '@/lib/number-input'
 import { ProofPhotoField, ProofPhotoLink } from '@/components/ui/proof-photo-field'
@@ -707,7 +707,7 @@ export default function CustomerDetailClient({
         </div>
         <div>
           <p className="text-xs text-muted-foreground">Tier Harga</p>
-          <p className="text-sm font-medium text-foreground">{customer.defaultTierType || 'RETAIL'}</p>
+          <p className="text-sm font-medium text-foreground">{priceTierName(customer.defaultTierType || 'RETAIL')}</p>
         </div>
         <div>
           <p className="text-xs text-muted-foreground">Terdaftar</p>

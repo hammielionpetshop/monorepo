@@ -1,3 +1,4 @@
+import { priceTierName } from "@petshop/shared";
 import type { BulkSalePriceOption, BulkSaleProduct, BulkSaleUomOption } from "./types";
 
 // Urutan tier dikunci, bukan ikut urutan baris di DB (yang berbeda antar produk) —
@@ -100,6 +101,6 @@ export function internalRetailWarning(
 ): string | null {
   if (priceTier !== "RETAIL") return null;
   const cheaper = pickInternalTierPrice(prices, uomId);
-  if (cheaper && cheaper.priceTier !== "RETAIL") return `ada ${cheaper.priceTier} lebih murah`;
-  return "GROSIR/RESELLER kosong";
+  if (cheaper && cheaper.priceTier !== "RETAIL") return `ada ${priceTierName(cheaper.priceTier)} lebih murah`;
+  return `${priceTierName("GROSIR")}/${priceTierName("RESELLER")} kosong`;
 }

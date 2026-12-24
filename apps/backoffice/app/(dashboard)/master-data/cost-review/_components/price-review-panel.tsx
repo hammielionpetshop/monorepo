@@ -1,5 +1,6 @@
 'use client'
 
+import { priceTierLabel } from '@petshop/shared'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import type { PriceReviewEntry, PriceReviewLine } from '@/lib/services/price-review-service'
@@ -13,15 +14,6 @@ interface BranchOption {
 }
 
 const SOURCE_FILTERS = ['PO_RECEIVING', 'PO_INVOICE', 'IBT_RECEIVE', 'STOCK_ADJUSTMENT'] as const
-
-const TIER_LABELS: Record<string, string> = {
-  RETAIL: 'Retail',
-  RESELLER: 'Reseller',
-  GROSIR: 'Grosir',
-  MEMBER: 'Member',
-  DISTRIBUTOR: 'Distributor',
-  PROMO: 'Promo',
-}
 
 const rupiah = (n: number) => n.toLocaleString('id-ID')
 const lineKey = (l: { uomId: number; tierType: string }) => `${l.uomId}:${l.tierType}`
@@ -348,7 +340,7 @@ export default function PriceReviewPanel({
                         return (
                           <tr key={lineKey(line)}>
                             <td className="px-4 py-2">{line.uomCode ?? '-'}</td>
-                            <td className="px-4 py-2">{TIER_LABELS[line.tierType] ?? line.tierType}</td>
+                            <td className="px-4 py-2">{priceTierLabel(line.tierType)}</td>
                             <td className="px-4 py-2 text-right border-l border-border">{line.oldUnitCost !== null ? rupiah(line.oldUnitCost) : '—'}</td>
                             <td className="px-4 py-2 text-right font-semibold">{line.unitCost !== null ? rupiah(line.unitCost) : '—'}</td>
                             <td className="px-4 py-2 text-right border-l border-border">{rupiah(line.price)}</td>
@@ -361,7 +353,7 @@ export default function PriceReviewPanel({
                                 value={formatRupiahInput(edits[review.id]?.[lineKey(line)] ?? String(line.suggested))}
                                 onChange={e => setEdit(review.id, lineKey(line), e.target.value)}
                                 disabled={busy}
-                                aria-label={`Harga baru ${line.uomCode ?? ''} ${line.tierType}`}
+                                aria-label={`Harga baru ${line.uomCode ?? ''} ${priceTierLabel(line.tierType)}`}
                                 className={`w-full border rounded px-2 py-1 text-right bg-background ${lineBelow ? 'border-destructive text-destructive' : 'border-input'}`}
                               />
                               {lineBelow && <div className="text-[11px] text-destructive text-right">di bawah modal</div>}

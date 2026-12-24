@@ -431,9 +431,9 @@ export default function PanduanPoInternalPage() {
         </KalauMaka>
         <KalauMaka kalau="(Cabang pengirim) Di Bulk Sale ada harga berwarna kuning.">
           <p>
-            Harga PO Internal otomatis memakai harga <strong>GROSIR</strong>. Kalau tidak ada, memakai{' '}
+            Harga PO Internal otomatis memakai harga <strong>AGEN</strong> (dulu bernama GROSIR). Kalau tidak ada, memakai{' '}
             <strong>RESELLER</strong>. Warna kuning berarti barang itu memakai harga <strong>RETAIL</strong> (lebih mahal).
-            Cek dulu: memang disengaja, atau harga grosirnya belum diisi?
+            Cek dulu: memang disengaja, atau harga agennya belum diisi?
           </p>
         </KalauMaka>
         <KalauMaka kalau="Permintaan saya belum diproses juga.">

@@ -1,5 +1,6 @@
 'use client'
 
+import { priceTierName } from '@petshop/shared'
 import { Fragment, useEffect, useState } from 'react'
 import { X } from 'lucide-react'
 import type { ProductCopyPreview } from '@/lib/services/price-copy-service'
@@ -180,7 +181,7 @@ export default function CopyToBranchesModal({
                         </label>
                       </th>
                       {tiers.map((tier) => (
-                        <th key={tier} className="text-right px-3 py-2 font-medium text-muted-foreground border-b border-border">{tier}</th>
+                        <th key={tier} className="text-right px-3 py-2 font-medium text-muted-foreground border-b border-border">{priceTierName(tier)}</th>
                       ))}
                     </tr>
                   </thead>

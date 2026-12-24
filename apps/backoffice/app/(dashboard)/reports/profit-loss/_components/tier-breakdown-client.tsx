@@ -60,7 +60,7 @@ export default function TierBreakdownClient({
             Penjualan &amp; Laba Kotor per Kelas Harga <NewBadge feature="fitur/laba-rugi-per-tier" />
           </h2>
           <p className="text-xs text-muted-foreground mt-1">
-            Omzet &amp; HPP dipecah per kelas harga (Retail / Reseller / Grosir / Member) yang dipakai nota,
+            Omzet &amp; HPP dipecah per kelas harga (Retail / Reseller / Agen / Member) yang dipakai nota,
             sudah dikurangi retur. Dihitung dari nilai baris nota — sama dengan Laporan Penjualan per Produk.
           </p>
         </div>

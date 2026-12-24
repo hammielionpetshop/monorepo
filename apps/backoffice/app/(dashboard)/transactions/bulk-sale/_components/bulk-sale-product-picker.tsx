@@ -1,5 +1,6 @@
 'use client'
 
+import { priceTierName } from '@petshop/shared'
 import { Fragment, useEffect, useRef, useState } from 'react'
 import {
   changeChoiceUom,
@@ -263,7 +264,7 @@ export default function BulkSaleProductPicker({
                                 <span className="w-12 shrink-0 font-semibold text-foreground">{uom.uomCode}</span>
                                 {prices.map((price) => (
                                   <span key={price.priceTier} className="whitespace-nowrap text-muted-foreground">
-                                    {price.priceTier}{' '}
+                                    {priceTierName(price.priceTier)}{' '}
                                     <span className="font-medium text-foreground">Rp {formatNumber(price.price)}</span>
                                   </span>
                                 ))}
@@ -343,7 +344,7 @@ export default function BulkSaleProductPicker({
                               >
                                 {tierOptions.map((price) => (
                                   <option key={price.priceTier} value={price.priceTier}>
-                                    {price.priceTier} · Rp {formatNumber(price.price)}
+                                    {priceTierName(price.priceTier)} · Rp {formatNumber(price.price)}
                                   </option>
                                 ))}
                               </select>

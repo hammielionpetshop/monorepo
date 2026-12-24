@@ -1,5 +1,6 @@
 'use client'
 
+import { priceTierName } from '@petshop/shared'
 import { forwardRef } from 'react'
 import { calculateRowSubtotal } from './bulk-sale-calculations'
 import { hasUsablePrice, internalRetailWarning, pickInternalTierPrice, pricesForUom } from './bulk-sale-pricing'
@@ -148,7 +149,7 @@ const BulkSaleItemRow = forwardRef<HTMLInputElement, BulkSaleItemRowProps>(
             ) : (
               priceOptions.map((price) => (
                 <option key={`${price.uomId}-${price.priceTier}`} value={price.priceTier}>
-                  {price.priceTier}
+                  {priceTierName(price.priceTier)}
                 </option>
               ))
             )}

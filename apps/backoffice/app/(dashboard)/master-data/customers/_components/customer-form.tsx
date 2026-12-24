@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { PRICE_TIERS } from '@petshop/shared'
+import { PRICE_TIERS, priceTierName } from '@petshop/shared'
 import type { Customer, CustomerFormData } from './types'
 
 interface Props {
@@ -169,7 +169,7 @@ export default function CustomerForm({ customer, onSuccess, onCancel, onSubmitti
         >
           {PRICE_TIERS.map((tier) => (
             <option key={tier} value={tier}>
-              {tier}
+              {priceTierName(tier)}
             </option>
           ))}
         </select>

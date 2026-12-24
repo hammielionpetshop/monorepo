@@ -1,10 +1,12 @@
+import { PRICE_TIER_LABELS } from '@petshop/shared'
+
 export const SALES_PRICE_TIERS = ['RETAIL', 'GROSIR', 'RESELLER'] as const
 export type SalesPriceTier = (typeof SALES_PRICE_TIERS)[number]
 
 export const SALES_PRICE_TIER_LABELS: Record<SalesPriceTier, string> = {
-  RETAIL: 'Retail',
-  GROSIR: 'Grosir',
-  RESELLER: 'Reseller',
+  RETAIL: PRICE_TIER_LABELS.RETAIL,
+  GROSIR: PRICE_TIER_LABELS.GROSIR,
+  RESELLER: PRICE_TIER_LABELS.RESELLER,
 }
 
 export interface SalesByProductQuery {

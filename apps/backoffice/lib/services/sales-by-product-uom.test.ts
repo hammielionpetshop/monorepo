@@ -299,7 +299,7 @@ describe('buildProductTierRows', () => {
     const rows = map.get('1')!
     expect(rows.map((r) => r.tier)).toEqual(['RETAIL', 'RESELLER', 'GROSIR'])
     expect(rows[0]).toMatchObject({ tierLabel: 'Retail', grossProfit: '1600000', marginPercent: '26.67' })
-    expect(rows[2]).toMatchObject({ tierLabel: 'Grosir', grossProfit: '3000000', marginPercent: '8.33' })
+    expect(rows[2]).toMatchObject({ tierLabel: 'Agen', grossProfit: '3000000', marginPercent: '8.33' })
   })
 
   it('retur per tier mengurangi omzet, qty, dan HPP tier itu', () => {
