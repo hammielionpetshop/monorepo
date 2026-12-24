@@ -38,7 +38,7 @@ pengambil = sudah dipetakan, belum dikerjakan.
 
 | Branch | Siapa | Domain | Path utama | Mulai |
 |---|---|---|---|---|
-| `feat/bo-nama-tier-agen` | Claude | Nama tampilan tier harga GROSIR → AGEN (kode DB tetap, tanpa migrasi) | `packages/shared/src/utils/pricing.ts`, `apps/backoffice/lib/tier-initials.ts`, layar yang menampilkan tier di `apps/backoffice/{app,components,lib}`: POS, pelanggan, harga, review modal, penjualan grosir, riwayat transaksi, laporan, panduan | 2026-12-24 |
+| feat/bo-nama-tier-agen | Claude | Nama tampilan tier harga GROSIR → AGEN (kode DB tetap, tanpa migrasi) | `packages/shared/src/utils/pricing.ts`, `apps/backoffice/lib/tier-initials.ts`, layar yang menampilkan tier di `apps/backoffice/{app,components,lib}`: POS, pelanggan, harga, review modal, penjualan grosir, riwayat transaksi, laporan, panduan | 2026-12-24 |
 
 
 Cegah pelunasan dobel uang driver Tahap 1 (`feat/bo-kunci-piutang-driver`: tanya + tandai saat pelunasan, uang yang sama/lain, catatan driver salah, uang untuk nota lama; migrasi petshop `0097` + logistics `0037`) terintegrasi ke staging (2026-12-16), menunggu uji owner; klaim dan kunci `petshop` + `logistics` dilepas.
