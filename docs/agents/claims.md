@@ -38,6 +38,7 @@ pengambil = sudah dipetakan, belum dikerjakan.
 
 | Branch | Siapa | Domain | Path utama | Mulai |
 |---|---|---|---|---|
+| fix/po-owner-limit-unpriced | Claude | Backoffice PO: batas persetujuan Owner Rp5 juta memakai perkiraan modal terakhir untuk barang harga menyusul (tanpa migrasi) | `apps/backoffice/app/api/bo/purchase-orders/[id]/approve/route.ts`, `apps/backoffice/lib/services/po-approval*` (baru), `apps/backoffice/app/(dashboard)/purchase-orders/[id]/_components/po-detail-client.tsx`, `apps/backoffice/changelog.d/fix-po-owner-limit-unpriced.md` | 2026-12-29 |
 
 
 Lima perbaikan bongkaran → PO (`feat/bo-po-bongkaran` dan `feat/hris-perbaikan-bongkaran`, yang kedua bertumpuk di atas `feat/hris-slip-bongkaran`; tanpa migrasi) terintegrasi ke staging (2026-12-29), menunggu uji owner; klaimnya dilepas.
