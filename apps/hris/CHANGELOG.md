@@ -5,6 +5,26 @@ Semua perubahan HRIS yang sudah dirilis ke produksi. Ditulis otomatis oleh
 Perubahan yang sudah tayang di staging tetapi belum dirilis tampil di halaman **Apa yang baru**
 sebagai "Sedang diuji".
 
+## [1.43.0] - 2026-12-29
+
+### Added
+- **Laporan Bongkaran Baru** memperingatkan bila supplier masih punya PO yang menunggu barang. Pilih PO itu, atau centang **Bukan dari PO di atas** bila memang barang lain. Ini mencegah satu kiriman tercatat dua kali.
+- Pemilik dan GM diberi tahu bila ada bongkaran **tanpa surat jalan** yang menunggu persetujuan mereka.
+- Bila laporan gagal terkirim ke kasir, sistem mencoba lagi beberapa kali. Bila tetap gagal, pembuat laporan, Pemilik, dan GM diberi tahu, dan daftar laporan menampilkan tanda **Gagal kirim ke kasir** atau **Belum terkirim ke kasir**.
+- **Laporan Bongkaran** juga ada di menu Logistik. Menu di Penggajian tetap ada.
+- **Slip Upah Bongkaran**: buka **Laporan Bongkaran**, klik nomor laporan, dan slip ringkas tampil paling atas: barang, kg × tarif, bagian tiap orang, potongan lebih bayar, total upah, dan status bayar. Sesudah dibayar, slip menampilkan tanggal uang, siapa yang membayar, dan sumber uangnya.
+- Tombol **Cetak / Simpan PDF** di slip bongkaran, supaya slip bisa disatukan dengan surat jalan.
+- Tombol **Panduan** di Laporan Bongkaran (daftar dan rincian): langkah Kepala Gudang, Pemilik, dan Finance dari barang datang sampai upah dibayar.
+- Langkah foto di **Laporan Bongkaran Baru** punya dua tombol: **Ambil dari kamera** dan **Pilih dari galeri**. Foto yang dipilih langsung terlihat dan bisa dibuang satu per satu.
+
+### Changed
+- Tab **Per orang** dan **Lebih bayar** beserta unduhannya di Laporan Bongkaran hanya untuk Finance, Pemilik, dan GM.
+- Panduan Laporan Bongkaran diperbarui sesuai perubahan ini.
+- Tombol **Bayar** di rincian Laporan Bongkaran pindah dari kotak Pembayaran ke bawah slip. Langkah membayarnya tetap sama. Tombol tidak tampil bila Finance sendiri yang membuat atau ikut bongkaran itu; sebabnya ditulis di bawah slip.
+
+### Fixed
+- Pesan "Lampirkan 1 sampai 5 foto" di Laporan Bongkaran Baru hilang begitu fotonya dipilih.
+
 ## [1.42.2] - 2026-12-21
 
 ### Fixed
