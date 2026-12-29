@@ -38,8 +38,9 @@ pengambil = sudah dipetakan, belum dikerjakan.
 
 | Branch | Siapa | Domain | Path utama | Mulai |
 |---|---|---|---|---|
-| feat/hris-slip-bongkaran | Claude | HRIS Slip Upah Bongkaran: slip ringkas, cetak, dan Panduan (hanya tampilan dan baca data; tanpa migrasi) | `apps/hris/app/(app)/payroll/unloading/{page.tsx,[id]/page.tsx,[id]/slip/page.tsx}`, `apps/hris/modules/payroll/{index.ts,rules/unloading-slip*,server/unloading-pay*,ui/unloading-slip.tsx,ui/unloading-guide.tsx,ui/unloading-pay-screens.tsx}`, `apps/hris/components/guide.tsx` (baru), `apps/hris/lib/new-features.ts`, spec 2026-12-29 | 2026-12-29 |
 
+
+Slip Upah Bongkaran HRIS (`feat/hris-slip-bongkaran`: slip ringkas, cetak, Panduan Laporan Bongkaran; tanpa migrasi) terintegrasi ke staging (2026-12-29), menunggu uji owner; klaimnya dilepas.
 
 Cegah pelunasan dobel uang driver Tahap 1 (`feat/bo-kunci-piutang-driver`: tanya + tandai saat pelunasan, uang yang sama/lain, catatan driver salah, uang untuk nota lama; migrasi petshop `0097` + logistics `0037`) terintegrasi ke staging (2026-12-16), menunggu uji owner; klaim dan kunci `petshop` + `logistics` dilepas.
 
