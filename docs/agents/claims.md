@@ -38,9 +38,9 @@ pengambil = sudah dipetakan, belum dikerjakan.
 
 | Branch | Siapa | Domain | Path utama | Mulai |
 |---|---|---|---|---|
-| feat/bo-po-bongkaran | Claude | Backoffice PO dari bongkaran: Harga Beli wajib sebelum Setujui, Draft ikut dihitung di angka menu Purchase Orders (tanpa migrasi) | `apps/backoffice/app/api/bo/purchase-orders/[id]/approve/route.ts`, `apps/backoffice/app/api/bo/nav-badges/route.ts`, `apps/backoffice/app/(dashboard)/purchase-orders/[id]/_components/{po-detail-client,po-items-editor}.tsx`, `apps/backoffice/lib/services/po-unloading*`, `apps/backoffice/changelog.d/feat-bo-po-bongkaran.md` | 2026-12-29 |
-| feat/hris-perbaikan-bongkaran | Claude | HRIS Laporan Bongkaran (bertumpuk di atas `feat/hris-slip-bongkaran` karena Panduannya baru ada di sana): peringatan PO yang menunggu barang, pemberitahuan tanpa surat jalan & gagal kirim, coba kirim ulang, tutup Per orang/Lebih bayar untuk Kepala Gudang, menu di Logistik (tanpa migrasi) | `apps/hris/modules/payroll/{server,ui}/unloading*`, `apps/hris/modules/payroll/index.ts`, `apps/hris/modules/accounts/server/backoffice.ts`, `apps/hris/app/api/unloading/**`, `apps/hris/app/(app)/payroll/unloading/page.tsx`, `apps/hris/lib/{menu-hubs,nav,new-features}.ts`, `apps/hris/changelog.d/feat-hris-perbaikan-bongkaran.md`, spec `docs/work/specs/2026-12-29-perbaikan-bongkaran-design.md` | 2026-12-29 |
 
+
+Lima perbaikan bongkaran → PO (`feat/bo-po-bongkaran` dan `feat/hris-perbaikan-bongkaran`, yang kedua bertumpuk di atas `feat/hris-slip-bongkaran`; tanpa migrasi) terintegrasi ke staging (2026-12-29), menunggu uji owner; klaimnya dilepas.
 
 Slip Upah Bongkaran HRIS (`feat/hris-slip-bongkaran`: slip ringkas, cetak, Panduan Laporan Bongkaran, foto dari kamera atau galeri; tanpa migrasi) terintegrasi ke staging (2026-12-29), menunggu uji owner; klaimnya dilepas.
 
