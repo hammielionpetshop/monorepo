@@ -20,7 +20,13 @@ Pengisian harga PO, langkah Bayar, hak akses, hitungan upah, dan data. Menahan u
 
 Tombol Panduan di daftar dan rincian, 9 langkah: laporan baru, barang dan peserta, foto dan simpan, isi harga PO, setujui PO, periksa slip, Bayar, Cetak, membetulkan kesalahan. HRIS belum punya komponen Panduan bergambar, jadi `apps/hris/components/guide.tsx` dibuat mengikuti pola `Spot` Back Office.
 
-Saat rilis, samakan tanggal "Baru" di Panduan (3 tempat) dan `fitur/slip-bongkaran` dengan tanggal rilis produksi.
+Letak menu ditulis lengkap (HRIS › Kantor › Penggajian › Gajian Pekerja Lepas & Bongkar Muat › tab Bongkaran) sesudah owner sulit menemukannya saat uji 2026-12-29.
+
+## Foto kamera atau galeri (tambahan owner 2026-12-29)
+
+Langkah 4 Laporan Bongkaran Baru dan Koreksi: tombol **Ambil dari kamera** dan **Pilih dari galeri** (`apps/hris/components/photo-picker.tsx`). HP memakai kamera bawaan, PC kamera langsung di layar. Foto diperkecil ke 1920 piksel JPG sebelum dikirim. Batas 1 sampai 5 foto dan pemeriksaan server tidak berubah. Panduan langkah 3 diperbarui.
+
+Saat rilis, samakan tanggal "Baru" di Panduan (4 tempat), `fitur/slip-bongkaran`, dan `fitur/bongkaran-foto-galeri` dengan tanggal rilis produksi.
 
 ## Uji owner
 
@@ -29,3 +35,4 @@ Saat rilis, samakan tanggal "Baru" di Panduan (3 tempat) dan `fitur/slip-bongkar
 3. Tekan Cetak / Simpan PDF: satu halaman, tanpa menu dan tombol.
 4. Baca Panduan di daftar dan rincian: langkahnya sama dengan layar.
 5. Buka slip di HP: tidak ada tulisan yang terpotong.
+6. Laporan baru langkah 4: foto dari kamera dan dari galeri (HP dan PC), buang satu foto, tekan Lanjut tanpa foto (ditandai merah), lalu simpan dan buka fotonya di rincian.
