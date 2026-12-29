@@ -31,6 +31,8 @@ const ENDED: UnloadingStatus[] = ['REJECTED', 'WITHDRAWN', 'CANCELLED'];
 
 export const canViewUnloading = (actor: Actor | null) =>
   !!actor && (hasAction(actor, 'unloading.view') || hasAction(actor, 'unloading.create') || hasAction(actor, 'unloading.decide'));
+/** Rekap uang semua orang (Per orang, Lebih bayar, unduhan): Finance, Pemilik, GM; Kepala Gudang tidak (owner 2026-12-29). */
+export const canViewUnloadingRecap = (actor: Actor | null) => hasAction(actor, 'unloading.pay');
 const canCreate = (actor: Actor | null) => !!actor && hasAction(actor, 'unloading.create');
 
 export async function accountsWith(actions: string[]): Promise<number[]> {
@@ -328,22 +330,24 @@ export async function purchaseOrdersForSupplier(actor: Actor | null, supplierId:
   if (!canCreate(actor)) return fail(403, 'Anda tidak berhak membuat Laporan Bongkaran.');
   const heads = await db.execute<{ id: number; po_number: string; status: string; created_at: string }>(sql`
     select id, po_number, status, created_at::text from hris.pos_purchase_orders where supplier_id = ${supplierId} order by created_at desc limit 30`);
-  const orders = [];
-  for (const h of heads) {
-    const po = await openPurchaseOrder(db, Number(h.id));
-    if (!po) continue;
-    const units = await unitsByIds(db, [...new Set(po.lines.map((l) => l.productId))]);
-    const lines = po.lines.filter((l) => new Big(l.remaining).gt(0)).flatMap((l) => {
-      const u = units.find((x) => Number(x.product_id) === l.productId && Number(x.uom_id) === l.uomId);
+  if (!heads.length) return { ok: true as const, data: { orders: [] } };
+  // Dipanggil setiap kali supplier dipilih: baris dan satuan semua PO diambil sekaligus, bukan per PO.
+  const rows = await db.execute<{ id: number; po_id: number; product_id: number; uom_id: number; remaining: number }>(sql`
+    select id, po_id, product_id, uom_id, qty_ordered - qty_received as remaining from hris.pos_purchase_order_items
+    where po_id in ${sql.raw(`(${heads.map((h) => Number(h.id)).join(',')})`)} and qty_ordered > qty_received order by id`);
+  const units = new Map((await unitsByIds(db, [...new Set(rows.map((r) => Number(r.product_id)))])).map((u) => [`${u.product_id}:${u.uom_id}`, u]));
+  const orders = heads.flatMap((h) => {
+    const lines = rows.filter((r) => Number(r.po_id) === Number(h.id)).flatMap((r) => {
+      const u = units.get(`${r.product_id}:${r.uom_id}`);
       if (!u) return [];
       const kg = posKg(u);
       return [{
-        poItemId: l.id, remaining: l.remaining, productId: l.productId, uomId: l.uomId, sku: u.sku, name: u.name, uomName: u.uom_name,
+        poItemId: Number(r.id), remaining: new Big(r.remaining).toFixed(3), productId: Number(r.product_id), uomId: Number(r.uom_id), sku: u.sku, name: u.name, uomName: u.uom_name,
         isBase: !!u.is_base, weight: kg ? { kg } : null,
       }];
     });
-    if (lines.length) orders.push({ id: po.id, number: po.number, status: h.status, createdAt: h.created_at, lines });
-  }
+    return lines.length ? [{ id: Number(h.id), number: h.po_number, status: h.status, createdAt: h.created_at, lines }] : [];
+  });
   return { ok: true as const, data: { orders } };
 }
 
@@ -477,6 +481,16 @@ export async function announceActive(tx: Tx, report: { id: number; number: strin
   }, actorAccountId);
 }
 
+/** Laporan tanpa surat jalan menahan Draft PO: Pemilik/GM diberi tahu, kecuali pembuatnya (ia tidak boleh menyetujui sendiri). */
+export async function announceDraftWaiting(tx: Tx, report: { id: number; number: string; supplierName: string; createdByAccountId: number }) {
+  await notify(tx, (await accountsWith([])).filter((id) => id !== report.createdByAccountId), {
+    kind: 'unloading.draft_waiting',
+    title: `Bongkaran ${report.supplierName} tanpa surat jalan menunggu persetujuan Anda`,
+    body: `${report.number}. Buka laporannya, periksa foto barang, lalu tekan Setujui buat Draft PO.`,
+    link: reportLink(report.id), entity: 'unloading_report', entityId: report.id,
+  }, null);
+}
+
 async function announceWeights(tx: Tx, checked: Checked, actor: Actor, announce: ChangeAnnounce, reportId: number, number: string) {
   const flagged = checked.items.filter((i): i is Extract<CheckedItem, { kind: 'PRODUCT' }> => i.kind === 'PRODUCT' && i.flagged);
   if (!flagged.length) return;
@@ -503,6 +517,7 @@ export async function createUnloading(actor: Actor | null, input: UnloadingInput
     if ('ok' in checked) return checked;
     const saved = await insertReport(tx, actor!, checked, 'ACTIVE', null, now);
     await announceActive(tx, { id: saved.id, number: saved.number, totalPay: checked.result.totalPay, workDate: checked.workDate, supplierName: checked.supplierName }, actor!.accountId);
+    if (initialSyncStatus(checked) === 'WAITING_APPROVAL') await announceDraftWaiting(tx, { id: saved.id, number: saved.number, supplierName: checked.supplierName, createdByAccountId: actor!.accountId });
     await announceWeights(tx, checked, actor!, announce, saved.id, saved.number);
     await recordAudit(tx, {
       actorAccountId: actor!.accountId, entity: 'unloading_report', entityId: saved.id, action: 'unloading_report.create', before: null,
@@ -576,8 +591,10 @@ export function unloadingLateHandler(announce: ChangeAnnounce): RequestHandler {
       await tx.update(unloadingReports).set({ status: 'ACTIVE', costBranchId, activatedAt: now, activatedByAccountId: actorAccountId })
         .where(eq(unloadingReports.id, report.id));
       await announceActive(tx, { id: report.id, number: report.number, totalPay: report.totalPay, workDate: report.workDate, supplierName: report.supplierName }, actorAccountId);
+      if (report.poSyncStatus === 'WAITING_APPROVAL') await announceDraftWaiting(tx, report);
       await notify(tx, [report.createdByAccountId], {
         kind: 'unloading.late_approved', title: `Laporan Bongkaran terlambat ${report.number} disetujui dan siap dibayar.`,
+        ...(report.poSyncStatus === 'PENDING' ? { body: 'Buka laporannya, lalu tekan Kirim ke kasir supaya kantor bisa memproses PO-nya.' } : {}),
         link: reportLink(report.id), entity: 'unloading_report', entityId: report.id,
       }, actorAccountId);
       await announce(tx, actorAccountId, { what: `menyetujui Laporan Bongkaran terlambat ${report.number} (${rupiah(report.totalPay)})`, link: reportLink(report.id), entity: 'unloading_report', entityId: report.id });
@@ -665,10 +682,17 @@ export async function reportFlags(reports: ReportRow[]): Promise<Map<number, Unl
   return out;
 }
 
+/** Tanda di daftar bila laporan yang berlaku belum sampai ke kasir (gagal, atau belum pernah dikirim). */
+function posSyncFlag(report: ReportRow): string[] {
+  const status = report.poSyncStatus as PoSyncStatus;
+  return (status === 'FAILED' || status === 'PENDING') && ['ACTIVE', 'PAID', 'CANCELLED'].includes(report.status) ? [PO_SYNC_LABELS[status]] : [];
+}
+
 export async function unloadingListScreen(actor: Actor | null, input: { tab?: string | null; from?: string | null; to?: string | null; q?: string | null }, now: Date = new Date()) {
   if (!canViewUnloading(actor)) return null;
   const today = todayWib(now);
-  const tab: UnloadingTab = input.tab === 'PENDING' || input.tab === 'ALL' || input.tab === 'OTHER' || input.tab === 'OVERPAY' || input.tab === 'PEOPLE' ? input.tab : 'UNPAID';
+  const canRecap = canViewUnloadingRecap(actor);
+  const tab: UnloadingTab = input.tab === 'PENDING' || input.tab === 'ALL' || input.tab === 'OTHER' || (canRecap && (input.tab === 'OVERPAY' || input.tab === 'PEOPLE')) ? input.tab : 'UNPAID';
   const periodStart = periodStartOf(today);
   const from = input.from && /^\d{4}-\d{2}-\d{2}$/.test(input.from) ? input.from : periodStart;
   const to = input.to && /^\d{4}-\d{2}-\d{2}$/.test(input.to) ? input.to : periodEndOf(periodStart);
@@ -685,7 +709,7 @@ export async function unloadingListScreen(actor: Actor | null, input: { tab?: st
     unpaid: { count: Number(unpaid[0].n), pay: Number(unpaid[0].sum), oldest: unpaid[0].oldest },
     pending: Number(pending[0].n),
   };
-  const base = { tab, from, to, q: input.q ?? '', head, canCreate: canCreate(actor), canLinkOther: hasAction(actor, 'unloading.other_item_link') };
+  const base = { tab, from, to, q: input.q ?? '', head, canRecap, canCreate: canCreate(actor), canLinkOther: hasAction(actor, 'unloading.other_item_link') };
   if (tab === 'OTHER') return { ...base, rows: [], other: await otherItems(from, to) };
   if (tab === 'OVERPAY' || tab === 'PEOPLE') return { ...base, rows: [], other: null };
   const where = tab === 'UNPAID' ? eq(unloadingReports.status, 'ACTIVE')
@@ -707,7 +731,7 @@ export async function unloadingListScreen(actor: Actor | null, input: { tab?: st
       id: r.id, number: r.number, workDate: r.workDate, supplierName: r.supplierName, totalKg: r.totalKg, totalPay: r.totalPay,
       participants: Number(counts.find((c) => c.reportId === r.id && c.version === r.version)?.n ?? 0),
       status: r.status as UnloadingStatus, statusLabel: UNLOADING_STATUS_LABELS[r.status as UnloadingStatus],
-      flags: (flags.get(r.id) ?? []).map((f) => UNLOADING_FLAG_LABELS[f]), createdBy: names.get(r.createdByAccountId) ?? '-', requestId: r.requestId,
+      flags: [...posSyncFlag(r), ...(flags.get(r.id) ?? []).map((f) => UNLOADING_FLAG_LABELS[f])], createdBy: names.get(r.createdByAccountId) ?? '-', requestId: r.requestId,
     })),
   };
 }

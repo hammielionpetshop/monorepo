@@ -454,6 +454,19 @@ export const LOGISTICS_HUBS: MenuHub[] = [
     settings: [],
   },
   {
+    // Pintu kedua ke halaman yang sama dengan Penggajian › Bongkaran (owner 2026-12-29: Kepala Gudang mencarinya di Logistik).
+    id: 'logistik-bongkaran',
+    href: '/logistics/bongkaran',
+    label: 'Laporan Bongkaran',
+    crumb: 'Logistik',
+    icon: 'truck',
+    description: 'Catat barang supplier yang datang dan siapa yang membongkarnya.',
+    tabs: [
+      { label: 'Bongkaran', links: [{ href: '/payroll/unloading', label: 'Laporan Bongkaran', action: ['unloading.view', 'unloading.create', 'unloading.decide'] }] },
+    ],
+    settings: [],
+  },
+  {
     id: 'logistik-antar-cabang',
     href: '/logistics/antar-cabang',
     label: 'Pengiriman Toko',

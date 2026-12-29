@@ -217,6 +217,8 @@ describe.skipIf(!ADMIN_URL)('L8b: Bayar Bongkaran', () => {
     expect(mine.rows.find((r) => r.reportId === reportA)).toMatchObject({ share: 11_000, corrected: { from: 10_000, to: 11_000 } });
 
     const people = (await pr.perPersonScreen(owner, {}))!;
+    expect((await pr.perPersonScreen(finance, {}))!.rows).toEqual(people.rows);
+    expect(await pr.perPersonScreen(kg, {})).toBeNull();
     const budi = people.rows.find((r) => r.name === 'Budi')!;
     expect(budi).toMatchObject({ times: 2, shares: 16_000, unpaid: 5000 });
 

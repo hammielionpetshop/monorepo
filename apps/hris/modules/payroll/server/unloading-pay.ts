@@ -22,7 +22,7 @@ import {
 import { buildUnloadingSlip } from '../rules/unloading-slip';
 import { accountNames } from './data';
 import {
-  accountsWith, announceActive, canViewUnloading, checkUnloading, initialSyncStatus, itemsOf, reportFlags, sharesOf, unloadingDetailScreen, unloadingFormScreen, writeVersion, type UnloadingInput,
+  accountsWith, announceActive, announceDraftWaiting, canViewUnloading, canViewUnloadingRecap, checkUnloading, initialSyncStatus, itemsOf, reportFlags, sharesOf, unloadingDetailScreen, unloadingFormScreen, writeVersion, type UnloadingInput,
 } from './unloading';
 
 // Bayar Bongkaran L8b (spec L8 §3.4–3.5; DRV-47 s.d. 53, 111 s.d. 120).
@@ -363,13 +363,15 @@ export async function correctUnloading(actor: Actor | null, reportId: number, in
     const photos = checked.photoIds.length ? checked.photoIds.map((fileId) => ({ fileId, kind })) : oldPhotos.map((p) => ({ fileId: p.fileId, kind: p.kind }));
     await tx.update(unloadingShares).set({ status: 'CANCELLED' }).where(and(eq(unloadingShares.reportId, report.id), eq(unloadingShares.version, report.version), eq(unloadingShares.status, 'ACTIVE')));
     await writeVersion(tx, actor!, report.id, version, checked, 'ACTIVE', reason, input.applyWeights === true, photos);
+    const syncStatus = nextSyncStatus(report, checked);
     await tx.update(unloadingReports).set({
       version, workDate: checked.workDate, supplierId: checked.supplierId, supplierName: checked.supplierName, rate: checked.rate,
       totalKg: checked.result.totalKg, totalPay: checked.result.totalPay, similarToId: checked.similarConfirmedId,
       noDeliveryNoteReason: checked.photoIds.length ? checked.noDeliveryNoteReason : report.noDeliveryNoteReason,
-      poMismatch: checked.poMismatch, poSyncStatus: nextSyncStatus(report, checked),
+      poMismatch: checked.poMismatch, poSyncStatus: syncStatus,
       ...(report.question && !report.answeredAt ? { answer: `Dikoreksi: ${reason}`, answeredAt: now } : {}),
     }).where(eq(unloadingReports.id, report.id));
+    if (syncStatus === 'WAITING_APPROVAL' && report.poSyncStatus !== 'WAITING_APPROVAL') await announceDraftWaiting(tx, { ...report, supplierName: checked.supplierName });
     const money = await applyEffect(tx, actor!, report, version, effect);
     await notifyChanged(tx, actor!, report, effect.rows, reason, false);
     if (report.status === 'ACTIVE') await announceActive(tx, { id: report.id, number: report.number, totalPay: checked.result.totalPay, workDate: checked.workDate, supplierName: checked.supplierName }, actor!.accountId);
@@ -590,7 +592,7 @@ export async function unloadingSlipScreen(actor: Actor | null, reportId: number,
 }
 
 export async function overpaymentsScreen(actor: Actor | null, now: Date = new Date()) {
-  if (!canViewUnloading(actor)) return null;
+  if (!canViewUnloadingRecap(actor)) return null;
   const today = todayWib(now);
   const days = Number(await settingOn<number>('payroll.unloading_overpay_flag_days', today) ?? 30);
   const [rows, reports, sources] = await Promise.all([
@@ -648,7 +650,7 @@ async function perPersonRows(from: IsoDate, to: IsoDate): Promise<PersonTotal[]>
 
 /** DRV-L22 Bongkaran per Orang: Pemilik, GM, Finance, Kepala Gudang; periode bawaan 26–25 berjalan. */
 export async function perPersonScreen(actor: Actor | null, input: { from?: string | null; to?: string | null; q?: string | null; kind?: string | null }, now: Date = new Date()) {
-  if (!canViewUnloading(actor)) return null;
+  if (!canViewUnloadingRecap(actor)) return null;
   const start = periodStartOf(todayWib(now));
   const from = input.from && /^\d{4}-\d{2}-\d{2}$/.test(input.from) ? input.from : start;
   const to = input.to && /^\d{4}-\d{2}-\d{2}$/.test(input.to) ? input.to : periodEndOf(start);
