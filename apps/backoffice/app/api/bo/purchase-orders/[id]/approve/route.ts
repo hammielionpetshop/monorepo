@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requirePermission } from "@/lib/authz";
 import { db, purchaseOrders, eq, and } from "@/lib/db";
+import { unpricedUnloadingItems } from "@/lib/services/po-unloading";
 
 const OWNER_APPROVAL_THRESHOLD = 5000000;
 
@@ -49,6 +50,17 @@ export async function PATCH(
     if (po.status !== "DRAFT" && po.status !== "PENDING_APPROVAL") {
       return NextResponse.json(
         { error: "Purchase Order ini sudah tidak menunggu persetujuan" },
+        { status: 409 },
+      );
+    }
+
+    // PO dari bongkaran lahir tanpa harga (total Rp0), jadi batas persetujuan Owner baru berarti sesudah harganya diisi.
+    const unpriced = await unpricedUnloadingItems(poId);
+    if (unpriced.length > 0) {
+      const names = unpriced.slice(0, 3).join(", ");
+      const more = unpriced.length > 3 ? ` dan ${unpriced.length - 3} barang lain` : "";
+      return NextResponse.json(
+        { error: `Isi Harga Beli dulu untuk: ${names}${more}. Simpan isi PO, lalu setujui.` },
         { status: 409 },
       );
     }
