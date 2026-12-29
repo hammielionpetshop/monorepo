@@ -19,9 +19,10 @@ import { MIN_REASON, UNLOADING_FLAG_LABELS, UNLOADING_STATUS_LABELS, kgText, typ
 import {
   NOT_RECEIVED_DAYS, OVERPAY_STATUS_LABELS, TOP_UP_STATUS_LABELS, correctionDelta, offsetShare, overpaymentRemaining, payerProblem, type OpenOverpayment,
 } from '../rules/unloading-pay';
+import { buildUnloadingSlip } from '../rules/unloading-slip';
 import { accountNames } from './data';
 import {
-  accountsWith, announceActive, canViewUnloading, checkUnloading, initialSyncStatus, itemsOf, reportFlags, sharesOf, unloadingFormScreen, writeVersion, type UnloadingInput,
+  accountsWith, announceActive, canViewUnloading, checkUnloading, initialSyncStatus, itemsOf, reportFlags, sharesOf, unloadingDetailScreen, unloadingFormScreen, writeVersion, type UnloadingInput,
 } from './unloading';
 
 // Bayar Bongkaran L8b (spec L8 §3.4–3.5; DRV-47 s.d. 53, 111 s.d. 120).
@@ -532,7 +533,13 @@ export async function unloadingPaySection(actor: Actor | null, reportId: number)
   const canPay = hasAction(actor, 'unloading.pay');
   const showMoney = canPay || !!actor?.fullAccess;
   const isCreator = report.createdByAccountId === actor!.accountId;
+  const payer = canPay && report.status === 'ACTIVE' ? payerProblem({
+    fullAccess: actor!.fullAccess, isCreator: report.createdByEmployeeId === actor!.personId,
+    isParticipant: (await sharesOf(db, report.id, report.version)).some((s) => s.employeeId === actor!.personId),
+  }) : null;
   return {
+    /** Berhak membayar, tetapi bukan laporan ini (pembuat atau peserta): sebabnya. */
+    payBlocked: payer?.problem ?? null,
     status: report.status, question: report.question ? {
       text: report.question, by: names.get(report.askedByAccountId ?? 0) ?? '-', at: report.askedAt?.toISOString() ?? null, answer: report.answer, open: !report.answeredAt,
     } : null,
@@ -547,13 +554,38 @@ export async function unloadingPaySection(actor: Actor | null, reportId: number)
       id: p.id, topUp: p.topUpId != null, status: p.status, kind: p.kind, amount: p.amount, moneyDate: p.moneyDate, by: names.get(p.paidByAccountId) ?? '-',
       source: showMoney ? sources.find((s) => s.id === p.moneyPlaceId)?.name ?? (p.kind === 'NO_MONEY' ? 'tanpa uang' : '-') : null,
       handedTo: p.handedToName ?? 'langsung ke tiap peserta', ownerFlag: p.ownerFlag, cancelReason: p.cancelReason, at: p.createdAt.toISOString(),
-      lines: lines.filter((l) => l.paymentId === p.id).map((l) => ({ name: l.name, share: l.share, offset: l.offset, received: l.received })),
+      lines: lines.filter((l) => l.paymentId === p.id).map((l) => ({ key: keyOf(l), name: l.name, share: l.share, offset: l.offset, received: l.received })),
     })),
     topUps: topUps.map((t) => ({
       id: t.id, status: t.status, statusLabel: TOP_UP_STATUS_LABELS[t.status] ?? t.status, at: t.createdAt.toISOString(),
       lines: topUpLines.filter((l) => l.topUpId === t.id).map((l) => ({ name: l.name, amount: l.amount })),
     })),
     overpayments: overs.map((o) => ({ id: o.id, name: o.name, amount: o.amount, remaining: o.remaining, status: OVERPAY_STATUS_LABELS[o.remaining === 0 && o.status !== 'WRITTEN_OFF' ? 'SETTLED' : o.status] })),
+  };
+}
+
+/**
+ * Rincian laporan + isi Slip Upah Bongkaran (spec 2026-12-29). Hanya membaca: sebelum dibayar potongannya dari `planFor` (hitungan layar Bayar),
+ * sesudah dibayar dari catatan pembayaran.
+ */
+export async function unloadingSlipScreen(actor: Actor | null, reportId: number, now: Date = new Date()) {
+  const detail = await unloadingDetailScreen(actor, reportId);
+  const pay = detail && await unloadingPaySection(actor, reportId);
+  if (!detail || !pay) return null;
+  const shares = (await sharesOf(db, reportId, detail.version)).map((s) => ({ key: keyOf(s), name: s.name, casual: s.casualWorkerId != null, amount: s.amount }));
+  const plan = detail.status === 'ACTIVE' ? await planFor(db, shares.map((s) => ({ key: s.key, name: s.name, share: s.amount }))) : [];
+  return {
+    detail, pay,
+    slip: {
+      ...buildUnloadingSlip({
+        status: detail.status, totalPay: detail.totalPay, cancelReason: pay.cancelReason, shares, plan,
+        payments: pay.payments.filter((p) => p.status === 'ACTIVE'), topUps: pay.topUps, overpayments: pay.overpayments,
+      }),
+      id: detail.id, number: detail.number, workDate: detail.workDate, supplierName: detail.supplierName, poNumber: detail.po.number, createdBy: detail.createdBy,
+      items: detail.items, totalKg: detail.totalKg, rate: detail.rate, totalPay: detail.totalPay, version: detail.version, photos: detail.photos,
+      canPay: pay.can.pay && !pay.payBlocked, payBlocked: pay.payBlocked,
+      printedAt: now.toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', dateStyle: 'medium', timeStyle: 'short' }),
+    },
   };
 }
 
