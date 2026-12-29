@@ -4,7 +4,7 @@ import { requirePageAnyAction } from '@/lib/authz';
 import { NoAccess } from '@/modules/access';
 import { hasAction } from '@/modules/access';
 import {
-  UnloadingListScreen, UnloadingOverpaymentsTab, UnloadingPayPicker, UnloadingPerPersonTab, overpaymentsScreen, perPersonScreen, unloadingListScreen, waitingTopUps,
+  UnloadingGuide, UnloadingListScreen, UnloadingOverpaymentsTab, UnloadingPayPicker, UnloadingPerPersonTab, overpaymentsScreen, perPersonScreen, unloadingListScreen, waitingTopUps,
 } from '@/modules/payroll';
 
 export const dynamic = 'force-dynamic';
@@ -23,7 +23,7 @@ export default async function UnloadingPage({ searchParams }: { searchParams: Pr
   ]);
   return (
     <>
-      <PageHeader title="Laporan Bongkaran" description="Upah bongkaran = total kg × tarif per kg, dibagi rata ke peserta, dibayar tunai hari itu." actions={<NewBadge feature="/payroll/unloading" />} />
+      <PageHeader title="Laporan Bongkaran" description="Upah bongkaran = total kg × tarif per kg, dibagi rata ke peserta, dibayar tunai hari itu." actions={<><NewBadge feature="/payroll/unloading" /><NewBadge feature="fitur/slip-bongkaran" /><UnloadingGuide /></>} />
       <UnloadingListScreen {...data}>
         {data.tab === 'UNPAID' && hasAction(actor, 'unloading.pay') && <UnloadingPayPicker rows={data.rows} topUps={topUps} />}
         {overpay && <UnloadingOverpaymentsTab {...overpay} />}
