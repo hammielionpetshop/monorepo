@@ -141,8 +141,10 @@ export { UnloadingDetailScreen, UnloadingListScreen, UnloadingLookScreen, Unload
 export {
   answerUnloading, askUnloading, cancelUnloading, cancelUnloadingPayment, correctUnloading, correctionPreview, decideOverpayment, myUnloadingScreen, overpayAttention,
   overpaymentsScreen, payScreen, payUnloading, perPersonDownload, perPersonScreen, receiveOverpaymentRefund, runUnloadingDaily, unloadingNotReceivedHandler,
-  unloadingPaySection, waitingTopUps, correctionFormScreen, type CorrectInput, type PayInput, type PayTarget,
+  unloadingPaySection, unloadingSlipScreen, waitingTopUps, correctionFormScreen, type CorrectInput, type PayInput, type PayTarget,
 } from './server/unloading-pay';
+export { UnloadingGuide } from './ui/unloading-guide';
+export { UnloadingSlipCard, UnloadingSlipPrint } from './ui/unloading-slip';
 export { MyUnloadingCard, UnloadingOverpaymentsTab, UnloadingPayForm, UnloadingPayPicker, UnloadingPaySection, UnloadingPerPersonTab } from './ui/unloading-pay-screens';
 // L9b Uji banding (spec L9 §4).
 export { canCompare, comparisonDownload, comparisonScreen, computeComparison, saveComparisonCause, type CauseInput } from './server/comparison';

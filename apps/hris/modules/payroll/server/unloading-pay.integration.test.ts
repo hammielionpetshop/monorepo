@@ -127,12 +127,21 @@ describe.skipIf(!ADMIN_URL)('L8b: Bayar Bongkaran', () => {
 
   it('bayar: Finance satu langkah, pembuat/peserta ditolak, tidak bisa dua kali, peserta diberi tahu', async () => {
     reportA = await create('1000', [`E${ids.helper}`, casualKey]);
+    const before = (await pr.unloadingSlipScreen(finance, reportA))!.slip;
+    expect(before).toMatchObject({ state: { label: 'BELUM DIBAYAR' }, totalPay: 20_000, canPay: true, payment: null, cash: { paid: false, amount: 20_000 } });
+    expect(before.people.reduce((s, p) => s + p.share, 0)).toBe(20_000);
+    expect((await pr.unloadingSlipScreen(kg, reportA))!.slip.canPay).toBe(false);
+    expect(await pr.unloadingSlipScreen(helper, reportA)).toBeNull();
     expect((await pay(kg, [{ reportId: reportA, topUpId: null }])).ok).toBe(false);
     const paid = await pay(finance, [{ reportId: reportA, topUpId: null }]);
     expect(paid.ok && paid.data).toMatchObject({ paid: 1, total: 20_000 });
     expect((await sql`select status from hris.unloading_reports where id = ${reportA}`)[0].status).toBe('PAID');
     const [payment] = await sql`select kind, amount, money_place_id from hris.unloading_payments where report_id = ${reportA}`;
     expect(payment).toMatchObject({ kind: 'MONEY', amount: 20_000, money_place_id: sourceId });
+    const after = (await pr.unloadingSlipScreen(finance, reportA))!.slip;
+    expect(after).toMatchObject({ state: { label: 'SUDAH DIBAYAR' }, canPay: false, payment: { moneyDate: TODAY, source: 'Kas Gudang' }, cash: { paid: true, amount: 20_000 } });
+    // Sumber uang hanya untuk yang berhak membayar, Pemilik, dan GM.
+    expect((await pr.unloadingSlipScreen(kg, reportA))!.slip.payment!.source).toBeNull();
     const [note] = await sql`select title from hris.notifications where kind = 'unloading.paid' and recipient_account_id = ${ids.helper + 1000}`;
     expect(note.title).toMatch(/Rp10\.000/);
     expect((await pay(finance, [{ reportId: reportA, topUpId: null }])).ok).toBe(false);
@@ -152,6 +161,9 @@ describe.skipIf(!ADMIN_URL)('L8b: Bayar Bongkaran', () => {
     const [topUp] = await sql`select id, status from hris.unloading_top_ups where report_id = ${reportA} and status = 'WAITING'`;
     const lines = await sql`select amount from hris.unloading_top_up_lines where top_up_id = ${topUp.id}`;
     expect(lines.map((l) => l.amount)).toEqual([1000, 1000]);
+    const waiting = (await pr.unloadingSlipScreen(finance, reportA))!.slip;
+    expect(waiting.topUps).toMatchObject([{ paid: false, amount: 2000 }]);
+    expect(waiting.people.find((p) => p.key === `E${ids.helper}`)).toMatchObject({ share: 11_000, received: 10_000 });
     const paidTopUp = await pay(finance, [{ reportId: reportA, topUpId: Number(topUp.id) }]);
     expect(paidTopUp.ok && paidTopUp.data.total).toBe(2000);
     // Batal bayar pembayaran pertama ditolak: sudah dikoreksi sesudahnya.
@@ -168,6 +180,10 @@ describe.skipIf(!ADMIN_URL)('L8b: Bayar Bongkaran', () => {
     const c = await create('250', [`E${ids.helper}`]);
     const plan = (await pr.payScreen(finance, [{ reportId: c, topUpId: null }]))!;
     expect(plan.ready[0].lines[0]).toMatchObject({ share: 5000, offset: 5000, received: 0 });
+    const slip = (await pr.unloadingSlipScreen(finance, c))!.slip;
+    expect(slip.people[0]).toMatchObject({ share: 5000, offset: 5000, received: 0 });
+    expect(slip.cash).toEqual({ paid: false, amount: 0 });
+    expect((await pr.unloadingSlipScreen(finance, b))!.slip.state.label).toBe('DIBATALKAN');
     expect((await pay(finance, [{ reportId: c, topUpId: null }])).ok).toBe(true);
     const [payC] = await sql`select id, kind, amount from hris.unloading_payments where report_id = ${c}`;
     expect(payC).toMatchObject({ kind: 'NO_MONEY', amount: 0 });
@@ -201,6 +217,8 @@ describe.skipIf(!ADMIN_URL)('L8b: Bayar Bongkaran', () => {
     expect(mine.rows.find((r) => r.reportId === reportA)).toMatchObject({ share: 11_000, corrected: { from: 10_000, to: 11_000 } });
 
     const people = (await pr.perPersonScreen(owner, {}))!;
+    expect((await pr.perPersonScreen(finance, {}))!.rows).toEqual(people.rows);
+    expect(await pr.perPersonScreen(kg, {})).toBeNull();
     const budi = people.rows.find((r) => r.name === 'Budi')!;
     expect(budi).toMatchObject({ times: 2, shares: 16_000, unpaid: 5000 });
 

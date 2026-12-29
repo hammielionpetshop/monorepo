@@ -135,6 +135,12 @@ describe('menu bertab Logistik (tahap 5)', () => {
     expect(place('/logistics/vehicles-routes')?.slice(0, 3)).toEqual(['logistik-mobil', true, 'Mobil & Rute']);
   });
 
+  it('Laporan Bongkaran punya dua pintu: bawaan Penggajian, atau Logistik bila dibuka dari sana', () => {
+    expect(place('/payroll/unloading')?.[0]).toBe('gajian-lepas');
+    expect(place('/payroll/unloading/12', 'logistik-bongkaran')?.[0]).toBe('logistik-bongkaran');
+    expect(visibleHubs((a) => a === 'unloading.create', LOGISTICS_HUBS).map((hub) => hub.id)).toEqual(['logistik-bongkaran']);
+  });
+
   it('menu tunggal tidak ikut menu bertab', () => {
     expect(place('/logistics/dashboard')).toBeNull();
     expect(place('/logistics/trip-counts')).toBeNull();

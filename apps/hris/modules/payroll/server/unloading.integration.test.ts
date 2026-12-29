@@ -9,7 +9,7 @@ import type { RequestHandler } from '@/modules/requests';
 
 // L8a Laporan Bongkaran (spec L8 §3.1–3.3, §8) pada DB sintetis, tanggal lampau. Jalan bila ROLES_TEST_ADMIN_URL diisi.
 const backofficeCalls: { path: string; body: unknown; key: string }[] = [];
-let backofficeAnswer: { ok: true; data: unknown } | { ok: false; error: string } = { ok: true, data: { poId: 77, poNumber: 'PO-20261107-0001', status: 'DRAFT', action: 'CREATED' } };
+let backofficeAnswer: { ok: true; data: unknown } | { ok: false; error: string; unreachable?: boolean } = { ok: true, data: { poId: 77, poNumber: 'PO-20261107-0001', status: 'DRAFT', action: 'CREATED' } };
 vi.mock('@/modules/accounts', () => ({
   activeHrisAccounts: async (ids: number[]) => new Map(ids.map((id) => [id, id + 1000])),
   callBackofficeInternal: async (path: string, body: unknown, key: string) => {
@@ -183,7 +183,7 @@ describe.skipIf(!ADMIN_URL)('L8a: Laporan Bongkaran', () => {
     });
     await hide('payroll.unloading_cost_branch', 'test.hidden');
     try {
-      const input = await report(kg, { participants: [`E${ids.helper}`], items: [{ productId: pakanId, uomId: sakId, quantity: '7', weightKg: null }] });
+      const input = await report(kg, { participants: [`E${ids.helper}`], items: [{ productId: pakanId, uomId: sakId, quantity: '11', weightKg: null }] });
       expect((await pr.previewUnloading(kg, input)).ok).toBe(true);
       const created = await pr.createUnloading(kg, input, announce);
       expect(created.ok).toBe(true);
@@ -256,6 +256,10 @@ describe.skipIf(!ADMIN_URL)('L8a: Laporan Bongkaran', () => {
     expect(sent.ok && sent.data.message).toMatch(/PO-20261107-0001/);
     const [a, b] = backofficeCalls.slice(-2);
     expect(a.key).toBe(b.key);
+    // Pembuat, Pemilik, dan GM diberi tahu sekali saat gagal.
+    const told = await sql`select recipient_account_id as id, body from hris.notifications where kind = 'unloading.sync_failed' and entity_id = ${first.id}`;
+    expect(told.map((n) => Number(n.id)).sort()).toEqual([kg.accountId, owner.accountId, owner2.accountId].sort());
+    expect(told[0].body).toContain('tidak dapat dihubungi');
     expect(b.body).toMatchObject({
       mode: 'DRAFT', items: [{ productId: pakanId, uomId: sakId, qty: 10 }, { productId: pasirId, uomId: kgUom, qty: 33 }],
       weights: [{ productId: pasirId, uomId: kgUom, gram: 1000, expectedGram: null }],
@@ -264,11 +268,46 @@ describe.skipIf(!ADMIN_URL)('L8a: Laporan Bongkaran', () => {
       .toMatchObject({ po_sync_status: 'SYNCED', po_id: 77, po_number: 'PO-20261107-0001' });
   });
 
+  it('sambungan putus: dicoba 3 kali dengan kunci sama; ditolak kasir: tidak diulang; gagal lagi tidak mengulang kabar; tanda di daftar', async () => {
+    const made = await pr.createUnloading(kg, await report(kg, { participants: [`E${ids.helper}`], items: [{ productId: pakanId, uomId: sakId, quantity: '41', weightKg: null }] }), announce);
+    const madeId = made.ok ? made.data.id : 0;
+    expect(made.ok || made.error).toBe(true);
+    const flagsOfRow = async () => (await pr.unloadingListScreen(kg, { tab: 'UNPAID' }))!.rows.find((r) => r.id === madeId)!.flags;
+    expect(await flagsOfRow()).toContain('Belum terkirim ke kasir');
+    backofficeAnswer = { ok: false, error: 'Kasir (backoffice) tidak dapat dihubungi.', unreachable: true };
+    let before = backofficeCalls.length;
+    expect((await pr.syncUnloadingToPos(kg, madeId)).ok).toBe(false);
+    expect(backofficeCalls.length - before).toBe(3);
+    expect(new Set(backofficeCalls.slice(before).map((c) => c.key)).size).toBe(1);
+    expect(await flagsOfRow()).toContain('Gagal kirim ke kasir');
+    backofficeAnswer = { ok: false, error: 'Akun kasir belum tertaut.' };
+    before = backofficeCalls.length;
+    expect((await pr.syncUnloadingToPos(kg, madeId)).ok).toBe(false);
+    expect(backofficeCalls.length - before).toBe(1);
+    expect((await sql`select count(*)::int as n from hris.notifications where kind = 'unloading.sync_failed' and entity_id = ${madeId}`)[0].n).toBe(3);
+    backofficeAnswer = { ok: true, data: { poId: 78, poNumber: 'PO-20261107-0002', status: 'DRAFT', action: 'CREATED' } };
+    expect((await pr.syncUnloadingToPos(kg, madeId)).ok).toBe(true);
+    expect(await flagsOfRow()).not.toContain('Gagal kirim ke kasir');
+  });
+
+  it('rekap uang (Per orang, Lebih bayar, unduhan) tertutup untuk Kepala Gudang, terbuka untuk Pemilik', async () => {
+    expect(await pr.perPersonScreen(kg, {})).toBeNull();
+    expect(await pr.perPersonDownload(kg, {})).toBeNull();
+    expect(await pr.overpaymentsScreen(kg)).toBeNull();
+    expect((await pr.unloadingListScreen(kg, { tab: 'PEOPLE' }))).toMatchObject({ tab: 'UNPAID', canRecap: false });
+    expect((await pr.unloadingListScreen(kg, { tab: 'OVERPAY' }))!.tab).toBe('UNPAID');
+    expect(await pr.perPersonScreen(owner, {})).not.toBeNull();
+    expect((await pr.unloadingListScreen(owner, { tab: 'PEOPLE' }))).toMatchObject({ tab: 'PEOPLE', canRecap: true });
+  });
+
   it('tanpa surat jalan: Draft menunggu Pemilik/GM (bukan pembuat); dari PO yang ada: selisih ditandai', async () => {
     const noNote = await pr.createUnloading(kg, await report(kg, { participants: [`E${ids.helper}`], items: [{ productId: pakanId, uomId: sakId, quantity: '3', weightKg: null }], noDeliveryNoteReason: 'Supplier lupa membawa surat jalan hari ini' }), announce);
     expect(noNote.ok).toBe(true);
     const noNoteId = noNote.ok ? noNote.data.id : 0;
     expect((await sql`select po_sync_status from hris.unloading_reports where id = ${noNoteId}`)[0].po_sync_status).toBe('WAITING_APPROVAL');
+    const waiting = await sql`select recipient_account_id as id, title from hris.notifications where kind = 'unloading.draft_waiting' and entity_id = ${noNoteId}`;
+    expect(waiting.map((n) => Number(n.id)).sort()).toEqual([owner.accountId, owner2.accountId].sort());
+    expect(waiting[0].title).toBe('Bongkaran PT Sumber Pakan tanpa surat jalan menunggu persetujuan Anda');
     expect((await pr.syncUnloadingToPos(kg, noNoteId)).ok).toBe(false);
     expect((await pr.approveUnloadingDraft(kg, noNoteId)).ok).toBe(false);
     expect((await pr.approveUnloadingDraft(owner, noNoteId)).ok).toBe(true);
@@ -277,6 +316,9 @@ describe.skipIf(!ADMIN_URL)('L8a: Laporan Bongkaran', () => {
 
     const [po] = await sql`insert into petshop.purchase_orders (po_number, supplier_id, status) values ('PO-LAMA-1', ${supplierId}, 'APPROVED') returning id`;
     await sql`insert into petshop.purchase_order_items (po_id, product_id, uom_id, qty_ordered, qty_received) values (${po.id}, ${pakanId}, ${sakId}, 12, 0)`;
+    // PO yang semua barangnya sudah diterima tidak ditawarkan.
+    const [done] = await sql`insert into petshop.purchase_orders (po_number, supplier_id, status) values ('PO-LAMA-2', ${supplierId}, 'PARTIALLY_RECEIVED') returning id`;
+    await sql`insert into petshop.purchase_order_items (po_id, product_id, uom_id, qty_ordered, qty_received) values (${done.id}, ${pakanId}, ${sakId}, 5, 5)`;
     const options = await pr.purchaseOrdersForSupplier(kg, supplierId);
     expect(options.ok && options.data.orders.map((o) => [o.number, o.lines.map((l) => [l.name, l.remaining])])).toEqual([['PO-LAMA-1', [['Pakan Kucing Ikan', '12.000']]]]);
     const matched = await pr.createUnloading(kg, await report(kg, {

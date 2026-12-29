@@ -30,8 +30,8 @@ type OtherData = {
 };
 
 /** DRV-L11 Laporan Bongkaran: Belum dibayar (tanpa batas umur), Menunggu persetujuan, Semua (periode 26–25), Barang lain. */
-export function UnloadingListScreen({ tab, from, to, q, head, rows, other, canCreate, canLinkOther, children }: {
-  tab: string; from: string; to: string; q: string; canCreate: boolean; canLinkOther: boolean; children?: ReactNode;
+export function UnloadingListScreen({ tab, from, to, q, head, rows, other, canRecap, canCreate, canLinkOther, children }: {
+  tab: string; from: string; to: string; q: string; /** Tab Lebih bayar dan Per orang: Finance, Pemilik, GM. */ canRecap: boolean; canCreate: boolean; canLinkOther: boolean; children?: ReactNode;
   head: { today: { count: number; kg: string; pay: number }; unpaid: { count: number; pay: number; oldest: string | null }; pending: number };
   rows: ListRow[]; other: OtherData | null;
 }) {
@@ -43,7 +43,7 @@ export function UnloadingListScreen({ tab, from, to, q, head, rows, other, canCr
         <Card><p className="text-sm text-ink-muted">Menunggu persetujuan</p><p className="font-semibold">{head.pending}</p></Card>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        {TABS.map(([key, label]) => (
+        {TABS.filter(([key]) => canRecap || (key !== 'OVERPAY' && key !== 'PEOPLE')).map(([key, label]) => (
           <Link key={key} href={key === 'UNPAID' ? '/payroll/unloading' : `/payroll/unloading?tab=${key}`} className={buttonClass({ variant: key === tab ? 'primary' : 'secondary', size: 'sm' })}>{label}</Link>
         ))}
         {canCreate && <Link className={buttonClass({})} href="/payroll/unloading/new">Laporan baru</Link>}

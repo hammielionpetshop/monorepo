@@ -19,9 +19,10 @@ import { MIN_REASON, UNLOADING_FLAG_LABELS, UNLOADING_STATUS_LABELS, kgText, typ
 import {
   NOT_RECEIVED_DAYS, OVERPAY_STATUS_LABELS, TOP_UP_STATUS_LABELS, correctionDelta, offsetShare, overpaymentRemaining, payerProblem, type OpenOverpayment,
 } from '../rules/unloading-pay';
+import { buildUnloadingSlip } from '../rules/unloading-slip';
 import { accountNames } from './data';
 import {
-  accountsWith, announceActive, canViewUnloading, checkUnloading, initialSyncStatus, itemsOf, reportFlags, sharesOf, unloadingFormScreen, writeVersion, type UnloadingInput,
+  accountsWith, announceActive, announceDraftWaiting, canViewUnloading, canViewUnloadingRecap, checkUnloading, initialSyncStatus, itemsOf, reportFlags, sharesOf, unloadingDetailScreen, unloadingFormScreen, writeVersion, type UnloadingInput,
 } from './unloading';
 
 // Bayar Bongkaran L8b (spec L8 §3.4–3.5; DRV-47 s.d. 53, 111 s.d. 120).
@@ -362,13 +363,15 @@ export async function correctUnloading(actor: Actor | null, reportId: number, in
     const photos = checked.photoIds.length ? checked.photoIds.map((fileId) => ({ fileId, kind })) : oldPhotos.map((p) => ({ fileId: p.fileId, kind: p.kind }));
     await tx.update(unloadingShares).set({ status: 'CANCELLED' }).where(and(eq(unloadingShares.reportId, report.id), eq(unloadingShares.version, report.version), eq(unloadingShares.status, 'ACTIVE')));
     await writeVersion(tx, actor!, report.id, version, checked, 'ACTIVE', reason, input.applyWeights === true, photos);
+    const syncStatus = nextSyncStatus(report, checked);
     await tx.update(unloadingReports).set({
       version, workDate: checked.workDate, supplierId: checked.supplierId, supplierName: checked.supplierName, rate: checked.rate,
       totalKg: checked.result.totalKg, totalPay: checked.result.totalPay, similarToId: checked.similarConfirmedId,
       noDeliveryNoteReason: checked.photoIds.length ? checked.noDeliveryNoteReason : report.noDeliveryNoteReason,
-      poMismatch: checked.poMismatch, poSyncStatus: nextSyncStatus(report, checked),
+      poMismatch: checked.poMismatch, poSyncStatus: syncStatus,
       ...(report.question && !report.answeredAt ? { answer: `Dikoreksi: ${reason}`, answeredAt: now } : {}),
     }).where(eq(unloadingReports.id, report.id));
+    if (syncStatus === 'WAITING_APPROVAL' && report.poSyncStatus !== 'WAITING_APPROVAL') await announceDraftWaiting(tx, { ...report, supplierName: checked.supplierName });
     const money = await applyEffect(tx, actor!, report, version, effect);
     await notifyChanged(tx, actor!, report, effect.rows, reason, false);
     if (report.status === 'ACTIVE') await announceActive(tx, { id: report.id, number: report.number, totalPay: checked.result.totalPay, workDate: checked.workDate, supplierName: checked.supplierName }, actor!.accountId);
@@ -532,7 +535,13 @@ export async function unloadingPaySection(actor: Actor | null, reportId: number)
   const canPay = hasAction(actor, 'unloading.pay');
   const showMoney = canPay || !!actor?.fullAccess;
   const isCreator = report.createdByAccountId === actor!.accountId;
+  const payer = canPay && report.status === 'ACTIVE' ? payerProblem({
+    fullAccess: actor!.fullAccess, isCreator: report.createdByEmployeeId === actor!.personId,
+    isParticipant: (await sharesOf(db, report.id, report.version)).some((s) => s.employeeId === actor!.personId),
+  }) : null;
   return {
+    /** Berhak membayar, tetapi bukan laporan ini (pembuat atau peserta): sebabnya. */
+    payBlocked: payer?.problem ?? null,
     status: report.status, question: report.question ? {
       text: report.question, by: names.get(report.askedByAccountId ?? 0) ?? '-', at: report.askedAt?.toISOString() ?? null, answer: report.answer, open: !report.answeredAt,
     } : null,
@@ -547,7 +556,7 @@ export async function unloadingPaySection(actor: Actor | null, reportId: number)
       id: p.id, topUp: p.topUpId != null, status: p.status, kind: p.kind, amount: p.amount, moneyDate: p.moneyDate, by: names.get(p.paidByAccountId) ?? '-',
       source: showMoney ? sources.find((s) => s.id === p.moneyPlaceId)?.name ?? (p.kind === 'NO_MONEY' ? 'tanpa uang' : '-') : null,
       handedTo: p.handedToName ?? 'langsung ke tiap peserta', ownerFlag: p.ownerFlag, cancelReason: p.cancelReason, at: p.createdAt.toISOString(),
-      lines: lines.filter((l) => l.paymentId === p.id).map((l) => ({ name: l.name, share: l.share, offset: l.offset, received: l.received })),
+      lines: lines.filter((l) => l.paymentId === p.id).map((l) => ({ key: keyOf(l), name: l.name, share: l.share, offset: l.offset, received: l.received })),
     })),
     topUps: topUps.map((t) => ({
       id: t.id, status: t.status, statusLabel: TOP_UP_STATUS_LABELS[t.status] ?? t.status, at: t.createdAt.toISOString(),
@@ -557,8 +566,33 @@ export async function unloadingPaySection(actor: Actor | null, reportId: number)
   };
 }
 
+/**
+ * Rincian laporan + isi Slip Upah Bongkaran (spec 2026-12-29). Hanya membaca: sebelum dibayar potongannya dari `planFor` (hitungan layar Bayar),
+ * sesudah dibayar dari catatan pembayaran.
+ */
+export async function unloadingSlipScreen(actor: Actor | null, reportId: number, now: Date = new Date()) {
+  const detail = await unloadingDetailScreen(actor, reportId);
+  const pay = detail && await unloadingPaySection(actor, reportId);
+  if (!detail || !pay) return null;
+  const shares = (await sharesOf(db, reportId, detail.version)).map((s) => ({ key: keyOf(s), name: s.name, casual: s.casualWorkerId != null, amount: s.amount }));
+  const plan = detail.status === 'ACTIVE' ? await planFor(db, shares.map((s) => ({ key: s.key, name: s.name, share: s.amount }))) : [];
+  return {
+    detail, pay,
+    slip: {
+      ...buildUnloadingSlip({
+        status: detail.status, totalPay: detail.totalPay, cancelReason: pay.cancelReason, shares, plan,
+        payments: pay.payments.filter((p) => p.status === 'ACTIVE'), topUps: pay.topUps, overpayments: pay.overpayments,
+      }),
+      id: detail.id, number: detail.number, workDate: detail.workDate, supplierName: detail.supplierName, poNumber: detail.po.number, createdBy: detail.createdBy,
+      items: detail.items, totalKg: detail.totalKg, rate: detail.rate, totalPay: detail.totalPay, version: detail.version, photos: detail.photos,
+      canPay: pay.can.pay && !pay.payBlocked, payBlocked: pay.payBlocked,
+      printedAt: now.toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', dateStyle: 'medium', timeStyle: 'short' }),
+    },
+  };
+}
+
 export async function overpaymentsScreen(actor: Actor | null, now: Date = new Date()) {
-  if (!canViewUnloading(actor)) return null;
+  if (!canViewUnloadingRecap(actor)) return null;
   const today = todayWib(now);
   const days = Number(await settingOn<number>('payroll.unloading_overpay_flag_days', today) ?? 30);
   const [rows, reports, sources] = await Promise.all([
@@ -616,7 +650,7 @@ async function perPersonRows(from: IsoDate, to: IsoDate): Promise<PersonTotal[]>
 
 /** DRV-L22 Bongkaran per Orang: Pemilik, GM, Finance, Kepala Gudang; periode bawaan 26–25 berjalan. */
 export async function perPersonScreen(actor: Actor | null, input: { from?: string | null; to?: string | null; q?: string | null; kind?: string | null }, now: Date = new Date()) {
-  if (!canViewUnloading(actor)) return null;
+  if (!canViewUnloadingRecap(actor)) return null;
   const start = periodStartOf(todayWib(now));
   const from = input.from && /^\d{4}-\d{2}-\d{2}$/.test(input.from) ? input.from : start;
   const to = input.to && /^\d{4}-\d{2}-\d{2}$/.test(input.to) ? input.to : periodEndOf(start);

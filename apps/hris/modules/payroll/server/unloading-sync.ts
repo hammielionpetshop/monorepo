@@ -4,7 +4,9 @@ import { db } from '@/lib/db';
 import { hasAction, recordAudit, type Actor, type ServiceResult } from '@/modules/access';
 import { callBackofficeInternal } from '@/modules/accounts';
 import { readStoredFile } from '@/modules/files';
+import { notify } from '@/modules/notifications';
 import { kgToGrams } from '../rules/unloading';
+import { accountsWith } from './unloading';
 
 // Laporan Bongkaran → POS (spec docs/work/specs/2026-11-06-bongkaran-draft-po-design.md §4.2). HRIS tidak menulis tabel kasir:
 // laporan disimpan dulu di HRIS, lalu dikirim lewat pintu internal backoffice. Gagal kirim tidak membatalkan laporan atau upah.
@@ -22,6 +24,9 @@ export const PO_SYNC_LABELS: Record<PoSyncStatus, string> = {
 };
 
 const canSend = (actor: Actor | null) => !!actor && (hasAction(actor, 'unloading.create') || !!actor.fullAccess);
+
+/** Jeda sebelum mencoba lagi bila sambungan ke kasir putus sesaat; kunci idempoten membuat ulangan aman. */
+const RETRY_DELAYS_MS = [500, 1500];
 
 type SyncResponse = { poId: number | null; poNumber: string | null; status: string | null; action: string };
 
@@ -75,9 +80,27 @@ export async function syncUnloadingToPos(actor: Actor | null, reportId: number, 
   }
   form.append('data', JSON.stringify(data));
 
-  const sent = await callBackofficeInternal<SyncResponse>('/api/internal/hris/unloading-sync', form, `unloading:${report.id}:v${report.version}:${mode}`);
+  const send = () => callBackofficeInternal<SyncResponse>('/api/internal/hris/unloading-sync', form, `unloading:${report.id}:v${report.version}:${mode}`);
+  let sent = await send();
+  for (const delay of RETRY_DELAYS_MS) {
+    if (sent.ok || !sent.unreachable) break;
+    await new Promise((resolve) => setTimeout(resolve, delay));
+    sent = await send();
+  }
   if (!sent.ok) {
-    await setStatus('FAILED', { poSyncError: sent.error.slice(0, 500) });
+    const reason = sent.error.slice(0, 500);
+    await db.transaction(async (tx) => {
+      await tx.update(unloadingReports).set({ poSyncStatus: 'FAILED', poSyncError: reason }).where(eq(unloadingReports.id, report.id));
+      // Kirim ulang yang gagal lagi tidak mengulang kabar yang sama.
+      if (report.poSyncStatus !== 'FAILED') {
+        await notify(tx, [report.createdByAccountId, ...(await accountsWith([]))], {
+          kind: 'unloading.sync_failed',
+          title: `Laporan Bongkaran ${report.number} (${report.supplierName}) gagal terkirim ke kasir`,
+          body: `${reason} Buka laporannya, lalu tekan Kirim ulang ke kasir.`,
+          link: `/payroll/unloading/${report.id}`, entity: 'unloading_report', entityId: report.id,
+        }, null);
+      }
+    });
     return fail(409, `Laporan tersimpan, tetapi belum terkirim ke kasir: ${sent.error}`);
   }
   await setStatus(sent.data.poId || mode === 'CANCEL' ? 'SYNCED' : 'NONE', {

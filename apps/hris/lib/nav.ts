@@ -133,6 +133,7 @@ export const NAV_GROUPS: NavGroup[] = [
       // Logistik tahap 5 (permintaan owner 2026-12-09): 20 menu jadi 8, lihat LOGISTICS_HUBS di lib/menu-hubs.ts.
       { href: '/logistics/dashboard', label: 'Dashboard Logistik', icon: 'table', action: ['logistics.dashboard.view', 'logistics.money_check.do', 'logistics.store_payment.view', 'logistics.vehicle_followup.manage', 'logistics.fuel.record'] },
       logisticsHub('logistik-pengiriman'),
+      logisticsHub('logistik-bongkaran'),
       logisticsHub('logistik-antar-cabang'),
       logisticsHub('logistik-uang-toko'),
       logisticsHub('logistik-toko'),
