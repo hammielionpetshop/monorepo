@@ -1,9 +1,8 @@
 import { NextResponse } from "next/server";
 import { requirePermission } from "@/lib/authz";
 import { db, purchaseOrders, eq, and } from "@/lib/db";
+import { ownerApprovalReason } from "@/lib/services/po-approval";
 import { unpricedUnloadingItems } from "@/lib/services/po-unloading";
-
-const OWNER_APPROVAL_THRESHOLD = 5000000;
 
 export async function PATCH(
   req: Request,
@@ -65,16 +64,11 @@ export async function PATCH(
       );
     }
 
-    const totalAmount = Number(po.totalAmount);
-
-    if (totalAmount >= OWNER_APPROVAL_THRESHOLD && payload.role !== "OWNER") {
-      return NextResponse.json(
-        {
-          error:
-            "Persetujuan PO di atas Rp 5.000.000 hanya dapat dilakukan oleh Owner.",
-        },
-        { status: 403 },
-      );
+    if (payload.role !== "OWNER") {
+      const ownerReason = await ownerApprovalReason(po);
+      if (ownerReason) {
+        return NextResponse.json({ error: ownerReason }, { status: 403 });
+      }
     }
 
     const [updatedPO] = await db
