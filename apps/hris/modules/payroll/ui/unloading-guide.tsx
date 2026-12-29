@@ -18,7 +18,7 @@ const guideSteps = (): GuideStep[] => [
     focus: 'new', title: 'Barang datang: buat laporan baru', body: (
       <>
         <Who>Kepala Gudang (Pemilik dan GM juga bisa).</Who>
-        <p>Letak: <Menu>HRIS › Laporan Bongkaran › tombol Laporan baru</Menu>. Buat di hari barang dibongkar.</p>
+        <p>Letak: <Menu>HRIS › Kantor › Penggajian › Gajian Pekerja Lepas &amp; Bongkar Muat › tab Bongkaran › tombol Laporan baru</Menu>. Buat di hari barang dibongkar.</p>
         <p>Pilih tanggal kerja dan supplier. Lalu pilih <b>Barang datang dulu</b> bila PO belum ada, atau <b>Dari PO yang ada</b> bila kantor sudah membuat PO. PO (Purchase Order) adalah catatan pesanan barang ke supplier.</p>
       </>
     ),
@@ -36,7 +36,9 @@ const guideSteps = (): GuideStep[] => [
     focus: 'photo', title: 'Foto surat jalan, periksa, lalu simpan', body: (
       <>
         <Who>Kepala Gudang.</Who>
-        <p>Foto surat jalan supplier, periksa ringkasannya, lalu tahan tombol <b>Simpan</b>.</p>
+        <p>Tekan <b>Ambil dari kamera</b> atau <b>Pilih dari galeri</b> untuk foto surat jalan supplier. Tidak ada surat jalan? Centang <b>Tidak ada surat jalan</b>, foto barangnya, lalu tulis alasannya.</p>
+        <p>Tekan <b>Lanjut</b>, periksa ringkasannya, lalu tahan tombol <b>Simpan</b>.</p>
+        <p><b>Baru (29 Desember 2026):</b> dulu di HP foto hanya bisa dari kamera, sekarang bisa juga dari galeri.</p>
         <p><b>Akibatnya:</b> Finance diberi tahu ada upah yang siap dibayar. Untuk Barang datang dulu, Draft PO tanpa harga dibuat di Back Office. Stok belum bertambah.</p>
         <p>Bila tertulis <b>Gagal kirim ke kasir</b>, buka laporannya lalu tekan <b>Kirim ulang ke kasir</b>. Bila tidak ada surat jalan, Draft PO baru dibuat sesudah Pemilik atau GM menekan <b>Setujui buat Draft PO</b>.</p>
       </>
@@ -64,7 +66,7 @@ const guideSteps = (): GuideStep[] => [
     focus: 'slip', title: 'Buka slip dan periksa jumlahnya', body: (
       <>
         <Who>Finance.</Who>
-        <p>Letak: <Menu>HRIS › Laporan Bongkaran › tab Belum dibayar</Menu>, lalu klik nomor laporan. Slip tampil paling atas.</p>
+        <p>Letak: <Menu>HRIS › Kantor › Penggajian › Gajian Pekerja Lepas &amp; Bongkar Muat › tab Bongkaran › Belum dibayar</Menu>, lalu klik nomor laporan. Slip tampil paling atas.</p>
         <p>Cocokkan barang dan kg dengan surat jalan. Jumlah bagian semua orang harus sama dengan <b>TOTAL UPAH</b>. Bila ada yang janggal, tekan <b>Tanyakan dulu</b> di bawah slip.</p>
         <p>Bila ada tulisan <b>Potongan lebih bayar</b>, orang itu pernah menerima upah bongkaran terlalu banyak. Serahkan sebesar <b>Akan diterima</b>.</p>
         <p><b>Baru (29 Desember 2026):</b> dulu hanya ada rincian panjang, sekarang ada slip ringkas di atasnya.</p>
@@ -115,7 +117,7 @@ function Example({ focus, n }: { focus: string; n: number }) {
           <Line left="Pasir Kucing 10 kg" right="50 sak" />
           <p className="mt-1">Peserta: Asep, Budi, Cecep, Dedi (pekerja lepas)</p>
         </Spot>
-        <Spot id="photo" {...spot}><p className="mb-1">Foto surat jalan supplier: 1 foto</p><Fake main>Simpan</Fake></Spot>
+        <Spot id="photo" {...spot}><p className="mb-1">Foto surat jalan supplier: 1 dari 5 foto</p><span className="flex flex-wrap gap-2"><Fake>Ambil dari kamera</Fake><Fake>Pilih dari galeri</Fake><Fake main>Simpan</Fake></span></Spot>
       </div>
     );
   }

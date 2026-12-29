@@ -7,6 +7,7 @@ import { Button, buttonClass } from '@/components/ui/button';
 import { Field, Input, Select, Textarea } from '@/components/ui/field';
 import { HoldButton } from '@/components/ui/hold-button';
 import { NewBadge } from '@/components/ui/new-badge';
+import { PhotoPicker } from '@/components/photo-picker';
 import { Alert, Badge, Card } from '@/components/ui/surface';
 import { useToast } from '@/components/ui/toast';
 import { postJson } from '@/lib/post-json';
@@ -283,22 +284,14 @@ export function UnloadingForm(props: {
       {step === 4 && (
         <div className="space-y-3">
           <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={noNote} onChange={(e) => setNoNote(e.target.checked)} /> Tidak ada surat jalan (foto barang yang dibongkar)
+            <input type="checkbox" checked={noNote} onChange={(e) => { setNoNote(e.target.checked); setError(null); }} /> Tidak ada surat jalan (foto barang yang dibongkar)
           </label>
           {correction && <Alert tone="info">Biarkan kosong untuk tetap memakai {correction.initial.photoCount} foto lama.</Alert>}
-          <Field id="ub-photos" label={noNote ? 'Foto barang yang dibongkar' : 'Foto surat jalan supplier'} hint={`1 sampai ${props.maxPhotos} foto. Foto tidak tersimpan di perangkat; ambil ulang bila halaman dimuat ulang.`}>
-            <Input id="ub-photos" type="file" accept="image/*" capture="environment" multiple
-              onChange={(e) => setPhotos((list) => [...list, ...Array.from(e.target.files ?? [])].slice(0, props.maxPhotos))} />
-          </Field>
-          {photos.length > 0 && (
-            <ul className="space-y-1 text-sm">
-              {photos.map((p, i) => (
-                <li key={`${p.name}-${i}`} className="flex items-center justify-between gap-2">
-                  <span>{p.name}</span><Button size="sm" variant="ghost" onClick={() => setPhotos((list) => list.filter((_, j) => j !== i))}>Buang</Button>
-                </li>
-              ))}
-            </ul>
-          )}
+          <PhotoPicker
+            label={<>{noNote ? 'Foto barang yang dibongkar' : 'Foto surat jalan supplier'} <NewBadge feature="fitur/bongkaran-foto-galeri" /></>}
+            hint="Foto tidak tersimpan di perangkat; ambil ulang bila halaman dimuat ulang."
+            photos={photos} onChange={setPhotos} onError={setError} max={props.maxPhotos} required={!correction}
+          />
           {noNote && <Field id="ub-nonote" label="Alasan tidak ada surat jalan" hint={`Paling sedikit ${minReason} huruf.`} required><Textarea id="ub-nonote" value={noNoteReason} onChange={(e) => setNoNoteReason(e.target.value)} required minLength={minReason} /></Field>}
         </div>
       )}
