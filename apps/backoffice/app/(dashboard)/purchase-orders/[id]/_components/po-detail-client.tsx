@@ -781,7 +781,7 @@ export function PODetailClient({
           <div className="space-y-3">
             {po.status === 'DRAFT' && (
               <p className="text-xs text-muted-foreground">
-                Draft belum mengubah stok. Simpan isi Draft dulu bila ada perubahan, lalu setujui; sesudah itu terima barang seperti PO biasa.
+                Draft belum mengubah stok. Isi Harga Beli semua barang, simpan isi Draft, lalu setujui; sesudah itu terima barang seperti PO biasa.
               </p>
             )}
             <div className="flex gap-3">

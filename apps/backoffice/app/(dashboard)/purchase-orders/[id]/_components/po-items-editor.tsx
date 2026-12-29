@@ -117,7 +117,7 @@ export function PoItemsEditor({
   }
 
   const hint = isDraft
-    ? 'Periksa jumlah, isi harga (kosong = harga menyusul dari faktur), lalu simpan sebelum menyetujui.'
+    ? 'Periksa jumlah, isi Harga Beli semua barang, lalu simpan. PO belum bisa disetujui selama ada harga yang kosong.'
     : receiving
       ? 'Barang yang lupa dimasukkan atau datang lebih bisa ditambahkan, lalu dicatat lewat "Lanjutkan Penerimaan". Barang yang sudah diterima tidak bisa dihapus dan qty-nya tidak boleh kurang dari yang diterima.'
       : backToApproval
@@ -179,7 +179,7 @@ export function PoItemsEditor({
                   <input
                     inputMode="numeric"
                     value={formatRupiahInput(item.unitCost)}
-                    placeholder="menyusul"
+                    placeholder={isDraft ? 'wajib diisi' : 'menyusul'}
                     onChange={(e) => update(index, { unitCost: digitsOnly(e.target.value) })}
                     className="w-32 border border-border rounded-md px-2 py-1 text-right bg-background"
                   />

@@ -2,9 +2,9 @@ import { randomUUID } from 'node:crypto'
 import { beforeAll, describe, expect, it } from 'vitest'
 import {
   db, branches, unitsOfMeasure, products, productUomConversions, suppliers, roles, users,
-  purchaseOrders, purchaseOrderItems, purchaseOrderAttachments, purchaseOrderUnloadings, eq,
+  purchaseOrders, purchaseOrderItems, purchaseOrderAttachments, purchaseOrderUnloadings, and, eq,
 } from '../db'
-import { syncUnloading, UnloadingSyncError, type UnloadingSyncInput } from './po-unloading'
+import { syncUnloading, unpricedUnloadingItems, UnloadingSyncError, type UnloadingSyncInput } from './po-unloading'
 
 // Laporan Bongkaran HRIS → PO di DB lokal (spec 2026-11-06 §3.4).
 const run = randomUUID().slice(0, 8)
@@ -86,6 +86,25 @@ describe('Bongkaran → Draft PO (DB lokal)', () => {
     expect((await poOf(created.poId!)).status).toBe('APPROVED')
     const flags = await db.select().from(purchaseOrderUnloadings).where(eq(purchaseOrderUnloadings.poId, created.poId!))
     expect(flags.filter((f) => f.changedAfterApprovalAt)).toHaveLength(2)
+  })
+
+  it('harga wajib hanya untuk PO dari bongkaran: yang kosong disebut, PO biasa dan PO yang dicocokkan tidak', async () => {
+    reportSeq += 1
+    const created = await sync(input({ items: [{ productId, uomId: sak, qty: 10 }, { productId: product2Id, uomId: pcs, qty: 3 }] }))
+    expect(await unpricedUnloadingItems(created.poId!)).toEqual([`Pakan Bongkar ${run}`, `Pasir Bongkar ${run}`])
+    await db.update(purchaseOrderItems).set({ unitCost: 150_000 }).where(and(eq(purchaseOrderItems.poId, created.poId!), eq(purchaseOrderItems.productId, productId)))
+    expect(await unpricedUnloadingItems(created.poId!)).toEqual([`Pasir Bongkar ${run}`])
+    await db.update(purchaseOrderItems).set({ unitCost: 5_000 }).where(eq(purchaseOrderItems.poId, created.poId!))
+    expect(await unpricedUnloadingItems(created.poId!)).toEqual([])
+
+    const [po] = await db.insert(purchaseOrders).values({
+      poNumber: `PO-BGH-${run}`, branchId, supplierId, status: 'APPROVED', totalAmount: 0, createdById: userId,
+    }).returning()
+    await db.insert(purchaseOrderItems).values({ poId: po.id, productId, uomId: sak, qtyOrdered: 10, unitCost: 0 })
+    expect(await unpricedUnloadingItems(po.id)).toEqual([])
+    reportSeq += 1
+    await sync(input({ mode: 'MATCHED', poId: po.id }))
+    expect(await unpricedUnloadingItems(po.id)).toEqual([])
   })
 
   it('batal laporan saat Draft: Draft ikut batal', async () => {
