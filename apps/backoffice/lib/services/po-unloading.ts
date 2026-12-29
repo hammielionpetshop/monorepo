@@ -62,6 +62,19 @@ export async function findSyncByKey(idempotencyKey: string): Promise<SyncResult 
   return row ? { poId: row.poId, poNumber: row.poNumber, status: row.status, action: row.action } : null;
 }
 
+/** Barang tanpa Harga Beli di PO yang lahir dari bongkaran; kosong bila PO biasa atau semua sudah berharga. */
+export async function unpricedUnloadingItems(poId: number): Promise<string[]> {
+  const rows = await db.select({ name: products.name }).from(purchaseOrderItems)
+    .innerJoin(products, eq(purchaseOrderItems.productId, products.id))
+    .where(and(
+      eq(purchaseOrderItems.poId, poId),
+      sql`${purchaseOrderItems.unitCost} <= 0`,
+      sql`exists (select 1 from ${purchaseOrderUnloadings} where ${purchaseOrderUnloadings.poId} = ${poId} and ${purchaseOrderUnloadings.kind} = 'DRAFT')`,
+    ))
+    .orderBy(purchaseOrderItems.id);
+  return rows.map((r) => r.name);
+}
+
 /** Ubah berat per satuan di POS; `expectedGram` berbeda dari nilai sekarang → ditolak (saling timpa). */
 export async function applyWeights(tx: Tx, weights: WeightChange[]) {
   for (const w of weights) {
