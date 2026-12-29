@@ -53,9 +53,9 @@ export async function GET() {
     const isGlobal = payload.branchScope === 'ALL'
     const branchId = payload.branchId
 
-    // Purchase Order menunggu approval
+    // Purchase Order menunggu approval, termasuk Draft dari Laporan Bongkaran (satu-satunya sumber DRAFT)
     const poCond = and(
-      eq(purchaseOrders.status, 'PENDING_APPROVAL'),
+      inArray(purchaseOrders.status, ['PENDING_APPROVAL', 'DRAFT']),
       isGlobal ? undefined : eq(purchaseOrders.branchId, branchId),
     )
 

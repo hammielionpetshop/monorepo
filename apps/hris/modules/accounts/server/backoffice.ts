@@ -14,7 +14,8 @@ export type KasirAccessView = {
 
 export type KasirOptions = { roles: string[]; branches: { id: number; name: string }[] };
 
-type Called<T> = { ok: true; data: T } | { ok: false; error: string };
+/** `unreachable` = sambungan ditolak/putus sebelum ada jawaban (bukan kehabisan waktu), jadi layak dicoba lagi. */
+type Called<T> = { ok: true; data: T } | { ok: false; error: string; unreachable?: boolean };
 
 /**
  * Pintu internal backoffice (spec L2d §4) lewat jaringan internal. Kunci layanan membuktikan pemanggilnya
@@ -78,8 +79,9 @@ export async function callBackofficeInternal<T>(path: string, body: FormData | u
     const data = await res.json().catch(() => null);
     if (!res.ok) return { ok: false, error: data?.error ?? `Kasir menolak permintaan (${res.status}).` };
     return { ok: true, data: data as T };
-  } catch {
-    return { ok: false, error: 'Kasir (backoffice) tidak dapat dihubungi. Coba kirim ulang sebentar lagi.' };
+  } catch (error) {
+    const timedOut = error instanceof Error && error.name === 'TimeoutError';
+    return { ok: false, error: 'Kasir (backoffice) tidak dapat dihubungi. Coba kirim ulang sebentar lagi.', unreachable: !timedOut };
   }
 }
 

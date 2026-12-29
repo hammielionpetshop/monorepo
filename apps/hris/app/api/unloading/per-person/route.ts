@@ -5,7 +5,7 @@ import { perPersonDownload } from '@/modules/payroll';
 
 export const dynamic = 'force-dynamic';
 
-// Unduh Bongkaran per Orang CSV (DRV-L22): Pemilik, GM, Finance, Kepala Gudang. Tiap unduhan dicatat.
+// Unduh Bongkaran per Orang CSV (DRV-L22): Pemilik, GM, Finance. Tiap unduhan dicatat.
 export async function GET(req: Request) {
   const session = await currentHrisSession();
   if (!session.ok) return new NextResponse('Perlu masuk', { status: 401 });

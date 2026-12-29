@@ -49,7 +49,7 @@ function TextDialog({ title, intro, label, min, body, field, danger, done, onClo
 type PaySection = {
   status: string; cancelReason: string | null;
   question: { text: string; by: string; at: string | null; answer: string | null; open: boolean } | null;
-  can: { pay: boolean; ask: boolean; answer: boolean; correct: boolean; cancelPayment: boolean };
+  can: { ask: boolean; answer: boolean; correct: boolean; cancelPayment: boolean };
   payments: {
     id: number; topUp: boolean; status: string; kind: string; amount: number; moneyDate: string; by: string; source: string | null; handedTo: string; ownerFlag: boolean;
     cancelReason: string | null; at: string; lines: { name: string; share: number; offset: number; received: number }[];
@@ -58,7 +58,7 @@ type PaySection = {
   overpayments: { id: number; name: string; amount: number; remaining: number; status: string }[];
 };
 
-/** Bagian Pembayaran + tombol di Rincian Laporan Bongkaran (DRV-L13, L17 s.d. L20). */
+/** Bagian Pembayaran + tombol di Rincian Laporan Bongkaran (DRV-L13, L18 s.d. L20). Tombol Bayar ada di Slip Upah Bongkaran di atasnya. */
 export function UnloadingPaySection({ reportId, totalPay, data }: { reportId: number; totalPay: number; data: PaySection }) {
   const [dialog, setDialog] = useState<'ask' | 'answer' | 'cancel' | { payment: number } | null>(null);
   const paid = data.status === 'PAID';
@@ -73,7 +73,6 @@ export function UnloadingPaySection({ reportId, totalPay, data }: { reportId: nu
       )}
       {data.cancelReason && <Alert tone="danger">Dibatalkan: {data.cancelReason}</Alert>}
       <div className="flex flex-wrap gap-2">
-        {data.can.pay && <Link className={buttonClass({})} href={`/payroll/unloading/pay?r=${reportId}`}>Bayar {rupiah(totalPay)}</Link>}
         {data.can.ask && <Button variant="secondary" onClick={() => setDialog('ask')}>Tanyakan dulu</Button>}
         {data.can.answer && <Button variant="secondary" onClick={() => setDialog('answer')}>Jawab</Button>}
         {data.can.correct && <Link className={buttonClass({ variant: 'secondary' })} href={`/payroll/unloading/${reportId}/corrections`}>Koreksi</Link>}
