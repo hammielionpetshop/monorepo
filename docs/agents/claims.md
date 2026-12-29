@@ -38,12 +38,13 @@ pengambil = sudah dipetakan, belum dikerjakan.
 
 | Branch | Siapa | Domain | Path utama | Mulai |
 |---|---|---|---|---|
-| fix/po-owner-limit-unpriced | Claude | Backoffice PO: batas persetujuan Owner Rp5 juta memakai perkiraan modal terakhir untuk barang harga menyusul (tanpa migrasi) | `apps/backoffice/app/api/bo/purchase-orders/[id]/approve/route.ts`, `apps/backoffice/lib/services/po-approval*` (baru), `apps/backoffice/app/(dashboard)/purchase-orders/[id]/_components/po-detail-client.tsx`, `apps/backoffice/changelog.d/fix-po-owner-limit-unpriced.md` | 2026-12-29 |
 
 
-Lima perbaikan bongkaran → PO (`feat/bo-po-bongkaran` dan `feat/hris-perbaikan-bongkaran`, yang kedua bertumpuk di atas `feat/hris-slip-bongkaran`; tanpa migrasi) terintegrasi ke staging (2026-12-29), menunggu uji owner; klaimnya dilepas.
+Batas persetujuan Owner untuk PO harga menyusul (`fix/po-owner-limit-unpriced`; tanpa migrasi) terintegrasi ke staging (2026-12-29), menunggu uji owner; klaimnya dilepas.
 
-Slip Upah Bongkaran HRIS (`feat/hris-slip-bongkaran`: slip ringkas, cetak, Panduan Laporan Bongkaran, foto dari kamera atau galeri; tanpa migrasi) terintegrasi ke staging (2026-12-29), menunggu uji owner; klaimnya dilepas.
+Lima perbaikan bongkaran → PO (`feat/bo-po-bongkaran` dan `feat/hris-perbaikan-bongkaran`, yang kedua bertumpuk di atas `feat/hris-slip-bongkaran`; tanpa migrasi) terintegrasi ke staging (2026-12-29), tayang produksi 2026-12-29 (PR #194); klaimnya dilepas.
+
+Slip Upah Bongkaran HRIS (`feat/hris-slip-bongkaran`: slip ringkas, cetak, Panduan Laporan Bongkaran, foto dari kamera atau galeri; tanpa migrasi) terintegrasi ke staging (2026-12-29), tayang produksi 2026-12-29 (PR #194); klaimnya dilepas.
 
 Cegah pelunasan dobel uang driver Tahap 1 (`feat/bo-kunci-piutang-driver`: tanya + tandai saat pelunasan, uang yang sama/lain, catatan driver salah, uang untuk nota lama; migrasi petshop `0097` + logistics `0037`) terintegrasi ke staging (2026-12-16), menunggu uji owner; klaim dan kunci `petshop` + `logistics` dilepas.
 
