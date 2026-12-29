@@ -66,6 +66,10 @@ export function UnloadingForm(props: {
   const [source, setSource] = useState<Source>('ARRIVED_FIRST');
   const [poId, setPoId] = useState<number | null>(null);
   const [orders, setOrders] = useState<PoOption[] | null>(null);
+  const [ordersFailed, setOrdersFailed] = useState(false);
+  const [ordersTry, setOrdersTry] = useState(0);
+  /** Dicentang Kepala Gudang: barang ini bukan dari PO yang masih menunggu barang. */
+  const [notFromPo, setNotFromPo] = useState(false);
   const [supplierId, setSupplierId] = useState(correction ? String(correction.initial.supplierId) : '');
   const [supplierQuery, setSupplierQuery] = useState('');
   const [lateReason, setLateReason] = useState('');
@@ -106,16 +110,19 @@ export function UnloadingForm(props: {
     } catch { /* penyimpanan perangkat penuh atau dimatikan */ }
   }, [workDate, supplierId, lateReason, rows, people, noNote, noNoteReason, candidates, props.candidates, source, poId]);
 
-  // PO supplier yang bisa dicocokkan (pilihan "Dari PO yang ada").
+  // PO supplier yang masih menunggu barang: isi pilihan "Dari PO yang ada" dan peringatan di "Barang datang dulu".
   useEffect(() => {
-    if (correction || source !== 'PO' || !supplierId) { setOrders(null); return; }
+    setOrders(null);
+    setOrdersFailed(false);
+    if (correction || !supplierId) return;
     let live = true;
     fetch(`/api/unloading/purchase-orders?supplierId=${supplierId}`, { cache: 'no-store' }).then((r) => r.json()).catch(() => null)
-      .then((res) => { if (live) setOrders(res?.orders ?? []); });
+      .then((res) => { if (live) { setOrders(res?.orders ?? []); setOrdersFailed(!res?.orders); } });
     return () => { live = false; };
-  }, [source, supplierId, correction]);
+  }, [supplierId, correction, ordersTry]);
 
   function choosePo(order: PoOption) {
+    setSource('PO');
     setPoId(order.id);
     // Barang + jumlah terisi dari sisa PO; Kepala Gudang mencocokkan dengan yang benar-benar dibongkar.
     setRows(order.lines.map((l) => ({
@@ -144,6 +151,10 @@ export function UnloadingForm(props: {
     if (step === 1) {
       if (!supplierId) return 'Pilih supplier.';
       if (!correction && source === 'PO' && !poId) return 'Pilih PO yang barangnya datang, atau pilih "Barang datang dulu".';
+      if (!correction && source === 'ARRIVED_FIRST') {
+        if (orders == null) return 'Tunggu sebentar, PO supplier ini sedang diperiksa.';
+        if (orders.length && !notFromPo) return 'Pilih PO yang barangnya datang, atau centang "Bukan dari PO di atas".';
+      }
       if (late && lateReason.trim().length < minReason) return `Tulis alasan laporan terlambat (paling sedikit ${minReason} huruf).`;
     }
     if (step === 2) {
@@ -222,6 +233,16 @@ export function UnloadingForm(props: {
     router.refresh();
   }
 
+  const orderList = orders && orders.length > 0 && (
+    <ul className="divide-y divide-line rounded-card border border-line bg-surface text-sm">
+      {orders.map((o) => (
+        <li key={o.id} className="flex items-center justify-between gap-2 p-2">
+          <span><b>{o.number}</b> <span className="text-ink-muted">· {o.lines.length} barang · {longDate(o.createdAt.slice(0, 10))}</span></span>
+          <Button size="sm" variant={poId === o.id ? 'primary' : 'secondary'} onClick={() => choosePo(o)}>{poId === o.id ? 'Dipilih' : 'Pilih'}</Button>
+        </li>
+      ))}
+    </ul>
+  );
   const titles = ['Supplier dan tanggal', 'Barang', 'Peserta', 'Foto surat jalan', 'Periksa'];
   return (
     <Card className="max-w-3xl space-y-4">
@@ -244,7 +265,7 @@ export function UnloadingForm(props: {
           )}
           <Field id="ub-sq" label="Cari supplier"><Input id="ub-sq" value={supplierQuery} onChange={(e) => setSupplierQuery(e.target.value)} placeholder="Ketik nama supplier" /></Field>
           <Field id="ub-supplier" label="Supplier" hint="Dari daftar supplier kasir. Supplier baru dibuat di backoffice." required>
-            <Select id="ub-supplier" value={supplierId} onChange={(e) => { setSupplierId(e.target.value); setPoId(null); }} required>
+            <Select id="ub-supplier" value={supplierId} onChange={(e) => { setSupplierId(e.target.value); setPoId(null); setNotFromPo(false); }} required>
               <option value="">Pilih supplier</option>
               {props.suppliers.filter((s) => !supplierQuery || s.name.toLowerCase().includes(supplierQuery.toLowerCase()) || String(s.id) === supplierId)
                 .map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
@@ -261,19 +282,20 @@ export function UnloadingForm(props: {
                 <input type="radio" name="ub-source" checked={source === 'PO'} onChange={() => setSource('PO')} />
                 <span><b>Dari PO yang ada</b> — barang dan jumlah terisi dari PO; cocokkan dengan yang dibongkar.</span>
               </label>
-              {source === 'PO' && supplierId && (
-                orders == null ? <p className="text-sm text-ink-muted">Memuat PO…</p>
-                  : orders.length === 0 ? <Alert tone="warn">Tidak ada PO supplier ini yang menunggu barang. Pilih «Barang datang dulu».</Alert>
-                    : (
-                      <ul className="divide-y divide-line rounded-card border border-line text-sm">
-                        {orders.map((o) => (
-                          <li key={o.id} className="flex items-center justify-between gap-2 p-2">
-                            <span><b>{o.number}</b> <span className="text-ink-muted">· {o.lines.length} barang · {longDate(o.createdAt.slice(0, 10))}</span></span>
-                            <Button size="sm" variant={poId === o.id ? 'primary' : 'secondary'} onClick={() => choosePo(o)}>{poId === o.id ? 'Dipilih' : 'Pilih'}</Button>
-                          </li>
-                        ))}
-                      </ul>
-                    )
+              {supplierId && orders == null && <p className="text-sm text-ink-muted">Memeriksa PO supplier ini…</p>}
+              {ordersFailed && (
+                <Alert tone="warn">Daftar PO supplier ini belum bisa dimuat. Periksa sinyal.
+                  <div className="mt-2"><Button size="sm" variant="secondary" onClick={() => setOrdersTry((n) => n + 1)}>Coba lagi</Button></div>
+                </Alert>
+              )}
+              {source === 'PO' && !ordersFailed && orders?.length === 0 && <Alert tone="warn">Tidak ada PO supplier ini yang menunggu barang. Pilih «Barang datang dulu».</Alert>}
+              {source === 'PO' && orderList}
+              {source === 'ARRIVED_FIRST' && orderList && (
+                <Alert tone="warn">
+                  <p className="mb-2"><b>Supplier ini masih punya PO yang menunggu barang.</b> Apakah barang ini dari PO di bawah? Bila ya, tekan Pilih. <NewBadge feature="fitur/bongkaran-cek-po" /></p>
+                  {orderList}
+                  <label className="mt-2 flex items-center gap-2"><input type="checkbox" checked={notFromPo} onChange={(e) => { setNotFromPo(e.target.checked); setError(null); }} required data-required-message="Pilih PO di atas, atau centang bila barang ini bukan dari PO itu." /> Bukan dari PO di atas, buat Draft PO baru</label>
+                </Alert>
               )}
             </div>
           )}

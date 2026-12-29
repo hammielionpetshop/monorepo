@@ -367,6 +367,8 @@ export const NEW_FEATURES: Record<string, string> = {
   'fitur/logistik-jalan-keluar': '2026-12-10', // Perbaikan Logistik Tahap 7: mode uji coba + Jalan keluar driver
   'fitur/kunci-absen': '2026-12-13', // Kunci absen 7 hari tidak masuk + Buka kunci di Data Karyawan + batas izin/sakit 3 hari kerja
   'fitur/slip-bongkaran': '2026-12-29', // Laporan Bongkaran: Slip Upah Bongkaran, cetak slip, dan tombol Panduan
+  '/logistics/bongkaran': '2026-12-29', // Logistik › Laporan Bongkaran (pintu kedua ke halaman yang sama)
+  'fitur/bongkaran-cek-po': '2026-12-29', // Laporan Bongkaran Baru langkah 1: peringatan PO supplier yang masih menunggu barang
   'fitur/bongkaran-foto-galeri': '2026-12-29', // Laporan Bongkaran Baru langkah 4: foto dari kamera atau galeri
   'fitur/tujuan-berikutnya': '2026-12-10', // Logistik Tahap B: Menuju ke sini (tujuan berikutnya) di Trip Saya, terlihat kantor
 };
