@@ -21,6 +21,7 @@ describe.skipIf(!local(ADMIN_URL) || !local(READER_URL))('Pembaca Finance (DB lo
   let bank = 0;
   let cash = 0;
   let branchName = '';
+  let unplacedSupplierBefore = 0;
 
   beforeAll(async () => {
     const [b] = await admin`insert into petshop.branches (code, name) values (${`FN${run}`}, ${`Toko Fin ${run}`}) returning id, name`;
@@ -45,6 +46,18 @@ describe.skipIf(!local(ADMIN_URL) || !local(READER_URL))('Pembaca Finance (DB lo
       values (${bank}, ${cash}, 2000000, '2026-12-11', ${user.id}) returning id`;
     await admin`insert into petshop.money_movements (from_money_place_id, to_money_place_id, amount, occurred_on, source_type, source_id, created_by)
       values (${bank}, ${cash}, 2000000, '2026-12-11', 'TRANSFER', ${tr.id}, ${user.id})`;
+    // Bayar supplier: yang dibatalkan tidak mengurangi saldo dan tidak masuk "belum masuk saldo".
+    const [supplier] = await admin`insert into petshop.suppliers (name) values (${`Supplier Fin ${run}`}) returning id`;
+    const [po] = await admin`insert into petshop.purchase_orders (po_number, branch_id, supplier_id, status, total_amount, created_by_id)
+      values (${`PO-FIN-${run}`}, ${b.id}, ${supplier.id}, 'COMPLETED', 500000, ${user.id}) returning id`;
+    const [payable] = await admin`insert into petshop.supplier_payables (po_id, supplier_id, total_amount, paid_amount, status)
+      values (${po.id}, ${supplier.id}, 500000, 100000, 'PARTIAL') returning id`;
+    [{ amount: unplacedSupplierBefore }] = await admin`select coalesce(sum(amount), 0)::int as amount from petshop.supplier_payable_payments
+      where money_place_id is null and cancelled_at is null and method in ('CASH', 'TRANSFER', 'CEK') and paid_at between '2026-12-04 17:00' and '2026-12-31 16:59:59'`;
+    for (const [amount, place, cancelled] of [[100_000, bank, false], [400_000, bank, true], [5_000, null, true]] as const) {
+      await admin`insert into petshop.supplier_payable_payments (payable_id, amount, method, money_place_id, paid_by_id, paid_at, cancelled_at, cancelled_by_id, cancel_reason)
+        values (${payable.id}, ${amount}, 'TRANSFER', ${place}, ${user.id}, '2026-12-13 03:00', ${cancelled ? '2026-12-14 03:00' : null}, ${cancelled ? user.id : null}, ${cancelled ? 'salah catat' : null})`;
+    }
     // Bensin Logistik: yang menyebut Tempat Uang mengurangi saldo; catatan lama tanpa Tempat Uang dilaporkan terpisah.
     const [vehicle] = await admin`insert into logistics.vehicles (name, plate) values (${`Mobil ${run}`}, ${`Z ${run}`}) returning id`;
     for (const [amount, place] of [[285_000, bank], [4_000, null]] as const) {
@@ -63,14 +76,15 @@ describe.skipIf(!local(ADMIN_URL) || !local(READER_URL))('Pembaca Finance (DB lo
     const lines = await loadLines(reader, '2026-12-31');
     const mine = lines.filter((l) => l.placeId === bank || l.placeId === cash);
     expect(mine.map((l) => [l.kind, l.amount]).sort()).toEqual([
-      ['CASHFLOW_OUT', -300_000], ['FUEL', -285_000], ['TRANSFER_IN', 2_000_000], ['TRANSFER_OUT', -2_000_000],
+      ['CASHFLOW_OUT', -300_000], ['FUEL', -285_000], ['SUPPLIER', -100_000], ['TRANSFER_IN', 2_000_000], ['TRANSFER_OUT', -2_000_000],
     ]);
     const board = balanceBoard(places, lines, '2026-12-31');
-    expect(board.total).toBe(9_415_000);
+    expect(board.total).toBe(9_315_000);
     const flow = flowReport(places, lines, '2026-12-01');
-    expect(flow).toMatchObject({ outTotal: 585_000, transferIn: 0, transferOut: 0, closing: 9_415_000 });
+    expect(flow).toMatchObject({ outTotal: 685_000, transferIn: 0, transferOut: 0, closing: 9_315_000 });
     const unplaced = await loadUnplaced(reader, '2026-12-31');
     expect(unplaced.find((u) => u.key === 'CASHFLOW')?.amount).toBeGreaterThanOrEqual(7000);
+    expect(unplaced.find((u) => u.key === 'SUPPLIER')?.amount).toBe(unplacedSupplierBefore);
     const [{ total: oldFuel }] = await admin`select coalesce(sum(amount), 0)::int as total from logistics.fuel_expenses where money_place_id is null and filled_on >= '2026-12-05' and filled_on <= '2026-12-31'`;
     expect(unplaced.find((u) => u.key === 'FUEL')?.amount).toBe(oldFuel);
   });

@@ -20,6 +20,7 @@ import {
   and,
   desc,
   inArray,
+  isNull,
   sql,
 } from '@/lib/db'
 import {
@@ -76,7 +77,7 @@ async function loadPayableHistory(ex: Executor, supplierId: number, branchId: nu
   const payments = await ex
     .select({ payableId: supplierPayablePayments.payableId, amount: supplierPayablePayments.amount, paidAt: supplierPayablePayments.paidAt })
     .from(supplierPayablePayments)
-    .where(inArray(supplierPayablePayments.payableId, ids))
+    .where(and(inArray(supplierPayablePayments.payableId, ids), isNull(supplierPayablePayments.cancelledAt)))
   const byPayable = new Map<number, { amount: number; paidAt: Date }[]>()
   for (const p of payments) {
     const list = byPayable.get(p.payableId) ?? []
