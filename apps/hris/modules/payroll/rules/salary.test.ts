@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  addPeriods, branchPackageOn, classifyChange, dailyRate, effectiveChoices, effectiveDateProblem, linesProblem, monthlyTotal, packageOn, periodEndOf,
+  addPeriods, branchPackageOn, classifyChange, dailyRate, effectiveChoices, effectiveDateProblem, firstSalaryPastPeriod, linesProblem, monthlyTotal, packageOn, periodEndOf,
   periodName, periodStartOf, promotionLines, proposalDeadline, scheduledAfter,
 } from './salary';
 
@@ -47,6 +47,27 @@ describe('pilihan tanggal berlaku (GAJ-04, 63; spec L4a §3.3)', () => {
   });
   it('isi sama dengan yang berlaku = tidak ada perubahan', () => {
     expect(effectiveDateProblem('2026-11-26', '2026-11-02', 'SAME')).toMatch(/sama/);
+  });
+});
+
+describe('gaji pertama untuk periode lalu (izin owner 30 Des 2026)', () => {
+  const base = { today: '2026-12-30', joinedOn: '2026-11-26', packages: [], slipClosed: false };
+  it('hanya satu periode ke belakang, juga bila gaji periode berjalan sudah diisi', () => {
+    expect(firstSalaryPastPeriod(base)).toBe('2026-11-26');
+    expect(firstSalaryPastPeriod({ ...base, packages: [{ effectiveFrom: '2026-12-26', cancelled: false }] })).toBe('2026-11-26');
+    expect(firstSalaryPastPeriod({ ...base, packages: [{ effectiveFrom: '2026-11-26', cancelled: true }] })).toBe('2026-11-26');
+  });
+  it('tidak ditawarkan bila slip ditutup, sudah ada gaji, atau belum bekerja di periode itu', () => {
+    expect(firstSalaryPastPeriod({ ...base, slipClosed: true })).toBeNull();
+    expect(firstSalaryPastPeriod({ ...base, packages: [{ effectiveFrom: '2026-10-26', cancelled: false }] })).toBeNull();
+    expect(firstSalaryPastPeriod({ ...base, joinedOn: '2026-12-25' })).toBe('2026-11-26');
+    expect(firstSalaryPastPeriod({ ...base, joinedOn: '2026-12-26' })).toBeNull();
+  });
+  it('hanya pengisian pertama di tanggal itu yang diterima', () => {
+    expect(effectiveDateProblem('2026-11-26', '2026-12-30', 'FIRST', '2026-11-26')).toBeNull();
+    expect(effectiveDateProblem('2026-11-26', '2026-12-30', 'RAISE', '2026-11-26')).toMatch(/sudah lewat/);
+    expect(effectiveDateProblem('2026-10-26', '2026-12-30', 'FIRST', '2026-11-26')).toMatch(/sudah lewat/);
+    expect(effectiveDateProblem('2026-11-26', '2026-12-30', 'FIRST')).toMatch(/sudah lewat/);
   });
 });
 
