@@ -21,7 +21,7 @@ klaimnya mengikuti integrasi aturan ke `staging`, tanpa update langsung ke `main
 
 | Aliran | Pemegang |
 |---|---|
-| `petshop` | feat/bo-batal-bayar-supplier (`0101`) |
+| `petshop` | — |
 | `auth` | — |
 | `logistics` | — |
 | `hris` | — |
@@ -38,8 +38,9 @@ pengambil = sudah dipetakan, belum dikerjakan.
 
 | Branch | Siapa | Domain | Path utama | Mulai |
 |---|---|---|---|---|
-| feat/bo-batal-bayar-supplier | Claude | Keuangan & kas (Hutang Supplier) + Finance | `purchase-orders/supplier-payables/**`, `api/bo/supplier-payables/[id]/payments/**`, `lib/services/supplier-payment-cancel*.ts`, `lib/services/supplier-reconcile.ts`, `apps/finance/modules/money/sources.ts`, `packages/db/src/schema/purchase_orders.ts` (kolom batal), `packages/db/src/seed/permissions.ts`, `lib/new-features.ts`, `vitest.stock-integration.config.ts`, migrasi petshop `0101` | 2026-12-30 |
 
+
+Batalkan pembayaran Hutang Supplier (`feat/bo-batal-bayar-supplier`; migrasi petshop `0101`) terintegrasi ke staging (2026-12-30), menunggu uji owner; klaim dan kunci `petshop` dilepas.
 
 HRIS gaji pertama untuk periode lalu (`fix/hris-gaji-periode-lalu`; tanpa migrasi) terintegrasi ke staging (2026-12-30), menunggu uji owner; klaimnya dilepas.
 
