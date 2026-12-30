@@ -38,7 +38,7 @@ pengambil = sudah dipetakan, belum dikerjakan.
 
 | Branch | Siapa | Domain | Path utama | Mulai |
 |---|---|---|---|---|
-| `fix/hris-gaji-periode-lalu` | Claude (izin Fauzan Rahman) | HRIS Penggajian: isi gaji pertama untuk satu periode lalu yang slipnya belum ditutup (tanpa migrasi) | `apps/hris/modules/payroll/{rules/salary,server/screens,server/write,ui/salary-edit-screen}*`, `apps/hris/lib/new-features.ts` | 2026-12-30 |
+| fix/hris-gaji-periode-lalu | Claude (izin Fauzan Rahman) | HRIS Penggajian: isi gaji pertama untuk satu periode lalu yang slipnya belum ditutup (tanpa migrasi) | `apps/hris/modules/payroll/{rules/salary,server/screens,server/write,ui/salary-edit-screen}*`, `apps/hris/lib/new-features.ts` | 2026-12-30 |
 
 
 Batas persetujuan Owner untuk PO harga menyusul (`fix/po-owner-limit-unpriced`; tanpa migrasi) terintegrasi ke staging (2026-12-29), menunggu uji owner; klaimnya dilepas.
