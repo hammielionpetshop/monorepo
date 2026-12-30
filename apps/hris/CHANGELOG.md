@@ -5,6 +5,11 @@ Semua perubahan HRIS yang sudah dirilis ke produksi. Ditulis otomatis oleh
 Perubahan yang sudah tayang di staging tetapi belum dirilis tampil di halaman **Apa yang baru**
 sebagai "Sedang diuji".
 
+## [1.43.1] - 2026-12-30
+
+### Fixed
+- **Ubah Gaji** (Penggajian › Gajian Staf › Data Gaji › Gaji per Orang › nama orang): karyawan yang gajinya terlambat diisi kini bisa diberi gaji mulai **periode lalu**, supaya slip periode itu tidak tertahan "Belum ada gaji". Hanya Pemilik atau GM, hanya satu periode ke belakang, dan hanya bila orang itu belum punya gaji di periode itu dan slipnya belum ditutup. Gaji orang lain dan slip yang sudah ditutup tidak berubah.
+
 ## [1.43.0] - 2026-12-29
 
 ### Added
