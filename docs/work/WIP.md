@@ -1,6 +1,6 @@
 # WIP
 
-Last updated: 2026-12-29
+Last updated: 2026-12-30
 Owner: repo session state
 
 WIP hanya berisi fokus dan langkah berikutnya. Riwayat rilis ada di `apps/backoffice/CHANGELOG.md`
@@ -9,6 +9,7 @@ dirapikan 2026-11-14 tersimpan di riwayat Git (`git show 265d0f0f:docs/work/WIP.
 
 ## Current Focus
 
+- **HRIS: gaji pertama boleh mulai satu periode lalu** (`fix/hris-gaji-periode-lalu` 4ee279ae; izin Fauzan Rahman 2026-12-30, tanpa migrasi): Ubah Gaji menawarkan periode lalu bila orang itu belum punya gaji di sana dan slipnya belum ditutup (hanya Pemilik/GM), supaya slip tiga karyawan Training periode 26 Nov–25 Des tidak tertahan. Terintegrasi ke staging, **menunggu uji owner**; rilis produksi menunggu izin. Sesudah rilis: owner mengisi gaji ketiganya mulai 26 November lalu menutup slipnya.
 - **Batas persetujuan Owner untuk PO harga menyusul** (`fix/po-owner-limit-unpriced` 58f7c336; permintaan owner 2026-12-29, tanpa migrasi): barang tanpa harga dihitung dari modal terakhir cabang, jadi PO yang perkiraannya Rp5 juta ke atas hanya bisa disetujui Owner; barang tanpa harga dan tanpa modal terakhir juga ke Owner. Terintegrasi ke staging, **menunggu uji owner**; rilis produksi menunggu izin baru.
 - **Tier harga Grosir tampil sebagai Agen** (`feat/bo-nama-tier-agen` 28c462c7; permintaan owner 2026-12-24, tanpa migrasi): hanya nama di layar (`PRICE_TIER_LABELS` di `packages/shared`); tanda singkat `gro` → `age`; Panduan Riwayat Transaksi dan PO Internal diperbarui. Terintegrasi ke staging, **menunggu uji owner**; berikutnya PR rilis (samakan tanggal "Baru" di Panduan dengan tanggal rilis).
 - Backoffice **1.107.180** + HRIS **1.43.0** (`release/perbaikan-bongkaran`, 2026-12-29, tanpa migrasi): **Lima perbaikan bongkaran → PO** (`feat/bo-po-bongkaran` 5e705885 + `feat/hris-perbaikan-bongkaran` 366d925b; spec `docs/work/specs/2026-12-29-perbaikan-bongkaran-design.md`) dan **Slip Upah Bongkaran** beserta foto kamera/galeri (`feat/hris-slip-bongkaran` 1831a474; spec `docs/work/specs/2026-12-29-hris-slip-bongkaran-design.md`). Tayang staging b8e68024; owner 2026-12-29 sesudah menerima langkah uji: "ok sudah aman, push ke produksi" (rincian uji tidak disebutkan), lalu mengizinkan slip yang tadinya ditahan ikut rilis. Status sesudah merge: **tayang produksi — menunggu pemakaian pertama di toko**. Perlu dipastikan: akun Kepala Gudang tertaut ke akun kasir dengan cabang yang benar. Nomor 1.107.179 dipakai PR #193 (tier Agen) yang belum digabung.
