@@ -1,3 +1,4 @@
+import { db } from '@/lib/db';
 import { can, getOrgLookup, hasAction, type Actor } from '@/modules/access';
 import { todayWib } from '@/modules/employees';
 import {
@@ -8,7 +9,7 @@ import {
   accountNames, canSeeSalary, dailyDivisor, directChangeProblem, loadPackages, loadPayrollPeople, loadStandards, loadTypes,
   pendingProposals, standardOn, type PackageRow, type StandardKind, type StandardRow,
 } from './data';
-import { componentUsers } from './write';
+import { componentUsers, pastPeriodFor } from './write';
 
 export type SalaryListFilter = { branch?: string; position?: string; status?: string; flag?: string; q?: string };
 
@@ -124,8 +125,14 @@ export async function salaryEditScreen(actor: Actor | null, employeeId: number, 
   const list = packages.get(employeeId) ?? [];
   const choices = effectiveChoices(today).map((from, index) => {
     const before = packageOn(list, from);
-    return { from, label: `${longDate(from)} (${periodName(from)}${index === 0 ? ', periode berjalan' : ''})`, current: index === 0, before: before ? before.lines : null };
+    return { from, label: `${longDate(from)} (${periodName(from)}${index === 0 ? ', periode berjalan' : ''})`, current: index === 0, past: false, before: before ? before.lines : null };
   });
+  // Gaji pertama untuk periode lalu yang slipnya belum ditutup: hanya Pemilik/GM (izin owner 30 Des 2026).
+  const person = base.canChange ? (await loadPayrollPeople(today)).find((p) => p.id === employeeId) : undefined;
+  const pastPeriod = person ? await pastPeriodFor(db, person, list, today) : null;
+  if (pastPeriod) {
+    choices.unshift({ from: pastPeriod, label: `${longDate(pastPeriod)} (${periodName(pastPeriod)}, periode lalu, slip belum ditutup)`, current: false, past: true, before: null });
+  }
   const kind: StandardKind = base.person.workStatus === 'TRAINING' ? 'TRAINING' : 'EMPLOYEE';
   const standard = standardOn(standards, kind, today, base.person.branchId);
   const latest = list.filter((p) => !p.cancelled).at(-1);

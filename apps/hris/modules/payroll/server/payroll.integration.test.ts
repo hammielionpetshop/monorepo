@@ -5,7 +5,7 @@ import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Actor } from '@/modules/access';
 import type { RequestHandler } from '@/modules/requests';
-import { effectiveChoices } from '../rules/salary';
+import { addPeriods, effectiveChoices } from '../rules/salary';
 
 // Komponen gaji (spec L4a §8) pada DB sintetis. Jalan bila ROLES_TEST_ADMIN_URL diisi (pola L3h).
 vi.mock('@/modules/accounts', () => ({
@@ -173,6 +173,35 @@ describe.skipIf(!ADMIN_URL)('L4a: Komponen Gaji', () => {
     expect((blocked as { error: string }).error).toMatch(/Ani/);
     expect(await write.saveComponentType(owner, { name: 'gaji pokok', sortOrder: 9 })).toMatchObject({ ok: false, status: 409 });
     expect(await write.saveComponentType(await actorOf(ids.hr), { name: 'Uang Makan', sortOrder: 9 })).toMatchObject({ ok: false, status: 403 });
+  });
+
+  it('gaji pertama boleh mulai satu periode lalu yang slipnya belum ditutup; hanya Pemilik/GM (30 Des 2026)', async () => {
+    const past = addPeriods(choices[0], -1);
+    const [{ branch_id: branch, position_id: position }] = await sql`select branch_id, position_id from hris.placements where employee_id = ${ids.ani}`;
+    const training = async (name: string) => {
+      const [row] = await sql`insert into hris.employees (code, name, joined_on) values (hris.next_employee_code(), ${name}, '2026-01-01') returning id`;
+      await sql`insert into hris.placements (employee_id, kind, branch_id, position_id, work_status, effective_from)
+        values (${row.id}, 'INITIAL', ${branch}, ${position}, 'TRAINING', '2026-01-01')`;
+      return Number(row.id);
+    };
+    const [sari, lina] = [await training('Sari'), await training('Lina')];
+    expect((await change(ids.owner, sari, choices[0], lines(1_800_000))).ok).toBe(true);
+    const offered = async (by: number, id: number) => (await screens.salaryEditScreen(await actorOf(by), id, false))?.choices.find((c) => c.past)?.from;
+    expect(await offered(ids.owner, sari)).toBe(past);
+    expect(await offered(ids.hr, sari)).toBeUndefined();
+    expect(await propose(ids.hr, sari, past, lines(1_800_000))).toMatchObject({ ok: false, status: 400 });
+    expect(await change(ids.owner, sari, addPeriods(past, -1), lines(1_800_000))).toMatchObject({ ok: false, status: 400 });
+    expect((await change(ids.owner, sari, past, lines(1_800_000))).ok).toBe(true);
+    const live = await sql`select effective_from::text as d from hris.salary_changes where employee_id = ${sari} and cancelled_at is null order by 1`;
+    expect(live.map((r) => r.d)).toEqual([past, choices[0]]);
+    expect(await offered(ids.owner, sari)).toBeUndefined();
+    expect(await change(ids.owner, sari, past, lines(1_900_000))).toMatchObject({ ok: false, status: 400 });
+    // Slip periode itu sudah ditutup: ditolak.
+    const slipState = await import('./slip-state');
+    const spy = vi.spyOn(slipState, 'isPeriodLocked').mockResolvedValue(true);
+    expect(await change(ids.owner, lina, past, lines(1_800_000))).toMatchObject({ ok: false, status: 400 });
+    spy.mockRestore();
+    expect((await change(ids.owner, lina, past, lines(1_800_000))).ok).toBe(true);
   });
 
   it('promosi Training: Gaji Standar Karyawan dijadwalkan, komponen lain dibawa (GAJ-64)', async () => {
