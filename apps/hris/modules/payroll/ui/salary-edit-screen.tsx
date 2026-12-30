@@ -6,12 +6,13 @@ import { useMemo, useState } from 'react';
 import { Button, buttonClass } from '@/components/ui/button';
 import { Field, Input, Select, Textarea } from '@/components/ui/field';
 import { HoldButton } from '@/components/ui/hold-button';
+import { NewBadge } from '@/components/ui/new-badge';
 import { Alert, Card } from '@/components/ui/surface';
 import { useToast } from '@/components/ui/toast';
 import { postJson } from '@/lib/post-json';
 import { classifyChange, dailyRateLabel, monthlyTotal, rupiah, type SalaryLine } from '../rules/salary';
 
-type Choice = { from: string; label: string; current: boolean; before: SalaryLine[] | null };
+type Choice = { from: string; label: string; current: boolean; past: boolean; before: SalaryLine[] | null };
 
 /** GAJ-L03 Ubah Gaji, 4 langkah (TAM-07). Oleh HR = usulan; oleh Pemilik/GM = langsung terjadwal. */
 export function SalaryEditScreen({ person, choices, types, startLines, standard, usedStandard, canChange, divisor }: {
@@ -71,6 +72,11 @@ export function SalaryEditScreen({ person, choices, types, startLines, standard,
       <p className="text-sm text-ink-muted">Langkah {step} dari 4 · {canChange ? 'langsung terjadwal' : 'usulan ke Pemilik atau GM'}</p>
       {usedStandard && standard && step <= 2 && <Alert tone="info">Isian awal dari {standard.label}. Masih bisa diubah.</Alert>}
 
+      {step === 1 && choices.some((c) => c.past) && (
+        <Alert tone="info" title="Gaji periode lalu belum diisi">
+          <p>Kalau {person.name} sudah bekerja di periode itu, pilih yang bertanda &quot;periode lalu&quot; supaya slipnya bisa dihitung dan ditutup. <NewBadge feature="fitur/gaji-periode-lalu" /></p>
+        </Alert>
+      )}
       {step === 1 && (
         <Field id="se-from" label="Mulai berlaku" hint="Perubahan gaji selalu mulai tanggal 26 (awal periode). Penurunan hanya periode depan." required>
           <Select id="se-from" value={from} onChange={(e) => setFrom(e.target.value)} required>
@@ -134,6 +140,11 @@ export function SalaryEditScreen({ person, choices, types, startLines, standard,
           </table>
           {before && <p>Selisih: <b className="tabular-nums">{total - monthlyTotal(before) >= 0 ? '+' : '−'}{rupiah(Math.abs(total - monthlyTotal(before)))}</b></p>}
           {kind === 'CUT' && <Alert tone="danger" title="Gaji turun">Karyawan diberi tahu sebelum berlaku.</Alert>}
+          {choice?.past && (
+            <Alert tone="warn" title="Berlaku untuk periode lalu">
+              Slip periode itu dihitung dari absen yang sudah ada. Periksa nominalnya: sesudah disimpan, gaji periode itu baru bisa diubah lewat Pembetulan gaji periode lalu setelah slipnya ditutup.
+            </Alert>
+          )}
           <p className="text-ink-muted">Alasan: {reason}</p>
           <p className="text-ink-muted">{canChange ? `${person.name} diberi tahu tanpa nominal; pemilik lain juga diberi tahu.` : 'Terkirim sebagai usulan. Gaji lama tetap dipakai sampai Pemilik atau GM menyetujui.'}</p>
         </div>

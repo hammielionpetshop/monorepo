@@ -11,13 +11,15 @@ import { todayWib } from '@/modules/employees';
 import { notify } from '@/modules/notifications';
 import { checkReason } from '@/modules/settings';
 import {
-  classifyChange, cleanLines, effectiveChoices, effectiveDateProblem, isPeriodStart, linesProblem, longDate, monthlyTotal, packageOn,
-  periodStartOf, promotionLines, proposalDeadline, rupiah, type IsoDate, type SalaryLine,
+  addPeriods, classifyChange, cleanLines, effectiveChoices, effectiveDateProblem, firstSalaryPastPeriod, isPeriodStart, linesProblem, longDate, monthlyTotal,
+  packageOn, periodStartOf, promotionLines, proposalDeadline, rupiah, type IsoDate, type SalaryLine,
 } from '../rules/salary';
 import {
   accountOf, canSeeSalary, directChangeProblem, loadPackages, loadPayrollPeople, loadStandards, loadTypes, pendingProposals, standardOn,
   type Executor, type PayrollPerson, type StandardKind,
+  type PackageRow,
 } from './data';
+import { isPeriodLocked } from './slip-state';
 
 type Fail = { ok: false; status: 400 | 403 | 404 | 409; error: string };
 const fail = (status: Fail['status'], error: string): Fail => ({ ok: false, status, error });
@@ -36,19 +38,27 @@ async function findPerson(employeeId: number): Promise<PayrollPerson | null> {
   return (await loadPayrollPeople()).find((p) => p.id === employeeId) ?? null;
 }
 
+/** Periode lalu yang boleh diisi gaji pertama orang ini (hanya Ubah Gaji langsung oleh Pemilik/GM), atau null. */
+export async function pastPeriodFor(executor: Executor, person: Pick<PayrollPerson, 'id' | 'joinedOn'>, packages: readonly PackageRow[], today: IsoDate): Promise<IsoDate | null> {
+  const slipClosed = await isPeriodLocked(addPeriods(periodStartOf(today), -1), person.id, executor);
+  return firstSalaryPastPeriod({ today, joinedOn: person.joinedOn, packages, slipClosed });
+}
+
 type Checked = { person: PayrollPerson; effectiveFrom: IsoDate; lines: SalaryLine[]; reason: string; before: SalaryLine[] | null };
 
-/** Pemeriksaan bersama ubah langsung dan usulan (spec L4a §3.3). */
-async function checkChange(executor: Executor, input: SalaryChangeInput, person: PayrollPerson): Promise<Checked | Fail> {
+/** Pemeriksaan bersama ubah langsung dan usulan (spec L4a §3.3). `allowPast`: gaji pertama boleh mulai satu periode lalu. */
+async function checkChange(executor: Executor, input: SalaryChangeInput, person: PayrollPerson, allowPast = false): Promise<Checked | Fail> {
   const types = await loadTypes(executor);
   const problem = linesProblem(input.lines, new Set(types.filter((t) => t.active).map((t) => t.id)));
   if (problem) return fail(400, problem);
   const lines = cleanLines(input.lines as SalaryLine[]);
   if (!isPeriodStart(input.effectiveFrom)) return fail(400, 'Perubahan gaji hanya bisa mulai tanggal 26 (awal periode).');
   const effectiveFrom = input.effectiveFrom;
-  const { current } = await packageAt(executor, person.id, effectiveFrom);
+  const { packages, current } = await packageAt(executor, person.id, effectiveFrom);
   const before = current ? cleanLines(current.lines) : null;
-  const dateProblem = effectiveDateProblem(effectiveFrom, todayWib(), classifyChange(before, lines));
+  const today = todayWib();
+  const pastPeriod = allowPast ? await pastPeriodFor(executor, person, packages, today) : null;
+  const dateProblem = effectiveDateProblem(effectiveFrom, today, classifyChange(before, lines), pastPeriod);
   if (dateProblem) return fail(400, dateProblem);
   const reason = await checkReason(input.reason);
   if (!reason.ok) return fail(400, reason.error);
@@ -95,7 +105,7 @@ export async function changeSalary(actor: Actor | null, input: SalaryChangeInput
   if (blocked) return fail(403, blocked);
   return db.transaction(async (tx) => {
     await lockPerson(tx, person.id);
-    const checked = await checkChange(tx, input, person);
+    const checked = await checkChange(tx, input, person, true);
     if ('ok' in checked) return checked;
     const id = await writePackage(tx, {
       employeeId: person.id, effectiveFrom: checked.effectiveFrom, lines: checked.lines, origin: 'DIRECT', reason: checked.reason,

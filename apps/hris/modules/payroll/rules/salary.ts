@@ -85,6 +85,19 @@ export function effectiveChoices(today: IsoDate): IsoDate[] {
   return Array.from({ length: FUTURE_PERIODS + 1 }, (_, i) => addPeriods(current, i));
 }
 
+/**
+ * Periode lalu yang boleh diisi gaji pertama (izin owner 30 Des 2026), atau null: tepat satu periode sebelum periode berjalan,
+ * slipnya belum ditutup, orangnya sudah bekerja di periode itu, dan belum ada gaji yang berlaku di sana. Tanpa ini slipnya
+ * tertahan selamanya: Ubah Gaji menolak periode lalu, Pembetulan gaji menunggu slip ditutup.
+ */
+export function firstSalaryPastPeriod(input: {
+  today: IsoDate; joinedOn: IsoDate; packages: readonly Pick<SalaryPackage, 'effectiveFrom' | 'cancelled'>[]; slipClosed: boolean;
+}): IsoDate | null {
+  const past = addPeriods(periodStartOf(input.today), -1);
+  if (input.slipClosed || input.joinedOn > periodEndOf(past) || packageOn(input.packages, past)) return null;
+  return past;
+}
+
 /** Paket yang berlaku pada tanggal X: tidak dibatalkan, `effectiveFrom` terbesar ≤ X. */
 export function packageOn<T extends Pick<SalaryPackage, 'effectiveFrom' | 'cancelled'>>(packages: readonly T[], date: IsoDate): T | null {
   let found: T | null = null;
@@ -129,9 +142,10 @@ export function classifyChange(before: readonly SalaryLine[] | null, after: read
   return 'RESHAPE';
 }
 
-/** Sebab tanggal berlaku ditolak, atau null bila boleh (spec L4a §3.3). */
-export function effectiveDateProblem(effectiveFrom: unknown, today: IsoDate, kind: ChangeKind): string | null {
+/** Sebab tanggal berlaku ditolak, atau null bila boleh (spec L4a §3.3). `pastPeriod` = hasil `firstSalaryPastPeriod`. */
+export function effectiveDateProblem(effectiveFrom: unknown, today: IsoDate, kind: ChangeKind, pastPeriod: IsoDate | null = null): string | null {
   if (!isPeriodStart(effectiveFrom)) return 'Perubahan gaji hanya bisa mulai tanggal 26 (awal periode).';
+  if (pastPeriod && effectiveFrom === pastPeriod && kind === 'FIRST') return null;
   const choices = effectiveChoices(today);
   if (effectiveFrom < choices[0]) return 'Periode itu sudah lewat. Pilih periode berjalan atau periode depan.';
   if (effectiveFrom > choices[choices.length - 1]) return `Paling jauh ${FUTURE_PERIODS} periode ke depan.`;
