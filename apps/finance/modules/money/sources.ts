@@ -122,14 +122,14 @@ async function backofficeLines(sql: Sql, to: string): Promise<LineRow[]> {
       and e.occurred_on between ${START_DATE}::date and ${to}::date
 
     union all
-    -- Bayar supplier "Dibayar dari" (F2-4a).
+    -- Bayar supplier "Dibayar dari" (F2-4a); batal tidak dibaca.
     select sp.money_place_id, to_char(sp.paid_at at time zone 'UTC' at time zone 'Asia/Jakarta', 'YYYY-MM-DD'), -sp.amount, 'SUPPLIER', null,
       'Bayar supplier ' || coalesce(s.name, '') || coalesce(' — ' || po.po_number, ''), 'BO', 'sp:' || sp.id
     from petshop.supplier_payable_payments sp
     join petshop.supplier_payables p on p.id = sp.payable_id
     left join petshop.suppliers s on s.id = p.supplier_id
     left join petshop.purchase_orders po on po.id = p.po_id
-    where sp.money_place_id is not null
+    where sp.money_place_id is not null and sp.cancelled_at is null
       and (sp.paid_at at time zone 'UTC' at time zone 'Asia/Jakarta')::date between ${START_DATE}::date and ${to}::date`;
 }
 
@@ -237,7 +237,7 @@ export async function loadUnplaced(sql: Sql, to: string): Promise<Unplaced[]> {
     where money_place_id is null and cancelled_at is null and occurred_on between ${START_DATE}::date and ${to}::date`;
   const [sp] = await sql<{ count: number; amount: number }[]>`
     select count(*)::int as count, coalesce(sum(amount), 0)::bigint as amount from petshop.supplier_payable_payments
-    where money_place_id is null and method in ('CASH', 'TRANSFER', 'CEK')
+    where money_place_id is null and cancelled_at is null and method in ('CASH', 'TRANSFER', 'CEK')
       and (paid_at at time zone 'UTC' at time zone 'Asia/Jakarta')::date between ${START_DATE}::date and ${to}::date`;
   const result: Unplaced[] = [
     { key: 'CASHFLOW', label: 'Arus Kas tanpa Tempat Uang ("belum diketahui")', count: Number(cf.count), amount: Number(cf.amount) },

@@ -148,6 +148,7 @@ export const NEW_FEATURES: Record<string, string> = {
   'fitur/po-internal-ikut-driver': '2026-12-14', // PO Internal truk: Dalam Pengiriman dari driver + tandai manual beralasan
   'fitur/jasa-penitipan': '2026-12-22', // Data Produk: jenis Jasa Penitipan (tanggal diganti tanggal rilis produksi)
   '/reports/hotel': '2026-12-22', // Laporan › Riwayat Hotel Kucing (tanggal diganti tanggal rilis produksi)
+  'fitur/batal-bayar-supplier': '2026-12-30', // Hutang Supplier › Riwayat: Batalkan pembayaran (samakan dengan tanggal rilis produksi)
   'fitur/hotel-kucing': '2026-12-22', // Grooming › tab Hotel (tanggal diganti tanggal rilis produksi)
 }
 

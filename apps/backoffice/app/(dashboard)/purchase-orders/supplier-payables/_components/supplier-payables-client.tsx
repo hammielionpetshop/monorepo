@@ -7,9 +7,10 @@ import { formatDateTime, formatWIB } from '@petshop/shared'
 import { DataTable } from '@/components/ui/data-table'
 import { usePersistedFilterState } from '@/components/ui/use-persisted-filter-state'
 import { daysUntilDue, dueState, type DueState } from '@/lib/supplier-due-date'
-import type { SupplierPayable, Option, SupplierCredit } from './types'
+import type { SupplierPayable, SupplierPayment, Option, SupplierCredit } from './types'
 import { SupplierPaymentDialog } from './supplier-payment-dialog'
 import { SupplierWaiveDialog } from './supplier-waive-dialog'
+import { SupplierPaymentCancelDialog } from './supplier-payment-cancel-dialog'
 import { ProofPhotoLink } from '@/components/ui/proof-photo-field'
 import { NewBadge } from '@/components/ui/new-badge'
 import { groupPayablesBySupplier, isPayable, isWaiting, isWaivable, remainingOf } from '../_lib/payable-state'
@@ -43,6 +44,7 @@ interface Props {
   payables: SupplierPayable[]
   canPay: boolean
   canWaive: boolean
+  canCancelPayment: boolean
   paymentMethods: Option[]
   supplierCredits: SupplierCredit[]
   /** Tanggal hari ini (WIB, YYYY-MM-DD) dari server — batas atas tanggal bayar. */
@@ -57,7 +59,7 @@ interface Props {
 
 type ViewMode = 'SUPPLIER' | 'BILL'
 
-export function SupplierPayablesClient({ payables, canPay, canWaive, paymentMethods, supplierCredits, today, initialSearch, workScope, reconcileByPair }: Props) {
+export function SupplierPayablesClient({ payables, canPay, canWaive, canCancelPayment, paymentMethods, supplierCredits, today, initialSearch, workScope, reconcileByPair }: Props) {
   const router = useRouter()
   const storageKey = workScope ? WORK_STORAGE_KEY : FILTERS_STORAGE_KEY
   const [activeTab, setActiveTab] = usePersistedFilterState(storageKey, 'activeTab', 'OPEN')
@@ -70,6 +72,7 @@ export function SupplierPayablesClient({ payables, canPay, canWaive, paymentMeth
 
   const [payingRow, setPayingRow] = useState<SupplierPayable | null>(null)
   const [historyRow, setHistoryRow] = useState<SupplierPayable | null>(null)
+  const [cancellingPayment, setCancellingPayment] = useState<SupplierPayment | null>(null)
   const [waivingRow, setWaivingRow] = useState<SupplierPayable | null>(null)
   const [successMsg, setSuccessMsg] = useState<string | null>(null)
   // Tahap 2: centang tagihan untuk Bayar Sekaligus (layar kerja saja).
@@ -110,6 +113,7 @@ export function SupplierPayablesClient({ payables, canPay, canWaive, paymentMeth
     setWaivingRow(null)
     setPayingRow(null)
     setHistoryRow(null)
+    setCancellingPayment(null)
     document.body.style.overflow = ''
   }, [])
 
@@ -117,9 +121,9 @@ export function SupplierPayablesClient({ payables, canPay, canWaive, paymentMeth
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') closeModal()
     }
-    if (historyRow) document.addEventListener('keydown', onKey)
+    if (historyRow && !cancellingPayment) document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [historyRow, closeModal])
+  }, [historyRow, cancellingPayment, closeModal])
 
   const branchOptions = useMemo(() => uniqueOptions(payables.map(p => [p.branchId, p.branchName])), [payables])
   const supplierOptions = useMemo(() => uniqueOptions(payables.map(p => [p.supplierId, p.supplierName])), [payables])
@@ -364,7 +368,7 @@ export function SupplierPayablesClient({ payables, canPay, canWaive, paymentMeth
                 onClick={() => openHistoryModal(p)}
                 className="text-xs font-medium text-muted-foreground hover:text-foreground hover:underline whitespace-nowrap"
               >
-                Riwayat ({p.payments.length})
+                Riwayat ({p.payments.filter(pay => !pay.cancelledAt).length})
               </button>
             )}
             {isWaiting(p) && (
@@ -616,7 +620,7 @@ export function SupplierPayablesClient({ payables, canPay, canWaive, paymentMeth
             role="dialog"
             aria-modal="true"
             onClick={e => e.stopPropagation()}
-            className="bg-background rounded-lg shadow-lg w-full max-w-2xl mx-4 p-6"
+            className="bg-background rounded-lg shadow-lg w-full max-w-3xl mx-4 p-6"
           >
             <h3 className="text-base font-semibold text-foreground mb-1">Riwayat Pembayaran</h3>
             <p className="text-sm text-muted-foreground mb-4">
@@ -637,13 +641,16 @@ export function SupplierPayablesClient({ payables, canPay, canWaive, paymentMeth
                       <span className="inline-flex items-center gap-1.5">Bukti / Keterangan <NewBadge feature="fitur/foto-bukti-transfer" /></span>
                     </th>
                     <th className="text-left font-medium px-3 py-2">Dicatat oleh</th>
+                    {canCancelPayment && (
+                      <th className="px-3 py-2"><NewBadge feature="fitur/batal-bayar-supplier" /></th>
+                    )}
                   </tr>
                 </thead>
                 <tbody>
                   {historyRow.payments.map(pay => (
-                    <tr key={pay.id} className="border-t border-border align-top">
+                    <tr key={pay.id} className={`border-t border-border align-top ${pay.cancelledAt ? 'bg-muted/30' : ''}`}>
                       <td className="px-3 py-2 whitespace-nowrap">{formatDateTime(pay.paidAt)}</td>
-                      <td className="px-3 py-2 text-right font-medium whitespace-nowrap">{rupiah(pay.amount)}</td>
+                      <td className={`px-3 py-2 text-right font-medium whitespace-nowrap ${pay.cancelledAt ? 'line-through text-muted-foreground' : ''}`}>{rupiah(pay.amount)}</td>
                       <td className="px-3 py-2">{pay.method}</td>
                       <td className="px-3 py-2">
                         {pay.noMoney ? (
@@ -658,9 +665,28 @@ export function SupplierPayablesClient({ payables, canPay, canWaive, paymentMeth
                         {pay.referenceNumber && <div>{pay.referenceNumber}</div>}
                         {pay.note && <div>{pay.note}</div>}
                         <ProofPhotoLink url={pay.proofPhotoUrl} />
-                        {!pay.referenceNumber && !pay.note && !pay.proofPhotoUrl && '-'}
+                        {!pay.referenceNumber && !pay.note && !pay.proofPhotoUrl && !pay.cancelledAt && '-'}
+                        {pay.cancelledAt && (
+                          <div className="mt-1 text-xs text-destructive">
+                            <span className="font-semibold">Dibatalkan</span> {formatDateTime(pay.cancelledAt)}
+                            {pay.cancelledByName && ` oleh ${pay.cancelledByName}`}: {pay.cancelReason}
+                          </div>
+                        )}
                       </td>
                       <td className="px-3 py-2 text-muted-foreground">{pay.paidByName ?? '-'}</td>
+                      {canCancelPayment && (
+                        <td className="px-3 py-2 text-right">
+                          {pay.cancellable && (
+                            <button
+                              type="button"
+                              onClick={() => setCancellingPayment(pay)}
+                              className="text-xs font-medium text-destructive hover:underline"
+                            >
+                              Batalkan
+                            </button>
+                          )}
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>
@@ -683,6 +709,19 @@ export function SupplierPayablesClient({ payables, canPay, canWaive, paymentMeth
             </div>
           </div>
         </div>
+      )}
+
+      {historyRow && cancellingPayment && (
+        <SupplierPaymentCancelDialog
+          payable={historyRow}
+          payment={cancellingPayment}
+          onClose={() => setCancellingPayment(null)}
+          onSaved={(message) => {
+            closeModal()
+            setSuccessMsg(message)
+            router.refresh()
+          }}
+        />
       )}
     </div>
   )

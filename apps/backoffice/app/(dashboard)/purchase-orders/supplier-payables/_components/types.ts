@@ -11,6 +11,12 @@ export interface SupplierPayment {
   noMoney: boolean
   paidAt: string
   paidByName: string | null
+  /** Boleh dibatalkan dari sini (bukan potongan retur, belum batal, hutang belum dihapus). */
+  cancellable: boolean
+  /** Sudah dibatalkan: tetap tampil, tidak dihitung. */
+  cancelledAt: string | null
+  cancelledByName: string | null
+  cancelReason: string | null
 }
 
 export interface SupplierPayable {
