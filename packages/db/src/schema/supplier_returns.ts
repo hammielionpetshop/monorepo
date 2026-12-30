@@ -71,7 +71,7 @@ export const supplierCreditEntries = petshop.table('supplier_credit_entries', {
   id: serial('id').primaryKey(),
   supplierId: integer('supplier_id').references(() => suppliers.id).notNull(),
   amount: integer('amount').notNull(),
-  sourceType: varchar('source_type', { length: 20 }).notNull(), // RETUR | PAKAI | BATAL_RETUR
+  sourceType: varchar('source_type', { length: 20 }).notNull(), // RETUR | PAKAI | BATAL_RETUR | BATAL_PAKAI
   supplierReturnId: integer('supplier_return_id').references(() => supplierReturns.id),
   payablePaymentId: integer('payable_payment_id').references(() => supplierPayablePayments.id),
   note: text('note'),

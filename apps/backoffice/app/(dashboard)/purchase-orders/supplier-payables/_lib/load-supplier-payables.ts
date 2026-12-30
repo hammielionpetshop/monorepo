@@ -2,7 +2,7 @@ import type { JWTPayload } from '@petshop/shared'
 import { scopeFilter } from '@/lib/authz'
 import { supplierDueDate } from '@/lib/supplier-due-date'
 import { loadPendingPriceEstimates } from '@/lib/po-pending-estimate'
-import { SYSTEM_PAYMENT_METHODS, supplierCreditBalances } from '@/lib/services/supplier-return-service'
+import { PAYMENT_METHOD_SALDO, SYSTEM_PAYMENT_METHODS, supplierCreditBalances } from '@/lib/services/supplier-return-service'
 import {
   db,
   supplierPayables,
@@ -19,6 +19,7 @@ import {
   desc,
   inArray,
 } from '@/lib/db'
+import { alias } from 'drizzle-orm/pg-core'
 import type { SupplierCredit, SupplierPayable, SupplierPayment } from '../_components/types'
 
 /**
@@ -58,6 +59,8 @@ export async function loadSupplierPayables(
     .orderBy(desc(supplierPayables.createdAt), desc(supplierPayables.id))
 
   const ids = rows.map(r => r.id)
+  const canceller = alias(users, 'supplier_payment_canceller')
+  const waivedPayables = new Set(rows.filter(r => r.status === 'WAIVED').map(r => r.id))
   const paymentRows = ids.length === 0 ? [] : await db
     .select({
       id: supplierPayablePayments.id,
@@ -70,9 +73,13 @@ export async function loadSupplierPayables(
       paidAt: supplierPayablePayments.paidAt,
       paidByName: users.name,
       moneyPlaceName: moneyPlaces.name,
+      cancelledAt: supplierPayablePayments.cancelledAt,
+      cancelledByName: canceller.name,
+      cancelReason: supplierPayablePayments.cancelReason,
     })
     .from(supplierPayablePayments)
     .leftJoin(users, eq(supplierPayablePayments.paidById, users.id))
+    .leftJoin(canceller, eq(supplierPayablePayments.cancelledById, canceller.id))
     .leftJoin(moneyPlaces, eq(supplierPayablePayments.moneyPlaceId, moneyPlaces.id))
     .where(inArray(supplierPayablePayments.payableId, ids))
     .orderBy(asc(supplierPayablePayments.paidAt), asc(supplierPayablePayments.id))
@@ -91,6 +98,11 @@ export async function loadSupplierPayables(
       paidByName: p.paidByName,
       moneyPlaceName: p.moneyPlaceName,
       noMoney: SYSTEM_PAYMENT_METHODS.includes(p.method.toUpperCase()),
+      cancellable: !p.cancelledAt && !waivedPayables.has(p.payableId)
+        && (p.method === PAYMENT_METHOD_SALDO || !SYSTEM_PAYMENT_METHODS.includes(p.method.toUpperCase())),
+      cancelledAt: p.cancelledAt?.toISOString() ?? null,
+      cancelledByName: p.cancelledByName,
+      cancelReason: p.cancelReason,
     })
     paymentsByPayable.set(p.payableId, list)
   }

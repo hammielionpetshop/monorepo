@@ -85,6 +85,7 @@ export default async function SupplierPayableWorkPage({
         payables={payables}
         canPay={hasPermission(payload, 'payable.pay')}
         canWaive={hasPermission(payload, 'payable.supplier_waive')}
+        canCancelPayment={hasPermission(payload, 'payable.supplier_payment_cancel')}
         paymentMethods={methods}
         supplierCredits={supplierCredits}
         today={todayWibDate()}

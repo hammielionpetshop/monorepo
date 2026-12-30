@@ -347,7 +347,7 @@ const WORK_STEPS: GuideStep[] = [
           <li>Tekan <strong>Simpan Pembayaran</strong>.</li>
         </ol>
         <p>Bila uang <strong>kurang</strong>, muncul jendela yang wajib dijawab: <strong>Periksa lagi</strong> atau <strong>Ya, simpan</strong> — tagihan yang belum tertutup tetap menjadi hutang. Bila uang <strong>lebih</strong> dari sisa tagihan dicentang, tidak bisa disimpan: kurangi nominal atau centang tagihan lain.</p>
-        <p>Akibat: tiap tagihan mendapat baris pembayaran sendiri di <strong>Riwayat</strong> (bisa dua baris: Saldo Supplier dan uang), uang tercatat keluar dari Tempat Uang yang dipilih, dan saldo supplier berkurang. Pembayaran tidak bisa diubah atau dihapus; bila salah catat, laporkan ke Owner/GM.</p>
+        <p>Akibat: tiap tagihan mendapat baris pembayaran sendiri di <strong>Riwayat</strong> (bisa dua baris: Saldo Supplier dan uang), uang tercatat keluar dari Tempat Uang yang dipilih, dan saldo supplier berkurang. Salah catat? Minta <strong>Owner/GM</strong> membatalkannya lewat <strong>Riwayat</strong> (lihat langkah Batalkan pembayaran), lalu catat lagi yang benar.</p>
       </>
     ),
   },
@@ -377,7 +377,7 @@ const WORK_STEPS: GuideStep[] = [
           <li><strong>Dibayar dari</strong> — Tempat Uang asal uangnya (brankas untuk tunai, rekening untuk transfer).</li>
           <li><strong>No. Bukti Transfer</strong>, <strong>Keterangan</strong>, dan <strong>foto bukti</strong> bila ada.</li>
         </ol>
-        <p>Sesudah disimpan, sisa tagihan berkurang dan uang tercatat keluar dari Tempat Uang yang dipilih. Pembayaran tidak bisa diubah atau dihapus; bila salah catat, laporkan ke Owner/GM.</p>
+        <p>Sesudah disimpan, sisa tagihan berkurang dan uang tercatat keluar dari Tempat Uang yang dipilih. Salah catat? Minta <strong>Owner/GM</strong> membatalkannya lewat <strong>Riwayat</strong> (lihat langkah Batalkan pembayaran), lalu catat lagi yang benar.</p>
       </>
     ),
   },
@@ -385,6 +385,23 @@ const WORK_STEPS: GuideStep[] = [
     focus: 'history',
     title: 'Riwayat pembayaran',
     body: <p>Daftar semua pembayaran tagihan itu: tanggal, nominal, metode, dibayar dari mana, bukti, dan siapa yang mencatat. Potongan retur juga tampil di sini.</p>,
+  },
+  {
+    focus: 'history',
+    title: 'Batalkan pembayaran yang salah',
+    body: (
+      <>
+        <p><strong>Baru (30 Des 2026):</strong> dulu pembayaran yang salah catat tidak bisa dibetulkan, sekarang bisa dibatalkan. Hanya <strong>Owner/GM</strong>.</p>
+        <ol className="ml-5 list-decimal">
+          <li>Tekan <strong>Riwayat</strong> di tagihan itu. Bila sudah lunas, tagihannya ada di tab <strong>Lunas</strong>.</li>
+          <li>Tekan <strong>Batalkan</strong> di baris pembayaran yang salah.</li>
+          <li>Baca akibatnya, isi <strong>Alasan</strong> (minimal 5 huruf), lalu tekan <strong>Batalkan Pembayaran</strong>.</li>
+          <li>Bila uangnya memang keluar, tekan <strong>Catat Pembayaran</strong> dan isi yang benar. Pakai tanggal bayar yang asli.</li>
+        </ol>
+        <p>Akibat: sisa tagihan bertambah lagi. Di web Finance uangnya tidak lagi tercatat keluar dari Tempat Uang itu; pembayaran dari Saldo Supplier kembali menjadi saldo. Catatannya tidak hilang, hanya dicoret dan bertanda <strong>Dibatalkan</strong>.</p>
+        <p>Tidak bisa dibatalkan: pembayaran di bulan yang sudah dikunci di web Finance, dan potongan retur (batalkan returnya di <Menu>Retur Barang</Menu>). Bayar Sekaligus membuat satu baris per tagihan, jadi batalkan di tiap tagihan yang salah.</p>
+      </>
+    ),
   },
   {
     focus: 'waive',

@@ -708,6 +708,13 @@
       "when": 1797500009000,
       "tag": "0100_hotel_stays",
       "breakpoints": true
+    },
+    {
+      "idx": 101,
+      "version": "7",
+      "when": 1797500010000,
+      "tag": "0101_supplier_payment_cancel",
+      "breakpoints": true
     }
   ]
 }

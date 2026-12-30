@@ -133,4 +133,8 @@ export const supplierPayablePayments = petshop.table('supplier_payable_payments'
   moneyPlaceId: integer('money_place_id').references(() => moneyPlaces.id),
   paidById: integer('paid_by_id').references(() => users.id).notNull(),
   paidAt: timestamp('paid_at').defaultNow().notNull(),
+  // Dibatalkan Owner/GM (migrasi 0101): barisnya tetap ada, tetapi tidak dihitung lagi.
+  cancelledAt: timestamp('cancelled_at'),
+  cancelledById: integer('cancelled_by_id').references(() => users.id),
+  cancelReason: text('cancel_reason'),
 });
