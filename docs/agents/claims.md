@@ -24,7 +24,7 @@ klaimnya mengikuti integrasi aturan ke `staging`, tanpa update langsung ke `main
 | `petshop` | — |
 | `auth` | — |
 | `logistics` | — |
-| `hris` | — |
+| `hris` | fix/hris-days-off-dec |
 
 Satu pemegang per aliran; semua branch terintegrasi ke `staging` (`dev_hris` pensiun 2026-12-08).
 Pembaruan pemegang dilakukan melalui batch koordinasi lokal ke `staging`.
@@ -38,6 +38,7 @@ pengambil = sudah dipetakan, belum dikerjakan.
 
 | Branch | Siapa | Domain | Path utama | Mulai |
 |---|---|---|---|---|
+| fix/hris-days-off-dec | Claude | HRIS: koreksi data libur periode 26 Nov (migrasi hris 0103) | `packages/hris-db/src/migrations/0103_*` | 2027-01-01 |
 
 
 Alpha Marketing/Finance dan persen kantor kehilangan HRIS (`fix/hris-alpha-kantor`; migrasi hris `0102`) terintegrasi ke staging (2027-01-01), menunggu uji; klaim dan kunci `hris` dilepas.
