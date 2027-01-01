@@ -33,3 +33,7 @@ Khusus periode 2026-11-26 (`DAY_OFF_GRANT`) setiap orang yang diabsen dan digaji
 ## Tidak berubah
 
 Lembur untuk jabatan berhak penuh masih tidak dihitung (`detectOvertime`); belum diminta.
+
+## Koreksi data libur (keputusan pengguna 1 Jan 2027)
+
+Migrasi `0103_days_off_dec_2026` mencatat hari kosong jabatan berhak penuh (selain Pemilik dan GM) sebagai libur, urut tanggal, sampai 4 hari. Hari selebihnya dijelaskan karyawannya sendiri lewat Perlu Dijelaskan, tidak ditulis lewat migrasi.
