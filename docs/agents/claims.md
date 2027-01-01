@@ -38,7 +38,6 @@ pengambil = sudah dipetakan, belum dikerjakan.
 
 | Branch | Siapa | Domain | Path utama | Mulai |
 |---|---|---|---|---|
-| feat/hris-wajib-klarifikasi | Claude | HRIS Absen: wajib menjawab alasan tidak masuk sebelum absen Masuk | `apps/hris/modules/attendance/**`, `apps/hris/app/(app)/clock-in/**`, `apps/hris/app/(app)/clarifications/**` | 2027-01-01 |
 
 
 Alpha Marketing/Finance dan persen kantor kehilangan HRIS (`fix/hris-alpha-kantor`; migrasi hris `0102`) terintegrasi ke staging (2027-01-01), menunggu uji; klaim dan kunci `hris` dilepas.
