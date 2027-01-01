@@ -1,5 +1,5 @@
 import type { SlipView } from '../server/payslip';
-import { WEEKLY_AFTER_PAID_KIND, type SlipLine } from '../rules/payslip';
+import { DAY_OFF_GRANT_KIND, WEEKLY_AFTER_PAID_KIND, type SlipLine } from '../rules/payslip';
 import { longDate, rupiah } from '../rules/salary';
 
 /**
@@ -50,6 +50,8 @@ export function SlipDocument({ slip, printing = false, self = false, upToText = 
   upToText?: string | null;
 }) {
   const estimate = slip.status === 'ESTIMATE';
+  const warnings = slip.notes.filter((n) => n.lineKind === DAY_OFF_GRANT_KIND);
+  const weeklyNotes = slip.notes.filter((n) => n.lineKind !== DAY_OFF_GRANT_KIND);
   return (
     <article className="space-y-4 text-sm">
       <header className="flex flex-wrap justify-between gap-3 border-b border-line pb-3">
@@ -99,7 +101,14 @@ export function SlipDocument({ slip, printing = false, self = false, upToText = 
         <span>Gaji bersih</span><span className="tabular-nums">{rupiah(slip.totals.net + slip.totals.weekly)}</span>
       </section>
 
-      {(slip.weekly.length > 0 || slip.notes.length > 0) && <WeeklySection slip={slip} estimate={estimate} self={self} printing={printing} />}
+      {warnings.map((n) => (
+        <section key={n.sourceKey} className="border-2 border-amber-500 px-3 py-2">
+          <p className="font-semibold">{n.label}</p>
+          <p className="mt-1 text-xs">{n.details.text}</p>
+        </section>
+      ))}
+
+      {(slip.weekly.length > 0 || weeklyNotes.length > 0) && <WeeklySection slip={slip} notes={weeklyNotes} estimate={estimate} self={self} printing={printing} />}
 
       <section className="space-y-1 text-xs text-ink-muted">
         {slip.totals.carried > 0 && <p>Sisa potongan {rupiah(slip.totals.carried)} dibawa ke slip berikutnya.</p>}
@@ -177,7 +186,7 @@ function MoneySummary({ slip, estimate, upToText = null }: { slip: SlipView; est
 }
 
 /** Uang mingguan yang sudah diterima + hari kerja yang uangnya ada di gaji bulanan (gaji 2 jenis). */
-function WeeklySection({ slip, estimate, self, printing }: { slip: SlipView; estimate: boolean; self: boolean; printing: boolean }) {
+function WeeklySection({ slip, notes, estimate, self, printing }: { slip: SlipView; notes: SlipLine[]; estimate: boolean; self: boolean; printing: boolean }) {
   const when = slip.payDateText ? `tanggal ${slip.payDateText}` : 'tanggal gajian';
   return (
     <section className="border-l-4 border-brand-500 bg-brand-50 px-3 py-2">
@@ -195,7 +204,7 @@ function WeeklySection({ slip, estimate, self, printing }: { slip: SlipView; est
           <tr className="border-t border-line font-semibold"><td>Jumlah = gaji bersih periode ini</td><td className="text-right tabular-nums">{rupiah(slip.totals.net + slip.totals.weekly)}</td></tr>
         </tbody>
       </table>
-      {slip.notes.map((n) => (
+      {notes.map((n) => (
         <p key={n.sourceKey} className="mt-2 text-xs">
           {n.label}.{' '}
           {n.lineKind === WEEKLY_AFTER_PAID_KIND

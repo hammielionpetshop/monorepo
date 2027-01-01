@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  attendancePay, dayAmount, earlyLeaveAmount, escalationAt, escalationSeries, proratedBase, sickLetterAt, waiverKey, type PayDay, type PayInput, type PayRules,
+  attendancePay, dayAmount, dayOffGrantOn, earlyLeaveAmount, escalationAt, escalationSeries, proratedBase, sickLetterAt, waiverKey, type PayDay, type PayInput, type PayRules,
 } from './attendance-pay';
 
 // Angka HRIS lama yang berlaku sejak 26 September 2026 (spec L4b §3.1).
@@ -50,6 +50,34 @@ describe('rupiah per hari dan prorata', () => {
   it('masuk tanggal 11 November di periode 31 hari', () => {
     expect(proratedBase(3_100_000, PERIOD, '2026-11-11', PERIOD.end)).toBe(1_500_000);
     expect(proratedBase(3_100_000, PERIOD, PERIOD.start, PERIOD.end)).toBe(3_100_000);
+  });
+});
+
+describe('jatah libur pemberian periode 26 Nov 2026', () => {
+  const absent = (date: string, absence: string | null = null) => day(date, absence ? { status: absence.startsWith('SICK') ? 'SICK' : 'PERMIT', absence } : { status: 'ALPHA' });
+  const run = (days: PayDay[], over: Partial<PayInput> = {}) => attendancePay(input({ days, rules: OLD_RULES, dayOffGrant: 4, monthly: 1_800_000, ...over }));
+
+  it('hanya periode itu', () => {
+    expect(['2026-10-26', '2026-11-26', '2026-12-26'].map(dayOffGrantOn)).toEqual([null, 4, null]);
+  });
+  it('1 libur diajukan + 6 alpha: 3 ditutup jatah, 3 tetap dipotong', () => {
+    const r = run([day('2026-11-20', { status: 'DAY_OFF' }), ...['01', '02', '03', '04', '05', '06'].map((d) => absent(`2026-11-${d}`))]);
+    expect(r.grantedDaysOff).toEqual(['2026-11-01', '2026-11-02', '2026-11-03']);
+    expect(line(r, 'ALPHA')?.amount).toBe(207_693);
+    expect(r.deductions).toBe(207_693);
+  });
+  it('hari kosong yang tidak dinilai dan libur yang diganti masuk memakai jatah', () => {
+    const blank = ['01', '02', '03', '04'].map((d) => day(`2026-11-${d}`, { status: 'UNDETERMINED' }));
+    expect(line(run([...blank, absent('2026-11-10')]), 'ALPHA')?.amount).toBe(69_231);
+    const r = run([day('2026-11-20'), absent('2026-11-10')], { dayOffWorked: ['2026-11-20'], dayOffGrant: 1 });
+    expect(r.grantedDaysOff).toEqual([]);
+  });
+  it('izin dan sakit ikut ditutup, potongan terbesar dulu; tanpa pemberian semua dipotong', () => {
+    const days = [absent('2026-11-01', 'SICK_LETTER'), absent('2026-11-02', 'SICK_LETTER'), absent('2026-11-03', 'PERMIT_SUDDEN'), absent('2026-11-04', 'SICK')];
+    const r = run(days, { dayOffGrant: 2 });
+    expect(r.grantedDaysOff).toEqual(['2026-11-03', '2026-11-04']);
+    expect(r.deductions).toBe(34_615);
+    expect(run(days, { dayOffGrant: null }).deductions).toBe(34_615 + 2 * 69_231);
   });
 });
 
