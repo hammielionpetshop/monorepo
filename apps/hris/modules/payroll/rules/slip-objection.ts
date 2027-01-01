@@ -29,7 +29,7 @@ export const FIX_KIND_LABELS: Record<FixKind, string> = {
   ATTENDANCE: 'Koreksi absen',
   BONUS: 'Bonus',
   DEDUCTION: 'Potongan Lain',
-  WAIVER: 'Peniadaan potongan',
+  WAIVER: 'Peniadaan potongan', LOSS_WAIVER: 'Peniadaan kehilangan barang',
   PAYMENT: 'Pembayaran baru',
   OFF_SLIP: 'Bayar di luar slip',
   RECEIVABLE: 'Piutang Lain',
