@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { daysBetween, netShortage, splitEvenly, splitLoss } from './losses';
+import { applyLossWaivers, daysBetween, netShortage, splitEvenly, splitLoss } from './losses';
 
 const person = (employeeId: number, weight: number, days: number) => ({ employeeId, name: `Orang ${employeeId}`, weight, days });
 
@@ -27,6 +27,26 @@ describe('splitLoss (GAJ-77)', () => {
     const result = splitLoss({ amount: 90_000, officePercent: 100, periodDays: 30, holders: [person(1, 1, 30)] });
     expect(result.shares[0].amount).toBe(0);
     expect(result.office.total).toBe(90_000);
+  });
+});
+
+describe('pembulatan dan peniadaan (owner 1 Jan 2027)', () => {
+  it('jumlah bagian orang tidak pernah melebihi nilai kehilangan', () => {
+    const two = splitLoss({ amount: 240_223, officePercent: 0, periodDays: 30, holders: [person(1, 1, 30), person(2, 1, 30)] });
+    expect(two.shares.map((s) => s.amount)).toEqual([120_112, 120_111]);
+    expect(two.office.total).toBe(0);
+    const three = splitLoss({ amount: 240_223, officePercent: 0, periodDays: 30, holders: [person(1, 1, 30), person(2, 1, 30), person(3, 1, 30)] });
+    expect(three.shares.map((s) => s.amount)).toEqual([80_074, 80_074, 80_074]);
+    expect(three.office.total).toBe(1);
+  });
+  it('bagian yang ditiadakan pindah ke kantor; bagian orang lain tetap', () => {
+    const split = splitLoss({ amount: 3_398_079, officePercent: 50, periodDays: 30, holders: [1, 2, 3, 4].map((id) => person(id, 1, 30)) });
+    const waived = applyLossWaivers(split, new Set([2]));
+    expect(waived.shares.map((s) => s.amount)).toEqual([424_760, 0, 424_760, 424_760]);
+    expect(waived.shares[1].waived).toBe(424_760);
+    expect(waived.office.total).toBe(split.office.total + 424_760);
+    const { percentPart, dayRemainder, rounding } = waived.office;
+    expect(percentPart + dayRemainder + rounding + waived.office.waived!).toBe(waived.office.total);
   });
 });
 

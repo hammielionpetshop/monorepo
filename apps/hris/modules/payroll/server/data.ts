@@ -7,7 +7,8 @@ import { can, getOrgLookup, type Actor, type Tx } from '@/modules/access';
 import { activeHrisAccounts } from '@/modules/accounts';
 import { listPeopleForModules, todayWib, type PersonForModules } from '@/modules/employees';
 import { settingOn } from '@/modules/settings';
-import { branchPackageOn, periodStartOf, type IsoDate, type SalaryLine } from '../rules/salary';
+import { addPeriods, branchPackageOn, periodStartOf, type IsoDate, type SalaryLine } from '../rules/salary';
+import { isPeriodLocked } from './slip-state';
 
 export type Executor = typeof db | Tx;
 
@@ -104,13 +105,23 @@ export async function positionFlags(positionIds: number[], today: IsoDate) {
   return flags;
 }
 
-export async function loadPayrollPeople(today: IsoDate = todayWib(), options: { includeWeekly?: boolean } = {}): Promise<PayrollPerson[]> {
+export async function loadPayrollPeople(today: IsoDate = todayWib(), options: { includeWeekly?: boolean; includeStopped?: boolean } = {}): Promise<PayrollPerson[]> {
   const [people, org] = await Promise.all([listPeopleForModules(), getOrgLookup()]);
   const periodStart = periodStartOf(today);
   const flags = await positionFlags(people.map((p) => p.positionId), today);
+  // `includeStopped`: yang berhenti di periode lalu tetap ikut sampai slip terakhirnya ditutup (owner 1 Jan 2027); tanpa ini
+  // gajinya tidak bisa diisi sesudah ganti periode dan slipnya tertahan selamanya.
+  const stopped = new Set<number>();
+  if (options.includeStopped) {
+    const previous = addPeriods(periodStart, -1);
+    for (const p of people) {
+      if (p.activeToday || !stoppedBefore(p, periodStart) || p.lastStatus!.effectiveOn <= previous) continue;
+      if (!(await isPeriodLocked(previous, p.id))) stopped.add(p.id);
+    }
+  }
   return people
     // Aktif hari ini, atau berhenti di periode berjalan (slip terakhirnya masih dibuat, GAJ-02).
-    .filter((p) => p.activeToday || (p.lastStatus?.kind === 'DEACTIVATE' && p.lastStatus.effectiveOn >= periodStart))
+    .filter((p) => p.activeToday || (p.lastStatus?.kind === 'DEACTIVATE' && p.lastStatus.effectiveOn >= periodStart) || stopped.has(p.id))
     // Bawaan berslip bulanan; `includeWeekly` ikut memuat yang berslip mingguan (driver, kenek), mis. Potongan Lain (spec B3).
     .filter((p) => options.includeWeekly || flags.get(p.positionId)?.monthly)
     .map((p) => {
@@ -121,6 +132,11 @@ export async function loadPayrollPeople(today: IsoDate = todayWib(), options: { 
         isOwnerPosition: !!position?.fullAccess && name === 'pemilik', isGmPosition: !!position?.fullAccess && name === 'gm',
       };
     });
+}
+
+/** Sudah berhenti sebelum tanggal itu (tanggal berhenti = hari pertama tidak bekerja). */
+export function stoppedBefore(person: Pick<PersonForModules, 'lastStatus'>, date: IsoDate): boolean {
+  return person.lastStatus?.kind === 'DEACTIVATE' && person.lastStatus.effectiveOn < date;
 }
 
 /** Hak lihat gaji satu orang (GAJ-46, KAR-83): dijaga di server; orang bertanda tidak dikirim ke selain Pemilik/GM. */

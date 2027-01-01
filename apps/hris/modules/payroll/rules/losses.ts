@@ -3,12 +3,13 @@
 
 export type LossHolder = { employeeId: number; name: string; weight: number; days: number };
 
-export type LossShare = LossHolder & { amount: number };
+/** `waived` = bagian semula yang ditiadakan Pemilik/GM (bagiannya menjadi Rp0, ditanggung kantor). */
+export type LossShare = LossHolder & { amount: number; waived?: number };
 
 export type LossSplit = {
   shares: LossShare[];
-  /** Bagian kantor = nilai − jumlah bagian orang; jumlah tiga angka di bawah selalu sama dengan ini. */
-  office: { total: number; percentPart: number; dayRemainder: number; rounding: number };
+  /** Bagian kantor = nilai − jumlah bagian orang; jumlah angka di bawah selalu sama dengan ini. */
+  office: { total: number; percentPart: number; dayRemainder: number; rounding: number; waived?: number };
 };
 
 /** Pembulatan ke rupiah terdekat, ,5 ke atas, untuk pecahan num/den yang tidak negatif. */
@@ -19,6 +20,7 @@ function roundHalfUp(num: bigint, den: bigint): number {
 /**
  * GAJ-77: bagian orang = nilai × (100% − persen kantor) × bobot ÷ jumlah bobot × hari ÷ jumlah hari periode,
  * dibulatkan sekali per orang. Jumlah bobot = bobot semua yang ikut, dihitung penuh. Sisanya ditanggung kantor.
+ * Bila pembulatan ke atas membuat jumlahnya melebihi nilai kehilangan, kelebihannya dikurangkan Rp1 dari orang terakhir.
  */
 export function splitLoss(input: { amount: number; officePercent: number; periodDays: number; holders: LossHolder[] }): LossSplit {
   const amount = BigInt(input.amount);
@@ -34,13 +36,29 @@ export function splitLoss(input: { amount: number; officePercent: number; period
   const shares = holders.map((h) => ({
     ...h, amount: roundHalfUp(amount * (BigInt(100) - office) * BigInt(h.weight) * BigInt(Math.min(h.days, input.periodDays)), den),
   }));
-  const people = shares.reduce((sum, s) => sum + s.amount, 0);
+  let people = shares.reduce((sum, s) => sum + s.amount, 0);
+  for (let i = shares.length - 1; i >= 0 && people > input.amount; i--) {
+    if (shares[i].amount === 0) continue;
+    shares[i].amount -= 1;
+    people -= 1;
+  }
   const total = input.amount - people;
   // Sisa sebanding hari = bagian orang tanpa pembulatan bila semua bekerja penuh, dikurangi bagian sebenarnya.
   const fullDays = holders.reduce((sum, h) => sum + BigInt(h.weight) * BigInt(Math.min(h.days, input.periodDays)), BigInt(0));
   const exactPeople = amount * (BigInt(100) - office) * fullDays;
   const dayRemainder = roundHalfUp(amount * (BigInt(100) - office) * totalWeight * period - exactPeople, den);
   return { shares, office: { total, percentPart, dayRemainder, rounding: total - percentPart - dayRemainder } };
+}
+
+/** Bagian orang yang ditiadakan menjadi Rp0 dan pindah ke kantor; bagian orang lain tidak berubah. */
+export function applyLossWaivers<T extends LossSplit>(split: T, waivedIds: ReadonlySet<number>): T {
+  const waived = split.shares.reduce((sum, s) => sum + (waivedIds.has(s.employeeId) ? s.amount : 0), 0);
+  if (!waived) return split;
+  return {
+    ...split,
+    shares: split.shares.map((s) => (waivedIds.has(s.employeeId) ? { ...s, amount: 0, waived: s.amount } : s)),
+    office: { ...split.office, total: split.office.total + waived, waived },
+  };
 }
 
 export type ShortageRow = { amount: number; waived: boolean };

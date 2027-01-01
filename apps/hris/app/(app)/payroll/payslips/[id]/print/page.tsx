@@ -5,7 +5,7 @@ import { SlipPrint, printScreen } from '@/modules/payroll';
 
 export const dynamic = 'force-dynamic';
 
-// GAJ-L32 Cetakan satu slip: hanya slip Ditutup; server menolak mencetak Perkiraan. Tiap cetak dicatat.
+// GAJ-L32 Pratinjau dan unduh satu slip, termasuk Perkiraan (bertanda PERKIRAAN). Tiap pembukaan dicatat.
 export default async function PrintSlipPage({ params }: { params: Promise<{ id: string }> }) {
   const actor = await requirePageAnyAction(['payslip.view']);
   if (!actor) return <NoAccess />;

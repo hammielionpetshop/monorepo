@@ -21,7 +21,7 @@ export const FIX_STATUS_LABELS = { NONE: '—', WAITING_FIX: 'Menunggu pembetula
 export type FixStatus = keyof typeof FIX_STATUS_LABELS;
 
 /** Jenis catatan pembetul yang bisa ditautkan (spec L4g §3.6). */
-export type FixKind = 'SLIP_VERSION' | 'SLIP_LINE' | 'SALARY_CHANGE' | 'ATTENDANCE' | 'BONUS' | 'DEDUCTION' | 'WAIVER' | 'PAYMENT' | 'OFF_SLIP' | 'RECEIVABLE';
+export type FixKind = 'SLIP_VERSION' | 'SLIP_LINE' | 'SALARY_CHANGE' | 'ATTENDANCE' | 'BONUS' | 'DEDUCTION' | 'WAIVER' | 'LOSS_WAIVER' | 'PAYMENT' | 'OFF_SLIP' | 'RECEIVABLE';
 export const FIX_KIND_LABELS: Record<FixKind, string> = {
   SLIP_VERSION: 'Slip ditutup ulang',
   SLIP_LINE: 'Baris Koreksi Periode Lalu',
@@ -29,7 +29,7 @@ export const FIX_KIND_LABELS: Record<FixKind, string> = {
   ATTENDANCE: 'Koreksi absen',
   BONUS: 'Bonus',
   DEDUCTION: 'Potongan Lain',
-  WAIVER: 'Peniadaan potongan',
+  WAIVER: 'Peniadaan potongan', LOSS_WAIVER: 'Peniadaan kehilangan barang',
   PAYMENT: 'Pembayaran baru',
   OFF_SLIP: 'Bayar di luar slip',
   RECEIVABLE: 'Piutang Lain',

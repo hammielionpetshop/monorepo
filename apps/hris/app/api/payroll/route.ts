@@ -9,8 +9,8 @@ import {
   cancelSalaryChange, cancelWaiver, changeSalary, savePayRules, saveComponentType, saveStandard, setComponentTypeActive, waiveDeduction, PAY_RULE_KEYS,
 } from '@/modules/payroll';
 import {
-  approveApproval, cancelLoss, cancelManual, linkPosUser, manualCandidates, previewLoss, proposeNow, recordLossDirect, recordManualDirect, reviewApproval,
-  saveOfficePercent, saveSoSettings, unlinkPosUser,
+  approveApproval, cancelLoss, cancelLossWaiver, cancelManual, linkPosUser, manualCandidates, previewLoss, proposeNow, recordLossDirect, recordManualDirect, reviewApproval,
+  saveOfficePercent, saveSoSettings, unlinkPosUser, waiveLossShare,
 } from '@/modules/payroll';
 import { cancelOther, otherFromShortHandover, recordOtherDirect, rescheduleOther, saveDeductionType } from '@/modules/payroll';
 import { approveGrooming, approveMeasuredBonus, decidePosChange, rejectOrCancelBonus, saveBonusPercents, syncNow, BONUS_PERCENT_KEYS } from '@/modules/payroll';
@@ -51,13 +51,15 @@ const bodySchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('standard_save'), standardKind: z.enum(['TRAINING', 'EMPLOYEE']), branchId: z.number().int().positive().nullable().optional(), effectiveFrom: z.string().max(10), lines, reason }),
   z.object({ kind: z.literal('waive'), employeeId: id, waiverKind: z.enum(['LATE', 'FINE']), fineKind: z.string().max(20).nullable(), workDate: z.string().max(10), reason }),
   z.object({ kind: z.literal('waive_cancel'), id, reason }),
+  z.object({ kind: z.literal('loss_waive'), lossId: id, employeeId: id, reason }),
+  z.object({ kind: z.literal('loss_waive_cancel'), id, reason }),
   z.object({ kind: z.literal('pay_rules_save'), values: z.record(z.string(), z.unknown()), effectiveFrom: z.string().max(10), reason, announcement: announcementChoiceSchema.optional() }),
   z.object({ kind: z.literal('pay_rule_cancel'), id, reason }),
   // L4c-1: kehilangan barang, minus kas, tautan akun kasir, persen kantor (spec L4c).
   z.object({ kind: z.literal('loss_record'), branchId: id, foundOn: z.string().max(10), amount: z.number().int(), description: z.string().max(500), attachmentId: z.string().max(64) }),
   z.object({ kind: z.literal('loss_preview'), branchId: id, foundOn: z.string().max(10), amount: z.number().int() }),
   z.object({ kind: z.literal('loss_cancel'), id, reason }),
-  z.object({ kind: z.literal('office_percent_save'), branchId: id, value: z.number().int(), effectiveFrom: z.string().max(10), reason, expectedLatestId: id.nullable(), firstFill: z.boolean(), announcement: announcementChoiceSchema.optional() }),
+  z.object({ kind: z.literal('office_percent_save'), branchId: id, value: z.number().int(), effectiveFrom: z.string().max(10), reason, expectedLatestId: id.nullable(), announcement: announcementChoiceSchema.optional() }),
   z.object({ kind: z.literal('so_settings_save'), mode: z.enum(['PER_GUARD', 'SHARED']), fine: z.number().int().min(0).max(1_000_000), helpBonus: z.number().int().min(0).max(1_000_000), helpMin: z.number().int().min(1).max(1000), effectiveFrom: z.string().max(10), reason, announcement: announcementChoiceSchema.optional() }),
   z.object({ kind: z.literal('shortage_review'), id }),
   z.object({ kind: z.literal('shortage_approve'), id, waivers: z.array(z.object({ rowId: id, reason })).max(200) }),
@@ -155,6 +157,8 @@ export async function POST(req: Request) {
     // L4b: Tiadakan Potongan dan Potongan & Lembur (spec L4b §3.1, §3.4).
     case 'waive': return respond(await waiveDeduction(actor, { employeeId: body.employeeId, kind: body.waiverKind, fineKind: body.fineKind, workDate: body.workDate, reason: body.reason }, announceToOwners));
     case 'waive_cancel': return respond(await cancelWaiver(actor, body.id, body.reason, announceToOwners));
+    case 'loss_waive': return respond(await waiveLossShare(actor, body, announceToOwners));
+    case 'loss_waive_cancel': return respond(await cancelLossWaiver(actor, body.id, body.reason, announceToOwners));
     case 'pay_rules_save': return respond(await savePayRules(actor, body, announceToOwners, toAnnounceChoice(body.announcement)));
     case 'pay_rule_cancel': {
       // Hanya angka milik layar Potongan & Lembur yang boleh dibatalkan lewat pintu ini.

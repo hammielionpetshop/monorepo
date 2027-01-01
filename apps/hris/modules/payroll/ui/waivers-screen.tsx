@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { Button, buttonClass } from '@/components/ui/button';
 import { DataList } from '@/components/ui/data-list';
 import { Field, Select } from '@/components/ui/field';
+import { NewBadge } from '@/components/ui/new-badge';
 import { Alert, Badge, Card } from '@/components/ui/surface';
 import { longDate, rupiah } from '../rules/salary';
 import type { WaiverRow, WaiverStatus } from '../server/attendance-pay';
@@ -14,7 +15,7 @@ const STATUS: Record<WaiverStatus, { tone: 'danger' | 'warn' | 'ok'; label: stri
   CUT: { tone: 'danger', label: 'Dipotong' }, WAIVED: { tone: 'warn', label: 'Ditiadakan' }, EXPLAINED: { tone: 'ok', label: 'Ditiadakan lewat penjelasan' },
 };
 
-/** GAJ-L10 Tiadakan Potongan: semua potongan telat dan denda satu periode. HR melihat tanpa tombol. */
+/** GAJ-L10 Tiadakan Potongan: semua potongan telat, denda, dan kehilangan barang satu periode. HR melihat tanpa tombol. */
 export function WaiversScreen({ period, periods, rows, branches, people, filter, canWaive }: {
   period: { start: string; label: string };
   periods: { start: string; label: string }[];
@@ -53,20 +54,20 @@ export function WaiversScreen({ period, periods, rows, branches, people, filter,
       <Card><p className="text-sm">Periode {period.label}: {rows.length} kejadian, yang dipotong {rupiah(cut)}.</p></Card>
       <DataList
         rows={rows}
-        rowKey={(r) => `${r.employeeId}-${r.workDate}-${r.kind}-${r.fineKind ?? ''}`}
-        empty="Tidak ada potongan telat atau denda di periode ini."
+        rowKey={(r) => `${r.employeeId}-${r.workDate}-${r.kind}-${r.fineKind ?? r.lossId ?? ''}`}
+        empty="Tidak ada potongan telat, denda, atau kehilangan barang di periode ini."
         columns={[
           { key: 'name', header: 'Orang', primary: true, render: (r) => <Link className="underline" href={`/payroll/${r.employeeId}/calculation?periode=${period.start}`}>{r.name}</Link> },
           { key: 'date', header: 'Tanggal', render: (r) => longDate(r.workDate) },
           { key: 'branch', header: 'Cabang', render: (r) => r.branchName },
-          { key: 'what', header: 'Kejadian', render: (r) => r.what },
+          { key: 'what', header: 'Kejadian', render: (r) => <>{r.what}{r.kind === 'LOSS' && <> <NewBadge feature="fitur/tiadakan-kehilangan" /></>}</> },
           { key: 'amount', header: 'Rupiah', render: (r) => (r.status === 'CUT' ? rupiah(r.amount) : <span className="line-through text-ink-muted">{rupiah(r.fullAmount)}</span>) },
           { key: 'status', header: 'Status', render: (r) => <span title={r.note ?? undefined}><Badge tone={STATUS[r.status].tone}>{STATUS[r.status].label}</Badge></span> },
           {
             key: 'act', header: '', render: (r) => (r.canWaive ? (
               r.status === 'CUT'
-                ? <Button size="sm" variant="ghost" onClick={() => setTarget({ mode: 'waive', employeeId: r.employeeId, name: r.name, kind: r.kind, fineKind: r.fineKind, workDate: r.workDate, what: r.kind === 'LATE' ? 'Potongan telat' : r.what.replace(/ \(.*\)$/, ''), amount: r.amount })}>Tiadakan</Button>
-                : r.waiverId ? <Button size="sm" variant="ghost" onClick={() => setTarget({ mode: 'cancel', waiverId: r.waiverId!, name: r.name, workDate: r.workDate, what: r.kind === 'LATE' ? 'potongan telat' : r.what.replace(/ \(.*\)$/, '') })}>Batalkan peniadaan</Button> : null
+                ? <Button size="sm" variant="ghost" onClick={() => setTarget({ mode: 'waive', employeeId: r.employeeId, name: r.name, kind: r.kind, lossId: r.lossId, fineKind: r.fineKind, workDate: r.workDate, what: r.kind === 'LATE' ? 'Potongan telat' : r.what.replace(/ \(.*\)$/, ''), amount: r.amount })}>Tiadakan</Button>
+                : r.waiverId ? <Button size="sm" variant="ghost" onClick={() => setTarget({ mode: 'cancel', waiverId: r.waiverId!, kind: r.kind, name: r.name, workDate: r.workDate, what: r.kind === 'LATE' ? 'potongan telat' : r.what.replace(/ \(.*\)$/, '') })}>Batalkan peniadaan</Button> : null
             ) : null),
           },
         ]}
