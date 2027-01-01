@@ -30,7 +30,7 @@ export function LossesScreen({ period, periods, filter, branches, missingOffice,
     <div className="space-y-4">
       {missingOffice.length > 0 && (
         <Alert tone="danger" title="Persen kantor belum diisi">
-          {missingOffice.join(', ')} belum punya persen kantor untuk periode ini, jadi kehilangannya belum bisa dicatat.{' '}
+          {missingOffice.join(', ')} belum punya persen kantor untuk periode ini, jadi kehilangannya belum bisa dicatat. Pemilik atau GM masih bisa mengisinya untuk periode berjalan dan satu periode lalu.{' '}
           <Link className="underline" href="/settings/loss-liabilities">Isi di Tanggungan Kehilangan</Link>
         </Alert>
       )}

@@ -4,13 +4,14 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
-import { Field, Input, Textarea } from '@/components/ui/field';
+import { Field, Input, Select, Textarea } from '@/components/ui/field';
+import { NewBadge } from '@/components/ui/new-badge';
 import { Alert, Card, EmptyState } from '@/components/ui/surface';
 import { formatLongDate } from '../rules/dates';
 import { HoldButton } from './shared';
 import { useMutation } from './shared';
 
-type Row = { id: number; name: string; code: string; branchName: string; positionName: string; joinedOn: string; promotionDueOn: string | null };
+type Row = { id: number; name: string; code: string; branchName: string; positionName: string; joinedOn: string; promotionDueOn: string | null; pastStarts: string[] };
 
 function monthsSince(from: string, to: string): number {
   const [fy, fm, fd] = from.split('-').map(Number);
@@ -18,11 +19,12 @@ function monthsSince(from: string, to: string): number {
   return (ty - fy) * 12 + (tm - fm) - (td < fd ? 1 : 0);
 }
 
-/** KAR-L27 Promosi Training: Setujui (berlaku awal periode gaji berikutnya) atau Tunda. Keputusan final (KAR-23). */
+/** KAR-L27 Promosi Training: Setujui (berlaku awal periode gaji berikutnya; Pemilik/GM boleh memilih periode berjalan/lalu) atau Tunda. Keputusan final (KAR-23). */
 export function PromotionScreen({ rows, today, nextPeriodStart }: { rows: Row[]; today: string; nextPeriodStart: string }) {
   const [approving, setApproving] = useState<Row | null>(null);
   const [deferring, setDeferring] = useState<Row | null>(null);
   const [deferForm, setDeferForm] = useState({ reviewAgainOn: '', reason: '' });
+  const [startOn, setStartOn] = useState(nextPeriodStart);
   const [path, setPath] = useState('');
   const { busy, error, setError, send } = useMutation(path);
 
@@ -33,7 +35,7 @@ export function PromotionScreen({ rows, today, nextPeriodStart }: { rows: Row[];
   function open(row: Row, mode: 'approve' | 'defer') {
     setError(null);
     setPath(`/api/employees/${row.id}`);
-    if (mode === 'approve') setApproving(row);
+    if (mode === 'approve') { setStartOn(nextPeriodStart); setApproving(row); }
     else { setDeferForm({ reviewAgainOn: '', reason: '' }); setDeferring(row); }
   }
 
@@ -61,16 +63,32 @@ export function PromotionScreen({ rows, today, nextPeriodStart }: { rows: Row[];
       <Dialog open={!!approving} onClose={() => setApproving(null)} title="Setujui promosi">
         {approving && (
           <div className="space-y-3">
+            {approving.pastStarts.length > 0 && (
+              <Field id="pr-start" label="Mulai berlaku" hint="Periode lalu hanya bisa dipilih selama slipnya belum ditutup.">
+                <Select id="pr-start" value={startOn} onChange={(e) => setStartOn(e.target.value)}>
+                  <option value={nextPeriodStart}>{formatLongDate(nextPeriodStart)} (periode depan)</option>
+                  {approving.pastStarts.map((start, index) => (
+                    <option key={start} value={start}>{formatLongDate(start)} ({index === 0 ? 'periode berjalan' : 'periode lalu'})</option>
+                  ))}
+                </Select>
+                <NewBadge feature="fitur/promosi-periode-lalu" />
+              </Field>
+            )}
             <p>
               Status {approving.name} menjadi <strong>Karyawan</strong> dan gajinya menjadi Gaji Standar mulai{' '}
-              <strong>{formatLongDate(nextPeriodStart)}</strong>.
+              <strong>{formatLongDate(startOn)}</strong>.
             </p>
+            {startOn !== nextPeriodStart && (
+              <Alert tone="warn" title="Berlaku mundur">
+                Slip sejak tanggal itu dihitung ulang sebagai Karyawan: gajinya memakai Gaji Standar Karyawan (bila tidak lebih kecil dari gajinya sekarang) dan ikut menanggung kehilangan barang.
+              </Alert>
+            )}
             <p className="text-ink-muted">Keputusan ini tidak bisa diubah.</p>
             {error && <Alert tone="danger">{error}</Alert>}
             <div className="flex justify-end gap-2">
               <Button variant="secondary" onClick={() => setApproving(null)} disabled={busy}>Kembali</Button>
               <HoldButton loading={busy} onClick={async () => {
-                if (await send({ kind: 'promotion', decision: 'APPROVE' }, `${approving.name} menjadi Karyawan mulai ${formatLongDate(nextPeriodStart)}.`)) setApproving(null);
+                if (await send({ kind: 'promotion', decision: 'APPROVE', effectiveOn: startOn }, `${approving.name} menjadi Karyawan mulai ${formatLongDate(startOn)}.`)) setApproving(null);
               }}>Setujui</HoldButton>
             </div>
           </div>

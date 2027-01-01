@@ -62,7 +62,7 @@ export function SalaryListScreen({ rows, branches, positions, filter, divisor, p
             ),
           },
           { key: 'position', header: 'Jabatan', render: (row) => `${row.positionName} · ${row.branchName}` },
-          { key: 'status', header: 'Status', render: (row) => STATUS_LABELS[row.workStatus] },
+          { key: 'status', header: 'Status', render: (row) => (row.stopped ? <span title="Tampil sampai slip terakhirnya ditutup"><Badge tone="info">Sudah berhenti</Badge></span> : STATUS_LABELS[row.workStatus]) },
           {
             key: 'total', header: 'Gaji tetap sebulan', render: (row) => (row.total == null
               ? <Badge tone="warn">Belum ada gaji</Badge>

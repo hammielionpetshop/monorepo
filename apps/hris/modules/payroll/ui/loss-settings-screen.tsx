@@ -19,7 +19,7 @@ import { addPeriods, longDate, rupiah } from '../rules/salary';
 import { LossSplitTable } from './loss-split-table';
 
 type Branch = {
-  id: number; name: string; current: number | null; latestId: number | null; firstFill: boolean;
+  id: number; name: string; current: number | null; past: number | null; latestId: number | null;
   scheduled: { id: number; value: number; effectiveFrom: string }[];
   example: { shares: { name: string; weight: number; days: number; amount: number }[]; office: { total: number; percentPart: number; dayRemainder: number; rounding: number } } | null;
 };
@@ -28,8 +28,8 @@ type Branch = {
 type SoSettings = { mode: 'PER_GUARD' | 'SHARED'; fine: number; helpBonus: number; helpMin: number; scheduled: { id: number; label: string; value: string; effectiveFrom: string }[] };
 const SO_MODES = { PER_GUARD: 'Per penjaga', SHARED: 'Dibagi rata' } as const;
 
-export function LossSettingsScreen({ today, period, nextStart, firstFillStart, sample, branches, positions, so, canEdit }: {
-  today: string; period: { start: string; end: string; days: number }; nextStart: string; firstFillStart: string; sample: number;
+export function LossSettingsScreen({ today, period, nextStart, pastStart, currentLocked, pastLocked, sample, branches, positions, so, canEdit }: {
+  today: string; period: { start: string; end: string; days: number }; nextStart: string; pastStart: string; currentLocked: boolean; pastLocked: boolean; sample: number;
   branches: Branch[]; positions: { id: number; name: string; sharing: boolean; weight: number; owner: boolean }[]; so: SoSettings; canEdit: boolean;
 }) {
   const [tab, setTab] = useState<'branch' | 'position' | 'so'>('branch');
@@ -45,13 +45,19 @@ export function LossSettingsScreen({ today, period, nextStart, firstFillStart, s
       {tab === 'branch' && (
         <div className="space-y-3">
           {!canEdit && <Alert tone="info">Hanya Pemilik atau GM yang mengubah persen kantor.</Alert>}
+          {branches.some((b) => b.past == null) && (
+            <Alert tone="warn" title={`Persen kantor periode lalu (mulai ${longDate(pastStart)}) belum diisi`}>
+              {branches.filter((b) => b.past == null).map((b) => b.name).join(', ')}: kehilangan barang periode itu belum bisa dicatat. Tekan Ubah atau Isi, lalu pilih yang bertanda &quot;periode lalu&quot;. <NewBadge feature="fitur/persen-kantor-periode-lalu" />
+            </Alert>
+          )}
           {branches.map((b) => (
             <Card key={b.id} className="space-y-2">
               <div className="flex flex-wrap items-center gap-2">
                 <b>{b.name}</b>
                 {b.current == null ? <Badge tone="danger">Belum diisi</Badge> : <span>Persen kantor <b>{b.current}%</b></span>}
+                <span className="text-sm text-ink-muted">· periode lalu {b.past == null ? 'belum diisi' : `${b.past}%`}</span>
                 {b.scheduled.map((s) => <Badge key={s.id} tone="info">Mulai {longDate(s.effectiveFrom)}: {s.value}%</Badge>)}
-                {canEdit && <Button size="sm" variant="secondary" onClick={() => setEditing(b)}>{b.firstFill ? 'Isi' : 'Ubah'}</Button>}
+                {canEdit && <Button size="sm" variant="secondary" onClick={() => setEditing(b)}>{b.current == null ? 'Isi' : 'Ubah'}</Button>}
               </div>
               {b.example && (
                 <details className="text-sm">
@@ -101,13 +107,13 @@ export function LossSettingsScreen({ today, period, nextStart, firstFillStart, s
         </div>
       )}
       {editingSo && <SoSettingsDialog so={so} onClose={() => setEditingSo(false)} today={today} nextStart={nextStart} />}
-      <OfficePercentDialog branch={editing} onClose={() => setEditing(null)} today={today} period={period} nextStart={nextStart} firstFillStart={firstFillStart} />
+      <OfficePercentDialog branch={editing} onClose={() => setEditing(null)} today={today} period={period} nextStart={nextStart} pastStart={pastStart} locked={{ [period.start]: currentLocked, [pastStart]: pastLocked }} />
     </div>
   );
 }
 
-function OfficePercentDialog({ branch, onClose, today, period, nextStart, firstFillStart }: {
-  branch: Branch | null; onClose: () => void; today: string; period: { start: string }; nextStart: string; firstFillStart: string;
+function OfficePercentDialog({ branch, onClose, today, period, nextStart, pastStart, locked }: {
+  branch: Branch | null; onClose: () => void; today: string; period: { start: string }; nextStart: string; pastStart: string; locked: Record<string, boolean>;
 }) {
   const router = useRouter();
   const toast = useToast();
@@ -117,9 +123,11 @@ function OfficePercentDialog({ branch, onClose, today, period, nextStart, firstF
   const [busy, setBusy] = useState(false);
   const announce = useMustAnnounce();
   if (!branch) return null;
-  // Isi pertama boleh mulai awal periode berjalan (tak ada nilai lama yang tertimpa); perubahan mulai tanggal 26 depan.
-  const choices = branch.firstFill ? [firstFillStart, nextStart, addPeriods(nextStart, 1)] : [nextStart, addPeriods(nextStart, 1), addPeriods(nextStart, 2)];
-  const chosen = from || choices[0];
+  // Periode berjalan dan satu periode lalu boleh diisi atau dibetulkan selama belum ada slipnya yang ditutup (dijaga server).
+  const choices = [pastStart, period.start, nextStart, addPeriods(nextStart, 1), addPeriods(nextStart, 2)];
+  const chosen = from || (branch.current == null ? period.start : nextStart);
+  const past = chosen < period.start;
+  const existing = past ? branch.past : chosen === period.start ? branch.current : null;
 
   function close() { setValue(''); setFrom(''); setError(null); announce.reset(); onClose(); }
 
@@ -129,19 +137,20 @@ function OfficePercentDialog({ branch, onClose, today, period, nextStart, firstF
     const percent = Number(value);
     if (value === '' || !Number.isInteger(percent) || percent < 0 || percent > 100) return setError('Persen kantor bilangan bulat 0 sampai 100.');
     setError(null);
-    if (!announce.active) {
+    // Periode yang sudah lewat tidak bisa diumumkan lebih dulu; yang menanggung tetap diberi tahu bagiannya.
+    if (!past && !announce.active) {
       const next = await announce.prepare(() => loadSettingAnnounce({
         values: { 'payroll.loss_office_percent': percent }, targetKind: 'BRANCH', targetId: branch.id, effectiveFrom: chosen,
       }));
       if (next === 'step') return;
       if (next !== 'save') return setError(next.error);
     }
-    const extra = announce.payload();
-    if (extra.error) return setError(extra.error);
+    const extra = past ? { announcement: { mode: 'skip', reason: 'Diisi untuk periode yang sudah lewat.' } } : announce.payload();
+    if ('error' in extra && extra.error) return setError(extra.error);
     setBusy(true);
     const result = await postJson('/api/payroll', {
       kind: 'office_percent_save', branchId: branch.id, value: percent, effectiveFrom: chosen,
-      expectedLatestId: branch.latestId, firstFill: branch.firstFill && chosen === firstFillStart, ...extra,
+      expectedLatestId: branch.latestId, ...extra,
     });
     setBusy(false);
     if (!result.ok) return setError(result.error ?? 'Gagal menyimpan.');
@@ -164,11 +173,16 @@ function OfficePercentDialog({ branch, onClose, today, period, nextStart, firstF
       ) : (
       <div className="space-y-3">
         <Field id="op-value" label="Persen kantor (0–100)"><Input id="op-value" inputMode="numeric" value={value} onChange={(e) => setValue(e.target.value.replace(/\D/g, ''))} /></Field>
-        <Field id="op-from" label="Berlaku mulai" hint={branch.firstFill ? 'Isi pertama boleh mulai awal periode berjalan.' : 'Angka gaji hanya berubah tanggal 26.'}>
+        <Field id="op-from" label="Berlaku mulai" hint="Angka ini dipakai terus sampai ada angka berikutnya.">
           <Select id="op-from" value={chosen} onChange={(e) => setFrom(e.target.value)}>
-            {choices.map((c) => <option key={c} value={c}>{longDate(c)}{c === period.start ? ' (periode berjalan)' : ''}</option>)}
+            {choices.map((c) => <option key={c} value={c}>{longDate(c)}{c === pastStart ? ' (periode lalu)' : c === period.start ? ' (periode berjalan)' : ''}</option>)}
           </Select>
         </Field>
+        {chosen <= period.start && (locked[chosen] ? (
+          <Alert tone="warn">Sudah ada slip periode ini yang ditutup. {existing == null ? 'Yang bisa diisi hanya 100% (ditanggung kantor).' : 'Persennya tidak bisa diubah lagi.'}</Alert>
+        ) : (
+          <Alert tone="info">{existing == null ? 'Belum ada angka untuk periode ini.' : `Sekarang ${existing}%. Angka lama tetap ada di riwayat.`} Kalau kehilangannya sudah dicatat, pembagiannya dihitung ulang dan orangnya diberi tahu.</Alert>
+        ))}
         <p className="text-xs text-ink-muted">Hari ini {longDate(today)}. Pemilik lain diberi tahu.</p>
         {error && <Alert tone="danger">{error}</Alert>}
       </div>

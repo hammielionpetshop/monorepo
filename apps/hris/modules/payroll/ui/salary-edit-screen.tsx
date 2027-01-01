@@ -10,9 +10,9 @@ import { NewBadge } from '@/components/ui/new-badge';
 import { Alert, Card } from '@/components/ui/surface';
 import { useToast } from '@/components/ui/toast';
 import { postJson } from '@/lib/post-json';
-import { classifyChange, dailyRateLabel, monthlyTotal, rupiah, type SalaryLine } from '../rules/salary';
+import { classifyChange, dailyRateLabel, monthlyTotal, pastCorrectionProblem, rupiah, type SalaryLine } from '../rules/salary';
 
-type Choice = { from: string; label: string; current: boolean; past: boolean; before: SalaryLine[] | null };
+type Choice = { from: string; label: string; current: boolean; past: boolean; floor: number | null; before: SalaryLine[] | null };
 
 /** GAJ-L03 Ubah Gaji, 4 langkah (TAM-07). Oleh HR = usulan; oleh Pemilik/GM = langsung terjadwal. */
 export function SalaryEditScreen({ person, choices, types, startLines, standard, usedStandard, canChange, divisor }: {
@@ -49,6 +49,8 @@ export function SalaryEditScreen({ person, choices, types, startLines, standard,
       if (parsed.some((l) => !Number.isInteger(l.amount) || l.amount <= 0)) return setError('Nominal harus rupiah bulat lebih dari 0. Komponen yang tidak dipakai dihentikan (×).');
       if (choice?.current && kind === 'CUT') return setError('Penurunan gaji hanya bisa mulai periode depan. Kembali ke langkah 1.');
       if (kind === 'SAME') return setError('Isinya sama dengan gaji yang berlaku di tanggal itu.');
+      const pastProblem = choice?.past ? pastCorrectionProblem(kind, total, choice.floor) : null;
+      if (pastProblem) return setError(pastProblem);
     }
     setStep(step + 1);
   }
@@ -72,9 +74,14 @@ export function SalaryEditScreen({ person, choices, types, startLines, standard,
       <p className="text-sm text-ink-muted">Langkah {step} dari 4 · {canChange ? 'langsung terjadwal' : 'usulan ke Pemilik atau GM'}</p>
       {usedStandard && standard && step <= 2 && <Alert tone="info">Isian awal dari {standard.label}. Masih bisa diubah.</Alert>}
 
-      {step === 1 && choices.some((c) => c.past) && (
+      {step === 1 && choices.some((c) => c.past && !c.before) && (
         <Alert tone="info" title="Gaji periode lalu belum diisi">
           <p>Kalau {person.name} sudah bekerja di periode itu, pilih yang bertanda &quot;periode lalu&quot; supaya slipnya bisa dihitung dan ditutup. <NewBadge feature="fitur/gaji-periode-lalu" /></p>
+        </Alert>
+      )}
+      {step === 1 && choices.some((c) => c.past && c.before) && (
+        <Alert tone="info" title="Gaji periode lalu masih bisa dibetulkan">
+          <p>Slip {person.name} periode itu belum ditutup. Kalau angkanya salah, pilih yang bertanda &quot;betulkan&quot;. <NewBadge feature="fitur/betulkan-gaji-periode-lalu" /></p>
         </Alert>
       )}
       {step === 1 && (
@@ -139,10 +146,10 @@ export function SalaryEditScreen({ person, choices, types, startLines, standard,
             </tbody>
           </table>
           {before && <p>Selisih: <b className="tabular-nums">{total - monthlyTotal(before) >= 0 ? '+' : '−'}{rupiah(Math.abs(total - monthlyTotal(before)))}</b></p>}
-          {kind === 'CUT' && <Alert tone="danger" title="Gaji turun">Karyawan diberi tahu sebelum berlaku.</Alert>}
+          {kind === 'CUT' && !choice?.past && <Alert tone="danger" title="Gaji turun">Karyawan diberi tahu sebelum berlaku.</Alert>}
           {choice?.past && (
             <Alert tone="warn" title="Berlaku untuk periode lalu">
-              Slip periode itu dihitung dari absen yang sudah ada. Periksa nominalnya: sesudah disimpan, gaji periode itu baru bisa diubah lewat Pembetulan gaji periode lalu setelah slipnya ditutup.
+              Slip periode itu dihitung dari absen yang sudah ada. Salah isi masih bisa dibetulkan di sini selama slip itu belum ditutup. Sesudah ditutup, lewat Pembetulan gaji periode lalu.
             </Alert>
           )}
           <p className="text-ink-muted">Alasan: {reason}</p>

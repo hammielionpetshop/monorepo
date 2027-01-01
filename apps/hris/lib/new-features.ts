@@ -371,6 +371,10 @@ export const NEW_FEATURES: Record<string, string> = {
   'fitur/bongkaran-cek-po': '2026-12-29', // Laporan Bongkaran Baru langkah 1: peringatan PO supplier yang masih menunggu barang
   'fitur/bongkaran-foto-galeri': '2026-12-29', // Laporan Bongkaran Baru langkah 4: foto dari kamera atau galeri
   'fitur/gaji-periode-lalu': '2026-12-30', // Ubah Gaji: gaji pertama boleh mulai satu periode lalu yang slipnya belum ditutup
+  'fitur/persen-kantor-periode-lalu': '2027-01-01', // Tanggungan Kehilangan: isi/betulkan persen kantor satu periode lalu
+  'fitur/betulkan-gaji-periode-lalu': '2027-01-01', // Ubah Gaji: betulkan gaji periode lalu selama slip belum ditutup
+  'fitur/promosi-periode-lalu': '2027-01-01', // Promosi Training: mulai periode berjalan/lalu oleh Pemilik/GM
+  'fitur/tiadakan-kehilangan': '2027-01-01', // Tiadakan Potongan: bagian kehilangan barang per orang
   'fitur/tujuan-berikutnya': '2026-12-10', // Logistik Tahap B: Menuju ke sini (tujuan berikutnya) di Trip Saya, terlihat kantor
 };
 

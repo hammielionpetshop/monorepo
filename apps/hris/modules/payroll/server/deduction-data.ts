@@ -70,6 +70,7 @@ export async function lossFlags(positionIds: Iterable<number>, periodStart: IsoD
 
 /**
  * GAJ-77 yang ikut menanggung: ditempatkan di cabang itu ≥ 1 hari dalam periode, aktif, jabatan bertanda.
+ * Hari berstatus Training tidak dihitung: Training tidak ikut menanggung (owner 1 Jan 2027, sama dengan Selisih SO K10).
  * Hari = hari kalender ia ditempatkan di sana dengan jabatan bertanda; bobot = jabatan pada hari terakhirnya di sana.
  */
 export async function lossHolders(branchId: number, periodStart: IsoDate, timelines?: Timeline[]): Promise<LossHolder[]> {
@@ -85,7 +86,7 @@ export async function lossHolders(branchId: number, periodStart: IsoDate, timeli
     for (let day = periodStart; day <= end; day = addDays(day, 1)) {
       if (!activeOn(t.events, day)) continue;
       const placement = placementOn(t.placements, day);
-      if (!placement || placement.branchId !== branchId || !flags.get(placement.positionId)?.sharing) continue;
+      if (!placement || placement.branchId !== branchId || placement.workStatus === 'TRAINING' || !flags.get(placement.positionId)?.sharing) continue;
       days += 1;
       lastPosition = placement.positionId;
     }

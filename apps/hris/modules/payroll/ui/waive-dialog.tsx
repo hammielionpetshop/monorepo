@@ -12,8 +12,8 @@ import { postJson } from '@/lib/post-json';
 import { longDate, rupiah } from '../rules/salary';
 
 export type WaiveTarget =
-  | { mode: 'waive'; employeeId: number; name: string; kind: 'LATE' | 'FINE'; fineKind: string | null; workDate: string; what: string; amount: number }
-  | { mode: 'cancel'; waiverId: number; name: string; workDate: string; what: string };
+  | { mode: 'waive'; employeeId: number; name: string; kind: 'LATE' | 'FINE' | 'LOSS'; lossId: number | null; fineKind: string | null; workDate: string; what: string; amount: number }
+  | { mode: 'cancel'; waiverId: number; kind: 'LATE' | 'FINE' | 'LOSS'; name: string; workDate: string; what: string };
 
 /** GAJ-L10: Tiadakan (alasan → periksa → simpan ditahan) atau Batalkan peniadaan. */
 export function WaiveDialog({ target, onClose }: { target: WaiveTarget | null; onClose: () => void }) {
@@ -32,9 +32,10 @@ export function WaiveDialog({ target, onClose }: { target: WaiveTarget | null; o
   async function save() {
     if (!target) return;
     setBusy(true);
+    const loss = target.kind === 'LOSS';
     const body = target.mode === 'waive'
-      ? { kind: 'waive', employeeId: target.employeeId, waiverKind: target.kind, fineKind: target.fineKind, workDate: target.workDate, reason }
-      : { kind: 'waive_cancel', id: target.waiverId, reason };
+      ? loss ? { kind: 'loss_waive', lossId: target.lossId, employeeId: target.employeeId, reason } : { kind: 'waive', employeeId: target.employeeId, waiverKind: target.kind, fineKind: target.fineKind, workDate: target.workDate, reason }
+      : { kind: loss ? 'loss_waive_cancel' : 'waive_cancel', id: target.waiverId, reason };
     const result = await postJson('/api/payroll', body);
     setBusy(false);
     if (!result.ok) { setStep(1); return setError(result.error ?? 'Gagal menyimpan.'); }
@@ -75,6 +76,7 @@ export function WaiveDialog({ target, onClose }: { target: WaiveTarget | null; o
           {target.mode === 'waive'
             ? <p><b>{target.what}</b> {target.name} {longDate(target.workDate)}, <b>{rupiah(target.amount)}</b>, ditiadakan. Kejadiannya tetap tercatat.</p>
             : <p>Peniadaan <b>{target.what}</b> {target.name} {longDate(target.workDate)} dibatalkan; potongannya berlaku lagi.</p>}
+          {target.mode === 'waive' && target.kind === 'LOSS' && <p>Bagiannya ditanggung kantor. Bagian orang lain tidak berubah.</p>}
           <p className="text-ink-muted">Alasan: {reason}</p>
           <p className="text-ink-muted">{target.name} diberi tahu tanpa nominal; pemilik lain juga diberi tahu.</p>
         </div>

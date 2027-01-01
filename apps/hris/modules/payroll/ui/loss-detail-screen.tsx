@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { NewBadge } from '@/components/ui/new-badge';
 import { Dialog } from '@/components/ui/dialog';
 import { Field, Textarea } from '@/components/ui/field';
 import { HoldButton } from '@/components/ui/hold-button';
@@ -58,6 +59,10 @@ export function LossDetailScreen({ loss, split, canCancel }: {
         <h2 className="font-medium">Pembagian</h2>
         {split ? <LossSplitTable split={split} amount={loss.amount} /> : <Alert tone="warn">Cabang ini belum punya persen kantor untuk periode itu.</Alert>}
         <p className="text-xs text-ink-muted">Dihitung dari penempatan dan pengaturan terbaru; tersimpan tetap saat slip ditutup.</p>
+        {loss.status === 'ACTIVE' && (
+          <p className="text-sm">Satu orang tidak perlu dipotong? Pemilik atau GM membuka{' '}
+            <Link className="underline" href={`/payroll/waivers?periode=${loss.period.start}`}>Tiadakan Potongan</Link>. <NewBadge feature="fitur/tiadakan-kehilangan" /></p>
+        )}
       </Card>
       <div className="flex gap-2">
         <Link className="underline text-sm" href={`/deductions/lost-items?periode=${loss.period.start}`}>Kembali ke daftar</Link>

@@ -98,6 +98,30 @@ export function firstSalaryPastPeriod(input: {
   return past;
 }
 
+/**
+ * Gaji periode lalu yang sudah tertulis tepat di awal periode itu boleh dibetulkan selama slip orang itu belum ditutup
+ * (owner 1 Jan 2027). `floor` = gaji sebelum periode itu: pembetulan tidak boleh menjadi penurunan gaji yang berlaku mundur.
+ */
+export function correctablePastPeriod(input: {
+  today: IsoDate; packages: readonly SalaryPackage[]; slipClosed: boolean; currentSlipClosed: boolean;
+}): { from: IsoDate; floor: number | null } | null {
+  const current = periodStartOf(input.today);
+  const past = addPeriods(current, -1);
+  const active = input.packages.filter((p) => !p.cancelled);
+  if (input.slipClosed || !active.some((p) => p.effectiveFrom === past)) return null;
+  // Gaji itu masih dipakai di periode berjalan yang slipnya sudah ditutup (Pelunasan Gaji): jangan diubah.
+  if (input.currentSlipClosed && !active.some((p) => p.effectiveFrom === current)) return null;
+  const before = packageOn(active.filter((p) => p.effectiveFrom < past), past);
+  return { from: past, floor: before ? monthlyTotal(before.lines) : null };
+}
+
+/** Sebab pembetulan gaji periode lalu ditolak, atau null bila boleh. */
+export function pastCorrectionProblem(kind: ChangeKind, total: number, floor: number | null): string | null {
+  if (kind === 'SAME') return 'Isinya sama dengan gaji yang berlaku di tanggal itu; tidak ada yang berubah.';
+  if (floor != null && total < floor) return `Gaji periode lalu tidak boleh lebih kecil dari gaji sebelumnya (${rupiah(floor)}). Penurunan gaji hanya bisa mulai periode depan.`;
+  return null;
+}
+
 /** Paket yang berlaku pada tanggal X: tidak dibatalkan, `effectiveFrom` terbesar ≤ X. */
 export function packageOn<T extends Pick<SalaryPackage, 'effectiveFrom' | 'cancelled'>>(packages: readonly T[], date: IsoDate): T | null {
   let found: T | null = null;

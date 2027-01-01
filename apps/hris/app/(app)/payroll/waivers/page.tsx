@@ -18,7 +18,7 @@ export default async function WaiversPage({ searchParams }: { searchParams: Prom
   const data = await waiversScreen(actor, { period: q.periode ?? null, branchId: idOf(q.cabang), employeeId: idOf(q.orang), status });
   return (
     <>
-      <PageHeader title="Tiadakan Potongan" description="Potongan telat dan denda kehadiran per periode. Satu kejadian per keputusan, alasan wajib." actions={<NewBadge feature="/payroll/waivers" />} />
+      <PageHeader title="Tiadakan Potongan" description="Potongan telat, denda kehadiran, dan kehilangan barang per periode. Satu kejadian per keputusan, alasan wajib." actions={<NewBadge feature="/payroll/waivers" />} />
       <WaiversScreen {...data} />
     </>
   );

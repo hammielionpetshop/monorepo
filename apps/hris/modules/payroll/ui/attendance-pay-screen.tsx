@@ -88,7 +88,7 @@ export function AttendancePayScreen({ person, period, periods, computedAt, resul
                           <span className="tabular-nums">{rupiah(d.amount)}</span>
                           {canWaive && d.waive && !d.waived && d.amount > 0 && (
                             <Button size="sm" variant="ghost" onClick={() => setTarget({
-                              mode: 'waive', employeeId: person.id, name: person.name, kind: d.waive!.kind, fineKind: d.waive!.fineKind,
+                              mode: 'waive', employeeId: person.id, name: person.name, kind: d.waive!.kind, lossId: null, fineKind: d.waive!.fineKind,
                               workDate: d.workDate, what: d.waive!.kind === 'LATE' ? 'Potongan telat' : d.text.replace(/ \(.*\)$/, ''), amount: d.amount,
                             })}>Tiadakan</Button>
                           )}
