@@ -15,7 +15,7 @@ type Extras = NonNullable<Awaited<ReturnType<typeof slipExtras>>>;
 type Payment = Awaited<ReturnType<typeof slipPayment>>;
 
 const STEP_LABELS: Record<string, string> = {
-  CLOSE: 'Ditutup', EARLY_CLOSE: 'Ditutup lebih cepat', REOPEN: 'Dibuka kembali', REOPEN_REQUEST: 'Diminta buka kembali', PRINT: 'Dicetak',
+  CLOSE: 'Ditutup', EARLY_CLOSE: 'Ditutup lebih cepat', REOPEN: 'Dibuka kembali', REOPEN_REQUEST: 'Diminta buka kembali', PRINT: 'Cetakan dibuka',
   PAY: 'Dibayar', PAY_CANCEL: 'Pembayaran dibatalkan', PAY_ZERO: 'Dibayar tanpa uang',
 };
 
@@ -43,7 +43,12 @@ export function SlipScreen({ slip, holds, window: win, computedAt, can, closeBlo
           </span>
         )}
         {payment?.can.cancel && <Link className={buttonClass({ variant: 'secondary' })} href={`/payroll/payslips/${slip.slipId}/cancel-payment`}>Batal bayar</Link>}
-        {can.print && <Link className={buttonClass({ variant: 'secondary' })} href={`/payroll/payslips/${slip.slipId}/print`} target="_blank">Cetak</Link>}
+        {can.print && (
+          <span className="flex items-center gap-1">
+            <Link className={buttonClass({ variant: 'secondary' })} href={`/payroll/payslips/${slip.slipId}/print`} target="_blank">Pratinjau &amp; unduh PDF</Link>
+            <NewBadge feature="fitur/slip-pdf" />
+          </span>
+        )}
         {(extras?.can.reopen || extras?.can.requestReopen) && (
           <span className="flex items-center gap-1">
             <Link className={buttonClass({ variant: 'secondary' })} href={`/payroll/payslips/${slip.slipId}/reopen`}>{extras.can.reopen ? 'Buka kembali' : 'Minta buka kembali'}</Link>

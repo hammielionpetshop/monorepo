@@ -375,6 +375,7 @@ export const NEW_FEATURES: Record<string, string> = {
   'fitur/betulkan-gaji-periode-lalu': '2027-01-01', // Ubah Gaji: betulkan gaji periode lalu selama slip belum ditutup
   'fitur/promosi-periode-lalu': '2027-01-01', // Promosi Training: mulai periode berjalan/lalu oleh Pemilik/GM
   'fitur/tiadakan-kehilangan': '2027-01-01', // Tiadakan Potongan: bagian kehilangan barang per orang
+  'fitur/slip-pdf': '2027-01-01', // Slip: pratinjau dan unduh PDF dengan semua rincian terbuka, termasuk slip perkiraan
   'fitur/tujuan-berikutnya': '2026-12-10', // Logistik Tahap B: Menuju ke sini (tujuan berikutnya) di Trip Saya, terlihat kantor
 };
 
