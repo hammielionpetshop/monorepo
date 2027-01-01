@@ -10,7 +10,7 @@ import {
   type AnnounceChoice,
 } from '@/modules/settings';
 import {
-  FINE_LABELS, LINE_LABELS, attendancePay, earlyLeaveAmount, escalationSeries, multiplierLabel, waiverKey,
+  FINE_LABELS, LINE_LABELS, attendancePay, dayOffGrantOn, earlyLeaveAmount, escalationSeries, multiplierLabel, waiverKey,
   type Escalation, type FineKind, type PayDay, type PayResult, type PayRules, type SickLetter,
 } from '../rules/attendance-pay';
 import { scheduleInstallments, takeDeductions } from '../rules/deductions';
@@ -124,6 +124,7 @@ export async function computeAttendancePay(person: PayrollPerson, periodStart: I
   return attendancePay({
     monthly: monthlyTotal(pkg.lines), period, workedFrom, workedUntil: until,
     ownerPosition: person.isOwnerPosition, training: person.workStatus === 'TRAINING', compensationApplies: compensation === 'YES',
+    dayOffGrant: dayOffGrantOn(periodStart),
     tracked: facts.tracked, days: facts.days as PayDay[], lateTolerance: tolerance, lateExplained: new Set(facts.lateExplained), earlyLeave: facts.earlyLeave,
     overtime: facts.overtime, forgot: facts.forgot, dayOffMissing: facts.dayOffMissing, dayOffSudden: facts.dayOffSudden, dayOffMonopoly: facts.dayOffMonopoly, dayOffClose: facts.dayOffClose, workRequests: facts.workRequests, dayOffWorked: facts.dayOffWorked, waived, rules,
   });

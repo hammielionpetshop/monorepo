@@ -19,7 +19,7 @@ import {
 import { correctionProblem, payPeriodOf, shiftPeriod, wibLocal, type DayState } from '../rules/review';
 import { addDays, mondayOf, versionOn, type IsoDate } from '../rules/schedule';
 import { daysBetween } from '../rules/days-off';
-import { absenceDateClash, absenceDayStatuses, absenceRules, absenceDaysOf, createClarificationAbsence, longDate, releaseAbsenceDays, shortDate, sickRunExceeded, subjectOn } from './absence';
+import { IS_TOP_POSITION, absenceDateClash, absenceDayStatuses, absenceRules, absenceDaysOf, createClarificationAbsence, longDate, releaseAbsenceDays, shortDate, sickRunExceeded, subjectOn } from './absence';
 import { buildBranchWeek, loadShifts, rosterOn, type Executor, type RosterPerson } from './read';
 import { overtimeCorrectionProblem } from './overtime';
 import { createLock } from './attendance-lock';
@@ -31,6 +31,9 @@ const FORBIDDEN = 'Anda tidak berhak melakukan tindakan ini.';
 const MAX_EVENTS = 31;
 const SCAN_CATCH_UP_DAYS = 14;
 const REVALIDATE_DAYS = 40;
+/** Alpha Marketing/Finance yang dulu terlewat diperiksa ulang sekali mulai tanggal ini (periode gaji yang belum ditutup). */
+const OFFICE_BACKFILL_FROM: IsoDate = '2026-11-26';
+const OFFICE_BACKFILL_REF = `clar-office-backfill:${OFFICE_BACKFILL_FROM}`;
 
 /** Tanggal mulai menandai; tes integrasi menggeser lewat env karena memakai tanggal lampau. */
 const marksFrom = (): IsoDate => process.env.HRIS_CLARIFY_MARKS_FROM ?? CLARIFY_MARKS_FROM;
@@ -71,11 +74,11 @@ async function trackedOn(date: IsoDate, employeeIds: number[] | null, executor: 
   const roster = (await rosterOn(date, executor)).filter((person) => person.mode === 'QR'
     && (!employeeIds || employeeIds.includes(person.employeeId)));
   if (!roster.length) return [];
-  const rows = await executor.execute<{ id: number; full: boolean; joined: string }>(sql`
-    select e.id, p.full_access as full, e.joined_on::text as joined from hris.employees e
+  const rows = await executor.execute<{ id: number; top: boolean; joined: string }>(sql`
+    select e.id, ${IS_TOP_POSITION} as top, e.joined_on::text as joined from hris.employees e
     join hris.placements_on(${date}::date) pl on pl.employee_id = e.id join hris.positions p on p.id = pl.position_id
     where e.id in (${ids(roster.map((person) => person.employeeId))})`);
-  const keep = new Set(rows.filter((row) => !row.full && row.joined <= date).map((row) => Number(row.id)));
+  const keep = new Set(rows.filter((row) => !row.top && row.joined <= date).map((row) => Number(row.id)));
   return roster.filter((person) => keep.has(person.employeeId));
 }
 
@@ -293,7 +296,7 @@ async function lockPerson(tx: Tx, employeeId: number) {
 async function eligibility(actor: Actor, today: IsoDate, executor: Executor = db): Promise<string | null> {
   const subject = await subjectOn(actor.personId, today, executor);
   if (!subject) return 'Data karyawan tidak ditemukan atau tidak aktif.';
-  if (subject.fullAccess) return 'Pemilik dan GM tidak memakai Perlu Dijelaskan.';
+  if (subject.topPosition) return 'Pemilik dan GM tidak memakai Perlu Dijelaskan.';
   if (subject.mode !== 'QR') return 'Jabatan ini tidak diabsen di cabang, jadi tidak memakai Perlu Dijelaskan.';
   if (!can(actor, 'attendance.self.check', { personId: actor.personId })) return FORBIDDEN;
   return null;
@@ -455,7 +458,7 @@ async function prepareLateToday(tx: Tx, actor: Actor, input: Record<string, unkn
 export async function earlyLeaveNeedsReason(employeeId: number, workDate: IsoDate, minutes: number | null, executor: Executor = db): Promise<boolean> {
   if (minutes == null || minutes <= 0 || workDate < marksFrom()) return false;
   const subject = await subjectOn(employeeId, workDate, executor);
-  if (!subject || subject.fullAccess || subject.mode !== 'QR' || subject.joinedOn > workDate) return false;
+  if (!subject || subject.topPosition || subject.mode !== 'QR' || subject.joinedOn > workDate) return false;
   const rules = await clarifyRules(workDate, executor);
   return minutes > rules.early;
 }
@@ -1189,6 +1192,26 @@ async function clarificationDaily(now: Date) {
     });
     result.scannedDays += 1;
   }
+
+  // 1b. Sekali saja: alpha jabatan berhak penuh selain Pemilik/GM yang dulu dilewati mesin (owner 1 Jan 2027). Batasnya dari hari ini.
+  await db.transaction(async (tx) => {
+    if (!(await noticeOnce(tx, OFFICE_BACKFILL_REF))) return;
+    const office = (await tx.execute<{ id: number }>(sql`
+      select cp.employee_id as id from hris.current_placements cp join hris.positions p on p.id = cp.position_id
+      where cp.active and p.full_access and not ${IS_TOP_POSITION}`)).map((row) => Number(row.id));
+    if (!office.length) return;
+    for (let date = [marksFrom(), OFFICE_BACKFILL_FROM].sort().at(-1)!; date <= yesterday; date = addDays(date, 1)) {
+      const { rules, born } = await detectOn(date, office, tx, now);
+      const values = [...born].filter(([, list]) => list.some((event) => event.kind === 'ALPHA'))
+        .map(([employeeId]) => ({ employeeId, workDate: date, kind: 'ALPHA' as const, minutes: null, deadlineAt: deadlineAfter(today, rules.deadlineDays) }));
+      if (!values.length) continue;
+      const inserted = await tx.insert(clarificationEvents).values(values).onConflictDoNothing().returning();
+      for (const row of inserted) {
+        bornByPerson.set(row.employeeId, [...(bornByPerson.get(row.employeeId) ?? []), { kind: 'ALPHA', minutes: null, workDate: row.workDate, deadlineAt: row.deadlineAt }]);
+      }
+      result.born += inserted.length;
+    }
+  });
 
   // 2. Kejadian yang sudah dibereskan (koreksi, izin disetujui) dilepas.
   const recent = (await eventsOf(null, addDays(today, -REVALIDATE_DAYS), yesterday)).filter((event) => event.state === 'OPEN' || event.state === 'EXPIRED');

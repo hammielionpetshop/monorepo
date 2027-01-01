@@ -39,6 +39,8 @@ export type RequestTypeDefinition = {
   rejectReasonMin?: number;
   /** Pemilik/GM tidak mengajukan jenis ini (KAR-67). */
   hiddenForFullAccess?: boolean;
+  /** Hanya Pemilik dan GM yang tidak mengajukan jenis ini; jabatan berhak penuh lain tetap bisa (owner 1 Jan 2027). */
+  hiddenForTopPosition?: boolean;
   /** Setujui/Tolak/Periksa lewat panel khas jenisnya (mis. angka akhir kasbon), bukan tombol umum. */
   customDecision?: boolean;
   /** Setujui wajib catatan paling sedikit sepanjang ini, dikirim sebagai `fields.note` (mis. "Sudah diselesaikan"). */
@@ -117,7 +119,7 @@ export const REQUEST_TYPES = {
     revocable: true,
     submittedMessage: 'Pengajuan terkirim. Menunggu keputusan HR atau pemilik. Selama menunggu, hari itu tidak ditandai alpha.',
     formHref: '/absence/submit',
-    hiddenForFullAccess: true,
+    hiddenForTopPosition: true,
   },
   clarification: {
     label: 'Penjelasan',

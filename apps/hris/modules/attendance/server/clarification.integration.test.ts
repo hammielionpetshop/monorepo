@@ -32,7 +32,7 @@ let actorOf: (employeeId: number) => Promise<Actor>;
 let today: string;
 let pusat: number;
 let shiftId: number;
-let ids: Record<'owner' | 'hr' | 'ani' | 'dedi' | 'eka' | 'fani' | 'gina', number>;
+let ids: Record<'owner' | 'hr' | 'ani' | 'dedi' | 'eka' | 'fani' | 'gina' | 'gm' | 'mira', number>;
 const d = (offset: number) => addDays(today, offset);
 
 describe.skipIf(!ADMIN_URL)('L3g: Perlu Dijelaskan dan alpha', () => {
@@ -75,8 +75,10 @@ describe.skipIf(!ADMIN_URL)('L3g: Perlu Dijelaskan dan alpha', () => {
     ids = {
       owner: await person('Pemilik', 'Pemilik'), hr: await person('Nadia HR', 'HR'), ani: await person('Ani', 'Kasir'),
       dedi: await person('Dedi', 'Pramuniaga'), eka: await person('Eka', 'Pramuniaga'), fani: await person('Fani', 'Pramuniaga'),
-      gina: await person('Gina', 'Kasir'),
+      gina: await person('Gina', 'Kasir'), gm: await person('Gani GM', 'GM'), mira: await person('Mira', 'Marketing'),
     };
+    await sql`delete from hris.position_grants where position_id in (select id from hris.positions where name in ('Marketing', 'Finance'))`;
+    await sql`update hris.positions set full_access = true, high_rights = true where name in ('Marketing', 'Finance')`;
     clarification = await import('./clarification');
     review = await import('./review');
     absence = await import('./absence');
@@ -169,6 +171,41 @@ describe.skipIf(!ADMIN_URL)('L3g: Perlu Dijelaskan dan alpha', () => {
     await clarification.runClarificationDaily();
     expect((await sql`select count(*)::int as n from hris.clarification_events`)[0].n).toBe(before);
     expect((await statusOn(ids.eka, d(-3))).status).toBe('ALPHA');
+  });
+
+  it('owner 1 Jan 2027: Marketing berhak penuh tetap dinilai alpha, Pemilik dan GM tidak; bisa dijelaskan, bukan oleh dirinya sendiri', async () => {
+    expect((await events(ids.mira)).map((e) => `${e.d}:${e.kind}`)).toEqual([-6, -5, -4, -3, -2, -1].map((n) => `${d(n)}:ALPHA`));
+    expect(await events(ids.gm)).toHaveLength(0);
+    const queries = await import('@/modules/requests/server/queries');
+    expect(queries.requestableTypes(await actorOf(ids.mira)).map((t) => t.key)).toContain('absence');
+    expect(queries.requestableTypes(await actorOf(ids.gm)).map((t) => t.key)).not.toContain('absence');
+    const last = await eventOf(ids.mira, d(-1), 'ALPHA');
+    const sent = await submit(ids.mira, { eventIds: [last.id], cause: 'SUDDEN_PERMIT' });
+    expect(sent.ok).toBe(true);
+    if (!sent.ok) return;
+    expect((await decide(ids.mira, sent.data.id, 'APPROVE')).ok).toBe(false);
+    expect((await decide(ids.hr, sent.data.id, 'APPROVE')).ok).toBe(true);
+    expect((await statusOn(ids.mira, d(-1))).status).toBe('PERMIT');
+  });
+
+  it('hari lama yang dulu dilewati untuk Finance diperiksa ulang sekali, batasnya dari hari ini', async () => {
+    const [row] = await sql`insert into hris.employees (code, name, joined_on, bank_name, bank_account_number)
+      values (hris.next_employee_code(), 'Nisa Uji', '2026-01-01', 'BCA', '1234567890') returning id`;
+    await sql`insert into hris.placements (employee_id, kind, branch_id, position_id, work_status, effective_from)
+      select ${row.id}, 'INITIAL', ${pusat}, id, 'EMPLOYEE', '2026-01-01' from hris.positions where name = 'Finance'`;
+    await clarification.runClarificationDaily();
+    expect(await events(Number(row.id))).toHaveLength(0);
+    // Tanda sekali-jalan tidak bisa dihapus; khusus DB uji pemicunya dimatikan sebentar.
+    await sql.begin(async (tx) => {
+      await tx`set local session_replication_role = replica`;
+      await tx`delete from hris.absence_notices where ref like 'clar-office-backfill:%'`;
+    });
+    await clarification.runClarificationDaily();
+    const born = await events(Number(row.id));
+    expect(born).toHaveLength(6);
+    expect(born.every((e) => e.kind === 'ALPHA' && e.state === 'OPEN')).toBe(true);
+    await clarification.runClarificationDaily();
+    expect(await events(Number(row.id))).toHaveLength(6);
   });
 
   it('KEH-147: hari dengan izin/sakit menunggu tidak ditandai alpha; ditolak sesudah harinya lewat → alpha lahir dengan batas baru', async () => {
