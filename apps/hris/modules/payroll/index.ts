@@ -4,7 +4,7 @@ export {
   type IsoDate, type SalaryLine,
 } from './rules/salary';
 export {
-  cancelSalaryChange, changeSalary, expireSalaryProposals, runSalaryProposalExpire, salaryChangeHandler, saveComponentType, saveStandard, schedulePromotionSalary,
+  cancelSalaryChange, changeSalary, promotionPastStarts, promotionStartProblem, expireSalaryProposals, runSalaryProposalExpire, salaryChangeHandler, saveComponentType, saveStandard, schedulePromotionSalary,
   setComponentTypeActive, type SalaryChangeInput,
 } from './server/write';
 export {
@@ -31,6 +31,7 @@ export {
   approveApproval, cancelManual, cashShortageScreen, cashierLinksScreen, linkPosUser, manualCandidates, manualCashShortageHandler, proposeNow,
   recordManualDirect, reviewApproval, runCashShortageSync, syncCashShortages, unlinkPosUser,
 } from './server/cash-shortages';
+export { cancelLossWaiver, waiveLossShare } from './server/loss-waivers';
 export { LossesScreen } from './ui/losses-screen';
 export { saveSoSettings, soVarianceScreen } from './server/so-variance';
 export { SoVarianceScreen } from './ui/so-variance-screen';

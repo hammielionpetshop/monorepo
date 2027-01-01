@@ -6,7 +6,7 @@ import {
   type IsoDate, type SalaryLine,
 } from '../rules/salary';
 import {
-  accountNames, canSeeSalary, dailyDivisor, directChangeProblem, loadPackages, loadPayrollPeople, loadStandards, loadTypes,
+  accountNames, canSeeSalary, dailyDivisor, directChangeProblem, loadPackages, loadPayrollPeople, loadStandards, loadTypes, stoppedBefore,
   pendingProposals, standardOn, type PackageRow, type StandardKind, type StandardRow,
 } from './data';
 import { componentUsers, pastPeriodFor } from './write';
@@ -17,6 +17,8 @@ export type SalaryListRow = {
   id: number; name: string; code: string; positionName: string; branchName: string; workStatus: 'TRAINING' | 'EMPLOYEE';
   total: number | null; daily: string | null; since: IsoDate | null; next: { total: number; from: IsoDate } | null;
   pendingProposal: boolean; missing: boolean;
+  /** Sudah berhenti; tampil sampai slip terakhirnya ditutup. */
+  stopped: boolean;
 };
 
 const ORIGIN_LABELS: Record<PackageRow['origin'], string> = {
@@ -26,7 +28,7 @@ const ORIGIN_LABELS: Record<PackageRow['origin'], string> = {
 /** GAJ-L01 Gaji Karyawan. Orang bertanda "Gaji hanya terlihat Pemilik dan GM" tidak dikirim ke HR (KAR-83). */
 export async function salaryListScreen(actor: Actor | null, filter: SalaryListFilter = {}) {
   const today = todayWib();
-  const [people, divisor] = await Promise.all([loadPayrollPeople(today), dailyDivisor(today)]);
+  const [people, divisor] = await Promise.all([loadPayrollPeople(today, { includeStopped: true }), dailyDivisor(today)]);
   const visible = people.filter((p) => canSeeSalary(actor, p));
   const [packages, proposals] = await Promise.all([loadPackages(visible.map((p) => p.id)), pendingProposals(visible.map((p) => p.id))]);
   const periodStart = periodStartOf(today);
@@ -36,7 +38,7 @@ export async function salaryListScreen(actor: Actor | null, filter: SalaryListFi
     const next = scheduledAfter(list, today)[0] ?? null;
     return {
       id: person.id, name: person.name, code: person.code, positionName: person.positionName, branchName: person.branchName,
-      workStatus: person.workStatus,
+      workStatus: person.workStatus, stopped: stoppedBefore(person, periodStart),
       total: current ? monthlyTotal(current.lines) : null,
       daily: current ? dailyRateLabel(current.lines, divisor) : null,
       since: current?.effectiveFrom ?? null,
@@ -82,7 +84,7 @@ const at = (date: Date) => new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium
 /** GAJ-L02 Gaji Seseorang: gaji sekarang, perubahan terjadwal, riwayat. Null = tidak ada / tidak berhak (404). */
 export async function salaryPersonScreen(actor: Actor | null, employeeId: number) {
   const today = todayWib();
-  const people = await loadPayrollPeople(today);
+  const people = await loadPayrollPeople(today, { includeStopped: true });
   const person = people.find((p) => p.id === employeeId);
   if (!person || !canSeeSalary(actor, person)) return null;
   const [packages, types, names, divisor, proposals] = await Promise.all([
@@ -91,8 +93,11 @@ export async function salaryPersonScreen(actor: Actor | null, employeeId: number
   const typeName = new Map(types.map((t) => [t.id, { name: t.name, order: t.sortOrder }]));
   const list = packages.get(person.id) ?? [];
   const current = packageOn(list, today);
-  const canChange = can(actor, 'salary.change', person.target) && !(await directChangeProblem(actor, person));
-  const canPropose = !canChange && can(actor, 'salary.propose', person.target) && person.id !== actor?.personId;
+  // Sudah berhenti sebelum periode berjalan: hanya gaji periode terakhirnya yang masih bisa diisi atau dibetulkan.
+  const stopped = stoppedBefore(person, periodStartOf(today));
+  const canChange = can(actor, 'salary.change', person.target) && !(await directChangeProblem(actor, person))
+    && (!stopped || (await pastPeriodFor(db, person, list, today)) != null);
+  const canPropose = !stopped && !canChange && can(actor, 'salary.propose', person.target) && person.id !== actor?.personId;
   const named = (lines: SalaryLine[]) => lines
     .map((l) => ({ name: typeName.get(l.componentTypeId)?.name ?? `#${l.componentTypeId}`, amount: l.amount, order: typeName.get(l.componentTypeId)?.order ?? 99 }))
     .sort((a, b) => a.order - b.order).map(({ name, amount }) => ({ name, amount }));
@@ -107,7 +112,7 @@ export async function salaryPersonScreen(actor: Actor | null, employeeId: number
     };
   });
   return {
-    person: { id: person.id, name: person.name, code: person.code, positionName: person.positionName, branchId: person.branchId, branchName: person.branchName, workStatus: person.workStatus },
+    person: { id: person.id, name: person.name, code: person.code, positionName: person.positionName, branchId: person.branchId, branchName: person.branchName, workStatus: person.workStatus, stopped },
     current: current ? { from: current.effectiveFrom, total: monthlyTotal(current.lines), daily: dailyRateLabel(current.lines, divisor), lines: named(current.lines) } : null,
     scheduled: history.filter((h) => h.state === 'SCHEDULED').reverse(),
     history,
@@ -123,15 +128,19 @@ export async function salaryEditScreen(actor: Actor | null, employeeId: number, 
   const today = todayWib();
   const [packages, types, standards] = await Promise.all([loadPackages([employeeId]), loadTypes(), loadStandards()]);
   const list = packages.get(employeeId) ?? [];
-  const choices = effectiveChoices(today).map((from, index) => {
+  const choices = (base.person.stopped ? [] : effectiveChoices(today)).map((from, index) => {
     const before = packageOn(list, from);
-    return { from, label: `${longDate(from)} (${periodName(from)}${index === 0 ? ', periode berjalan' : ''})`, current: index === 0, past: false, before: before ? before.lines : null };
+    return { from, label: `${longDate(from)} (${periodName(from)}${index === 0 ? ', periode berjalan' : ''})`, current: index === 0, past: false, floor: null as number | null, before: before ? before.lines : null };
   });
-  // Gaji pertama untuk periode lalu yang slipnya belum ditutup: hanya Pemilik/GM (izin owner 30 Des 2026).
-  const person = base.canChange ? (await loadPayrollPeople(today)).find((p) => p.id === employeeId) : undefined;
+  // Isi atau betulkan gaji periode lalu yang slipnya belum ditutup: hanya Pemilik/GM (izin owner 30 Des 2026 dan 1 Jan 2027).
+  const person = base.canChange ? (await loadPayrollPeople(today, { includeStopped: true })).find((p) => p.id === employeeId) : undefined;
   const pastPeriod = person ? await pastPeriodFor(db, person, list, today) : null;
   if (pastPeriod) {
-    choices.unshift({ from: pastPeriod, label: `${longDate(pastPeriod)} (${periodName(pastPeriod)}, periode lalu, slip belum ditutup)`, current: false, past: true, before: null });
+    const { from, correction, floor } = pastPeriod;
+    choices.unshift({
+      from, label: `${longDate(from)} (${periodName(from)}, periode lalu, ${correction ? 'betulkan' : 'slip belum ditutup'})`, current: false, past: true, floor,
+      before: correction ? packageOn(list, from)?.lines ?? null : null,
+    });
   }
   const kind: StandardKind = base.person.workStatus === 'TRAINING' ? 'TRAINING' : 'EMPLOYEE';
   const standard = standardOn(standards, kind, today, base.person.branchId);

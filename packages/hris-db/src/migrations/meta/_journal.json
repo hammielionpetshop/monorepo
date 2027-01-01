@@ -708,6 +708,13 @@
       "when": 1797500001000,
       "tag": "0100_store_deposit_short_handover",
       "breakpoints": true
+    },
+    {
+      "idx": 101,
+      "version": "7",
+      "when": 1798800000000,
+      "tag": "0101_loss_past_period",
+      "breakpoints": true
     }
   ]
 }

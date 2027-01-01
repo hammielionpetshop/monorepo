@@ -235,14 +235,20 @@ export async function setFieldPermit(actor: Actor | null, id: number,
 }
 
 export type PromotionInput =
-  | { decision: 'APPROVE' }
+  | { decision: 'APPROVE'; effectiveOn?: string }
   | { decision: 'DEFER'; reviewAgainOn: string; reason: string };
 
 /** Kait sesudah promosi disetujui, di transaksi yang sama (mis. Gaji Standar Karyawan, GAJ-64). Dirangkai app/. */
 export type PromotionApproved = (tx: Tx, event: { employeeId: number; effectiveOn: IsoDate; actorAccountId: number }) => Promise<void>;
 
-/** Putuskan Promosi Training (KAR-L27, KAR-21–23). Disetujui → Karyawan mulai awal periode gaji berikutnya. */
-export async function decidePromotion(actor: Actor | null, id: number, input: PromotionInput, onApproved?: PromotionApproved)
+/** Penjaga mulai berlaku yang mundur (periode berjalan/lalu): sebab ditolak, atau null. Dirangkai app/ dari modul Gaji. */
+export type PromotionStartGuard = (tx: Tx, actor: Actor, event: { employeeId: number; effectiveOn: IsoDate }) => Promise<string | null>;
+
+/**
+ * Putuskan Promosi Training (KAR-L27, KAR-21–23). Disetujui → Karyawan mulai awal periode gaji berikutnya; Pemilik/GM boleh
+ * memilih awal periode berjalan atau satu periode lalu selama slip orang itu belum ditutup (owner 1 Jan 2027).
+ */
+export async function decidePromotion(actor: Actor | null, id: number, input: PromotionInput, onApproved?: PromotionApproved, startGuard?: PromotionStartGuard)
   : Promise<ServiceResult<{ id: number; effectiveOn: IsoDate | null }>> {
   return db.transaction(async (tx) => {
     const locked = await lockedFor(tx, actor, id, 'training_promotion.decide', false);
@@ -260,7 +266,13 @@ export async function decidePromotion(actor: Actor | null, id: number, input: Pr
       await recordAudit(tx, { actorAccountId: actor!.accountId, entity: 'training_review', entityId: row.id, action: 'defer', after: row, reason });
       return { ok: true as const, data: { id: row.id, effectiveOn: null } };
     }
-    const effectiveOn = nextPayrollPeriodStart(locked.today);
+    const nextStart = nextPayrollPeriodStart(locked.today);
+    const effectiveOn = input.effectiveOn ?? nextStart;
+    if (effectiveOn !== nextStart) {
+      if (!isIsoDate(effectiveOn) || !startGuard) return fail(400, 'Tanggal mulai promosi tidak valid.');
+      const refused = await startGuard(tx, actor!, { employeeId: id, effectiveOn });
+      if (refused) return fail(409, refused);
+    }
     const check = checkPlacementChange({
       records: toPlacementRecords(locked.bundle.placements), kind: 'WORK_STATUS', effectiveFrom: effectiveOn,
       value: 'EMPLOYEE', viaPromotion: true,

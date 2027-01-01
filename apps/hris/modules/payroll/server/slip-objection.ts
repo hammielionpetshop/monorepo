@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, gt, inArray, isNull, like, or, sql } from 'drizzle-orm';
 import { attendanceCorrections } from '@petshop/hris-db/schema/attendance';
 import {
-  bonusEntries, offSlipClaims, otherDeductions, otherReceivables, payWaivers, payslipLines, payslipObjections, payslipPayments, payslipSteps,
+  bonusEntries, inventoryLossWaivers, offSlipClaims, otherDeductions, otherReceivables, payWaivers, payslipLines, payslipObjections, payslipPayments, payslipSteps,
   payslips, salaryChanges,
 } from '@petshop/hris-db/schema/payroll';
 import { requests } from '@petshop/hris-db/schema/requests';
@@ -371,6 +371,9 @@ async function candidatesFor(objection: ObjectionRow, slip: SlipRow, executor: E
   }
   for (const w of await executor.select().from(payWaivers).where(and(eq(payWaivers.employeeId, who), gt(payWaivers.createdAt, after), isNull(payWaivers.cancelledAt)))) {
     out.push({ kind: 'WAIVER', id: w.id, at: w.createdAt, text: `Peniadaan ${w.kind === 'LATE' ? 'potongan telat' : 'denda'} ${longDate(w.workDate)}: ${w.reason}` });
+  }
+  for (const w of await executor.select().from(inventoryLossWaivers).where(and(eq(inventoryLossWaivers.employeeId, who), gt(inventoryLossWaivers.createdAt, after), isNull(inventoryLossWaivers.cancelledAt)))) {
+    out.push({ kind: 'LOSS_WAIVER', id: w.id, at: w.createdAt, text: `Peniadaan potongan kehilangan barang: ${w.reason}` });
   }
   for (const p of await executor.select().from(payslipPayments).where(and(eq(payslipPayments.payslipId, slip.id), eq(payslipPayments.status, 'ACTIVE'), gt(payslipPayments.createdAt, after)))) {
     out.push({ kind: 'PAYMENT', id: p.id, at: p.createdAt, text: `Pembayaran baru ${rupiah(p.amount)}, tanggal uang ${longDate(p.moneyDate)}` });

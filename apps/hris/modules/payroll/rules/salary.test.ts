@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  addPeriods, branchPackageOn, classifyChange, dailyRate, effectiveChoices, effectiveDateProblem, firstSalaryPastPeriod, linesProblem, monthlyTotal, packageOn, periodEndOf,
+  addPeriods, branchPackageOn, classifyChange, correctablePastPeriod, dailyRate, effectiveChoices, effectiveDateProblem, firstSalaryPastPeriod, linesProblem, monthlyTotal, packageOn, pastCorrectionProblem, periodEndOf,
   periodName, periodStartOf, promotionLines, proposalDeadline, scheduledAfter,
 } from './salary';
 
@@ -68,6 +68,28 @@ describe('gaji pertama untuk periode lalu (izin owner 30 Des 2026)', () => {
     expect(effectiveDateProblem('2026-11-26', '2026-12-30', 'RAISE', '2026-11-26')).toMatch(/sudah lewat/);
     expect(effectiveDateProblem('2026-10-26', '2026-12-30', 'FIRST', '2026-11-26')).toMatch(/sudah lewat/);
     expect(effectiveDateProblem('2026-11-26', '2026-12-30', 'FIRST')).toMatch(/sudah lewat/);
+  });
+});
+
+describe('pembetulan gaji periode lalu (owner 1 Jan 2027)', () => {
+  const pkg = (effectiveFrom: string, amount: number, cancelled = false) => ({ id: 1, effectiveFrom, cancelled, lines: [{ componentTypeId: 1, amount }] });
+  const base = { today: '2027-01-01', slipClosed: false, currentSlipClosed: false };
+  it('hanya gaji yang tertulis tepat di awal periode lalu, selama slip belum ditutup', () => {
+    expect(correctablePastPeriod({ ...base, packages: [pkg('2026-11-26', 600_000)] })).toEqual({ from: '2026-11-26', floor: null });
+    expect(correctablePastPeriod({ ...base, packages: [pkg('2026-10-26', 600_000)] })).toBeNull();
+    expect(correctablePastPeriod({ ...base, packages: [pkg('2026-11-26', 600_000, true)] })).toBeNull();
+    expect(correctablePastPeriod({ ...base, slipClosed: true, packages: [pkg('2026-11-26', 600_000)] })).toBeNull();
+  });
+  it('slip periode berjalan sudah ditutup dengan gaji yang sama: tidak boleh', () => {
+    expect(correctablePastPeriod({ ...base, currentSlipClosed: true, packages: [pkg('2026-11-26', 600_000)] })).toBeNull();
+    expect(correctablePastPeriod({ ...base, currentSlipClosed: true, packages: [pkg('2026-11-26', 600_000), pkg('2026-12-26', 700_000)] })).not.toBeNull();
+  });
+  it('tidak boleh lebih kecil dari gaji sebelum periode itu', () => {
+    const fix = correctablePastPeriod({ ...base, packages: [pkg('2026-09-26', 1_000_000), pkg('2026-11-26', 1_500_000)] });
+    expect(fix?.floor).toBe(1_000_000);
+    expect(pastCorrectionProblem('CUT', 1_200_000, 1_000_000)).toBeNull();
+    expect(pastCorrectionProblem('CUT', 900_000, 1_000_000)).toMatch(/periode depan/);
+    expect(pastCorrectionProblem('SAME', 1_500_000, null)).toMatch(/sama/);
   });
 });
 
