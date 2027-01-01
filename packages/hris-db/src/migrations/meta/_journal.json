@@ -715,6 +715,13 @@
       "when": 1798800000000,
       "tag": "0101_loss_past_period",
       "breakpoints": true
+    },
+    {
+      "idx": 102,
+      "version": "7",
+      "when": 1798810000000,
+      "tag": "0102_loss_office_percent_dec_2026",
+      "breakpoints": true
     }
   ]
 }

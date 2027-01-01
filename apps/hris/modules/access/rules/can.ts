@@ -9,6 +9,8 @@ export type Actor = {
   personId: number;
   positionId: number | null;
   fullAccess: boolean;
+  /** Jabatan Pemilik atau GM. Jabatan lain yang berhak penuh (Marketing, Finance) tetap karyawan yang diabsen (owner 1 Jan 2027). */
+  topPosition?: boolean;
   highRights: boolean;
   branchId: number | null;
   departmentId: number | null;

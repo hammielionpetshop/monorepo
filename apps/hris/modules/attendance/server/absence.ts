@@ -65,17 +65,21 @@ export async function absenceRules(on: IsoDate, executor: Executor = db): Promis
 
 export type Subject = {
   employeeId: number; name: string; branchId: number; departmentId: number; positionId: number; mode: string;
-  fullAccess: boolean; joinedOn: IsoDate;
+  /** Jabatan Pemilik atau GM: tidak diabsen. Jabatan berhak penuh lain (Marketing, Finance) tetap karyawan biasa. */
+  topPosition: boolean; joinedOn: IsoDate;
 };
+
+/** Jabatan `p` adalah Pemilik atau GM. Hak penuh saja tidak cukup (owner 1 Jan 2027). */
+export const IS_TOP_POSITION = sql`(p.full_access and lower(btrim(p.name)) in ('pemilik', 'gm'))`;
 
 export async function subjectOn(employeeId: number, on: IsoDate, executor: Executor = db): Promise<Subject | null> {
   const person = (await rosterOn(on, executor)).find((row) => row.employeeId === employeeId);
   if (!person) return null;
-  const rows = await executor.execute<{ full: boolean; joined: string }>(sql`
-    select p.full_access as full, e.joined_on::text as joined from hris.employees e, hris.positions p
+  const rows = await executor.execute<{ top: boolean; joined: string }>(sql`
+    select ${IS_TOP_POSITION} as top, e.joined_on::text as joined from hris.employees e, hris.positions p
     where e.id = ${employeeId} and p.id = ${person.positionId}`);
   if (!rows[0]) return null;
-  return { ...person, fullAccess: Boolean(rows[0].full), joinedOn: rows[0].joined };
+  return { ...person, topPosition: Boolean(rows[0].top), joinedOn: rows[0].joined };
 }
 
 const targetOf = (subject: Pick<Subject, 'employeeId' | 'branchId' | 'departmentId'>) => ({
@@ -85,7 +89,7 @@ const targetOf = (subject: Pick<Subject, 'employeeId' | 'branchId' | 'department
 /** Siapa yang memakai izin, sakit, dan cuti (spec L3f §9 butir 7). */
 function eligibilityProblem(subject: Subject | null): string | null {
   if (!subject) return 'Data karyawan tidak ditemukan atau tidak aktif.';
-  if (subject.fullAccess) return 'Pemilik dan GM tidak mengajukan izin, sakit, atau cuti.';
+  if (subject.topPosition) return 'Pemilik dan GM tidak mengajukan izin, sakit, atau cuti.';
   if (subject.mode !== 'QR') return 'Jabatan ini tidak diabsen di cabang, jadi tidak memakai izin, sakit, atau cuti.';
   return null;
 }
@@ -327,7 +331,7 @@ export async function absenceFormScreen(actor: Actor | null, input: { employeeId
     const roster = await rosterOn(today);
     const subjects = await Promise.all(roster.filter((person) => person.employeeId !== actor.personId && person.mode === 'QR')
       .map((person) => subjectOn(person.employeeId, today)));
-    people = subjects.filter((subject): subject is Subject => !!subject && !subject.fullAccess && can(actor, 'absence.submit_for', targetOf(subject)))
+    people = subjects.filter((subject): subject is Subject => !!subject && !subject.topPosition && can(actor, 'absence.submit_for', targetOf(subject)))
       .map((subject) => ({ id: subject.employeeId, name: subject.name }));
     if (!people.length && !can(actor, 'absence.submit_for')) return { allowed: false as const, problem: FORBIDDEN };
   }
