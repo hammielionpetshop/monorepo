@@ -65,6 +65,7 @@ export { OvertimeClaimForm } from './ui/overtime-claim-form';
 export { TeamOvertimeScreen } from './ui/team-overtime-screen';
 export { MyClarificationsScreen } from './ui/my-clarifications-screen';
 export { LateReasonCard } from './ui/late-reason-card';
+export { MustExplainPanel } from './ui/must-explain-panel';
 export { ExplainFormScreen } from './ui/explain-form-screen';
 export { TeamClarificationScreen } from './ui/team-clarification-screen';
 export { HabitScreen } from './ui/habit-screen';

@@ -206,6 +206,30 @@ describe.skipIf(!ADMIN_URL)('L3g: Perlu Dijelaskan dan alpha', () => {
     expect(born.every((e) => e.kind === 'ALPHA' && e.state === 'OPEN')).toBe(true);
     await clarification.runClarificationDaily();
     expect(await events(Number(row.id))).toHaveLength(6);
+
+    // Permintaan 1 Jan 2027: absen Masuk tertahan sampai semua hari tidak masuk dijawab; ditolak tetap dianggap sudah menjawab.
+    const check = await import('./check');
+    const nisa = Number(row.id);
+    const enter = async (kind: 'IN' | 'OUT') => check.findBranch(await actorOf(nisa), { kind, latitude: -6.2, longitude: 106.8, accuracy: 10 });
+    const blocked = await enter('IN');
+    expect(blocked.ok ? '' : blocked.error).toContain('Jawab dulu kenapa Anda tidak masuk');
+    const out = await enter('OUT');
+    expect(out.ok ? '' : out.error).not.toContain('Jawab dulu');
+    expect(await clarification.unansweredAbsences(ids.ani)).toEqual([]);
+    const requests: number[] = [];
+    for (const event of born) {
+      const sent = await submit(nisa, { eventIds: [event.id], cause: 'SUDDEN_PERMIT' });
+      if (!sent.ok) throw new Error(sent.error);
+      requests.push(sent.data.id);
+    }
+    expect(await clarification.unansweredAbsences(nisa)).toEqual([]);
+    expect((await decide(ids.hr, requests[0], 'REJECT')).ok).toBe(true);
+    expect(await clarification.unansweredAbsences(nisa)).toEqual([]);
+    const after = await enter('IN');
+    expect(after.ok ? '' : after.error).not.toContain('Jawab dulu');
+    expect((await engine.cancelRequest(await actorOf(nisa), requests[1], await version(requests[1]), REASON, handlers)).ok).toBe(true);
+    expect(await clarification.unansweredAbsences(nisa)).toHaveLength(1);
+    expect(await clarification.unansweredAbsences(nisa, new Date(Date.now() + 10 * 86_400_000))).toEqual([]);
   });
 
   it('KEH-147: hari dengan izin/sakit menunggu tidak ditandai alpha; ditolak sesudah harinya lewat → alpha lahir dengan batas baru', async () => {

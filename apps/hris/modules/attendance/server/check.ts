@@ -18,7 +18,7 @@ import {
 import { earlyLeaveShortfall } from '../rules/clarification';
 import { addDays, mondayOf, versionOn, type AttendanceMode, type IsoDate } from '../rules/schedule';
 import { absenceToday } from './absence';
-import { earlyLeaveNeedsReason } from './clarification';
+import { earlyLeaveNeedsReason, unansweredAbsences } from './clarification';
 import { buildBranchWeek, effectiveDayOff, loadShifts, rosterOn, type Executor, type RosterPerson } from './read';
 
 const fail = (status: 400 | 403 | 404 | 409, error: string) => ({ ok: false as const, status, error });
@@ -258,8 +258,10 @@ export async function attendanceScreen(actor: Actor, now: Date = new Date()) {
   }
   const breakApplies = yes(breakRequired) && hours?.breakMinutes != null;
   const breakEndsAt = times.BREAK && hours?.breakMinutes != null ? new Date(times.BREAK.getTime() + hours.breakMinutes * 60_000) : null;
+  const mustExplain = !day && state.status !== 'DAY_OFF' ? await unansweredAbsences(person.employeeId, now) : [];
   return {
     tracked: true as const,
+    mustExplain,
     workDate,
     branchName: await branchName(branchId),
     breakApplies,
@@ -291,6 +293,14 @@ async function missedOutBefore(employeeId: number, workDate: IsoDate): Promise<I
   return records.IN && !records.OUT ? previous.workDate : null;
 }
 
+/** Yang menahan absen sebelum Masuk: kunci 7 hari, lalu hari tidak masuk yang belum dijawab (hanya tombol Masuk). */
+async function entryProblem(employeeId: number, kind: AttendanceKind, hasDay: boolean, now: Date): Promise<string | null> {
+  const locked = await attendanceLockProblem(employeeId, hasDay);
+  if (locked || hasDay || kind !== 'IN') return locked;
+  const open = await unansweredAbsences(employeeId, now);
+  return open.length ? `Jawab dulu kenapa Anda tidak masuk ${open.map((row) => row.dateLabel).join(', ')}. Buka menu Absen, lalu tekan Jawab.` : null;
+}
+
 // ---- Langkah 1: pindai QR ----
 
 export type ScanResult = {
@@ -303,7 +313,7 @@ export async function scanQr(actor: Actor, input: { code: string; kind: Attendan
   const { workDate, day } = await activeWorkDay(actor.personId, now);
   const person = await qrPerson(actor, workDate);
   if (!person) return fail(403, FORBIDDEN);
-  const locked = await attendanceLockProblem(person.employeeId, Boolean(day));
+  const locked = await entryProblem(person.employeeId, input.kind, Boolean(day), now);
   if (locked) return fail(409, locked);
   const base = { employeeId: person.employeeId, kind: input.kind };
   const qr = await findQr(input.code);
@@ -411,7 +421,7 @@ export async function checkLocation(actor: Actor, input: LocateInput, now: Date 
   const { workDate, day } = await activeWorkDay(actor.personId, now);
   const person = await qrPerson(actor, workDate);
   if (!person) return fail(403, FORBIDDEN);
-  const locked = await attendanceLockProblem(person.employeeId, Boolean(day));
+  const locked = await entryProblem(person.employeeId, input.kind, Boolean(day), now);
   if (locked) return fail(409, locked);
   const qr = await findQr(input.code);
   if (!qr || qr.deadAt) return fail(400, qr ? QR_DEAD : QR_UNKNOWN);
@@ -484,7 +494,7 @@ export async function findBranch(actor: Actor, input: Point & { kind: Attendance
   const { workDate, day } = await activeWorkDay(actor.personId, now);
   const person = await qrPerson(actor, workDate);
   if (!person) return fail(403, FORBIDDEN);
-  const locked = await attendanceLockProblem(person.employeeId, Boolean(day));
+  const locked = await entryProblem(person.employeeId, input.kind, Boolean(day), now);
   if (locked) return fail(409, locked);
   if (input.kind !== 'IN') {
     if (!day && input.kind !== 'OUT') return fail(409, NO_IN_TEXT);
@@ -526,7 +536,7 @@ export async function checkLocationAtBranch(actor: Actor, input: LocateBranchInp
   const { workDate, day } = await activeWorkDay(actor.personId, now);
   const person = await qrPerson(actor, workDate);
   if (!person) return fail(403, FORBIDDEN);
-  const locked = await attendanceLockProblem(person.employeeId, Boolean(day));
+  const locked = await entryProblem(person.employeeId, input.kind, Boolean(day), now);
   if (locked) return fail(409, locked);
   if (await qrRequired(input.branchId, workDate)) return fail(409, 'Cabang ini wajib pindai QR. Ulangi dari awal.');
   if (input.kind !== 'IN') {
@@ -623,7 +633,7 @@ export async function submitAttendance(actor: Actor, input: SubmitInput, now: Da
     const existing = (await dayTimes(day.id))[input.kind];
     if (existing) return { ok: true, data: { message: successText(input.kind, wibClock(existing.recordedAt), await branchName(existing.branchId)), recordId: existing.id } };
   }
-  const locked = await attendanceLockProblem(person.employeeId, Boolean(day));
+  const locked = await entryProblem(person.employeeId, input.kind, Boolean(day), now);
   if (locked) return fail(409, locked);
   if (!locationFresh(attempt.createdAt, now)) return fail(409, 'Pemeriksaan lokasi sudah lama. Ulangi dari awal.');
   if (attempt.qrCodeId != null) {

@@ -926,6 +926,25 @@ export async function openClarificationCount(actor: Actor | null, now: Date = ne
   return Number(rows[0]?.n ?? 0);
 }
 
+export type UnansweredAbsence = { id: number; workDate: IsoDate; dateLabel: string; deadline: string };
+
+/**
+ * Hari tidak masuk yang belum dijawab karyawan (permintaan 1 Jan 2027): menahan absen Masuk sampai dijawab. Yang sudah pernah
+ * dijawab tidak menahan lagi walaupun ditolak; jawaban yang dibatalkan sendiri dianggap belum menjawab. Lewat batas = tidak menahan.
+ */
+export async function unansweredAbsences(employeeId: number, now: Date = new Date()): Promise<UnansweredAbsence[]> {
+  const rows = await db.execute<{ id: number; work_date: string; deadline_at: Date }>(sql`
+    select ev.id, ev.work_date::text as work_date, ev.deadline_at from hris.clarification_events ev
+    where ev.employee_id = ${employeeId} and ev.kind = 'ALPHA' and ev.state = 'OPEN' and ev.deadline_at > ${now.toISOString()}::timestamptz
+      and not exists (select 1 from hris.clarification_event_links l
+        join hris.clarifications c on c.id = l.clarification_id join hris.requests r on r.id = c.request_id
+        where l.event_id = ev.id and r.status <> 'CANCELLED')
+    order by ev.work_date`);
+  return rows.map((row) => ({
+    id: Number(row.id), workDate: row.work_date, dateLabel: longDate(row.work_date), deadline: deadlineText(new Date(row.deadline_at)),
+  }));
+}
+
 /** Hari kerja orang itu dalam rentang yang masih punya kejadian Perlu Dijelaskan belum diisi (GAJ-108, "Anda" yang bertindak). */
 export async function unexplainedDays(employeeId: number, from: IsoDate, to: IsoDate, now: Date = new Date()): Promise<IsoDate[]> {
   const rows = await db.execute<{ work_date: string }>(sql`

@@ -3,7 +3,7 @@ import { Alert, EmptyState, PageHeader } from '@/components/ui/surface';
 import { requirePageAnyAction } from '@/lib/authz';
 import { NewBadge } from '@/components/ui/new-badge';
 import { NoAccess } from '@/modules/access';
-import { AttendanceScreen, EndOfDayPanel, LateReasonCard, attendanceScreen, endOfDayScreen, lateTodayScreen, qrStatus } from '@/modules/attendance';
+import { AttendanceScreen, EndOfDayPanel, LateReasonCard, MustExplainPanel, attendanceScreen, endOfDayScreen, lateTodayScreen, qrStatus } from '@/modules/attendance';
 
 export const dynamic = 'force-dynamic';
 
@@ -28,6 +28,15 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
       <>
         <PageHeader title="Absen" />
         <Alert tone="danger"><span className="inline-flex items-center gap-2">Absen dikunci <NewBadge feature="fitur/kunci-absen" /></span><br />{data.lockNote}</Alert>
+      </>
+    );
+  }
+  // Hari tidak masuk yang belum dijawab menahan absen Masuk (permintaan 1 Jan 2027).
+  if (data.mustExplain.length && laporan !== '1') {
+    return (
+      <>
+        <PageHeader title="Absen" />
+        <MustExplainPanel days={data.mustExplain} />
       </>
     );
   }
