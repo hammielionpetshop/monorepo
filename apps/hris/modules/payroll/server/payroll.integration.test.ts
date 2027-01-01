@@ -194,12 +194,15 @@ describe.skipIf(!ADMIN_URL)('L4a: Komponen Gaji', () => {
     expect((await change(ids.owner, sari, past, lines(1_800_000))).ok).toBe(true);
     const live = await sql`select effective_from::text as d from hris.salary_changes where employee_id = ${sari} and cancelled_at is null order by 1`;
     expect(live.map((r) => r.d)).toEqual([past, choices[0]]);
-    expect(await offered(ids.owner, sari)).toBeUndefined();
-    expect(await change(ids.owner, sari, past, lines(1_900_000))).toMatchObject({ ok: false, status: 400 });
+    // Salah isi masih bisa dibetulkan selama slipnya belum ditutup (owner 1 Jan 2027); tetap tidak lewat usulan HR.
+    expect(await offered(ids.owner, sari)).toBe(past);
+    expect(await offered(ids.hr, sari)).toBeUndefined();
+    expect(await change(ids.owner, sari, past, lines(1_900_000))).toMatchObject({ ok: true });
     // Slip periode itu sudah ditutup: ditolak.
     const slipState = await import('./slip-state');
     const spy = vi.spyOn(slipState, 'isPeriodLocked').mockResolvedValue(true);
     expect(await change(ids.owner, lina, past, lines(1_800_000))).toMatchObject({ ok: false, status: 400 });
+    expect(await change(ids.owner, sari, past, lines(2_000_000))).toMatchObject({ ok: false, status: 400 });
     spy.mockRestore();
     expect((await change(ids.owner, lina, past, lines(1_800_000))).ok).toBe(true);
   });

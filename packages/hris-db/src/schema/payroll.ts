@@ -336,6 +336,29 @@ export const inventoryLosses = hrisSchema.table(
   ],
 );
 
+// Bagian kehilangan barang satu orang yang ditiadakan Pemilik/GM (owner 1 Jan 2027); bagiannya ditanggung kantor.
+export const inventoryLossWaivers = hrisSchema.table(
+  'inventory_loss_waivers',
+  {
+    id: serial('id').primaryKey(),
+    lossId: integer('loss_id').notNull().references(() => inventoryLosses.id),
+    employeeId: integer('employee_id').notNull().references(() => employees.id),
+    reason: text('reason').notNull(),
+    createdByAccountId: integer('created_by_account_id').notNull(),
+    createdByEmployeeId: integer('created_by_employee_id').notNull().references(() => employees.id),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
+    cancelledByAccountId: integer('cancelled_by_account_id'),
+    cancelReason: text('cancel_reason'),
+  },
+  (t) => [
+    uniqueIndex('inventory_loss_waivers_one_active').on(t.lossId, t.employeeId).where(sql`${t.cancelledAt} is null`),
+    check('inventory_loss_waivers_not_self', sql`${t.employeeId} <> ${t.createdByEmployeeId}`),
+    check('inventory_loss_waivers_reason_not_blank', sql`btrim(${t.reason}) <> ''`),
+    check('inventory_loss_waivers_cancel_complete', sql`(${t.cancelledAt} is null) = (${t.cancelReason} is null)`),
+  ],
+);
+
 // Tautan akun kasir POS → karyawan (spec L4c §9 butir 6). Satu orang boleh banyak akun; satu akun satu orang.
 export const posCashierLinks = hrisSchema.table(
   'pos_cashier_links',

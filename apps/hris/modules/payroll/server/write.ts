@@ -11,11 +11,11 @@ import { todayWib } from '@/modules/employees';
 import { notify } from '@/modules/notifications';
 import { checkReason } from '@/modules/settings';
 import {
-  addPeriods, classifyChange, cleanLines, effectiveChoices, effectiveDateProblem, firstSalaryPastPeriod, isPeriodStart, linesProblem, longDate, monthlyTotal,
-  packageOn, periodStartOf, promotionLines, proposalDeadline, rupiah, type IsoDate, type SalaryLine,
+  addPeriods, classifyChange, cleanLines, correctablePastPeriod, effectiveChoices, effectiveDateProblem, firstSalaryPastPeriod, isPeriodStart, linesProblem, longDate, monthlyTotal,
+  packageOn, pastCorrectionProblem, periodStartOf, promotionLines, proposalDeadline, rupiah, type IsoDate, type SalaryLine,
 } from '../rules/salary';
 import {
-  accountOf, canSeeSalary, directChangeProblem, loadPackages, loadPayrollPeople, loadStandards, loadTypes, pendingProposals, standardOn,
+  accountOf, canSeeSalary, directChangeProblem, loadPackages, loadPayrollPeople, loadStandards, loadTypes, pendingProposals, standardOn, stoppedBefore,
   type Executor, type PayrollPerson, type StandardKind,
   type PackageRow,
 } from './data';
@@ -35,18 +35,26 @@ async function packageAt(executor: Executor, employeeId: number, date: IsoDate) 
 }
 
 async function findPerson(employeeId: number): Promise<PayrollPerson | null> {
-  return (await loadPayrollPeople()).find((p) => p.id === employeeId) ?? null;
+  return (await loadPayrollPeople(undefined, { includeStopped: true })).find((p) => p.id === employeeId) ?? null;
 }
 
-/** Periode lalu yang boleh diisi gaji pertama orang ini (hanya Ubah Gaji langsung oleh Pemilik/GM), atau null. */
-export async function pastPeriodFor(executor: Executor, person: Pick<PayrollPerson, 'id' | 'joinedOn'>, packages: readonly PackageRow[], today: IsoDate): Promise<IsoDate | null> {
-  const slipClosed = await isPeriodLocked(addPeriods(periodStartOf(today), -1), person.id, executor);
-  return firstSalaryPastPeriod({ today, joinedOn: person.joinedOn, packages, slipClosed });
+export type PastPeriod = { from: IsoDate; correction: boolean; floor: number | null };
+
+/**
+ * Periode lalu yang boleh diisi gaji pertama atau dibetulkan gajinya (hanya Ubah Gaji langsung oleh Pemilik/GM), atau null.
+ */
+export async function pastPeriodFor(executor: Executor, person: Pick<PayrollPerson, 'id' | 'joinedOn'>, packages: readonly PackageRow[], today: IsoDate): Promise<PastPeriod | null> {
+  const current = periodStartOf(today);
+  const [slipClosed, currentSlipClosed] = [await isPeriodLocked(addPeriods(current, -1), person.id, executor), await isPeriodLocked(current, person.id, executor)];
+  const first = firstSalaryPastPeriod({ today, joinedOn: person.joinedOn, packages, slipClosed });
+  if (first) return { from: first, correction: false, floor: null };
+  const fix = correctablePastPeriod({ today, packages, slipClosed, currentSlipClosed });
+  return fix ? { ...fix, correction: true } : null;
 }
 
 type Checked = { person: PayrollPerson; effectiveFrom: IsoDate; lines: SalaryLine[]; reason: string; before: SalaryLine[] | null };
 
-/** Pemeriksaan bersama ubah langsung dan usulan (spec L4a §3.3). `allowPast`: gaji pertama boleh mulai satu periode lalu. */
+/** Pemeriksaan bersama ubah langsung dan usulan (spec L4a §3.3). `allowPast`: satu periode lalu boleh diisi atau dibetulkan. */
 async function checkChange(executor: Executor, input: SalaryChangeInput, person: PayrollPerson, allowPast = false): Promise<Checked | Fail> {
   const types = await loadTypes(executor);
   const problem = linesProblem(input.lines, new Set(types.filter((t) => t.active).map((t) => t.id)));
@@ -58,7 +66,13 @@ async function checkChange(executor: Executor, input: SalaryChangeInput, person:
   const before = current ? cleanLines(current.lines) : null;
   const today = todayWib();
   const pastPeriod = allowPast ? await pastPeriodFor(executor, person, packages, today) : null;
-  const dateProblem = effectiveDateProblem(effectiveFrom, today, classifyChange(before, lines), pastPeriod);
+  if (stoppedBefore(person, periodStartOf(today)) && effectiveFrom >= periodStartOf(today)) {
+    return fail(400, `${person.name} sudah berhenti sebelum periode itu. Yang bisa diisi hanya periode terakhirnya.`);
+  }
+  const kind = classifyChange(before, lines);
+  const dateProblem = pastPeriod?.correction && effectiveFrom === pastPeriod.from
+    ? pastCorrectionProblem(kind, monthlyTotal(lines), pastPeriod.floor)
+    : effectiveDateProblem(effectiveFrom, today, kind, pastPeriod?.from ?? null);
   if (dateProblem) return fail(400, dateProblem);
   const reason = await checkReason(input.reason);
   if (!reason.ok) return fail(400, reason.error);
@@ -428,23 +442,64 @@ export async function schedulePromotionSalary(tx: Tx, event: { employeeId: numbe
   if (!person) return;
   await lockPerson(tx, person.id);
   const standard = standardOn(await loadStandards(tx), 'EMPLOYEE', event.effectiveOn, person.branchId);
-  const { current } = await packageAt(tx, person.id, event.effectiveOn);
-  if (!standard || !current) {
+  const { packages, current } = await packageAt(tx, person.id, event.effectiveOn);
+  const today = todayWib();
+  const lines = standard && current ? promotionLines(current.lines, standard.lines) : null;
+  const kind = lines ? classifyChange(current!.lines, lines) : null;
+  // Promosi yang berlaku mundur tidak pernah menurunkan gaji yang sudah berjalan.
+  const backdatedCut = event.effectiveOn <= today && kind === 'CUT';
+  if (!lines || backdatedCut) {
     const hr = await activeHrisAccounts(await listEmployeesWithAnyAction(['salary.view']));
-    const why = !standard ? 'Gaji Standar Karyawan belum diisi' : 'orang ini belum punya gaji';
+    const why = !standard ? 'Gaji Standar Karyawan belum diisi' : !current ? 'orang ini belum punya gaji' : 'Gaji Standar Karyawan lebih kecil dari gajinya sekarang';
     await notify(tx, [...hr.values()], {
       kind: 'salary.promotion', title: `${person.name} naik menjadi Karyawan mulai ${longDate(event.effectiveOn)}, tetapi ${why}.`,
       body: 'Gajinya tidak diubah otomatis. Isi lewat Ubah Gaji.', link: `/payroll/${person.id}`, entity: 'employee', entityId: person.id,
     }, event.actorAccountId);
     return;
   }
-  const lines = promotionLines(current.lines, standard.lines);
-  if (classifyChange(current.lines, lines) === 'SAME') return;
+  if (kind === 'SAME') return;
   const id = await writePackage(tx, {
     employeeId: person.id, effectiveFrom: event.effectiveOn, lines, origin: 'STANDARD_PROMOTION',
     reason: 'Promosi Training disetujui: Gaji Standar Karyawan.', actorAccountId: event.actorAccountId,
   });
   await tellEmployee(tx, person.id, `Gaji Anda berubah mulai ${longDate(event.effectiveOn)}.`, id, event.actorAccountId);
+  // Gaji lain yang tertulis sesudah tanggal promosi tetap dipakai mulai tanggalnya: minta diperiksa supaya tidak balik ke gaji lama.
+  const later = packages.filter((p) => !p.cancelled && p.effectiveFrom > event.effectiveOn).sort((a, b) => (a.effectiveFrom < b.effectiveFrom ? -1 : 1))[0];
+  if (later) {
+    const hr = await activeHrisAccounts(await listEmployeesWithAnyAction(['salary.view']));
+    await notify(tx, [...hr.values()], {
+      kind: 'salary.promotion', title: `Periksa gaji ${person.name}: ada gaji lain yang tertulis mulai ${longDate(later.effectiveFrom)}.`,
+      body: `Gaji Standar Karyawan dipakai ${longDate(event.effectiveOn)} sampai sebelum tanggal itu. Ubah lewat Ubah Gaji bila perlu.`, link: `/payroll/${person.id}`, entity: 'employee', entityId: person.id,
+    }, event.actorAccountId);
+  }
+}
+
+/**
+ * Awal periode yang sudah berjalan atau lewat (periode berjalan dan satu periode lalu) yang boleh dipakai sebagai mulai
+ * berlaku Promosi Training orang itu (owner 1 Jan 2027): sudah bekerja di awal periode itu, dan slipnya sejak periode itu
+ * belum ditutup. Hanya orang berslip bulanan.
+ */
+export async function promotionPastStarts(employeeIds: readonly number[], executor: Executor = db): Promise<Map<number, IsoDate[]>> {
+  const today = todayWib();
+  const current = periodStartOf(today);
+  const people = (await loadPayrollPeople(today)).filter((p) => employeeIds.includes(p.id) && p.activeToday);
+  const result = new Map<number, IsoDate[]>();
+  for (const person of people) {
+    const starts: IsoDate[] = [];
+    for (const start of [current, addPeriods(current, -1)]) {
+      if (person.joinedOn > start || (await isPeriodLocked(start, person.id, executor))) break;
+      starts.push(start);
+    }
+    result.set(person.id, starts);
+  }
+  return result;
+}
+
+/** Penjaga tanggal mundur Promosi Training; dirangkai app/ ke `decidePromotion`. */
+export async function promotionStartProblem(tx: Tx, actor: Actor, event: { employeeId: number; effectiveOn: IsoDate }): Promise<string | null> {
+  if (!actor.fullAccess) return 'Hanya Pemilik atau GM yang bisa memilih promosi mulai periode berjalan atau periode lalu.';
+  const starts = (await promotionPastStarts([event.employeeId], tx)).get(event.employeeId) ?? [];
+  return starts.includes(event.effectiveOn) ? null : 'Promosi tidak bisa mulai tanggal itu: slipnya sudah ditutup, atau orangnya belum bekerja di awal periode itu.';
 }
 
 /** Mesin `salary-proposal-expire` (04.40 WIB, spec L4a §6). `close` handler tidak memakai pengumuman. */

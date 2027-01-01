@@ -18,6 +18,7 @@ import { netShortage, splitEvenly, splitLoss } from '../rules/losses';
 import { addPeriods, longDate, monthlyTotal, packageOn, periodStartOf, rupiah, type IsoDate } from '../rules/salary';
 import { amountOf } from '../rules/bonus';
 import { isPeriodLocked } from './slip-state';
+import { lossShareRows } from './loss-waivers';
 import { accountOf, canSeeSalary, loadPackages, loadPayrollPeople, type PayrollPerson } from './data';
 
 type Fail = { ok: false; status: 400 | 403 | 404 | 409; error: string };
@@ -134,7 +135,7 @@ const canWaive = (actor: Actor | null, person: PayrollPerson) => Boolean(actor?.
 
 export async function attendancePayScreen(actor: Actor | null, employeeId: number, periodInput: string | null, now: Date = new Date()) {
   const today = todayWib(now);
-  const person = (await loadPayrollPeople(today)).find((p) => p.id === employeeId);
+  const person = (await loadPayrollPeople(today, { includeStopped: true })).find((p) => p.id === employeeId);
   if (!person || !canSeeSalary(actor, person)) return null;
   const periods = periodChoices(today);
   const period = periods.find((p) => p.start === periodInput) ?? periods[0];
@@ -152,7 +153,7 @@ export async function attendancePayScreen(actor: Actor | null, employeeId: numbe
 
 export type WaiverStatus = 'CUT' | 'WAIVED' | 'EXPLAINED';
 export type WaiverRow = {
-  employeeId: number; name: string; branchName: string; workDate: IsoDate; kind: 'LATE' | 'FINE'; fineKind: FineKind | null;
+  employeeId: number; name: string; branchName: string; workDate: IsoDate; kind: 'LATE' | 'FINE' | 'LOSS'; lossId: number | null; fineKind: FineKind | null;
   what: string; amount: number; fullAmount: number; status: WaiverStatus; note: string | null; waiverId: number | null; canWaive: boolean;
 };
 
@@ -163,7 +164,7 @@ export async function waiversScreen(
   const periods = periodChoices(today);
   const period = periods.find((p) => p.start === input.period) ?? periods[0];
   const org = await getOrgLookup();
-  const visible = (await loadPayrollPeople(today)).filter((p) => canSeeSalary(actor, p) && !p.isOwnerPosition);
+  const visible = (await loadPayrollPeople(today, { includeStopped: true })).filter((p) => canSeeSalary(actor, p) && !p.isOwnerPosition);
   const people = visible.filter((p) => (input.branchId == null || p.branchId === input.branchId) && (input.employeeId == null || p.id === input.employeeId));
   const rows: WaiverRow[] = [];
   const ids = await waiversOf(people.map((p) => p.id), period.start, period.end);
@@ -178,12 +179,22 @@ export async function waiversScreen(
         const fineKind = detail.waive?.fineKind ?? null;
         const waiver = ids.find((w) => w.employeeId === person.id && w.workDate === detail.workDate && w.kind === line.key && (w.fineKind ?? null) === fineKind);
         rows.push({
-          employeeId: person.id, name: person.name, branchName: person.branchName, workDate: detail.workDate, kind: line.key, fineKind,
+          employeeId: person.id, name: person.name, branchName: person.branchName, workDate: detail.workDate, kind: line.key, lossId: null, fineKind,
           what: detail.text, amount: detail.amount, fullAmount: detail.full, status: explained ? 'EXPLAINED' : detail.waived ? 'WAIVED' : 'CUT',
           note: detail.note, waiverId: waiver?.id ?? null, canWaive: canWaive(actor, person) && !explained,
         });
       }
     }
+  }
+  const shown = new Map(people.map((p) => [p.id, p]));
+  for (const share of await lossShareRows(period.start)) {
+    const person = shown.get(share.employeeId);
+    if (!person) continue;
+    rows.push({
+      employeeId: person.id, name: person.name, branchName: person.branchName, workDate: share.foundOn, kind: 'LOSS', lossId: share.lossId, fineKind: null,
+      what: share.what, amount: share.amount, fullAmount: share.fullAmount, status: share.waiverId ? 'WAIVED' : 'CUT', note: share.note, waiverId: share.waiverId,
+      canWaive: canWaive(actor, person),
+    });
   }
   const filtered = rows.filter((row) => input.status == null || row.status === input.status)
     .sort((a, b) => (a.workDate === b.workDate ? a.name.localeCompare(b.name) : a.workDate < b.workDate ? -1 : 1));
@@ -201,7 +212,7 @@ export type WaiveInput = { employeeId: number; kind: unknown; workDate: unknown;
 export async function waiveDeduction(actor: Actor | null, input: WaiveInput, announce: ChangeAnnounce, now: Date = new Date()): Promise<ServiceResult<{ id: number }>> {
   if (!actor) return fail(403, 'Anda tidak berhak meniadakan potongan.');
   const today = todayWib(now);
-  const person = (await loadPayrollPeople(today)).find((p) => p.id === input.employeeId);
+  const person = (await loadPayrollPeople(today, { includeStopped: true })).find((p) => p.id === input.employeeId);
   if (!person || !canSeeSalary(actor, person)) return fail(404, 'Karyawan tidak ditemukan.');
   if (!actor.fullAccess || !can(actor, 'pay_waiver.manage', person.target)) return fail(403, 'Hanya Pemilik atau GM yang bisa meniadakan potongan.');
   if (actor.personId === person.id) return fail(403, 'Potongan Anda sendiri ditiadakan oleh Pemilik lain atau GM.');
@@ -248,7 +259,7 @@ export async function cancelWaiver(actor: Actor | null, id: number, reasonInput:
   if (!reason.ok) return fail(400, reason.error);
   const [row] = await db.select().from(payWaivers).where(eq(payWaivers.id, id));
   if (!row || row.cancelledAt) return fail(404, 'Peniadaan tidak ditemukan atau sudah dibatalkan.');
-  const person = (await loadPayrollPeople(todayWib(now))).find((p) => p.id === row.employeeId);
+  const person = (await loadPayrollPeople(todayWib(now), { includeStopped: true })).find((p) => p.id === row.employeeId);
   if (!person || !can(actor, 'pay_waiver.manage', person.target)) return fail(403, 'Anda tidak berhak membatalkan peniadaan ini.');
   if (actor.personId === person.id) return fail(403, 'Peniadaan atas potongan Anda sendiri dibatalkan oleh Pemilik lain atau GM.');
   if (await isPeriodLocked(periodStartOf(row.workDate), row.employeeId)) return fail(409, 'Sudah masuk slip yang ditutup. Koreksinya lewat slip berikutnya.');
@@ -402,7 +413,7 @@ export async function deductionRulesScreen(actor: Actor | null, now: Date = new 
     ] });
     cards.push({
       key: 'loss', title: 'Kehilangan barang',
-      text: 'Kehilangan hasil opname cabang dibagi: sebagian ditanggung kantor (persen kantor cabang), sisanya ke orang yang ditempatkan di cabang itu dengan jabatan yang ikut menanggung, sebanding bobot jabatan dan hari ditempatkan dalam periode.',
+      text: 'Kehilangan hasil opname cabang dibagi: sebagian ditanggung kantor (persen kantor cabang), sisanya ke orang yang ditempatkan di cabang itu dengan jabatan yang ikut menanggung, sebanding bobot jabatan dan hari ditempatkan dalam periode. Karyawan Training tidak ikut menanggung.',
       example: `Kehilangan Rp1.000.000, kantor 40%, empat orang (bobot 2, 1, 1, 1) penuh: bobot 2 = ${rupiah(loss.shares[0].amount)}, bobot 1 = ${rupiah(loss.shares[1].amount)}, kantor ${rupiah(loss.office.total)}. Masuk di tengah periode: bagian sebanding hari Anda, sisanya ditanggung kantor.`,
       next: null,
     });

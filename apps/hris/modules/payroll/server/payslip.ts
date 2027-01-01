@@ -173,7 +173,7 @@ export async function computeSlip(person: PayrollPerson, periodStart: IsoDate, n
     for (const loss of losses) {
       const q = periodStartOf(loss.foundOn);
       if (!periods.includes(q)) continue;
-      const share = (await lossSplitOf(loss.branchId, loss.foundOn, loss.amount))?.shares.find((s) => s.employeeId === person.id);
+      const share = (await lossSplitOf(loss.branchId, loss.foundOn, loss.amount, loss.id))?.shares.find((s) => s.employeeId === person.id);
       if (share?.amount) {
         candidates.push({
           group: 'b', sourceKey: `loss:${loss.id}`, lineKind: 'LOSS', label: `Kehilangan barang ${longDate(loss.foundOn)}`, date: loss.foundOn, amount: share.amount,

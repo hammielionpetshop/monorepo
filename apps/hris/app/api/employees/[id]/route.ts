@@ -8,7 +8,7 @@ import {
   CHANGE_KINDS, WORK_STATUSES, cancelPlacement, deactivateEmployee, decidePromotion, loadTarget, reactivateEmployee,
   recordPlacement, setFieldPermit, updatePerson,
 } from '@/modules/employees';
-import { hasMoneyMatters, schedulePromotionSalary } from '@/modules/payroll';
+import { hasMoneyMatters, promotionStartProblem, schedulePromotionSalary } from '@/modules/payroll';
 
 export const dynamic = 'force-dynamic';
 
@@ -30,7 +30,7 @@ const bodySchema = z.discriminatedUnion('kind', [
 
 // Promosi punya dua bentuk isian dengan `kind` yang sama, jadi diperiksa terpisah.
 const promotionSchema = z.discriminatedUnion('decision', [
-  z.object({ kind: z.literal('promotion'), decision: z.literal('APPROVE') }),
+  z.object({ kind: z.literal('promotion'), decision: z.literal('APPROVE'), effectiveOn: z.string().max(10).optional() }),
   z.object({ kind: z.literal('promotion'), decision: z.literal('DEFER'), reviewAgainOn: z.string().max(10), reason }),
 ]);
 
@@ -71,7 +71,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       case 'deactivate': return deactivateEmployee(actor, id, body, hasMoneyMatters);
       case 'reactivate': return reactivateEmployee(actor, id, body, hasMoneyMatters);
       case 'permit': return setFieldPermit(actor, id, { kind: body.permit, granted: body.granted, reason: body.reason });
-      case 'promotion': return decidePromotion(actor, id, body, schedulePromotionSalary);
+      case 'promotion': return decidePromotion(actor, id, body, schedulePromotionSalary, promotionStartProblem);
     }
   };
   const result = await run();

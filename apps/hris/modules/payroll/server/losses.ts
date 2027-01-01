@@ -1,5 +1,5 @@
-import { and, desc, eq, gte, lte } from 'drizzle-orm';
-import { inventoryLosses } from '@petshop/hris-db/schema/payroll';
+import { and, desc, eq, gte, isNull, lte } from 'drizzle-orm';
+import { inventoryLossWaivers, inventoryLosses } from '@petshop/hris-db/schema/payroll';
 import { db } from '@/lib/db';
 import { getOrgLookup, hasAction, recordAudit, type Actor, type ChangeAnnounce, type ServiceResult, type Tx } from '@/modules/access';
 import { activeHrisAccounts } from '@/modules/accounts';
@@ -8,10 +8,10 @@ import { filesUploadedBy } from '@/modules/files';
 import { notify } from '@/modules/notifications';
 import type { RequestHandler } from '@/modules/requests';
 import { checkReason, loadRows, resolveSetting, setSetting, settingOn, upcomingRows, type AnnounceChoice } from '@/modules/settings';
-import { splitLoss, type LossSplit } from '../rules/losses';
+import { applyLossWaivers, splitLoss, type LossSplit } from '../rules/losses';
 import { addPeriods, longDate, periodStartOf, rupiah, type IsoDate } from '../rules/salary';
 import { periodChoices } from './attendance-pay';
-import { slippedSourceKeys } from './slip-state';
+import { isPeriodLocked, slippedSourceKeys } from './slip-state';
 import { accountNames } from './data';
 import { soSettingsOf } from './so-variance';
 import { lossHolders, periodOf } from './deduction-data';
@@ -29,13 +29,22 @@ export async function officePercentOn(branchId: number, date: IsoDate): Promise<
   return row ? Number(row.value) : null;
 }
 
-/** Pembagian satu kehilangan (dihitung saat dibaca, GAJ-77). Null bila persen kantor belum diisi. */
-export async function lossSplitOf(branchId: number, foundOn: IsoDate, amount: number): Promise<(LossSplit & { officePercent: number; periodDays: number }) | null> {
+/** Peniadaan yang berlaku untuk satu kehilangan. */
+export async function activeLossWaivers(lossId: number) {
+  return db.select().from(inventoryLossWaivers).where(and(eq(inventoryLossWaivers.lossId, lossId), isNull(inventoryLossWaivers.cancelledAt)));
+}
+
+/**
+ * Pembagian satu kehilangan (dihitung saat dibaca, GAJ-77). Null bila persen kantor belum diisi. Dengan `lossId`: bagian yang
+ * ditiadakan Pemilik/GM menjadi Rp0 dan ditanggung kantor.
+ */
+export async function lossSplitOf(branchId: number, foundOn: IsoDate, amount: number, lossId: number | null = null): Promise<(LossSplit & { officePercent: number; periodDays: number }) | null> {
   const period = periodOf(foundOn);
   const officePercent = await officePercentOn(branchId, period.start);
   if (officePercent == null) return null;
   const holders = await lossHolders(branchId, period.start);
-  return { ...splitLoss({ amount, officePercent, periodDays: period.days, holders }), officePercent, periodDays: period.days };
+  const split = { ...splitLoss({ amount, officePercent, periodDays: period.days, holders }), officePercent, periodDays: period.days };
+  return lossId == null ? split : applyLossWaivers(split, new Set((await activeLossWaivers(lossId)).map((w) => w.employeeId)));
 }
 
 type LossInput = { branchId: unknown; foundOn: unknown; amount: unknown; description: unknown; attachmentId: unknown };
@@ -60,8 +69,8 @@ async function checkLoss(executor: Tx, actor: Actor, input: LossInput, today: Is
   return { branchId: branch.id, branchName: branch.name, foundOn, amount, description, attachmentId };
 }
 
-async function tellHolders(tx: Tx, row: { id: number; branchId: number; foundOn: IsoDate; amount: number }, branchName: string, actorAccountId: number) {
-  const split = await lossSplitOf(row.branchId, row.foundOn, row.amount);
+async function tellHolders(tx: Tx, row: { id: number; branchId: number; foundOn: IsoDate; amount: number }, branchName: string, actorAccountId: number, corrected = false) {
+  const split = await lossSplitOf(row.branchId, row.foundOn, row.amount, row.id);
   if (!split) return;
   const accounts = await activeHrisAccounts(split.shares.map((s) => s.employeeId));
   for (const share of split.shares) {
@@ -69,8 +78,10 @@ async function tellHolders(tx: Tx, row: { id: number; branchId: number; foundOn:
     if (!account || share.amount <= 0) continue;
     await notify(tx, [account], {
       kind: 'inventory_loss.active',
-      title: `Ada kehilangan barang ${rupiah(row.amount)} di ${branchName} (opname ${longDate(row.foundOn)}).`,
-      body: `Bagian Anda ${rupiah(share.amount)}, dipotong di slip periode ${longDate(periodStartOf(row.foundOn))}.`,
+      title: corrected
+        ? `Pembagian kehilangan barang ${branchName} (opname ${longDate(row.foundOn)}) dibetulkan.`
+        : `Ada kehilangan barang ${rupiah(row.amount)} di ${branchName} (opname ${longDate(row.foundOn)}).`,
+      body: `Bagian Anda ${corrected ? 'sekarang ' : ''}${rupiah(share.amount)}, dipotong di slip periode ${longDate(periodStartOf(row.foundOn))}.`,
       link: '/guides/deduction-rules', entity: 'inventory_loss', entityId: row.id,
     }, actorAccountId);
   }
@@ -228,7 +239,7 @@ export async function lossDetailScreen(actor: Actor | null, id: number) {
   const row = await loadLoss(db, { id });
   if (!row) return null;
   const names = await accountNames();
-  const split = await lossSplitOf(row.branchId, row.foundOn, row.amount);
+  const split = await lossSplitOf(row.branchId, row.foundOn, row.amount, row.id);
   return {
     loss: {
       id: row.id, branchName: await branchNameOf(row.branchId), foundOn: row.foundOn, amount: row.amount, description: row.description,
@@ -269,18 +280,20 @@ export async function lossSettingsScreen(actor: Actor | null, now: Date = new Da
   const today = todayWib(now);
   const period = periodOf(today);
   const next = addPeriods(period.start, 1);
+  const previous = addPeriods(period.start, -1);
+  const [currentLocked, pastLocked] = await Promise.all([isPeriodLocked(period.start), isPeriodLocked(previous)]);
   const org = await getOrgLookup();
   const rows = (await loadRows(db, ['payroll.loss_office_percent'])).filter((r) => r.targetKind === 'BRANCH');
   const branches = [];
   for (const branch of org.branches.filter((b) => b.active)) {
     const own = rows.filter((r) => r.targetId === branch.id);
     const current = resolveSetting(own, today, { branchId: branch.id });
+    const past = resolveSetting(own, previous, { branchId: branch.id });
     const holders = await lossHolders(branch.id, period.start);
     const example = current ? splitLoss({ amount: SAMPLE_LOSS, officePercent: Number(current.value), periodDays: period.days, holders }) : null;
     branches.push({
-      id: branch.id, name: branch.name, current: current ? Number(current.value) : null,
+      id: branch.id, name: branch.name, current: current ? Number(current.value) : null, past: past ? Number(past.value) : null,
       latestId: own.reduce<number | null>((max, r) => (max === null || r.id > max ? r.id : max), null),
-      firstFill: !own.some((r) => r.status === 'ACTIVE'),
       scheduled: upcomingRows(own, today, 'BRANCH', branch.id).map((r) => ({ id: r.id, value: Number(r.value), effectiveFrom: r.effectiveFrom })),
       example: example ? { shares: example.shares.map((s) => ({ name: s.name, weight: s.weight, days: s.days, amount: s.amount })), office: example.office } : null,
     });
@@ -294,18 +307,56 @@ export async function lossSettingsScreen(actor: Actor | null, now: Date = new Da
     positions.push({ id: position.id, name: position.name, sharing: !position.fullAccess && sharing === 'YES', weight: Number(weight), owner: position.fullAccess });
   }
   return {
-    today, period, nextStart: next, firstFillStart: period.start, sample: SAMPLE_LOSS, branches, positions,
+    today, period, nextStart: next, pastStart: previous, currentLocked, pastLocked, sample: SAMPLE_LOSS, branches, positions,
     so: await soSettingsOf(today),
     canEdit: hasAction(actor, 'settings.manage'),
   };
 }
 
 export async function saveOfficePercent(
-  actor: Actor | null, input: { branchId: number; value: unknown; effectiveFrom: unknown; reason: unknown; expectedLatestId: number | null; firstFill: boolean }, announce: ChangeAnnounce,
+  actor: Actor | null, input: { branchId: number; value: unknown; effectiveFrom: unknown; reason: unknown; expectedLatestId: number | null }, announce: ChangeAnnounce,
   announcement?: AnnounceChoice,
 ) {
-  return setSetting(actor, {
-    key: 'payroll.loss_office_percent', targetKind: 'BRANCH', targetId: input.branchId, value: Number(input.value),
-    effectiveFrom: String(input.effectiveFrom ?? ''), reason: String(input.reason ?? ''), expectedLatestId: input.expectedLatestId, firstFill: input.firstFill,
+  const effectiveFrom = String(input.effectiveFrom ?? '');
+  const today = todayWib();
+  const currentStart = periodStartOf(today);
+  const value = Number(input.value);
+  let affected: IsoDate[] = [];
+  const result = await setSetting(actor, {
+    key: 'payroll.loss_office_percent', targetKind: 'BRANCH', targetId: input.branchId, value,
+    effectiveFrom, reason: String(input.reason ?? ''), expectedLatestId: input.expectedLatestId,
+    // Periode berjalan dan satu periode lalu (owner 1 Jan 2027). Angka ini berlaku sampai ada angka cabang berikutnya, jadi
+    // semua periode yang ikut berubah diperiksa. Slip tertutup menilai ulang kehilangan periodenya: persen yang berubah
+    // sesudah slip ditutup akan menjadi potongan susulan, karena itu hanya isi pertama 100% yang masih boleh.
+    backdateGuard: async (tx, rows) => {
+      if (!actor?.fullAccess) return 'Hanya Pemilik atau GM yang mengisi persen kantor untuk periode berjalan atau periode lalu.';
+      const active = rows.filter((r) => r.status === 'ACTIVE');
+      const filled = active.some((r) => r.effectiveFrom <= effectiveFrom);
+      affected = [];
+      for (let start = effectiveFrom; start <= currentStart; start = addPeriods(start, 1)) {
+        if (start !== effectiveFrom && active.some((r) => r.effectiveFrom === start)) break;
+        affected.push(start);
+      }
+      for (const start of affected) {
+        if (!(await isPeriodLocked(start, null, tx))) continue;
+        if (filled) return `Sudah ada slip periode ${longDate(start)} yang ditutup, jadi persen kantornya tidak bisa diubah lagi.`;
+        if (value !== 100) return `Sudah ada slip periode ${longDate(start)} yang ditutup. Yang bisa diisi hanya 100% (ditanggung kantor), supaya tidak ada potongan susulan.`;
+      }
+      return null;
+    },
   }, announce, announcement);
+  if (result.ok) await retellHolders(actor!.accountId, input.branchId, affected);
+  return result;
+}
+
+/** Persen kantor dibetulkan sesudah kehilangannya tercatat: yang menanggung diberi tahu bagiannya yang baru. */
+async function retellHolders(actorAccountId: number, branchId: number, periods: readonly IsoDate[]) {
+  if (!periods.length) return;
+  const rows = await db.select().from(inventoryLosses).where(and(
+    eq(inventoryLosses.branchId, branchId), eq(inventoryLosses.status, 'ACTIVE'),
+    gte(inventoryLosses.foundOn, periods[0]), lte(inventoryLosses.foundOn, periodOf(periods[periods.length - 1]).end),
+  ));
+  if (!rows.length) return;
+  const branchName = await branchNameOf(branchId);
+  await db.transaction(async (tx) => { for (const row of rows) await tellHolders(tx, row, branchName, actorAccountId, true); });
 }

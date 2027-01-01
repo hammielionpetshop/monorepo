@@ -1,10 +1,10 @@
 import { eq, sql } from 'drizzle-orm';
 import { settingValues } from '@petshop/hris-db/schema/settings';
 import { db } from '@/lib/db';
-import { can, getOrgLookup, recordAudit, type Actor, type ChangeAnnounce, type ServiceResult } from '@/modules/access';
+import { can, getOrgLookup, recordAudit, type Actor, type ChangeAnnounce, type ServiceResult, type Tx } from '@/modules/access';
 import { SETTINGS, SETTING_NO_REASON, isSettingKey, type SettingDefinition, type SettingKey, type TargetKind } from '../rules/registry';
 import {
-  effectiveDateProblem, formatSettingValue, resolveSetting, sameValue, todayWib, valueProblem, type IsoDate,
+  effectiveDateProblem, formatSettingValue, resolveSetting, sameValue, todayWib, valueProblem, type IsoDate, type SettingRow,
 } from '../rules/resolve';
 import { loadRows, settingOn } from './read';
 import {
@@ -66,22 +66,24 @@ export type SetSettingInput = {
   value: unknown;
   effectiveFrom: string;
   reason: string;
-  /** Id baris terakhir sasaran ini yang dilihat layar; null bila belum ada baris. */
   /**
-   * Isi pertama sasaran cabang yang belum pernah punya nilai sendiri (spec L4c §3.1): boleh berlaku mulai tanggal 26
-   * periode berjalan, karena tidak ada nilai lama yang tertimpa. Hanya untuk kunci di FIRST_FILL_KEYS.
+   * Penjaga isi/pembetulan mundur (owner 1 Jan 2027), diberikan modul pemilik angkanya: nilai cabang untuk kunci di
+   * BACKDATE_KEYS boleh mulai awal periode berjalan atau satu periode lalu bila penjaga ini tidak menolak. Tanpa penjaga,
+   * tanggal mundur selalu ditolak. `rows` = nilai cabang itu; nilai di tanggal yang sama ditandai batal lalu diganti.
    */
-  firstFill?: boolean;
+  backdateGuard?: (tx: Tx, rows: readonly SettingRow[]) => Promise<string | null>;
+  /** Id baris terakhir sasaran ini yang dilihat layar; null bila belum ada baris. */
   expectedLatestId: number | null;
 };
 
-/** Kunci yang boleh diisi pertama kali mulai awal periode berjalan (spec L4c §3.1). */
-export const FIRST_FILL_KEYS: readonly SettingKey[] = ['payroll.loss_office_percent'];
+/** Kunci cabang yang boleh diisi atau dibetulkan untuk periode berjalan dan satu periode lalu. */
+export const BACKDATE_KEYS: readonly SettingKey[] = ['payroll.loss_office_percent'];
 
-function currentPeriodStart(today: IsoDate): IsoDate {
+/** Awal periode lalu dan periode berjalan. */
+function backdateStarts(today: IsoDate): IsoDate[] {
   const [y, m, d] = today.split('-').map(Number);
-  const start = d >= 26 ? new Date(Date.UTC(y, m - 1, 26)) : new Date(Date.UTC(y, m - 2, 26));
-  return start.toISOString().slice(0, 10);
+  const month = d >= 26 ? m - 1 : m - 2;
+  return [month - 1, month].map((value) => new Date(Date.UTC(y, value, 26)).toISOString().slice(0, 10));
 }
 
 /**
@@ -115,11 +117,8 @@ export async function setSetting(
     return fail(400, 'Cabang tidak ditemukan atau nonaktif.');
   }
   const today = todayWib();
-  const firstFill = input.firstFill === true;
-  if (firstFill && (!FIRST_FILL_KEYS.includes(key) || input.targetKind !== 'BRANCH' || input.effectiveFrom !== currentPeriodStart(today))) {
-    return fail(400, 'Isi pertama hanya untuk persen kantor cabang, berlaku mulai awal periode berjalan.');
-  }
-  const dateProblem = firstFill ? null : effectiveDateProblem(definition, input.effectiveFrom, today);
+  const backdated = input.backdateGuard != null && BACKDATE_KEYS.includes(key) && input.targetKind === 'BRANCH' && backdateStarts(today).includes(input.effectiveFrom);
+  const dateProblem = backdated ? null : effectiveDateProblem(definition, input.effectiveFrom, today);
   if (dateProblem) return fail(400, dateProblem);
   const effectiveFrom: IsoDate = input.effectiveFrom;
   const reason = { reason: optionalReason(input.reason) };
@@ -131,10 +130,13 @@ export async function setSetting(
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`setting:${key}:${input.targetKind}:${targetId ?? 0}`}))`);
       const rows = await loadRows(tx, [key]);
       const own = rows.filter((r) => r.targetKind === input.targetKind && r.targetId === targetId);
-      if (firstFill && own.some((r) => r.status === 'ACTIVE')) return fail(409, 'Cabang ini sudah punya nilai; perubahan berlaku mulai tanggal 26 berikutnya.');
       const latestId = own.reduce<number | null>((max, r) => (max === null || r.id > max ? r.id : max), null);
       if (latestId !== input.expectedLatestId) return fail(409, 'Pengaturan ini baru diubah orang lain. Muat ulang halaman lalu ulangi.');
-      if (own.some((r) => r.status === 'ACTIVE' && r.effectiveFrom === effectiveFrom)) {
+      const sameDate = own.find((r) => r.status === 'ACTIVE' && r.effectiveFrom === effectiveFrom);
+      if (backdated) {
+        const refused = await input.backdateGuard!(tx, own);
+        if (refused) return fail(409, refused);
+      } else if (sameDate) {
         return fail(409, 'Sudah ada nilai yang berlaku di tanggal itu. Batalkan dulu nilai itu (bila belum berlaku) atau pilih tanggal lain.');
       }
       const target = input.targetKind === 'POSITION' ? { positionId: targetId } : input.targetKind === 'BRANCH' ? { branchId: targetId } : {};
@@ -142,6 +144,12 @@ export async function setSetting(
       if (current && sameValue(current.value, input.value)) return fail(400, 'Nilainya sama dengan yang berlaku pada tanggal itu; tidak ada yang berubah.');
 
       const now = new Date();
+      if (backdated && sameDate) {
+        await tx.update(settingValues).set({
+          status: 'CANCELLED', cancelledByAccountId: actor.accountId, cancelledAt: now, cancelReason: `Dibetulkan: ${reason.reason}`.slice(0, 500),
+        }).where(eq(settingValues.id, sameDate.id));
+        await endLinkedAnnouncements(tx, actor.accountId, { settingValueIds: [sameDate.id] }, `Nilai pengaturan dibetulkan: ${reason.reason}`);
+      }
       const [row] = await tx.insert(settingValues).values({
         key, targetKind: input.targetKind, targetId, value: input.value, effectiveFrom, status: 'ACTIVE',
         reason: reason.reason, createdByAccountId: actor.accountId, approvedByAccountId: actor.accountId, approvedAt: now,
@@ -149,7 +157,7 @@ export async function setSetting(
       await recordAudit(tx, {
         actorAccountId: actor.accountId, entity: 'setting', entityId: row.id, action: 'setting.set',
         before: current ? { value: current.value, effectiveFrom: current.effectiveFrom, targetKind: current.targetKind, targetId: current.targetId } : null,
-        after: { key, targetKind: input.targetKind, targetId, value: input.value, effectiveFrom, ...(choice?.skipReason ? { noAnnounceReason: choice.skipReason } : {}) },
+        after: { key, targetKind: input.targetKind, targetId, value: input.value, effectiveFrom, ...(backdated && sameDate ? { replaced: sameDate.id } : {}), ...(choice?.skipReason ? { noAnnounceReason: choice.skipReason } : {}) },
         reason: reason.reason,
       });
       if (announcement && 'announce' in announcement && definition.mustAnnounce) {
