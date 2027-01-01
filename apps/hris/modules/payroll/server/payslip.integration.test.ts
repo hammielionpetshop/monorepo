@@ -138,6 +138,12 @@ describe.skipIf(!ADMIN_URL)('L4e-1: Periode Slip dan Tutup Slip', () => {
     const estimate = await slip.computeSlip(await personOf(ids.ani), P);
     expect(estimate!.computation.lines.some((l) => l.details.fund === 'DISCIPLINE_FUND' && l.amount === 40_000)).toBe(true);
     const id = await slipIdOf(ids.ani);
+    // Perkiraan bisa dipratinjau dan diunduh kantor, dengan rincian tiap bonus; slip tanpa gaji atau di luar hak tetap ditolak.
+    const preview = await slip.printScreen(await actorOf(ids.hr), { slipId: id, periodStart: null });
+    expect(preview!.slips[0]).toMatchObject({ status: 'ESTIMATE', totals: { net: estimate!.computation.net } });
+    expect(preview!.slips[0].income.find((l) => l.amount === 40_000)!.details.days).toEqual([expect.objectContaining({ workDate: '2026-11-05', amount: 40_000, text: REASON })]);
+    expect(await slip.printScreen(await actorOf(ids.hr), { slipId: await slipIdOf(ids.cici), periodStart: null })).toBeNull();
+    expect(await slip.printScreen(await actorOf(ids.hr), { slipId: await slipIdOf(ids.owner2), periodStart: null })).toBeNull();
     const [done] = await close(ids.hr, [id]);
     expect(done).toMatchObject({ result: 'CLOSED' });
     const [row] = await sql`select * from hris.payslips where id = ${id}`;
@@ -151,7 +157,11 @@ describe.skipIf(!ADMIN_URL)('L4e-1: Periode Slip dan Tutup Slip', () => {
     const [again] = await close(ids.owner, [id]);
     expect(again).toMatchObject({ result: 'FAILED' });
     expect(again.text).toContain('Sudah ditutup oleh');
-    expect(await sql`select action from hris.payslip_steps where payslip_id = ${id}`).toHaveLength(1);
+    expect(await sql`select action from hris.payslip_steps where payslip_id = ${id} and action <> 'PRINT'`).toHaveLength(1);
+    // Slip tertutup: rincian bonus dibaca dari Buku Bonus; baris tersimpan tidak berubah.
+    const printed = await slip.printScreen(owner, { slipId: id, periodStart: null });
+    expect(printed!.slips[0].income.find((l) => l.amount === 40_000)!.details.days).toHaveLength(1);
+    expect((await sql`select details from hris.payslip_lines where payslip_id = ${id} and amount = 40000`)[0].details.days).toBeUndefined();
   });
 
   it('dua orang menutup bersamaan: satu berhasil, yang lain "Sudah ditutup"; nomor urut berikutnya', async () => {

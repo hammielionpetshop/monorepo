@@ -2,13 +2,15 @@ import type { SlipView } from '../server/payslip';
 import { WEEKLY_AFTER_PAID_KIND, type SlipLine } from '../rules/payslip';
 import { longDate, rupiah } from '../rules/salary';
 
-/** Rincian satu baris (PRI-21): rincian per hari, kalimat, periode asal. Layar kantor saja; cetakan tidak membukanya. */
-function LineDetails({ line, self = false }: { line: SlipLine; self?: boolean }) {
+/**
+ * Rincian satu baris (PRI-21): rincian per hari, kalimat, periode asal. Di layar bisa dibuka-tutup; di cetakan/PDF selalu
+ * terbuka (owner 1 Jan 2027) supaya karyawan tahu asal tiap pendapatan dan potongan.
+ */
+function LineDetails({ line, self = false, printing = false }: { line: SlipLine; self?: boolean; printing?: boolean }) {
   const d = line.details;
   if (!d.days?.length && !d.items?.length && !d.text && !line.originPeriod) return null;
-  return (
-    <details className="mt-1 text-xs text-ink-muted print:hidden">
-      <summary className="cursor-pointer">Rincian</summary>
+  const body = (
+    <>
       {line.originPeriod && <p>Periode asal {longDate(line.originPeriod)}.</p>}
       {d.text && <p>{d.text}</p>}
       {d.days?.length ? (
@@ -27,7 +29,14 @@ function LineDetails({ line, self = false }: { line: SlipLine; self?: boolean })
           ))}
         </ul>
       ) : null}
-      {d.link && !self && <a className="underline" href={d.link}>Buka catatan asal</a>}
+      {d.link && !self && !printing && <a className="underline" href={d.link}>Buka catatan asal</a>}
+    </>
+  );
+  if (printing) return <div className="mt-0.5 pl-3 text-xs text-ink-muted">{body}</div>;
+  return (
+    <details className="mt-1 text-xs text-ink-muted print:hidden">
+      <summary className="cursor-pointer">Rincian</summary>
+      {body}
     </details>
   );
 }
@@ -63,7 +72,7 @@ export function SlipDocument({ slip, printing = false, self = false, upToText = 
           <tbody>
             {slip.income.map((l) => (
               <tr key={l.sourceKey} className="align-top">
-                <td className="py-0.5">{l.label}{originText(l)}<LineDetails line={l} self={self} /></td>
+                <td className="py-0.5">{l.label}{originText(l)}<LineDetails line={l} self={self} printing={printing} /></td>
                 <td className="py-0.5 text-right tabular-nums">{rupiah(l.amount)}</td>
               </tr>
             ))}
@@ -79,7 +88,7 @@ export function SlipDocument({ slip, printing = false, self = false, upToText = 
           <thead><tr className="text-left text-xs text-ink-muted"><th>Potongan</th><th className="text-right">Nominal</th><th className="text-right">Terpotong</th><th className="text-right">Sisa dibawa</th></tr></thead>
           <tbody>
             {slip.deductions.map((g) => (
-              <GroupRows key={g.group} group={g} self={self} />
+              <GroupRows key={g.group} group={g} self={self} printing={printing} />
             ))}
             <tr className="border-t border-line font-medium"><td>Jumlah terpotong</td><td /><td className="text-right tabular-nums">{rupiah(slip.totals.taken)}</td><td className="text-right tabular-nums">{slip.totals.carried ? rupiah(slip.totals.carried) : '—'}</td></tr>
           </tbody>
@@ -90,7 +99,7 @@ export function SlipDocument({ slip, printing = false, self = false, upToText = 
         <span>Gaji bersih</span><span className="tabular-nums">{rupiah(slip.totals.net + slip.totals.weekly)}</span>
       </section>
 
-      {(slip.weekly.length > 0 || slip.notes.length > 0) && <WeeklySection slip={slip} estimate={estimate} self={self} />}
+      {(slip.weekly.length > 0 || slip.notes.length > 0) && <WeeklySection slip={slip} estimate={estimate} self={self} printing={printing} />}
 
       <section className="space-y-1 text-xs text-ink-muted">
         {slip.totals.carried > 0 && <p>Sisa potongan {rupiah(slip.totals.carried)} dibawa ke slip berikutnya.</p>}
@@ -101,13 +110,13 @@ export function SlipDocument({ slip, printing = false, self = false, upToText = 
   );
 }
 
-function GroupRows({ group, self }: { group: SlipView['deductions'][number]; self: boolean }) {
+function GroupRows({ group, self, printing }: { group: SlipView['deductions'][number]; self: boolean; printing: boolean }) {
   return (
     <>
       <tr><td colSpan={4} className="pt-2 text-xs font-medium">({group.group}) {group.label}</td></tr>
       {group.lines.map((l) => (
         <tr key={l.sourceKey} className="align-top">
-          <td className="py-0.5 pl-3">{l.label}{originText(l)}<LineDetails line={l} self={self} /></td>
+          <td className="py-0.5 pl-3">{l.label}{originText(l)}<LineDetails line={l} self={self} printing={printing} /></td>
           <td className="py-0.5 text-right tabular-nums">{rupiah(l.amount)}</td>
           <td className="py-0.5 text-right tabular-nums">{rupiah(l.taken)}</td>
           <td className="py-0.5 text-right tabular-nums">{l.remaining ? rupiah(l.remaining) : '—'}</td>
@@ -168,7 +177,7 @@ function MoneySummary({ slip, estimate, upToText = null }: { slip: SlipView; est
 }
 
 /** Uang mingguan yang sudah diterima + hari kerja yang uangnya ada di gaji bulanan (gaji 2 jenis). */
-function WeeklySection({ slip, estimate, self }: { slip: SlipView; estimate: boolean; self: boolean }) {
+function WeeklySection({ slip, estimate, self, printing }: { slip: SlipView; estimate: boolean; self: boolean; printing: boolean }) {
   const when = slip.payDateText ? `tanggal ${slip.payDateText}` : 'tanggal gajian';
   return (
     <section className="border-l-4 border-brand-500 bg-brand-50 px-3 py-2">
@@ -177,7 +186,7 @@ function WeeklySection({ slip, estimate, self }: { slip: SlipView; estimate: boo
         <tbody>
           {slip.weekly.map((l) => (
             <tr key={l.sourceKey} className="align-top">
-              <td className="py-0.5">{l.label}, diterima {l.details.date ? longDate(l.details.date) : '-'}<LineDetails line={l} self={self} /></td>
+              <td className="py-0.5">{l.label}, diterima {l.details.date ? longDate(l.details.date) : '-'}<LineDetails line={l} self={self} printing={printing} /></td>
               <td className="py-0.5 text-right tabular-nums">{rupiah(l.taken)}</td>
             </tr>
           ))}

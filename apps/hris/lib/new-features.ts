@@ -371,6 +371,7 @@ export const NEW_FEATURES: Record<string, string> = {
   'fitur/bongkaran-cek-po': '2026-12-29', // Laporan Bongkaran Baru langkah 1: peringatan PO supplier yang masih menunggu barang
   'fitur/bongkaran-foto-galeri': '2026-12-29', // Laporan Bongkaran Baru langkah 4: foto dari kamera atau galeri
   'fitur/gaji-periode-lalu': '2026-12-30', // Ubah Gaji: gaji pertama boleh mulai satu periode lalu yang slipnya belum ditutup
+  'fitur/slip-pdf': '2027-01-01', // Slip: pratinjau dan unduh PDF dengan semua rincian terbuka, termasuk slip perkiraan
   'fitur/tujuan-berikutnya': '2026-12-10', // Logistik Tahap B: Menuju ke sini (tujuan berikutnya) di Trip Saya, terlihat kantor
 };
 

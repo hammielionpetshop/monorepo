@@ -30,7 +30,7 @@ export function MySlipScreen({ data }: { data: Data }) {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
         <Link className={buttonClass({ variant: 'ghost' })} href={back}>Kembali ke Pendapatan Saya</Link>
-        {data.canDownload && <Link className={buttonClass({ variant: 'secondary' })} href={`/earnings/payslips/${data.view.slipId}/print`} target="_blank">Unduh PDF</Link>}
+        {data.canDownload && <Link className={buttonClass({ variant: 'secondary' })} href={`/earnings/payslips/${data.view.slipId}/print`} target="_blank">Pratinjau &amp; unduh PDF</Link>}
       </div>
       {estimate && <PayIssuesBox issues={data.issues} consequence={data.consequence} />}
       <Card className="space-y-1 text-sm">
