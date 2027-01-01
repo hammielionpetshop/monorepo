@@ -11,11 +11,11 @@ import { slipHoldFacts } from '@/modules/attendance';
 import { placementOn, todayWib } from '@/modules/employees';
 import { notify } from '@/modules/notifications';
 import { settingOn } from '@/modules/settings';
-import { LINE_LABELS } from '../rules/attendance-pay';
+import { LINE_LABELS, dayOffGrantOn } from '../rules/attendance-pay';
 import { entryKindLabel } from '../rules/bonus';
 import { GROUP_LABELS, type DeductionGroup } from '../rules/deductions';
 import {
-  PAYSLIP_FROM, SLIP_STATUS_LABELS, WEEKLY_EXCESS_KIND, applyResignFine, isWeeklyPaidLine, attendanceInputs, buildSlip, closeOpensAt, closeWindowOpen, correctionInputs, fundMovements, holdsFrom,
+  PAYSLIP_FROM, SLIP_STATUS_LABELS, WEEKLY_EXCESS_KIND, applyResignFine, isWeeklyPaidLine, attendanceInputs, buildSlip, closeOpensAt, closeWindowOpen, correctionInputs, dayOffGrantNote, fundMovements, holdsFrom,
   lastSlipLeftovers, objectionUntil, reasonProblem, slipNumber,
   type DeductionInput, type IncomeInput, type SlipComputation, type SlipHold, type SlipLine, type SlipLineDetails, type SlipStatus,
 } from '../rules/payslip';
@@ -270,6 +270,8 @@ export async function computeSlip(person: PayrollPerson, periodStart: IsoDate, n
   const computation = withoutNotice ? applyResignFine(built, end) : built;
   // Catatan hari hadir yang tidak dibayar mingguan (uangnya ada di gaji bulanan ini); hanya keterangan, angka tidak berubah.
   if (!withoutNotice) computation.lines.push(...await weeklyInMonthlyNotes(person.id, periodStart, weeklyPaid, now));
+  const grant = dayOffGrantOn(periodStart);
+  if (grant != null && pay.grantedDaysOff) computation.lines.push(dayOffGrantNote(pay.grantedDaysOff, grant, addPeriods(periodStart, 1)));
   return { computation, stop, last, withoutNotice, forfeitBonusIds, voidCarryIds };
 }
 

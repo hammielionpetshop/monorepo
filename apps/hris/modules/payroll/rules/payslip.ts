@@ -60,6 +60,23 @@ export type DeductionInput = {
 
 export type SlipComputation = { lines: SlipLine[]; income: number; taken: number; net: number; carried: number };
 
+export const DAY_OFF_GRANT_KIND = 'DAY_OFF_GRANT';
+
+/** Peringatan libur di slip periode yang liburnya diberikan tanpa pengajuan (owner 1 Jan 2027). Hanya keterangan, angka tidak berubah. */
+export function dayOffGrantNote(granted: readonly IsoDate[], quota: number, nextPeriodStart: IsoDate): SlipLine {
+  const given = granted.length
+    ? `Hari tidak masuk yang dihitung libur dan tidak dipotong: ${granted.map((date) => longDate(date)).join(', ')}.`
+    : 'Tidak ada hari yang perlu ditutup jatah libur ini.';
+  return {
+    section: 'NOTE', group: null, sourceKey: 'day_off:grant', lineKind: DAY_OFF_GRANT_KIND, label: 'Peringatan: libur wajib diajukan',
+    originPeriod: null, amount: 0, taken: 0, remaining: 0,
+    details: {
+      text: `Khusus periode ini setiap orang diberi jatah ${quota} hari libur walaupun tidak diajukan. ${given}`
+        + ` Mulai periode ${longDate(nextPeriodStart)} libur WAJIB diajukan di HRIS, menu Pilih Libur. Hari tidak masuk tanpa pengajuan dihitung alpha dan gaji dipotong.`,
+    },
+  };
+}
+
 /** Baris kehadiran: tambah → pendapatan; kurang → kelompok (a). */
 export function attendanceInputs(lines: readonly PayLine[], periodStart: IsoDate, labels: Record<LineKey, string>): { income: IncomeInput[]; deductions: DeductionInput[] } {
   const days = (l: PayLine) => l.details.map((d) => ({ workDate: d.workDate, text: d.text, amount: d.amount, note: d.note }));

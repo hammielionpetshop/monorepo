@@ -27,6 +27,13 @@ export type PayRules = {
 /** Mulai tanggal ini masuk di hari libur yang dipilih dibayar kompensasi tanpa harus diminta (gaji 2 jenis, awal periode Desember 2026). */
 export const DAY_OFF_WORK_PAID_FROM: IsoDate = '2026-11-26';
 
+/**
+ * Khusus periode ini (owner 1 Jan 2027): setiap orang yang diabsen dapat 4 hari libur walaupun tidak diajukan. Mulai periode
+ * berikutnya libur wajib diajukan dan hari tanpa pengajuan dihitung alpha seperti biasa.
+ */
+export const DAY_OFF_GRANT = { periodStart: '2026-11-26' as IsoDate, days: 4 };
+export const dayOffGrantOn = (periodStart: IsoDate): number | null => (periodStart === DAY_OFF_GRANT.periodStart ? DAY_OFF_GRANT.days : null);
+
 /** Mulai kejadian ke-5 kena tambahan (KEH-64; sama dengan konstanta Kehadiran). */
 export const SURCHARGE_FROM = 5;
 
@@ -67,6 +74,8 @@ export type PayInput = {
   workRequests: { workDate: IsoDate; present: boolean }[];
   /** Hadir di hari libur yang dipilih, diminta atau tidak (kompensasi otomatis mulai `DAY_OFF_WORK_PAID_FROM`). */
   dayOffWorked?: IsoDate[];
+  /** Jumlah libur yang diberikan tanpa pengajuan di periode ini (`dayOffGrantOn`); null = aturan biasa. */
+  dayOffGrant?: number | null;
   /** Kunci peniadaan berlaku: `LATE|tanggal` atau `FINE|jenis|tanggal`. */
   waived: ReadonlyMap<string, string>;
   rules: PayRules;
@@ -99,6 +108,8 @@ export type PayResult = {
   lines: PayLine[];
   paidFull: { dayOff: number; leave: number; closed: number };
   pending: { workDate: IsoDate; text: string }[];
+  /** Hari tidak masuk yang potongannya Rp0 karena memakai jatah libur pemberian (`dayOffGrant`), urut tanggal. */
+  grantedDaysOff?: IsoDate[];
   additions: number;
   deductions: number;
   /** Gaji tetap (diprorata) + tambahan − potongan kehadiran. Belum termasuk potongan lain dan bonus. */
@@ -293,6 +304,24 @@ export function attendancePay(input: PayInput): PayResult {
     });
     ladders[key].amount += amount;
   }
+  // Jatah libur pemberian: dikurangi libur yang dipilih (termasuk yang diganti masuk dan dibayar) dan hari kosong yang tidak dinilai;
+  // sisanya menutup hari tidak masuk dengan potongan terbesar dulu.
+  let grantedDaysOff: IsoDate[] | undefined;
+  if (input.dayOffGrant != null) {
+    const worked = new Set((input.dayOffWorked ?? []).filter(inRange)).size;
+    const blank = days.filter((d) => inRange(d.workDate) && d.status === 'UNDETERMINED' && !d.tags.includes('Pengajuan tidak masuk menunggu keputusan')).length;
+    const left = Math.max(0, input.dayOffGrant - paidFull.dayOff - worked - blank);
+    const covered = Object.values(ladders).flatMap((line) => line.details.map((detail) => ({ line, detail })))
+      .filter((row) => row.detail.amount > 0)
+      .sort((a, b) => b.detail.amount - a.detail.amount || (a.detail.workDate < b.detail.workDate ? -1 : 1))
+      .slice(0, left);
+    for (const { line, detail } of covered) {
+      line.amount -= detail.amount;
+      detail.amount = 0;
+      detail.note = 'Memakai jatah libur periode ini';
+    }
+    grantedDaysOff = covered.map((row) => row.detail.workDate).sort();
+  }
   lines.push(ladders.PERMIT_SICK, ladders.SUDDEN, ladders.ALPHA, ladders.SICK_LETTER);
 
   // R6 Lembur (jam disahkan × tarif, GAJ-12).
@@ -367,5 +396,5 @@ export function attendancePay(input: PayInput): PayResult {
     fine.amount += reason ? 0 : row.full;
   }
   lines.push(fine);
-  return finish();
+  return grantedDaysOff ? { ...finish(), grantedDaysOff } : finish();
 }

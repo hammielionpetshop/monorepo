@@ -22,6 +22,14 @@ Mesin alpha, Perlu Dijelaskan, dan pengajuan izin mengecualikan semua jabatan `f
 
 Jatah 0,5% hanya untuk Toko Pusat. Kehilangan Toko Pusat Rp2.998.079 tetap dicatat lewat layar karena foto opname wajib.
 
+## Jatah 4 libur tanpa pengajuan (permintaan pengguna 1 Jan 2027)
+
+Khusus periode 2026-11-26 (`DAY_OFF_GRANT`) setiap orang yang diabsen dan digaji mendapat 4 hari libur walaupun tidak diajukan. Dihitung saat gaji dihitung; catatan absen, izin, dan alpha tidak diubah.
+
+- Jatah terpakai = libur yang dipilih (termasuk yang diganti masuk dan dibayar) + hari kosong yang tidak dinilai (sebelum 3 Des).
+- Sisa jatah menutup alpha, izin, izin mendadak, dan sakit; potongan terbesar dulu, lalu tanggal paling awal. Tidak diprorata untuk yang baru masuk.
+- Slip menampilkan kotak peringatan: tanggal yang ditutup, dan libur wajib diajukan mulai periode 26 Desember.
+
 ## Tidak berubah
 
 Lembur untuk jabatan berhak penuh masih tidak dihitung (`detectOvertime`); belum diminta.
