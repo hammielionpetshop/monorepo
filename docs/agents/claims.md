@@ -38,8 +38,9 @@ pengambil = sudah dipetakan, belum dikerjakan.
 
 | Branch | Siapa | Domain | Path utama | Mulai |
 |---|---|---|---|---|
-| feat/bo-nota-tonase-kiri | Claude | Backoffice: letak tonase di Nota/Surat Jalan | `apps/backoffice/lib/delivery-note-*`, `apps/backoffice/lib/escpos-delivery-note*`, `apps/backoffice/lib/qz-print.ts` | 2027-01-01 |
 
+
+Letak tonase di nota (`feat/bo-nota-tonase-kiri`, tanpa migrasi) terintegrasi ke staging (2027-01-01), menunggu uji cetak; klaim dilepas.
 
 Pratinjau dan unduh PDF slip gaji HRIS (`feat/hris-slip-pdf`, tanpa migrasi) terintegrasi ke staging (2027-01-01), menunggu uji owner; klaim dilepas.
 
