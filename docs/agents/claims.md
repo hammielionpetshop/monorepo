@@ -38,7 +38,7 @@ pengambil = sudah dipetakan, belum dikerjakan.
 
 | Branch | Siapa | Domain | Path utama | Mulai |
 |---|---|---|---|---|
-| `feat/hris-kehilangan-periode-lalu` | Claude | HRIS Gaji: persen kantor & gaji periode lalu, training tidak menanggung kehilangan, promosi mundur, peniadaan kehilangan per orang | `apps/hris/modules/payroll/**`, `apps/hris/modules/settings/server/write.ts`, `apps/hris/modules/employees/**` (promosi), `apps/hris/app/(app)/{payroll,deductions,settings,employees}/**` terkait, `apps/hris/app/api/{payroll,employees}/**`, `apps/hris/modules/guides/rules/settings-guides.ts`, `apps/hris/lib/new-features.ts`, `packages/hris-db/src/schema/payroll.ts` + migrasi hris `0101` | 2027-01-01 |
+| feat/hris-kehilangan-periode-lalu | Claude | HRIS Gaji: persen kantor & gaji periode lalu, training tidak menanggung kehilangan, promosi mundur, peniadaan kehilangan per orang | `apps/hris/modules/payroll/**`, `apps/hris/modules/settings/server/write.ts`, `apps/hris/modules/employees/**` (promosi), `apps/hris/app/(app)/{payroll,deductions,settings,employees}/**` terkait, `apps/hris/app/api/{payroll,employees}/**`, `apps/hris/modules/guides/rules/settings-guides.ts`, `apps/hris/lib/new-features.ts`, `packages/hris-db/src/schema/payroll.ts` + migrasi hris `0101` | 2027-01-01 |
 
 
 Batalkan pembayaran Hutang Supplier (`feat/bo-batal-bayar-supplier`; migrasi petshop `0101`) terintegrasi ke staging (2026-12-30), menunggu uji owner; klaim dan kunci `petshop` dilepas.
