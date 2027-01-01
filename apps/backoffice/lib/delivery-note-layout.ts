@@ -283,10 +283,15 @@ function composeDeliveryNote(source: DeliveryNoteData, width: number) {
   const lastFooter: DeliveryNoteLine[] = [{ text: rule }]
   // Tonase dicetak di kedua versi (dengan & tanpa harga) — ini info serah-terima
   // barang, bukan info harga. Baris dihilangkan bila tak ada data berat sama sekali.
+  // Letaknya di kiri, sebaris dengan TOTAL di kanan, supaya berat tidak terbaca sebagai
+  // uang (owner 1 Jan 2027). Bila tidak muat sebaris, TOTAL turun ke baris berikutnya.
   const tonaseLine = formatTonaseLine(data.items)
-  if (tonaseLine) lastFooter.push({ text: padStart(tonaseLine, width) })
-  if (withPrice && data.grandTotal != null) {
-    lastFooter.push({ text: padStart(`TOTAL: Rp ${fmt(data.grandTotal)}`, width), bold: true })
+  const totalText = withPrice && data.grandTotal != null ? `TOTAL: Rp ${fmt(data.grandTotal)}` : null
+  if (tonaseLine && totalText && tonaseLine.length + 2 + totalText.length <= width) {
+    lastFooter.push({ text: leftRight(tonaseLine, totalText, width), bold: true })
+  } else {
+    if (tonaseLine) lastFooter.push({ text: padEnd(tonaseLine, width) })
+    if (totalText) lastFooter.push({ text: padStart(totalText, width), bold: true })
   }
   lastFooter.push({ text: '' }, { text: threeCols('Disiapkan', 'Pengantar', 'Penerima', width) })
   for (let i = 0; i < SIGN_SPACE_LINES; i++) lastFooter.push({ text: '' })
