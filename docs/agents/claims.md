@@ -38,6 +38,7 @@ pengambil = sudah dipetakan, belum dikerjakan.
 
 | Branch | Siapa | Domain | Path utama | Mulai |
 |---|---|---|---|---|
+| fix/hris-alpha-kantor | Claude | HRIS: alpha, izin, dan sakit untuk Marketing dan Finance | `apps/hris/modules/attendance/**`, `apps/hris/modules/requests/**` | 2027-01-01 |
 
 
 Letak tonase di nota (`feat/bo-nota-tonase-kiri`, tanpa migrasi) terintegrasi ke staging (2027-01-01), menunggu uji cetak; klaim dilepas.
