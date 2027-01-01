@@ -38,6 +38,7 @@ pengambil = sudah dipetakan, belum dikerjakan.
 
 | Branch | Siapa | Domain | Path utama | Mulai |
 |---|---|---|---|---|
+| fix/hris-alpha-kantor | Claude | HRIS Gaji: jatah 4 libur tanpa pengajuan periode 26 Nov dan peringatan di slip | `apps/hris/modules/payroll/**` | 2027-01-01 |
 
 
 Alpha Marketing/Finance dan persen kantor kehilangan HRIS (`fix/hris-alpha-kantor`; migrasi hris `0102`) terintegrasi ke staging (2027-01-01), menunggu uji; klaim dan kunci `hris` dilepas.
