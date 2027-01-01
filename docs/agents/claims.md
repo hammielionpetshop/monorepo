@@ -24,7 +24,7 @@ klaimnya mengikuti integrasi aturan ke `staging`, tanpa update langsung ke `main
 | `petshop` | — |
 | `auth` | — |
 | `logistics` | — |
-| `hris` | — |
+| `hris` | `fix/hris-alpha-kantor` (2027-01-01) |
 
 Satu pemegang per aliran; semua branch terintegrasi ke `staging` (`dev_hris` pensiun 2026-12-08).
 Pembaruan pemegang dilakukan melalui batch koordinasi lokal ke `staging`.
@@ -38,7 +38,7 @@ pengambil = sudah dipetakan, belum dikerjakan.
 
 | Branch | Siapa | Domain | Path utama | Mulai |
 |---|---|---|---|---|
-| fix/hris-alpha-kantor | Claude | HRIS: alpha, izin, dan sakit untuk Marketing dan Finance | `apps/hris/modules/attendance/**`, `apps/hris/modules/requests/**` | 2027-01-01 |
+| fix/hris-alpha-kantor | Claude | HRIS: alpha, izin, dan sakit untuk Marketing dan Finance | `apps/hris/modules/attendance/**`, `apps/hris/modules/requests/**`, `apps/hris/modules/access/server/actor.ts`, `apps/hris/modules/access/rules/can.ts`; migrasi hris `0102` (persen kantor kehilangan periode 26 Nov) | 2027-01-01 |
 
 
 Letak tonase di nota (`feat/bo-nota-tonase-kiri`, tanpa migrasi) terintegrasi ke staging (2027-01-01), menunggu uji cetak; klaim dilepas.
