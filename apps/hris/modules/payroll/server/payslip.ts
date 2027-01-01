@@ -177,7 +177,8 @@ export async function computeSlip(person: PayrollPerson, periodStart: IsoDate, n
       if (share?.amount) {
         candidates.push({
           group: 'b', sourceKey: `loss:${loss.id}`, lineKind: 'LOSS', label: `Kehilangan barang ${longDate(loss.foundOn)}`, date: loss.foundOn, amount: share.amount,
-          originPeriod: origin(q, periodStart), details: { link: `/deductions/lost-items/${loss.id}` },
+          originPeriod: origin(q, periodStart),
+          details: { text: `Barang hilang di cabang ${rupiah(loss.amount)} (${loss.description}); ini bagian Anda.`, link: `/deductions/lost-items/${loss.id}` },
         });
       }
     }
@@ -637,7 +638,7 @@ function stepText(action: string, summary: Record<string, unknown> | null): stri
   const who = summary?.name ? ` ${String(summary.name)}` : '';
   if (action === 'CLOSE') return `Menutup slip${who} ${String(summary?.number ?? '')}: bersih ${rupiah(Number(summary?.net ?? 0))}`;
   if (action === 'EARLY_CLOSE') return `Menutup lebih cepat slip terakhir${who} ${String(summary?.number ?? '')}: bersih ${rupiah(Number(summary?.net ?? 0))}`;
-  if (action === 'PRINT') return `Mencetak slip${who} ${String(summary?.number ?? '')}`;
+  if (action === 'PRINT') return `Membuka cetakan slip${summary?.estimate ? ' perkiraan' : ''}${who} ${String(summary?.number ?? '')}`;
   if (action === 'REOPEN') return `Membuka kembali slip${who} ${String(summary?.number ?? '')} (versi ${String(summary?.version ?? '')})`;
   if (action === 'REOPEN_REQUEST') return `Meminta buka kembali slip${who} ${String(summary?.number ?? '')}`;
   if (action === 'PAY') return `Menandai Dibayar slip${who} ${String(summary?.number ?? '')}: ${rupiah(Number(summary?.net ?? 0))} dari ${String(summary?.source ?? '')}`;
@@ -716,17 +717,46 @@ function toView(slip: SlipRow, person: PayrollPerson, lines: SlipLine[], sums: O
   };
 }
 
+/**
+ * Rincian tiap bonus (tanggal, jasa, nota, rupiah) untuk baris bonus slip (owner 1 Jan 2027): dibaca dari Buku Bonus lewat
+ * `bonusIds` saat slip ditampilkan, jadi slip yang sudah ditutup juga mendapatnya. Nominal baris slip tidak berubah.
+ */
+async function withBonusRows(lines: SlipLine[]): Promise<SlipLine[]> {
+  const needs = (l: SlipLine) => l.section === 'INCOME' && !l.details.days?.length && Boolean(l.details.bonusIds?.length);
+  const ids = lines.filter(needs).flatMap((l) => l.details.bonusIds ?? []);
+  if (!ids.length) return lines;
+  const entries = await db.select().from(bonusEntries).where(inArray(bonusEntries.id, ids)).orderBy(asc(bonusEntries.occurredOn), asc(bonusEntries.id));
+  return lines.map((l) => {
+    if (!needs(l)) return l;
+    const own = entries.filter((e) => l.details.bonusIds!.includes(e.id));
+    if (!own.length) return l;
+    return {
+      ...l,
+      details: {
+        ...l.details, text: `${own.length} bonus:`,
+        days: own.map((e) => ({
+          workDate: e.occurredOn, amount: e.amount, note: null,
+          text: [
+            e.serviceName ?? e.note ?? e.reason ?? 'Bonus', e.trxNumber ? `nota ${e.trxNumber}` : null,
+            e.percent != null ? `${e.percent}% dari ${rupiah(e.baseAmount)}` : null,
+          ].filter(Boolean).join(' · '),
+        })),
+      },
+    };
+  });
+}
+
 /** Isi slip: tersimpan bila Ditutup, dihitung bila Perkiraan. */
 export async function slipContent(slip: SlipRow, person: PayrollPerson, now: Date, upTo?: IsoDate) {
   const names = await accountNames();
   const payDate = isWeeklyKind(slip.kind) ? null : await monthlyPayDate(slip.periodStart);
   if (slip.status === 'CLOSED') {
-    const lines = await storedLines(slip);
+    const lines = await withBonusRows(await storedLines(slip));
     return { view: toView(slip, person, lines, { income: slip.income ?? 0, taken: slip.taken ?? 0, net: slip.net ?? 0, carried: slip.carried ?? 0 }, names, payDate), hasSalary: true };
   }
   const result = await computeAny(slip, person, now, upTo);
   const c = result?.computation ?? { lines: [], income: 0, taken: 0, net: 0, carried: 0 };
-  return { view: toView(slip, person, c.lines, { income: c.income, taken: c.taken, net: c.net, carried: c.carried }, names, payDate), hasSalary: result != null };
+  return { view: toView(slip, person, await withBonusRows(c.lines), { income: c.income, taken: c.taken, net: c.net, carried: c.carried }, names, payDate), hasSalary: result != null };
 }
 
 /** Penghitung menurut jenis slip: bulanan `computeSlip`, mingguan `computeWeeklySlip`. Null = slip bulanan tanpa gaji berlaku. */
@@ -762,20 +792,20 @@ export async function slipVersionView(slip: SlipRow, person: PayrollPerson, vers
   const taken = deductions.reduce((s, l) => s + l.taken, 0);
   const carried = deductions.reduce((s, l) => s + l.remaining, 0);
   const old: SlipRow = { ...slip, version, status: 'CLOSED', closedAt: null, closedByAccountId: null, objectionUntil: null };
-  return toView(old, person, lines, { income, taken, net: Math.max(0, income - taken), carried }, new Map());
+  return toView(old, person, await withBonusRows(lines), { income, taken, net: Math.max(0, income - taken), carried }, new Map());
 }
 
 export async function slipScreen(actor: Actor | null, id: number, now: Date = new Date()) {
   const loaded = await loadSlip(id);
   if (!loaded || !canSeeSlip(actor, loaded.person)) return null;
   const { slip, person } = loaded;
-  const { view } = await slipContent(slip, person, now);
+  const { view, hasSalary } = await slipContent(slip, person, now);
   const holds = slip.status === 'CLOSED' ? [] : await holdsFor(slip, person, await computeAny(slip, person, now));
   const win = await windowFor(slip, now);
   const problem = await closeProblem(actor, person);
   return {
     slip: view, holds, window: win, computedAt: now.toISOString(),
-    can: { close: slip.status === 'ESTIMATE' && !problem && win.open && !holds.length, print: slip.status === 'CLOSED' },
+    can: { close: slip.status === 'ESTIMATE' && !problem && win.open && !holds.length, print: slip.status === 'CLOSED' || hasSalary },
     closeBlocked: slip.status !== 'ESTIMATE' ? null : problem ?? (!win.open ? `Tombol Tutup aktif mulai ${win.opensText}.` : holds.length ? 'Slip tertahan; putuskan dulu urusannya.' : null),
   };
 }
@@ -1027,7 +1057,9 @@ export async function printScreen(actor: Actor | null, input: { slipId: number |
   let slips: { slip: SlipRow; person: PayrollPerson }[] = [];
   if (input.slipId != null) {
     const loaded = await loadSlip(input.slipId);
-    if (!loaded || !canSeeSlip(actor, loaded.person) || loaded.slip.status !== 'CLOSED') return null;
+    if (!loaded || !canSeeSlip(actor, loaded.person)) return null;
+    // Perkiraan boleh dipratinjau dan diunduh kantor (owner 1 Jan 2027), bertanda PERKIRAAN; tanpa gaji tidak ada isinya.
+    if (loaded.slip.status !== 'CLOSED' && !(await slipContent(loaded.slip, loaded.person, now)).hasSalary) return null;
     slips = [loaded];
   } else if (input.periodStart) {
     const parsed = parsePeriodKey(input.periodStart);
@@ -1053,7 +1085,7 @@ export async function printScreen(actor: Actor | null, input: { slipId: number |
   // Tiap cetak dicatat (GAJ-97).
   await db.transaction(async (tx) => {
     if (slips.length === 1 && input.slipId != null) {
-      await tx.insert(payslipSteps).values({ payslipId: slips[0].slip.id, periodStart: slips[0].slip.periodStart, action: 'PRINT', summary: { number: slips[0].slip.number, name: slips[0].person.name }, actorAccountId: actor.accountId });
+      await tx.insert(payslipSteps).values({ payslipId: slips[0].slip.id, periodStart: slips[0].slip.periodStart, action: 'PRINT', summary: { number: slips[0].slip.number, name: slips[0].person.name, estimate: slips[0].slip.status !== 'CLOSED' }, actorAccountId: actor.accountId });
     } else {
       await tx.insert(payslipSteps).values({ payslipId: null, periodStart: slips[0].slip.periodStart, action: 'PRINT_MANY', summary: { count: slips.length }, actorAccountId: actor.accountId });
     }
