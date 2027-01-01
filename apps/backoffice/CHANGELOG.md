@@ -2,6 +2,11 @@
 
 # Changelog
 
+## [1.107.183] - 2027-01-01
+
+### Changed
+- **Letak tonase di nota**: berat barang (TONASE) pindah ke kiri, total uang tetap di kanan, supaya berat tidak terbaca sebagai uang. Berlaku untuk Nota dan Surat Jalan di semua printer dan gambar nota.
+
 ## [1.107.182] - 2026-12-30
 
 ### Added

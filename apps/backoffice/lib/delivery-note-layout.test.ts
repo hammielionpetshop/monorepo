@@ -116,6 +116,32 @@ describe('buildDeliveryNotePages — kertas 9.5" x 5.5"', () => {
     expect(itemNumbers(pages)).toEqual(Array.from({ length: 45 }, (_, i) => i + 1))
   })
 
+  const footerLines = (extra: Partial<DeliveryNoteData>) =>
+    buildDeliveryNotePages(makeData(1, extra))[0].filter((l) => /TONASE|TOTAL: Rp/.test(l.text))
+
+  it('tonase di kiri, sebaris dengan TOTAL di kanan', () => {
+    const lines = footerLines({ withPrice: true, grandTotal: 1_154_000 })
+    expect(lines).toHaveLength(1)
+    expect(lines[0].text).toMatch(/^TONASE: 2,00 kg +TOTAL: Rp 1\.154\.000$/)
+    expect(lines[0]).toMatchObject({ bold: true })
+    expect(lines[0].text).toHaveLength(NOTE_WIDTH)
+  })
+
+  it('tonase panjang tidak muat sebaris: TOTAL turun ke baris berikutnya, keduanya utuh', () => {
+    const items = [...makeItems(1), ...makeItems(1, null)]
+    const [tonase, total, ...rest] = footerLines({ items, withPrice: true, grandTotal: 1_234_567_890 })
+    expect(rest).toHaveLength(0)
+    expect(tonase.text.trimEnd()).toBe('TONASE: 2,00 kg (1 item tanpa data berat)')
+    expect(total.text).toMatch(/^ +TOTAL: Rp 1\.234\.567\.890$/)
+  })
+
+  it('surat jalan tanpa harga: tonase di kiri; tanpa data berat: hanya TOTAL di kanan', () => {
+    expect(footerLines({}).map((l) => l.text.trimEnd())).toEqual(['TONASE: 2,00 kg'])
+    const [total, ...rest] = footerLines({ items: makeItems(1, null), withPrice: true, grandTotal: 30_000 })
+    expect(rest).toHaveLength(0)
+    expect(total.text).toMatch(/^ +TOTAL: Rp 30\.000$/)
+  })
+
   it('nota pendek = satu lembar tanpa label halaman', () => {
     const pages = buildDeliveryNotePages(makeData(5))
     expect(pages).toHaveLength(1)
