@@ -95,6 +95,7 @@ export function requestableTypes(actor: Actor | null) {
       if (type.hiddenFromChooser || !requestTypeAllowedFor(actor, key)) return false;
       if (type.hiddenForAction && can(actor, type.hiddenForAction)) return false;
       if (type.hiddenForFullAccess && actor?.fullAccess) return false;
+      if (type.hiddenForTopPosition && actor?.topPosition) return false;
       return can(actor, type.requestAction, { personId: actor?.personId });
     })
     .map((key) => {
