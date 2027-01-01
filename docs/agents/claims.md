@@ -38,8 +38,9 @@ pengambil = sudah dipetakan, belum dikerjakan.
 
 | Branch | Siapa | Domain | Path utama | Mulai |
 |---|---|---|---|---|
-| feat/hris-slip-pdf | Claude | HRIS Gaji: pratinjau dan unduh PDF slip gaji dengan semua rincian terbuka | `apps/hris/modules/payroll/server/{payslip,my-pay}.ts`, `apps/hris/modules/payroll/ui/{slip-*,print-slip-button,my-slip-screen}.tsx`, `apps/hris/app/(app)/{payroll,earnings}/**/print/**` | 2027-01-01 |
 
+
+Pratinjau dan unduh PDF slip gaji HRIS (`feat/hris-slip-pdf`, tanpa migrasi) terintegrasi ke staging (2027-01-01), menunggu uji owner; klaim dilepas.
 
 Kehilangan barang dan gaji periode lalu HRIS (`feat/hris-kehilangan-periode-lalu`; migrasi hris `0101`) terintegrasi ke staging (2027-01-01), menunggu uji owner; klaim dan kunci `hris` dilepas.
 
