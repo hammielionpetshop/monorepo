@@ -24,6 +24,8 @@ type Props = {
   rules: { sickNoLetterMaxDays: number; letterGraceDays: number };
   resubmit?: Record<string, unknown> | null;
   resubmittedFromId?: number | null;
+  /** Dibuka dari layar Absen: sesudah terkirim kembali ke sana. */
+  backToClockIn?: boolean;
 };
 
 type Form = {
@@ -121,7 +123,7 @@ export function ExplainFormScreen(props: Props) {
       return setError(result.error ?? 'Penjelasan gagal dikirim.');
     }
     toast('Terkirim. Menunggu keputusan HR atau pemilik.', 'ok');
-    router.push('/clarifications?tab=waiting');
+    router.push(props.backToClockIn ? '/clock-in' : '/clarifications?tab=waiting');
     router.refresh();
   }
 

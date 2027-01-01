@@ -11,7 +11,7 @@ export const dynamic = 'force-dynamic';
 
 // KEH-L36 Isi Penjelasan. `?seri=1` = rangkaian alpha berturut-turut, `?dari=<id>` = Ajukan ulang, `?terlambat=1` = pengajuan terlambat.
 export default async function ExplainPage({ params, searchParams }: {
-  params: Promise<{ id: string }>; searchParams: Promise<{ seri?: string; dari?: string; terlambat?: string }>;
+  params: Promise<{ id: string }>; searchParams: Promise<{ seri?: string; dari?: string; terlambat?: string; kembali?: string }>;
 }) {
   const { session, actor } = await getRequestActor();
   if (!session.ok) redirect('/login');
@@ -27,7 +27,7 @@ export default async function ExplainPage({ params, searchParams }: {
       <PageHeader title={data.allowed && data.event.late ? 'Ajukan Terlambat' : 'Isi Penjelasan'} />
       <RequestFormFrame typeKey="clarification" guideLine={await reportGuideLine('clarification')} resubmitOf={source?.fromId}>
         {data.allowed
-          ? <ExplainFormScreen {...data} resubmit={source?.values ?? null} resubmittedFromId={source?.fromId ?? null} />
+          ? <ExplainFormScreen {...data} resubmit={source?.values ?? null} resubmittedFromId={source?.fromId ?? null} backToClockIn={query.kembali === 'absen'} />
           : <p className="text-sm text-ink-muted">{data.problem}</p>}
       </RequestFormFrame>
     </>
