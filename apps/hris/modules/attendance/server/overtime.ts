@@ -604,10 +604,10 @@ export async function teamOvertimeScreen(actor: Actor, input: { tab: TeamOvertim
   if (input.tab === 'waiting') {
     const waiting = rows.filter((row) => row.state === 'CLAIMED').map(line);
     const ids = waiting.map((w) => w.requestId).filter((id): id is number => id != null);
-    const created = ids.length ? await db.execute<{ id: number; created_at: Date }>(sql`select id, created_at from hris.requests where id in (${sql.join(ids.map((id) => sql`${id}`), sql`, `)})`) : [];
+    const created = ids.length ? await db.execute<{ id: number; submitted_at: Date }>(sql`select id, submitted_at from hris.requests where id in (${sql.join(ids.map((id) => sql`${id}`), sql`, `)})`) : [];
     for (const row of created) {
       const entry = waiting.find((w) => w.requestId === Number(row.id));
-      if (entry) entry.waitingDays = Math.floor((now.getTime() - new Date(row.created_at).getTime()) / 86_400_000);
+      if (entry) entry.waitingDays = Math.floor((now.getTime() - new Date(row.submitted_at).getTime()) / 86_400_000);
     }
     return { ...base, rows: waiting.sort((a, b) => b.waitingDays - a.waitingDays) };
   }
