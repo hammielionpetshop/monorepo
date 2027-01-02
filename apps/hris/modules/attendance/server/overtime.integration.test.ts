@@ -174,6 +174,13 @@ describe.skipIf(!ADMIN_URL)('L3h: Lembur', () => {
     expect(await rowOf(ids.ani, d(-1))).toMatchObject({ state: 'CLAIMED', choice: 'CLAIMED' });
   });
 
+  it('Lembur Tim: tab Menunggu keputusan terbuka dan menghitung lama menunggu dari waktu dikirim', async () => {
+    const later = new Date(Date.now() + 2 * 86_400_000 + 60_000);
+    const screen = await overtime.teamOvertimeScreen(await actorOf(ids.hr), { tab: 'waiting', branchId: null, employeeId: ids.ani }, later);
+    expect(screen.rows).toHaveLength(1);
+    expect(screen.rows[0].waitingDays).toBe(2);
+  });
+
   it('pengesahan: tidak menaikkan, turun wajib alasan, koreksi di bawah jam disahkan ditolak, cabut membuka lagi (KEH-162, 166)', async () => {
     const row = await rowOf(ids.ani, d(-1));
     const [{ request_id: requestId }] = await sql`select request_id from hris.overtime_claims where overtime_day_id = ${row.id} and active`;

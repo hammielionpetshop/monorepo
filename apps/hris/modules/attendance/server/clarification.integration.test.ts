@@ -263,6 +263,13 @@ describe.skipIf(!ADMIN_URL)('L3g: Perlu Dijelaskan dan alpha', () => {
     expect(both.filter((r) => r.ok)).toHaveLength(1);
   });
 
+  it('Perlu Dijelaskan Tim: tab Menunggu keputusan terbuka dan menghitung lama menunggu dari waktu dikirim', async () => {
+    const later = new Date(Date.now() + 2 * 86_400_000 + 60_000);
+    const screen = await clarification.teamClarificationScreen(await actorOf(ids.hr), { tab: 'waiting', branchId: null, kind: null }, later);
+    expect(screen.waiting.length).toBeGreaterThan(0);
+    expect(screen.waiting.every((row) => row.waitingDays === 2)).toBe(true);
+  });
+
   it('KEH-152, 153: rangkaian alpha dijelaskan sakit sekaligus; sakit tanpa surat lebih dari 2 hari ditolak; disetujui → status Sakit', async () => {
     const [b, c, a] = await Promise.all([d(-3), d(-2), d(-1)].map((date) => eventOf(ids.eka, date, 'ALPHA')));
     const tooLong = await submit(ids.eka, { eventIds: [b.id, c.id, a.id], cause: 'SICK' });

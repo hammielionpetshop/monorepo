@@ -5,6 +5,11 @@ Semua perubahan HRIS yang sudah dirilis ke produksi. Ditulis otomatis oleh
 Perubahan yang sudah tayang di staging tetapi belum dirilis tampil di halaman **Apa yang baru**
 sebagai "Sedang diuji".
 
+## [1.46.0] - 2027-01-01
+
+### Added
+- **Wajib menjawab kenapa tidak masuk**: karyawan yang kemarin tidak masuk tanpa pengajuan harus menjawab dulu (sakit, izin mendadak, atau lupa absen) di menu Absen sebelum bisa absen Masuk. Setelah terkirim, tombol Masuk langsung terbuka tanpa menunggu keputusan.
+
 ## [1.45.0] - 2027-01-01
 
 ### Changed

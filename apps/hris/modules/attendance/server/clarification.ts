@@ -1061,10 +1061,10 @@ export async function teamClarificationScreen(actor: Actor, input: { tab: TeamTa
       entry.dates.push(event.workDate);
       byRequest.set(link.requestId, entry);
     }
-    const created = byRequest.size ? await db.execute<{ id: number; created_at: Date }>(sql`select id, created_at from hris.requests where id in (${ids([...byRequest.keys()])})`) : [];
+    const created = byRequest.size ? await db.execute<{ id: number; submitted_at: Date }>(sql`select id, submitted_at from hris.requests where id in (${ids([...byRequest.keys()])})`) : [];
     for (const row of created) {
       const entry = byRequest.get(Number(row.id));
-      if (entry) entry.waitingDays = Math.floor((now.getTime() - new Date(row.created_at).getTime()) / 86_400_000);
+      if (entry) entry.waitingDays = Math.floor((now.getTime() - new Date(row.submitted_at).getTime()) / 86_400_000);
     }
     return {
       ...base, rows: [], streaks: [],
