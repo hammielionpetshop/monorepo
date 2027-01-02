@@ -38,8 +38,9 @@ pengambil = sudah dipetakan, belum dikerjakan.
 
 | Branch | Siapa | Domain | Path utama | Mulai |
 |---|---|---|---|---|
-| fix/hris-team-waiting-tab | Claude | HRIS Kehadiran: tab Menunggu keputusan di Perlu Dijelaskan Tim dan Lembur Tim gagal dibuka (tanpa migrasi) | `apps/hris/modules/attendance/server/{clarification,overtime}.ts` beserta tes integrasinya | 2027-01-02 |
 
+
+Tab Menunggu keputusan HRIS (`fix/hris-team-waiting-tab`, tanpa migrasi) terintegrasi ke staging (2027-01-02), menunggu uji owner; klaim dilepas.
 
 Alpha Marketing/Finance dan persen kantor kehilangan HRIS (`fix/hris-alpha-kantor`; migrasi hris `0102`) terintegrasi ke staging (2027-01-01), menunggu uji; klaim dan kunci `hris` dilepas.
 
